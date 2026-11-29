@@ -7,7 +7,8 @@
 #
 # I mappen:
 #   OVERSIGT.txt              PC, version, alle opstarter — uren afslutning markeret
-#   opstart-NNN-<dato>.txt    kernebeskeder + advarsler + slutningen af hver opstart
+#   opstart-NNN-<dato>.txt    advarsler + livestreamen og net-vagten + kernebeskeder
+#                             + slutningen af hver opstart
 #   kernenedbrud/             pstore-dumps (kerne-panik), hvis der er nogen
 #   kiosk.conf.txt            uden WiFi-kode
 #   andet-system/             (fra admin, PC) det samme for det andet system på
@@ -130,6 +131,7 @@ fejllog_saml() {
                 printf 'Opstart %s: %s\n\n' "$nr" "$(afslutning "$nr")"
                 printf '== Advarsler og fejl (alle) ==\n'
                 jc -b "$nr" -p warning -o short-iso
+                fl_stream "$nr"
                 printf '\n== Kernen (alle beskeder) ==\n'
                 jc -b "$nr" -k -o short-iso
                 printf '\n== De sidste 600 linjer før opstarten sluttede ==\n'
@@ -148,6 +150,20 @@ fejllog_saml() {
         printf '# WIFI_KODE er fjernet\n' >> "$ud/kiosk.conf.txt"
     fi
     fejllog_rens "$ud"
+}
+
+# Livestreamen og net-vagten i én opstart, i tidsorden: hvornår der blev sendt
+# og stoppet, ffmpegs fejl og streamens måler (stilstand, hak, status hvert
+# minut) — de er almindelige info-linjer, så "Advarsler og fejl" har dem ikke.
+# Kameraets lange formatlister er udeladt (de står under Kameraer i oversigten).
+FL_STREAM_LINJER=${FL_STREAM_LINJER:-4000}
+fl_stream() {
+    printf '\n== Livestream og net-vagt ==\n'
+    {
+        jc -b "$1" -u badminton-tv-stream.service -o short-iso
+        jc -b "$1" -u badminton-tv-browservagt.service -o short-iso | grep 'net-vagt'
+    } | grep -v -e 'kameraet kan' -e '^-- ' | sort -s -k1,1 | tail -n "$FL_STREAM_LINJER" | grep . \
+        || printf '(ingen linjer)\n'
 }
 
 # Livestreamens kamera: hvad streamen valgte (journalen) — og på det kørende
