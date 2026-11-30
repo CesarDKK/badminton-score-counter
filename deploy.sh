@@ -9,6 +9,8 @@
 #   3. Venter på, at backenden svarer sundt (højst 120 s), og siger tydeligt
 #      fra, hvis den ikke gør.
 #   4. Rydder gamle, ubrugte images (kun "dangling" — aldrig volumes eller data).
+#   5. Måler, hvad der fylder disken (scripts/diskforbrug.sh) — super-admin viser
+#      det under Serverens helbred.
 #
 # Ingen manuel redigering af .env. Sikker at køre igen og igen.
 # ---------------------------------------------------------------------------
@@ -110,6 +112,12 @@ fi
 echo ""
 echo "Rydder gamle images ..."
 docker image prune -f || echo "Advarsel: gamle images kunne ikke ryddes (det er ikke farligt)."
+
+# Hvad fylder disken? Skrives i deploy-info/diskforbrug.json til super-admin
+# (Serverens helbred). Læser kun — og et udfald her stopper aldrig deployet.
+echo ""
+echo "Måler diskforbruget ..."
+sh scripts/diskforbrug.sh || echo "Advarsel: diskforbruget kunne ikke måles (det er ikke farligt)."
 
 echo ""
 echo "Deploy færdig: version $GIT_SHA."

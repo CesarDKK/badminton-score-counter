@@ -435,6 +435,15 @@ header .subtitle {
 .sh-tip-tid { color: var(--text-muted, rgba(255, 255, 255, 0.62)); }
 .sh-tom { font-size: 0.85em; color: var(--text-muted, rgba(255, 255, 255, 0.62)); padding: 18px 0; }
 .sh-opsaet { margin-top: 18px; }
+/* Hvad fylder disken (deploy.sh måler) — posterne med en lille bjælke for
+   andelen af det brugte; data-posterne indrykket under "Appens data" */
+.sh-disk { margin-top: 18px; }
+.sh-disk-tabel td { vertical-align: top; }
+.sh-disk-tabel td:first-child small { display: block; font-size: 0.8em; color: var(--text-muted, rgba(255, 255, 255, 0.62)); }
+.sh-disk-tabel td:nth-child(2) { white-space: nowrap; min-width: 80px; }
+.sh-disk-under td:first-child { padding-left: 24px; }
+.sh-disk-bar { height: 4px; margin: 4px 0 0 auto; }
+.sh-disk-kopier { margin-top: 10px; }
 .sh-tabel { width: 100%; border-collapse: collapse; margin-top: 10px; font-variant-numeric: tabular-nums; }
 .sh-tabel th, .sh-tabel td { text-align: right; padding: 5px 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
 .sh-tabel th:first-child, .sh-tabel td:first-child { text-align: left; }

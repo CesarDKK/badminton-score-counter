@@ -211,7 +211,9 @@ function lokal() {
         // Kan de krypterede hemmeligheder læses med den nuværende JWT_SECRET? (nr. 21c)
         noegler: noeglekontrol.status(),
         // Den deployede version (nr. 54, 110): deploy.sh skriver den i deploy-info/
-        version: deployVersion()
+        version: deployVersion(),
+        // Hvad fylder disken (målt af deploy.sh efter hvert deploy)
+        diskforbrug: diskforbrug()
     };
 }
 
@@ -234,6 +236,37 @@ function deployVersion(fil = DEPLOY_INFO) {
     const sha = (typeof v.sha === 'string' ? v.sha : '').replace(/[^0-9A-Za-zæøåÆØÅ+._-]/g, '').slice(0, 40) || 'ukendt';
     const t = Date.parse(typeof v.deployet === 'string' ? v.deployet : '');
     return { sha, deployet: Number.isFinite(t) ? new Date(t).toISOString() : null };
+}
+
+// Hvad fylder disken (deploy.sh → scripts/diskforbrug.sh efter hvert deploy)?
+// Kun tal i filen — navne og forklaringer står i super-admin. Hvert tal renses:
+// et heltal ≥ 0, ellers null (målingen fejlede). binlogDage er -1, når MySQL's
+// binlogs er slået fra — det bliver også null, og mysql.binlogs er så 0.
+// Hele svaret er null, når filen mangler (deployet før målingen fandtes) eller
+// ikke kan læses.
+const DISKFORBRUG = process.env.DISKFORBRUG_FIL || '/app/deploy-info/diskforbrug.json';
+const DISK_FELTER = {
+    disk: ['total', 'brugt', 'ledig'],
+    docker: ['images', 'imagesFri', 'cache', 'cacheFri', 'containere', 'volumes'],
+    mysql: ['total', 'binlogs', 'binlogDage'],
+    backup: ['db', 'billeder', 'antal'],
+    system: ['journal', 'apt']
+};
+function diskforbrug(fil = DISKFORBRUG) {
+    let j;
+    try {
+        j = JSON.parse(fs.readFileSync(fil, 'utf8').slice(0, 8192));
+    } catch { return null; }
+    if (!j || typeof j !== 'object' || Array.isArray(j)) return null;
+    const tal = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);
+    const t = Date.parse(typeof j.tid === 'string' ? j.tid : '');
+    const ud = { tid: Number.isFinite(t) ? new Date(t).toISOString() : null };
+    for (const [gruppe, felter] of Object.entries(DISK_FELTER)) {
+        const g = j[gruppe] && typeof j[gruppe] === 'object' ? j[gruppe] : {};
+        ud[gruppe] = Object.fromEntries(felter.map(f => [f, tal(g[f])]));
+    }
+    for (const f of ['uploads', 'klubBackups', 'statistik']) ud[f] = tal(j[f]);
+    return ud;
 }
 
 // ── til ruten ──────────────────────────────────────────────
@@ -283,4 +316,4 @@ async function helbred(periode, nu = Date.now()) {
     }
 }
 
-module.exports = { opsaetning, gem, vaelgServer, fjern, tjek, helbred, omform, laesMeminfo, serie, PERIODER, HetznerFejl, deployVersion };
+module.exports = { opsaetning, gem, vaelgServer, fjern, tjek, helbred, omform, laesMeminfo, serie, PERIODER, HetznerFejl, deployVersion, diskforbrug };
