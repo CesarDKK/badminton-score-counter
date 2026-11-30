@@ -143,6 +143,44 @@ test('deploy.sh måler diskforbruget efter oprydningen — og et udfald stopper 
     assert.match(laes('.gitignore'), /^deploy-info\/$/m, 'filen kommer aldrig i git');
 });
 
+test('deploy.sh holder byggecachen under 2 GB (6 GB på prod 2026-11-30) — før målingen, uden at kunne stoppe deployet', () => {
+    const deploy = laes('deploy.sh');
+    const ryd = deploy.indexOf('docker builder prune -f --max-used-space 2GB 2>/dev/null \\\n    || docker builder prune -f --keep-storage 2GB \\\n    || echo "Advarsel');
+    assert.ok(ryd > deploy.indexOf('docker image prune'), 'efter image-oprydningen');
+    assert.ok(ryd < deploy.indexOf('sh scripts/diskforbrug.sh'), 'før målingen, så super-admin viser tallet efter oprydningen');
+});
+
+test('deploy.sh kører helt igennem med oprydning og måling (falsk docker)', () => {
+    const d = tmp();
+    fs.copyFileSync(path.join(ROD, 'deploy.sh'), path.join(d, 'deploy.sh'));
+    fs.mkdirSync(path.join(d, 'scripts'));
+    fs.writeFileSync(path.join(d, 'scripts', 'ensure-env.sh'), 'exit 0\n');
+    fs.copyFileSync(path.join(ROD, 'scripts', 'diskforbrug.sh'), path.join(d, 'scripts', 'diskforbrug.sh'));
+    const bin = path.join(d, 'bin');
+    fs.mkdirSync(bin);
+    // Docker uden --max-used-space (før 28): det første forsøg fejler, reserven bruges
+    fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh
+echo "docker $*" >> "${d}/kald"
+case "$*" in
+  inspect*) echo "id1 2026-11-30T10:00:00Z" ;;
+  *max-used-space*) echo "unknown flag: --max-used-space" >&2; exit 1 ;;
+esac
+exit 0
+`, { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, 'git'), '#!/bin/sh\ncase "$*" in *rev-parse*) echo 0123456789ab ;; esac\n', { mode: 0o755 });
+    const r = spawnSync('sh', [path.join(d, 'deploy.sh')], {
+        cwd: d, encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }
+    });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const kald = fs.readFileSync(path.join(d, 'kald'), 'utf8');
+    assert.match(kald, /docker builder prune -f --max-used-space 2GB\n/);
+    assert.match(kald, /docker builder prune -f --keep-storage 2GB\n/, 'reserven for ældre Docker');
+    assert.doesNotMatch(r.stdout, /byggecachen kunne ikke ryddes/);
+    assert.match(r.stdout, /Diskforbruget er målt/);
+    assert.match(r.stdout, /Deploy færdig: version 0123456789ab\./);
+    assert.ok(diskforbrug(path.join(d, 'deploy-info', 'diskforbrug.json')));
+});
+
 // ---------- super-admin: posterne og teksten ----------
 
 function superAdmin() {
