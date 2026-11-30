@@ -8,7 +8,8 @@
 #      genstartes kun, når dens image er ændret (nr. 110).
 #   3. Venter på, at backenden svarer sundt (højst 120 s), og siger tydeligt
 #      fra, hvis den ikke gør.
-#   4. Rydder gamle, ubrugte images (kun "dangling" — aldrig volumes eller data).
+#   4. Rydder gamle, ubrugte images (kun "dangling" — aldrig volumes eller data)
+#      og holder byggecachen under 2 GB.
 #   5. Måler, hvad der fylder disken (scripts/diskforbrug.sh) — super-admin viser
 #      det under Serverens helbred.
 #
@@ -112,6 +113,17 @@ fi
 echo ""
 echo "Rydder gamle images ..."
 docker image prune -f || echo "Advarsel: gamle images kunne ikke ryddes (det er ikke farligt)."
+
+# Byggecachen: hvert build lægger nye lag, og de blev aldrig ryddet (6 GB på
+# prod 2026-11-30). Højst 2 GB — de ældst brugte lag ryddes først, så næste
+# deploy stadig bygger hurtigt. ("--filter until=" ryddede intet i en prøve med
+# 2 måneder gammel cache, derfor et loft.) Uden -a: kun byggecache, aldrig
+# images. --max-used-space kom i Docker 28;
+# ældre Docker kender kun --keep-storage.
+echo "Rydder gammel byggecache ..."
+docker builder prune -f --max-used-space 2GB 2>/dev/null \
+    || docker builder prune -f --keep-storage 2GB \
+    || echo "Advarsel: byggecachen kunne ikke ryddes (det er ikke farligt)."
 
 # Hvad fylder disken? Skrives i deploy-info/diskforbrug.json til super-admin
 # (Serverens helbred). Læser kun — og et udfald her stopper aldrig deployet.
