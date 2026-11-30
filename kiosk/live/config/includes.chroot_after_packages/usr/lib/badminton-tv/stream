@@ -950,6 +950,111 @@ def forklar(linjer, str_='1280x720', input_='mjpeg'):
 
 MIKROFON_FEJL = re.compile(r'\balsa\b|plughw:|cannot open audio device|ALSA', re.I)
 
+# Afsendelsens måler (fejlloggen): ffmpeg kører med -loglevel error, så et net, der
+# hakker, giver ingen linje — ffmpeg venter bare. -progress melder hvert 2. sekund,
+# hvor langt den er; en udebleven melding er stilstand, et fald i billeder i
+# sekundet er hak. Begge logges, når de slutter (med varighed), og hvert minut et
+# kort status — så kan en log fra en kampdag vise præcis, hvornår billedet faldt ud.
+STILSTAND = _tal('BT_STILSTAND', 4)          # s uden melding fra ffmpeg (normalt 2)
+HAK_ANDEL = 0.7                               # under 70 % af de normale billeder i sekundet
+OPVARMNING = _tal('BT_OPVARMNING', 6)         # s efter start, hvor intet tælles som hak
+STATUS_HVERT = _tal('BT_STATUS_HVERT', 60)    # s mellem statuslinjerne
+
+
+class Afsendelse:
+    """Følger ffmpegs -progress-blokke for én udsendelse og giver logtekster tilbage.
+    blok(t, felter): t er time.monotonic(), felter ffmpegs nøgle=værdi for blokken."""
+
+    def __init__(self, billeder, kbit):
+        self.billeder = billeder
+        self.kbit = kbit
+        self.start = None
+        self.forrige = None         # (t, frame, total_size, drop)
+        self.fps = collections.deque(maxlen=30)    # billeder i sekundet pr. blok (ca. 1 min)
+        self.hak = None             # {'fra', 'laveste', 'tabt'} mens der hakkes
+        self.minut = self._nyt_minut(None)
+
+    @staticmethod
+    def _nyt_minut(t):
+        return {'fra': t, 'billeder': 0, 'bytes': 0, 'laveste': None, 'stille': 0, 'hak': 0, 'tabt': 0}
+
+    @staticmethod
+    def _tal(felter, navn):
+        try:
+            return int(float(felter.get(navn, '')))
+        except ValueError:
+            return None
+
+    def normal(self):
+        """De normale billeder i sekundet: medianen af det seneste minut (et kamera, der
+        i svagt lys selv leverer 20, hakker ikke af den grund), højst det valgte."""
+        if len(self.fps) < 3:
+            return self.billeder
+        s = sorted(self.fps)
+        return min(self.billeder, s[len(s) // 2])
+
+    def blok(self, t, felter):
+        frame = self._tal(felter, 'frame')
+        stoerrelse = self._tal(felter, 'total_size') or 0
+        drop = self._tal(felter, 'drop_frames') or 0
+        if frame is None:
+            return []
+        if self.forrige is None:
+            self.start = t
+            self.forrige = (t, frame, stoerrelse, drop)
+            self.minut = self._nyt_minut(t)
+            return []
+        t0, f0, s0, d0 = self.forrige
+        self.forrige = (t, frame, stoerrelse, drop)
+        dt = t - t0
+        if dt <= 0:
+            return []
+        fps = max(0, frame - f0) / dt
+        tabt = max(0, drop - d0)
+        m = self.minut
+        m['billeder'] += max(0, frame - f0)
+        m['bytes'] += max(0, stoerrelse - s0)
+        m['tabt'] += tabt
+        linjer = []
+        opvarmet = t - self.start > OPVARMNING
+        if dt > STILSTAND and opvarmet:
+            m['stille'] += 1
+            linjer.append(f'afsendelsen stod stille i {dt:.0f} s (ingen fremdrift fra ffmpeg — '
+                          f'nettet eller YouTube tog ikke imod)')
+        normal = self.normal()
+        # En stilstand er allerede logget ovenfor — den tælles ikke også som hak
+        if opvarmet and dt <= STILSTAND and fps < HAK_ANDEL * normal:
+            if self.hak is None:
+                self.hak = {'fra': t0, 'laveste': fps, 'tabt': 0}
+                m['hak'] += 1
+            self.hak['laveste'] = min(self.hak['laveste'], fps)
+            self.hak['tabt'] += tabt
+        else:
+            if self.hak is not None:
+                h = self.hak
+                linjer.append(f'hak i {t0 - h["fra"]:.0f} s: ned til {h["laveste"]:.1f} billeder/s '
+                              f'(normalt {normal:.0f})' + (f', {h["tabt"]} billeder tabt' if h['tabt'] else ''))
+                self.hak = None
+            if dt <= STILSTAND:
+                self.fps.append(fps)
+        if opvarmet and (m['laveste'] is None or fps < m['laveste']):
+            m['laveste'] = fps
+        if t - m['fra'] >= STATUS_HVERT:
+            varighed = t - m['fra']
+            linjer.append(
+                f'status: {m["billeder"] / varighed:.1f} billeder/s (laveste {m["laveste"] or 0:.0f}), '
+                f'{m["bytes"] * 8 / varighed / 1000:.0f} kbit/s sendt (valgt {self.kbit}), '
+                f'stilstand {m["stille"]}, hak {m["hak"]}, tabte billeder {m["tabt"]}')
+            self.minut = self._nyt_minut(t)
+        return linjer
+
+    def slut(self, t):
+        """Ved stop: et hak, der stadig står på, logges også."""
+        if self.hak is None:
+            return []
+        h, self.hak = self.hak, None
+        return [f'hak i {t - h["fra"]:.0f} s, da udsendelsen stoppede: ned til {h["laveste"]:.1f} billeder/s']
+
 
 class Stream:
     def __init__(self):
@@ -988,15 +1093,27 @@ class Stream:
     def koerer(self):
         return self.proc is not None and self.proc.poll() is None
 
-    def _laes_fremdrift(self, proc):
-        """ffmpegs -progress (stdout): 'frame=N' for hver blok (hvert 2. sekund)."""
+    def _laes_fremdrift(self, proc, maaler=None):
+        """ffmpegs -progress (stdout): en blok nøgle=værdi hvert 2. sekund, der slutter
+        med progress=… — 'frame=N' til admin, hele blokken til afsendelsens måler."""
+        felter = {}
         for linje in proc.stdout:
+            noegle, _, vaerdi = linje.strip().partition('=')
+            felter[noegle] = vaerdi
             # En stoppet ffmpeg (genstart) må ikke blande sine tal med den nye
-            if linje.startswith('frame=') and proc is self.proc:
+            if noegle == 'frame' and proc is self.proc:
                 try:
-                    self.billedtal.append((time.monotonic(), int(linje[6:].strip())))
+                    self.billedtal.append((time.monotonic(), int(vaerdi)))
                 except ValueError:
                     pass
+            if noegle == 'progress':
+                if maaler is not None and proc is self.proc:
+                    for tekst in maaler.blok(time.monotonic(), felter):
+                        log(tekst)
+                felter = {}
+        if maaler is not None:
+            for tekst in maaler.slut(time.monotonic()):
+                log(tekst)
 
     def billedhastighed(self):
         """Til admin: de billeder i sekundet, kameraet faktisk har leveret de seneste
@@ -1178,7 +1295,8 @@ class Stream:
             return
         threading.Thread(target=self._laes, args=(self.proc,), daemon=True).start()
         self.billedtal.clear()
-        threading.Thread(target=self._laes_fremdrift, args=(self.proc,), daemon=True).start()
+        maaler = Afsendelse(f['billeder'], f['kbit'])
+        threading.Thread(target=self._laes_fremdrift, args=(self.proc, maaler), daemon=True).start()
         self.opsaetning = (enhed, maal, overlay, fmt)
         self.fmt = fmt
         self.startet = time.monotonic()

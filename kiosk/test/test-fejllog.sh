@@ -59,6 +59,13 @@ case " $* " in
         printf 'curl -H X-Adgangslink: abcdEFGH1234_x\n'
         [ -n "${FAKE_MEGET:-}" ] && head -c "$FAKE_MEGET" /dev/urandom | base64 ;;
     *" -k "*) printf 'i915 0000:00:02.0: [drm] GPU HANG: ecode 12:1:85dffffb (opstart %s)\n' "$b" ;;
+    *" -u badminton-tv-stream.service "*)
+        printf '2026-11-14T15:10:00+01:00 tv2 stream[1]: [stream] /dev/video0: kameraet kan: 1280x720@30\n'
+        printf '2026-11-14T15:10:05+01:00 tv2 stream[1]: [stream] sender 1920x1080 @ 30, 6000 kbit/s (opstart %s)\n' "$b"
+        printf '2026-11-14T15:12:09+01:00 tv2 stream[1]: [stream] afsendelsen stod stille i 7 s\n' ;;
+    *" -u badminton-tv-browservagt.service "*)
+        printf '2026-11-14T15:12:03+01:00 tv2 browservagt[2]: [browservagt] net-vagt: kan ikke nå serveren\n'
+        printf '2026-11-14T15:12:04+01:00 tv2 browservagt[2]: [browservagt] billedet ændrer sig igen\n' ;;
     *" -o cat "*) [ "$b" = 0 ] && printf 'Journal stopped\n' ;;   # (bruges ikke for 0 på det kørende system)
     *) printf 'linje fra opstart %s\n' "$b" ;;
 esac
@@ -92,6 +99,13 @@ indeholder "opstart -1: advarsler" "$O1" 'GPU process hung'
 mangler "adgangslinkets kode er fjernet fra URL'en" "$O1" 'abcdEFGH1234_x'
 indeholder "… erstattet af <adgangslink>" "$O1" '/t/<adgangslink>?skaerm=tv2'
 indeholder "… også i X-Adgangslink" "$O1" 'X-Adgangslink: <adgangslink>'
+indeholder "opstart -1: livestreamens linjer (info, ikke advarsler)" "$O1" 'sender 1920x1080 @ 30, 6000 kbit/s (opstart -1)'
+indeholder "… streamens måler" "$O1" 'afsendelsen stod stille i 7 s'
+indeholder "… net-vagtens linjer" "$O1" 'net-vagt: kan ikke nå serveren'
+mangler "… men ikke resten af browservagten" "$O1" 'billedet ændrer sig igen'
+mangler "… og ikke kameraets formatlister" "$O1" 'kameraet kan: 1280x720@30'
+SEKTION=$(sed -n '/^== Livestream og net-vagt ==/,/^== Kernen/p' "$UD"/opstart-001-*.txt | grep -E '^2026' | cut -c12-19 | tr '\n' ' ')
+forvent "… i tidsorden (net-vagt og stream flettet)" "$SEKTION" '15:10:05 15:12:03 15:12:09 '
 
 # 2. En monteret disk (USB-nøglen): FL_ROD med journal og kiosk.conf
 PC=$TMP/pc
