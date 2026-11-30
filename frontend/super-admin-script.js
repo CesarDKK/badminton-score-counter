@@ -142,6 +142,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // Serverens helbred (Hetzner)
     document.getElementById('helbredPeriode').addEventListener('change', loadHelbred);
     document.getElementById('helbredOpdaterBtn').addEventListener('click', loadHelbred);
+    document.getElementById('helbredDiskKopierBtn').addEventListener('click', kopierDiskforbrug);
     document.getElementById('helbredGemBtn').addEventListener('click', gemHetzner);
     document.getElementById('helbredFjernBtn').addEventListener('click', fjernHetzner);
     document.getElementById('helbredVaelgBtn').addEventListener('click', vaelgHetznerServer);
@@ -1989,6 +1990,7 @@ function renderHelbred(d) {
     }
     renderHelbredGrafer();
     renderHelbredTabel();
+    renderHelbredDisk(d.lokal && d.lokal.diskforbrug);
 
     const disk = d.lokal && d.lokal.disk;
     const dele = [];
@@ -2297,6 +2299,86 @@ function renderHelbredTabel() {
     }));
     document.getElementById('helbredTabelIndhold').innerHTML =
         `<table class="sh-tabel"><thead><tr><th>Måling</th><th>Seneste</th><th>Gennemsnit</th><th>Højeste</th></tr></thead><tbody>${raekker.join('')}</tbody></table>`;
+}
+
+// Hvad fylder disken? deploy.sh måler det efter hvert deploy (scripts/diskforbrug.sh)
+// — kun tal; navne og forklaringer står her. null = målingen fejlede.
+function diskPoster(df) {
+    const dk = df.docker || {}, my = df.mysql || {}, bu = df.backup || {}, sy = df.system || {};
+    const databasen = my.total != null && my.binlogs != null ? Math.max(0, my.total - my.binlogs) : my.total;
+    const binlogNote = my.binlogDage != null
+        ? `MySQL's ændringslog — slettes efter ${shTal(my.binlogDage)} ${my.binlogDage === 1 ? 'dag' : 'dage'}`
+        : my.binlogs === 0 ? 'MySQL\'s ændringslog — slået fra' : 'MySQL\'s ændringslog';
+    const data = [
+        { navn: 'Databasen (MySQL)', bytes: databasen, note: 'alle klubbers databaser' },
+        { navn: 'Binlogs', bytes: my.binlogs, note: binlogNote },
+        { navn: 'Fuld backup: databasedumps', bytes: bu.db, note: bu.antal != null ? `${shTal(bu.antal)} gemt` : '' },
+        { navn: 'Fuld backup: billedarkiver', bytes: bu.billeder, note: 'et arkiv af alle billeder pr. backup' },
+        { navn: 'Uploadede billeder', bytes: df.uploads, note: 'logoer og sponsorbilleder' },
+        { navn: 'Klubbernes backups og TV-fejllogs', bytes: df.klubBackups, note: '' },
+        { navn: 'Statistikkens cache', bytes: df.statistik, note: '' }
+    ];
+    const top = [
+        { navn: 'Docker-images', bytes: dk.images, fri: dk.imagesFri, note: 'programmerne (backend, MySQL, nginx …)' },
+        { navn: 'Dockers byggecache', bytes: dk.cache, fri: dk.cacheFri, note: 'rester fra byggerierne ved deploy' },
+        { navn: 'Containernes egne filer', bytes: dk.containere, note: 'skrevet inde i containerne, uden for data' },
+        { navn: 'Appens data (volumes)', bytes: dk.volumes, note: 'fordelt herunder', under: data },
+        { navn: 'Systemets log (journald)', bytes: sy.journal, note: '' },
+        { navn: 'Pakkecache (apt)', bytes: sy.apt, note: '' }
+    ];
+    const brugt = df.disk && df.disk.brugt;
+    if (brugt != null) {
+        const kendt = top.reduce((s, p) => s + (p.bytes || 0), 0);
+        top.push({ navn: 'Resten: Linux og programmer', bytes: Math.max(0, brugt - kendt), note: 'beregnet — det brugte minus posterne ovenfor (ca.)' });
+    }
+    const stoerst = (a, b) => (b.bytes || 0) - (a.bytes || 0);
+    data.sort(stoerst);
+    return top.sort(stoerst);
+}
+
+function renderHelbredDisk(df) {
+    const boks = document.getElementById('helbredDisk');
+    boks.style.display = df ? '' : 'none';
+    if (!df) return;
+    const disk = df.disk || {};
+    document.getElementById('helbredDiskResume').textContent = 'Hvad fylder disken?'
+        + (disk.brugt != null && disk.total ? ` — ${shBytes(disk.brugt)} brugt af ${shBytes(disk.total)}` : '')
+        + (df.tid ? ` · målt ved deploy ${formatDate(df.tid)}` : '');
+    const helhed = disk.brugt || 0;
+    const raekke = (p, under) => {
+        const bar = helhed && p.bytes != null
+            ? `<div class="sh-bar sh-disk-bar" role="presentation"><div class="sh-bar-fyld" style="width:${Math.min(100, p.bytes / helhed * 100).toFixed(1)}%"></div></div>` : '';
+        const note = p.bytes == null ? 'kunne ikke måles' : p.note;
+        return `<tr${under ? ' class="sh-disk-under"' : ''}><td>${escapeHtml(p.navn)}${note ? `<small>${escapeHtml(note)}</small>` : ''}</td>`
+            + `<td>${shBytes(p.bytes)}${bar}</td><td>${p.fri ? shBytes(p.fri) : ''}</td></tr>`;
+    };
+    const raekker = diskPoster(df).flatMap(p => [raekke(p, false), ...(p.under || []).map(u => raekke(u, true))]);
+    document.getElementById('helbredDiskIndhold').innerHTML =
+        `<table class="sh-tabel sh-disk-tabel"><thead><tr><th>Hvad</th><th>Fylder</th><th>Kan frigøres</th></tr></thead><tbody>${raekker.join('')}</tbody></table>`;
+}
+
+// Som tekst, så tallene kan sendes videre uden at skrive dem af
+function diskforbrugTekst(df) {
+    const disk = df.disk || {};
+    const linjer = [`Diskforbrug${df.tid ? ` målt ${formatDate(df.tid)}` : ''}: ${shBytes(disk.brugt)} brugt af ${shBytes(disk.total)} (${shBytes(disk.ledig)} fri)`];
+    const linje = (p, ind) => `${ind}${p.navn}: ${shBytes(p.bytes)}${p.fri ? ` (kan frigøres: ${shBytes(p.fri)})` : ''}`
+        + `${p.bytes == null ? ' — kunne ikke måles' : p.note ? ` — ${p.note}` : ''}`;
+    diskPoster(df).forEach(p => {
+        linjer.push(linje(p, '- '));
+        (p.under || []).forEach(u => linjer.push(linje(u, '    - ')));
+    });
+    return linjer.join('\n');
+}
+
+async function kopierDiskforbrug() {
+    const df = helbredData && helbredData.lokal && helbredData.lokal.diskforbrug;
+    if (!df) return;
+    try {
+        await navigator.clipboard.writeText(diskforbrugTekst(df));
+        notify('Diskforbruget er kopieret', 'success');
+    } catch {
+        notify('Kunne ikke kopiere — tag et skærmbillede i stedet', 'error');
+    }
 }
 
 async function gemHetzner() {
