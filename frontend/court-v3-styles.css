@@ -2084,6 +2084,7 @@ html, body {
 .ks-hint b { color: #fff; font-variant-numeric: tabular-nums; }
 .ks-holdknap { position: relative; overflow: hidden; isolation: isolate; display: flex; align-items: center; justify-content: center; gap: 1.4cqw; width: 54cqw; height: max(60px, 11.5cqh); padding: 0 3cqw; border-radius: 999px; border: 2px solid rgba(255,255,255,.22); background: var(--color-primary, #4a5c6a); color: #fff; font-family: var(--font-body, 'DM Sans', sans-serif); font-size: max(18px, 3.7cqh); font-weight: 700; white-space: nowrap; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
 .ks-holdknap--start { background: var(--color-accent, #e94560); border-color: var(--color-accent, #e94560); color: var(--color-on-accent, #fff); width: 100%; }
+.ks-holdknap--ny { width: 54cqw; }
 .ks-holdknap__fyld { position: absolute; z-index: -1; left: 0; top: 0; bottom: 0; width: 0; background: rgba(0,0,0,.32); pointer-events: none; }
 .ks-holdknap__ur { display: grid; place-items: center; width: 5.4cqh; height: 5.4cqh; min-width: 30px; min-height: 30px; border-radius: 50%; border: 2px solid currentColor; font-size: max(14px, 2.9cqh); font-weight: 700; font-variant-numeric: tabular-nums; opacity: .9; }
 .ks-holdknap.holder { border-color: #fff; }
