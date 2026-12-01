@@ -304,7 +304,7 @@ test('Tabletten henter kun sin egen kamp', async () => {
     const lag = tournaments.stack.find(l => l.route && l.route.path === '/court/:courtNumber');
     let ud;
     await lag.route.stack[0].handle({ params: { courtNumber: '5' } }, { json: (x) => { ud = x; }, status() { return this; } }, (e) => { throw e; });
-    assert.deepEqual(ud, { tournament: { id: 3, name: 'Lyngby', matches: [{ id: 4, court_number: 5, status: 'active', side1_player1: 'A' }] } });
+    assert.deepEqual(ud, { tournament: { id: 3, name: 'Lyngby', matches: [{ id: 4, court_number: 5, status: 'active', side1_player1: 'A' }] }, naeste: null });
 });
 
 // ---------- Den automatiske opdaterings rytme ----------

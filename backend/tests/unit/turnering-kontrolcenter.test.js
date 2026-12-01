@@ -132,3 +132,37 @@ test('kø: en databasefejl vælter ikke rydningen', async () => {
     try { assert.equal(await koe.saetNaesteKampPaa(3, {}), null); }
     finally { console.error = log; }
 });
+
+// ---------- Stream den enkelte turneringskamp ----------
+
+const ls = require('../../screens/livestream');
+const NU = 1_800_000_000_000;
+const OPS = { enabled: 1, stream_key: 'abcd-efgh-ijkl-mnop', stream_url: ls.STANDARD_URL, overlay: 1 };
+const gsKamp = (ekstra = {}) => ({
+    player1_name: 'Hansen', player1_name2: 'Makker 1', player1_score: 3, player1_games: 0,
+    player2_name: 'Jensen', player2_name2: 'Makker 2', player2_score: 1, player2_games: 0,
+    match_start_time: new Date(NU - 5 * 60000), match_end_time: null, match_completed: 0,
+    set_scores_history: '[]', updated_at: new Date(NU - 60000), ...ekstra
+});
+
+test('stream: en turneringskamp med ja sendes, mens den spilles — én video pr. kamp', () => {
+    const b = ls.beslutning({ opsaetning: OPS, gs: gsKamp(), turneringskamp: { id: 42 }, nu: NU });
+    assert.equal(b.send, true);
+    assert.equal(b.grund, 'turneringskamp');
+    assert.equal(b.delkamp, -42, 'minus: forveksles aldrig med en delkamps id');
+    // Uden ja: som før (sendes ikke af sig selv)
+    assert.equal(ls.beslutning({ opsaetning: OPS, gs: gsKamp(), nu: NU }).send, false);
+    // Ny kamp på banen → ny video
+    assert.equal(ls.ytSkiftDelkamp({ yt_broadcast_id: 'x', yt_delkamp: -42 }, { send: true, delkamp: -43 }), true);
+});
+
+test('stream: ikke uden kamp på banen, ikke på en badmintonplanner-bane, ikke når slået fra', () => {
+    assert.equal(ls.beslutning({ opsaetning: OPS, gs: null, sidste: null, turneringskamp: { id: 1 }, nu: NU }).send, false);
+    assert.equal(ls.beslutning({ opsaetning: OPS, gs: gsKamp(), planner: { court_number: 1 }, turneringskamp: { id: 1 }, nu: NU }).send, false);
+    assert.equal(ls.beslutning({ opsaetning: { ...OPS, enabled: 0 }, gs: gsKamp(), turneringskamp: { id: 1 }, nu: NU }).send, false);
+});
+
+test('stream: titlen har rækken og runden, aldrig spillernes navne', () => {
+    const t = ls.ytTitel({ grund: 'turneringskamp', bane: 3, raekke: 'U13 A HS — Semifinale', klubnavn: 'Lyngby', nu: NU });
+    assert.match(t, /^U13 A HS — Semifinale – Lyngby \(bane 3, /);
+});
