@@ -345,12 +345,14 @@ function nyKampRaekke(tournamentId, matchOrder, m, kilde) {
         sql: `INSERT INTO tournament_matches
               (tournament_id, match_order, label, planned_time, doubles, source_match_id,
                side1_player1, side1_player2, side2_player1, side2_player2,
-               status, winner_team, set_scores, finished_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${res ? 'CURRENT_TIMESTAMP' : 'NULL'})`,
+               status, winner_team, set_scores, ts_tastet, finished_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${res ? 'CURRENT_TIMESTAMP' : 'NULL'})`,
         params: [
             tournamentId, matchOrder, m.label || null, planlagt(m), m.doubles ? 1 : 0, kilde,
             s1[0], s1[1], s2[0], s2[1],
-            res ? 'finished' : 'pending', res ? res.winner_team : null, res ? res.set_scores : null
+            res ? 'finished' : 'pending', res ? res.winner_team : null, res ? res.set_scores : null,
+            // Resultatet kommer fra Tournament Software — det skal ikke tastes ind dér
+            res ? 1 : 0
         ]
     };
 }
@@ -842,6 +844,8 @@ async function syncTournamentCore(tournament, { skipClubs = false, idag = null }
                 changes.status = 'finished';
                 changes.winner_team = res.winner_team;
                 changes.set_scores = res.set_scores;
+                // Står allerede i Tournament Software — ikke på listen "Til TS"
+                changes.ts_tastet = 1;
                 afslut = ', finished_at = CURRENT_TIMESTAMP';
             }
         }
