@@ -118,6 +118,9 @@ test('filtrene over kamplisten lukker ikke af opdateringen hvert 3. sek.', () =>
     const hent = udsnit(kilde, 'async function loadActiveTournaments(', 'function renderTournamentBlocker(');
     // Enhver fokuseret valgliste i turneringen (bane, række, status) stopper genoptegningen
     assert.match(hent, /active\.tagName === 'SELECT'\)\) \{\s*return;/);
-    // og filtrene slipper selv fokus efter et valg, så opdateringen fortsætter
-    assert.match(kilde, /filter\[noegle\] = el\.value;\s*el\.blur\(\);/);
+    // og filtrene i kontrolcenteret slipper selv fokus efter et valg, så opdateringen
+    // fortsætter; en åben menu eller vælger tegnes ikke om (2026-12)
+    const kc = laes('frontend/admin-turnering.js');
+    assert.match(kc, /onchange="kcSaetFilter\(\$\{t\.id\}, 'raekke', this\.value\); this\.blur\(\)"/);
+    assert.match(udsnit(kc, 'function kcTegn(', '\n}'), /if \(container\.querySelector\('\.kc details\[open\]'\)\) return false;/);
 });

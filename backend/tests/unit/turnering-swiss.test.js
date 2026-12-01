@@ -290,10 +290,11 @@ test('Ny kamp fra TS: tidspunkt gemmes, en walkover gemmes som færdig', () => {
     const r = tournaments.nyKampRaekke(3, 1, { label: 'U11 D HS', plannedAt: '2026-11-21 09:00', side1Player1: 'A', side2Player1: 'B' }, '1#?#0');
     assert.equal(r.params[3], '2026-11-21 09:00');
     assert.equal(r.params[10], 'pending');
+    assert.equal(r.params[13], 0);
     assert.match(r.sql, /NULL\)$/);
     const wo = tournaments.nyKampRaekke(3, 2, { plannedAt: 'noget andet', tsStatus: 'walkover', tsWinner: 1, side1Player1: 'A', side2Player1: 'B' }, null);
     assert.equal(wo.params[3], null);
-    assert.deepEqual(wo.params.slice(10), ['finished', 1, 'W.O.']);
+    assert.deepEqual(wo.params.slice(10), ['finished', 1, 'W.O.', 1]); // står allerede i TS: tastet
     assert.match(wo.sql, /CURRENT_TIMESTAMP\)$/);
 });
 
@@ -304,7 +305,7 @@ test('Tabletten henter kun sin egen kamp', async () => {
     const lag = tournaments.stack.find(l => l.route && l.route.path === '/court/:courtNumber');
     let ud;
     await lag.route.stack[0].handle({ params: { courtNumber: '5' } }, { json: (x) => { ud = x; }, status() { return this; } }, (e) => { throw e; });
-    assert.deepEqual(ud, { tournament: { id: 3, name: 'Lyngby', matches: [{ id: 4, court_number: 5, status: 'active', side1_player1: 'A' }] } });
+    assert.deepEqual(ud, { tournament: { id: 3, name: 'Lyngby', matches: [{ id: 4, court_number: 5, status: 'active', side1_player1: 'A' }] }, naeste: null });
 });
 
 // ---------- Den automatiske opdaterings rytme ----------

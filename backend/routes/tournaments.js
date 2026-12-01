@@ -12,6 +12,7 @@ const { banensStartTid } = require('../config/matchTiming');
 const baneTildeling = require('../config/baneTildeling');
 const turneringEnhed = require('../config/turneringEnhed');
 const { rydBaneEfterResultat } = require('../config/banerydning');
+const { saetNaesteKampPaa } = require('../config/turneringKoe');
 const { historikSide } = require('../config/historikSide');
 const demo = require('../config/demo');
 
@@ -326,7 +327,7 @@ async function getMatchesForTournament(tournamentId) {
         `SELECT id, match_order, label, planned_time, doubles, source_match_id,
                 side1_player1, side1_player2, side2_player1, side2_player2,
                 court_number, status, winner_team, set_scores, created_at,
-                started_at, finished_at
+                started_at, finished_at, naeste_bane, ts_tastet, kaldt_op, skjult, stream
          FROM tournament_matches
          WHERE tournament_id = ?
          ORDER BY planned_time IS NULL, planned_time, match_order ASC`,
@@ -344,12 +345,14 @@ function nyKampRaekke(tournamentId, matchOrder, m, kilde) {
         sql: `INSERT INTO tournament_matches
               (tournament_id, match_order, label, planned_time, doubles, source_match_id,
                side1_player1, side1_player2, side2_player1, side2_player2,
-               status, winner_team, set_scores, finished_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${res ? 'CURRENT_TIMESTAMP' : 'NULL'})`,
+               status, winner_team, set_scores, ts_tastet, finished_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${res ? 'CURRENT_TIMESTAMP' : 'NULL'})`,
         params: [
             tournamentId, matchOrder, m.label || null, planlagt(m), m.doubles ? 1 : 0, kilde,
             s1[0], s1[1], s2[0], s2[1],
-            res ? 'finished' : 'pending', res ? res.winner_team : null, res ? res.set_scores : null
+            res ? 'finished' : 'pending', res ? res.winner_team : null, res ? res.set_scores : null,
+            // Resultatet kommer fra Tournament Software — det skal ikke tastes ind dér
+            res ? 1 : 0
         ]
     };
 }
@@ -462,9 +465,18 @@ router.get('/court/:courtNumber', async (req, res, next) => {
              ORDER BY t.created_at DESC LIMIT 1`,
             [bane]
         );
-        if (!m) return res.json({ tournament: null });
+        // Næste kamp i kø til banen — tabletten viser den på "Kamp vundet"
+        // (Start næste kamp). Kun navne og række.
+        let naeste = null;
+        try {
+            const k = await require('../config/turneringKoe').kampIKoe(bane);
+            if (k) naeste = { id: k.id, label: k.label, doubles: !!k.doubles,
+                side1: [k.side1_player1, k.side1_player2].filter(Boolean),
+                side2: [k.side2_player1, k.side2_player2].filter(Boolean) };
+        } catch (e) { /* kolonnen findes først efter migration 059 */ }
+        if (!m) return res.json({ tournament: null, naeste });
         const { tournament_id, tournament_name, ...kamp } = m;
-        res.json({ tournament: { id: tournament_id, name: tournament_name, matches: [kamp] } });
+        res.json({ tournament: { id: tournament_id, name: tournament_name, matches: [kamp] }, naeste });
     } catch (error) {
         next(error);
     }
@@ -832,6 +844,8 @@ async function syncTournamentCore(tournament, { skipClubs = false, idag = null }
                 changes.status = 'finished';
                 changes.winner_team = res.winner_team;
                 changes.set_scores = res.set_scores;
+                // Står allerede i Tournament Software — ikke på listen "Til TS"
+                changes.ts_tastet = 1;
                 afslut = ', finished_at = CURRENT_TIMESTAMP';
             }
         }
@@ -1074,6 +1088,29 @@ router.put('/:id/auto-sync', authMiddleware, requirePage('tournament'), async (r
     }
 });
 
+// PUT /api/tournaments/:id/skjul - skjul (eller vis igen) flere kampe på én gang,
+// fx en hel række, der spilles i en anden hal kun i Tournament Software
+// (migration 059). Body: { ids: [kamp-id, ...], skjult: true|false }. Kun admin.
+// Kampe på en bane eller færdige kampe røres ikke ved skjul.
+router.put('/:id/skjul', authMiddleware, requirePage('tournament'), async (req, res, next) => {
+    try {
+        const ids = Array.isArray(req.body.ids)
+            ? [...new Set(req.body.ids.map(Number).filter(n => Number.isInteger(n) && n > 0))] : [];
+        if (!ids.length || ids.length > 1000) return res.status(400).json({ error: 'Ingen kampe valgt' });
+        const skjul = !!req.body.skjult;
+        const pladser = ids.map(() => '?').join(',');
+        const r = await query(
+            skjul
+                ? `UPDATE tournament_matches SET skjult = TRUE, naeste_bane = NULL, kaldt_op = NULL
+                    WHERE tournament_id = ? AND id IN (${pladser}) AND status = 'pending'`
+                : `UPDATE tournament_matches SET skjult = FALSE WHERE tournament_id = ? AND id IN (${pladser})`,
+            [req.params.id, ...ids]);
+        res.json({ success: true, antal: (r && r.affectedRows) || 0 });
+    } catch (error) {
+        next(error);
+    }
+});
+
 // PUT /api/tournaments/:id/matches/:matchId - Opdater kamp (bruges fra court-siden;
 // i club-mode kræves device/club_admin-token ligesom game-states)
 router.put('/:id/matches/:matchId', requireWriteAuthInClubMode, requirePage('tournament'), ikkeQrSession, async (req, res, next) => {
@@ -1084,6 +1121,17 @@ router.put('/:id/matches/:matchId', requireWriteAuthInClubMode, requirePage('tou
             label, doubles, matchOrder,
             side1Player1, side1Player2, side2Player1, side2Player2
         } = req.body;
+        // Kontrolcenterets felter (migration 059) — kun admin, aldrig en tablet
+        const enhed = turneringEnhed.erEnhed(req);
+        const naesteBane = enhed ? undefined : req.body.naesteBane;
+        const tsTastet = enhed ? undefined : req.body.tsTastet;
+        const kaldtOp = enhed ? undefined : req.body.kaldtOp;
+        const skjult = enhed ? undefined : req.body.skjult;
+        const stream = enhed ? undefined : req.body.stream;
+        if (naesteBane !== undefined && naesteBane !== null
+            && !(Number.isInteger(naesteBane) && naesteBane >= 1 && naesteBane <= 99)) {
+            return res.status(400).json({ error: 'Ugyldig bane' });
+        }
 
         const match = await queryOne(
             `SELECT id, court_number, status, started_at,
@@ -1178,6 +1226,28 @@ router.put('/:id/matches/:matchId', requireWriteAuthInClubMode, requirePage('tou
         if (side1Player2 !== undefined) { fields.push('side1_player2 = ?'); values.push(side1Player2 || null); }
         if (side2Player1 !== undefined) { fields.push('side2_player1 = ?'); values.push(side2Player1 || null); }
         if (side2Player2 !== undefined) { fields.push('side2_player2 = ?'); values.push(side2Player2 || null); }
+        if (tsTastet !== undefined) { fields.push('ts_tastet = ?'); values.push(tsTastet ? 1 : 0); }
+        if (kaldtOp !== undefined) fields.push(kaldtOp ? 'kaldt_op = CURRENT_TIMESTAMP' : 'kaldt_op = NULL');
+        if (stream !== undefined) { fields.push('stream = ?'); values.push(stream ? 1 : 0); }
+        // En skjult kamp afvikles ikke af appen: den står ikke i kø og er ikke kaldt op
+        if (skjult !== undefined) {
+            fields.push('skjult = ?'); values.push(skjult ? 1 : 0);
+            if (skjult) fields.push('naeste_bane = NULL', 'kaldt_op = NULL');
+        }
+
+        // Næste kamp i kø til en bane: kun en ventende kamp, og højst én pr. bane.
+        // Kommer kampen på en bane, eller bliver den færdig (fx W.O.), står den
+        // ikke længere i kø
+        if (naesteBane !== undefined) {
+            const venter = (status === undefined ? match.status : status) === 'pending'
+                && (courtNumber === undefined || courtNumber === null);
+            if (naesteBane !== null && !venter) {
+                return res.status(409).json({ error: 'Kun en kamp, der venter, kan sættes i kø til en bane.' });
+            }
+            fields.push('naeste_bane = ?'); values.push(naesteBane);
+        } else if ((courtNumber !== undefined && courtNumber !== null) || status === 'active' || status === 'finished') {
+            fields.push('naeste_bane = NULL');
+        }
 
         if (fields.length === 0) {
             return res.status(400).json({ error: 'Ingen felter at opdatere' });
@@ -1193,10 +1263,33 @@ router.put('/:id/matches/:matchId', requireWriteAuthInClubMode, requirePage('tou
             && match.status === 'active' && match.court_number != null
             && Number(match.court_number) === Number(rydBane);
 
+        // Højst én kamp i kø pr. bane: en anden kamp i køen til banen må vente igen
+        if (naesteBane !== undefined && naesteBane !== null) {
+            await query('UPDATE tournament_matches SET naeste_bane = NULL WHERE naeste_bane = ? AND id != ?',
+                [naesteBane, matchId]);
+        }
+
         values.push(matchId);
         await query(`UPDATE tournament_matches SET ${fields.join(', ')} WHERE id = ?`, values);
 
-        if (rydNu) await rydBaneEfterResultat(match.court_number, req);
+        if (rydNu) {
+            await rydBaneEfterResultat(match.court_number, req);
+            await saetNaesteKampPaa(match.court_number, req);
+        }
+        // I kø til en ledig bane: kampen kommer på med det samme
+        if (naesteBane !== undefined && naesteBane !== null) {
+            await saetNaesteKampPaa(naesteBane, req);
+            publishGameStateChange(req, naesteBane, 'assignment');
+        }
+        // Streamen slået fra, mens kampen spilles: det sendte slettes på YouTube,
+        // som når en delkamp stoppes — ingen halve kampe (migration 056)
+        if (stream === false && match.status === 'active' && match.court_number != null) {
+            try {
+                await query(`UPDATE court_streams SET yt_slet = 1
+                              WHERE court_number = ? AND yt_broadcast_id IS NOT NULL AND yt_delkamp = ?`,
+                    [match.court_number, -Number(matchId)]);
+            } catch (e) { /* livestream-tabellerne mangler */ }
+        }
 
         // Poke SSE-lyttere for beroerte baner — baade den kampen kom fra
         // (frigivelse/flytning) og den den lander paa

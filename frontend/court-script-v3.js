@@ -956,6 +956,13 @@ function kampVundet(vinder) {
     const loserNames = formatPlayerNames(loser.name, loser.name2);
     // Fang FOR saveMatchResult, fordi den synkront nuller de globale assigned-vars.
     const isReportedMatch = !!(assignedHoldkampGameId || assignedTournamentMatchId);
+    // "Fortryd sidste point" i 7 sek. efter matchbolden: kampens binding skal
+    // kunne sættes tilbage, så det nye resultat meldes ind på samme kamp
+    _fortrydBinding = {
+        gameId: assignedHoldkampGameId, teamMatch: activeTeamMatch,
+        matchId: assignedTournamentMatchId, tournament: activeTournament
+    };
+    _kampSlutInfo = kampSlutInfo();
 
     // Gem øjeblikkeligt (afbryd debounced timer) så oversigt ser matchCompleted=true
     // inden brugeren evt. klikker "Ny Kamp" og nulstiller tilstanden.
@@ -963,8 +970,11 @@ function kampVundet(vinder) {
     const kampGemt = performSave();
 
     // Save match result to database — først når kampslut er gemt (er
-    // tællingen overtaget, må denne enhed ikke melde resultatet ind)
-    saveMatchResult(winnerNames, loserNames, winner.games, loser.games, winnerKey, kampGemt);
+    // tællingen overtaget, må denne enhed ikke melde resultatet ind).
+    // Fortryd venter på den, så tablettens egen indmelding aldrig lander efter,
+    // at serveren har genåbnet kampen
+    _kampSlutIndmelding = saveMatchResult(winnerNames, loserNames, winner.games, loser.games, winnerKey, kampGemt)
+        .catch(e => console.error('Indmelding af resultatet fejlede:', e));
 
     showMatchWonMessage(isReportedMatch);
 }
@@ -2513,6 +2523,8 @@ function showMessage(title, text, buttons = [{ text: 'OK', callback: null, style
     const titleElement = document.getElementById('messageTitle');
     const textElement = document.getElementById('messageText');
     const buttonsContainer = document.getElementById('messageButtons');
+    // Kampslut-skærmen ligger over alt andet — en dialog skal kunne ses
+    skjulKampSlutSkaerm();
 
     titleElement.textContent = title;
     if (options.bodyHtml) {
@@ -2605,6 +2617,7 @@ function showMessage(title, text, buttons = [{ text: 'OK', callback: null, style
 function hideMessage() {
     const overlay = document.getElementById('messageOverlay');
     overlay.style.display = 'none';
+    skjulKampSlutSkaerm();
     _kampSlutVist = false;
 }
 
@@ -2627,6 +2640,205 @@ function escapeMessageHtml(s) {
 // en afsluttet kamp indlæses eller et resultat er tastet på en anden enhed.
 let _kampSlutVist = false;
 let _kampSlutRapporteret = false; // seneste kampslut-dialog var holdkamp/turnering
+
+// ===== Kampslut-skærmen for holdkamp- og turneringskampe =====
+// Før var det en dialog med en tabel og to tekstlinjer, og i double med lange
+// navne røg "Ryd banen (hold 3 sek.)" under skærmkanten (Lyngby-turneringen
+// 2026-11-28). Nu en hel skærm bygget som TV-tavlen: alle højder er faste
+// andele af skærmen, så handlingen altid kan ses. Står der en turneringskamp i
+// kø til banen (admin → Turnering), er handlingen "Start næste kamp". I 7 sek.
+// efter matchbolden kan sidste point fortrydes (Jesper 2026-12-01: muligheden
+// for at snyde skal forsvinde hurtigt) — serveren åbner så kampen igen.
+const FORTRYD_KAMPSLUT_MS = 7000;
+const AUTO_RYD_MS = 5 * 60 * 1000;     // backend/config/banerydning.js AUTO_RYD_EFTER_MIN
+let _fortrydBinding = null;            // kampens binding, som den var ved matchbolden
+let _kampSlutIndmelding = null;        // tablettens egen indmelding (saveMatchResult)
+let _kampSlutInfo = null;              // { raekke } til skærmens top
+let _kampSlutUr = null;                // sekund-uret (nedtællinger)
+let _kampSlutNaeste = null;            // næste kamp i kø til banen (server) eller null
+let _kampSlutNaesteHentet = 0;
+
+// Rækken/holdene til skærmens top — fanges ved matchbolden, før bindingen slippes
+function kampSlutInfo() {
+    if (assignedTournamentMatchId && activeTournament) {
+        const m = (activeTournament.matches || []).find(x => x.id === assignedTournamentMatchId);
+        return { raekke: (m && m.label) || '' };
+    }
+    if (assignedHoldkampGameId && activeTeamMatch) {
+        const g = (activeTeamMatch.games || []).find(x => x.id === assignedHoldkampGameId);
+        const kat = g && window.HoldkampFormater ? HoldkampFormater.kategoriNavn(g.category) : '';
+        return { raekke: [kat, `${activeTeamMatch.team1_name || ''} – ${activeTeamMatch.team2_name || ''}`].filter(Boolean).join(' · ') };
+    }
+    return { raekke: '' };
+}
+
+function mmss(ms) {
+    const s = Math.max(0, Math.ceil(ms / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+// Hold-knap: fyldet vokser i ms, tallet tæller ned (3-2-1); slip = forfra
+function bindHoldKnap(btn, ms, naar) {
+    const fyld = btn.querySelector('.ks-holdknap__fyld');
+    const ur = btn.querySelector('.ks-holdknap__ur');
+    let timer = null, tik = null;
+    const stop = () => {
+        clearTimeout(timer); clearInterval(tik); timer = tik = null;
+        btn.classList.remove('holder');
+        fyld.style.transition = 'width 150ms ease-out';
+        fyld.style.width = '0';
+        ur.textContent = String(Math.round(ms / 1000));
+    };
+    const start = (e) => {
+        if (e.cancelable) e.preventDefault();
+        stop();
+        btn.classList.add('holder');
+        fyld.style.transition = `width ${ms}ms linear`;
+        void fyld.offsetWidth;
+        fyld.style.width = '100%';
+        const t0 = Date.now();
+        tik = setInterval(() => { ur.textContent = String(Math.max(1, Math.ceil((ms - (Date.now() - t0)) / 1000))); }, 100);
+        timer = setTimeout(() => { stop(); naar(); }, ms);
+    };
+    btn.addEventListener('mousedown', start);
+    btn.addEventListener('touchstart', start, { passive: false });
+    for (const ev of ['mouseup', 'mouseleave', 'touchend', 'touchcancel']) btn.addEventListener(ev, stop);
+    btn.addEventListener('contextmenu', e => e.preventDefault());
+}
+
+function holdKnapHtml(tekst, klasse = '') {
+    return `<button type="button" class="ks-holdknap ${klasse}">
+        <span class="ks-holdknap__fyld"></span><span>${escapeMessageHtml(tekst)}</span>
+        <span class="ks-holdknap__ur" aria-hidden="true">3</span></button>`;
+}
+
+function kampSlutHandlingHtml(kanFortryde) {
+    const n = _kampSlutNaeste;
+    const fortryd = kanFortryde
+        ? `<button type="button" class="ks-fortryd" data-ks="fortryd">Fortryd sidste point <span data-ks-fortryd-tid></span></button>` : '';
+    if (n) {
+        const side = (s) => escapeMessageHtml((s || []).join(' / ') || '?');
+        return `<footer class="ks-handling ks-handling--naeste">
+            <div class="ks-naeste">
+                <div class="ks-naeste__top"><span class="ks-naeste__maerke">Næste kamp</span><span class="ks-naeste__raekke">${escapeMessageHtml(n.label || '')}</span></div>
+                <div class="ks-naeste__navne"><i></i><span>${side(n.side1)}</span><i>mod</i><span>${side(n.side2)}</span></div>
+            </div>
+            <div class="ks-handling__hoejre">
+                ${holdKnapHtml('Start næste kamp', 'ks-holdknap--start')}
+                <div class="ks-hint">Hold inde i 3 sek. · Starter automatisk om <b data-ks-auto></b></div>
+                ${fortryd}
+            </div>
+        </footer>`;
+    }
+    return `<footer class="ks-handling">
+        ${holdKnapHtml('Ryd banen')}
+        <div class="ks-hint">Hold knappen inde i 3 sek. · Ryddes automatisk om <b data-ks-auto></b></div>
+        ${fortryd}
+    </footer>`;
+}
+
+// Kan sidste point fortrydes? Kun en talt kamp (ikke et indtastet resultat) med
+// noget at fortryde, og kun i 7 sek. efter matchbolden
+function kampSlutKanFortryde() {
+    const slut = Number(gameState.matchEndTime) || 0;
+    return !gameState.resultOutcome && !!(gameState.history && gameState.history.length)
+        && !!slut && Date.now() - slut < FORTRYD_KAMPSLUT_MS;
+}
+
+function visKampSlutSkaerm(d) {
+    const el = document.getElementById('kampSlutSkaerm');
+    if (!el) return false;
+    const slut = Number(gameState.matchEndTime) || Date.now();
+    const varighed = gameState.matchStartTime && gameState.matchEndTime
+        ? formatDuration(Math.floor((gameState.matchEndTime - gameState.matchStartTime) / 1000)) : '';
+    const titel = d.outcome === 'walkover' ? 'WALKOVER' : d.outcome === 'ended_early' ? 'KAMP AFSLUTTET' : 'KAMP VUNDET';
+    const raekke = (_kampSlutInfo && _kampSlutInfo.raekke) || '';
+    const hold = (navne, vinder, celler, saet) => `
+        <div class="ks-hold${navne.length > 1 ? ' ks-hold--double' : ''} ${vinder ? 'ks-hold--vinder' : 'ks-hold--taber'}">
+            <div class="ks-hold__navne">${navne.map(n => `<div class="ks-navn">${escapeMessageHtml(n)}</div>`).join('')}</div>
+            ${vinder ? '<span class="ks-vinder">Vinder</span>' : ''}
+            <div class="ks-saet">${celler.map(c => `<span class="ks-boks ${c.vandt ? 'won' : 'lost'}">${c.tal}</span>`).join('')}</div>
+            <div class="ks-saettal">${saet}</div>
+        </div>`;
+    const cA = d.setCells.map(c => ({ tal: Number.isFinite(c.scoreA) ? c.scoreA : '', vandt: c.saetVinder === 1 }));
+    const cB = d.setCells.map(c => ({ tal: Number.isFinite(c.scoreB) ? c.scoreB : '', vandt: c.saetVinder === 2 }));
+    el.innerHTML = `
+        <header class="ks-top">
+            <div class="ks-bane">BANE <span>${courtId}</span></div>
+            <div class="ks-titel">${titel}</div>
+            <div class="ks-kamp">${raekke ? `<b>${escapeMessageHtml(raekke)}</b>` : ''}${raekke && varighed ? ' · ' : ''}${escapeMessageHtml(varighed)}</div>
+        </header>
+        <div class="ks-tavle">
+            ${hold(d.sideA, d.sideAWinsMatch, cA, d.sideAGames)}
+            ${hold(d.sideB, !d.sideAWinsMatch, cB, d.sideBGames)}
+        </div>
+        <div class="ks-gemt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Resultatet er gemt og meldt ind</div>
+        <div data-ks-handling>${kampSlutHandlingHtml(kampSlutKanFortryde())}</div>`;
+    el.hidden = false;
+    el.dataset.naeste = _kampSlutNaeste ? String(_kampSlutNaeste.id) : '';
+    bindKampSlutHandling(el);
+
+    clearInterval(_kampSlutUr);
+    const opdater = () => {
+        if (el.hidden) { clearInterval(_kampSlutUr); _kampSlutUr = null; return; }
+        const auto = el.querySelector('[data-ks-auto]');
+        if (auto) auto.textContent = mmss(slut + AUTO_RYD_MS - Date.now());
+        const f = el.querySelector('[data-ks="fortryd"]');
+        if (f) {
+            const tilbage = slut + FORTRYD_KAMPSLUT_MS - Date.now();
+            if (tilbage <= 0 || !kampSlutKanFortryde()) f.remove();
+            else f.querySelector('[data-ks-fortryd-tid]').textContent = `(${Math.ceil(tilbage / 1000)})`;
+        }
+        // Næste kamp i kø: admin kan sætte den i kø, mens skærmen står
+        if (Date.now() - _kampSlutNaesteHentet > 5000) hentKampSlutNaeste(el);
+    };
+    opdater();
+    _kampSlutUr = setInterval(opdater, 250);
+    return true;
+}
+
+function bindKampSlutHandling(el) {
+    const knap = el.querySelector('.ks-holdknap');
+    if (knap) bindHoldKnap(knap, 3000, () => { hideMessage(); performClearCourtNow(); });
+    const f = el.querySelector('[data-ks="fortryd"]');
+    if (f) f.addEventListener('click', fortrydMatchbold);
+}
+
+async function hentKampSlutNaeste(el) {
+    _kampSlutNaesteHentet = Date.now();
+    let naeste = null;
+    try {
+        const svar = await api.request(`/tournaments/court/${encodeURIComponent(courtId)}`);
+        naeste = (svar && svar.naeste) || null;
+    } catch (e) { return; }   // prøv igen om 5 sek.
+    _kampSlutNaeste = naeste;
+    if (el.hidden || el.dataset.naeste === (naeste ? String(naeste.id) : '')) return;
+    el.dataset.naeste = naeste ? String(naeste.id) : '';
+    const h = el.querySelector('[data-ks-handling]');
+    if (h) { h.innerHTML = kampSlutHandlingHtml(!!el.querySelector('[data-ks="fortryd"]')); bindKampSlutHandling(el); }
+}
+
+// "Fortryd sidste point" efter matchbolden: kampens binding sættes tilbage,
+// og først når tablettens egen indmelding er færdig (ellers kunne den lande,
+// efter at serveren har åbnet kampen igen)
+async function fortrydMatchbold() {
+    hideMessage();
+    try { await _kampSlutIndmelding; } catch (e) { /* logget i forvejen */ }
+    const b = _fortrydBinding;
+    if (b && !assignedHoldkampGameId && !assignedTournamentMatchId) {
+        assignedHoldkampGameId = b.gameId; activeTeamMatch = b.teamMatch || activeTeamMatch;
+        assignedTournamentMatchId = b.matchId; activeTournament = b.tournament || activeTournament;
+    }
+    _fortrydBinding = null;
+    await undoLastAction();
+}
+
+function skjulKampSlutSkaerm() {
+    const el = document.getElementById('kampSlutSkaerm');
+    if (el && !el.hidden) { el.hidden = true; el.innerHTML = ''; }
+    clearInterval(_kampSlutUr); _kampSlutUr = null;
+}
+
 function showMatchWonMessage(isReportedMatch = false) {
     releaseWakeLock(); // kampen er afgjort — skærmen må gerne gå i dvale igen
     const history = gameState.setScoresHistory || [];
@@ -2681,6 +2893,18 @@ function showMatchWonMessage(isReportedMatch = false) {
     if (gameState.resultWinner) {
         const vinder = gameState.resultWinner === 1 ? gameState.player1.name : gameState.player2.name;
         sideAWinsMatch = vinder === sideAName;
+    }
+
+    // Holdkamp og turnering: hele skærmen som TV-tavlen (se visKampSlutSkaerm)
+    const navneAf = (n, makker) => (isDoubles && makker && !/^Makker [12]$/.test(makker) ? [n, makker] : [n]);
+    if (isReportedMatch && visKampSlutSkaerm({
+        outcome, setCells, sideAGames, sideBGames, sideAWinsMatch,
+        sideA: navneAf(sideAName, sideAPartner), sideB: navneAf(sideBName, sideBPartner)
+    })) {
+        document.getElementById('messageOverlay').style.display = 'none';
+        _kampSlutRapporteret = true;
+        _kampSlutVist = true;
+        return;
     }
 
     const WIN_GREEN = 'var(--color-win, #4CAF50)';

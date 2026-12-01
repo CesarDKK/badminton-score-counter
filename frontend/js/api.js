@@ -1040,6 +1040,14 @@ class BadmintonAPI {
         });
     }
 
+    /** Skjul (eller vis igen) kampe, der ikke afvikles af appen (fx i en anden hal) */
+    async skjulTurneringskampe(tournamentId, ids, skjult) {
+        return this.request(`/tournaments/${tournamentId}/skjul`, {
+            method: 'PUT',
+            body: JSON.stringify({ ids, skjult: !!skjult })
+        });
+    }
+
     /** Mark a tournament as finished */
     async finishTournament(tournamentId) {
         return this.request(`/tournaments/${tournamentId}/finish`, {

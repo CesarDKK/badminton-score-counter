@@ -16,12 +16,13 @@ const { validerIndtastning, vundneSaet } = require('../config/kampResultat');
 const { varighedTekst } = require('../config/matchTiming');
 const { gemSidsteAfsluttedeKamp } = require('../config/banerydning');
 const { glemFrigivetKamp } = require('../config/frigivneKampe');
+const { saetNaesteKampPaa } = require('../config/turneringKoe');
 // Kun én tæller ad gangen pr. bane (se taeller/ejerskab.js og migration 031)
 const ejerskab = require('../taeller/ejerskab');
 // Klubbens tablets' batteri til admin (kun faste bane-adgangslinks, se taeller/batteri.js)
 const batteri = require('../taeller/batteri');
 // Afgjorte holdkamp-/turneringskampe meldes ind af serveren
-const { meldAfgjortKamp } = require('../taeller/resultatMelding');
+const { meldAfgjortKamp, genaabnAfgjortKamp } = require('../taeller/resultatMelding');
 // TV'ets LIVE-mærke: sender banens TV-PC kameraet lige nu?
 const { senderBane } = require('../screens/livestream');
 
@@ -795,6 +796,13 @@ async function gemTilstand(req, courtId, body, { skipAutoActive = false, tryk = 
             try { await meldAfgjortKamp(req, courtId, frisk, { kunHoldkamp: erQrSession(req.user) }); }
             catch (e) { console.error('Indmelding af kampresultat fejlede:', e.message); }
         }
+        // Matchbolden er fortrudt (samme kamp spiller videre): kampen, der lige
+        // blev meldt ind fra banen, står i gang igen (tablettens "Fortryd sidste
+        // point" i 7 sekunder efter kampslut)
+        if (!matchCompleted && varAfsluttet && !isReset) {
+            try { await genaabnAfgjortKamp(req, courtId, existing, { kunHoldkamp: erQrSession(req.user) }); }
+            catch (e) { console.error('Genåbning af kampen fejlede:', e.message); }
+        }
     }
 
     // Auto-update court active status based on activity (unless skipped by admin)
@@ -1147,6 +1155,13 @@ router.delete('/:courtId', requireWriteAuthInClubMode, kunEgenBane('courtId'), q
         try { await invalidateCourtTokens(parseInt(courtId, 10)); } catch (e) { console.error('Token invalidation failed:', e); }
 
         publishGameStateChange(req, courtId, 'reset');
+
+        // Kampen var færdig: står der en turneringskamp i kø til banen, kommer den
+        // på nu (tablettens "Start næste kamp", admins "Frigiv banen"). En kamp,
+        // der afbrydes (Nulstil midt i kampen), sætter ikke køen i gang
+        if (existing && existing.match_completed && !erQrSession(req.user)) {
+            await saetNaesteKampPaa(parseInt(courtId, 10), req);
+        }
 
         res.json({ success: true });
     } catch (error) {

@@ -848,10 +848,9 @@ function travleSpillere(m, iGang, egenBane = null) {
     return ud;
 }
 
-// ---- Tildel bane direkte fra turneringslisten (som "Tildel bane" i holdkampen) ----
+// ---- Tildel bane direkte fra turneringen (kontrolcenteret, admin-turnering.js) ----
 let turneringBaneAntal = null;              // klubbens antal baner (nulstilles ved 'settings')
 let turneringOptagneBaner = new Map();      // bane → { match } (turneringskamp) eller { spilles: true }
-const turneringBaneValg = new Map();        // kamp-id → valgt bane; overlever genoptegningen hvert 3. sekund
 
 // Baner med en turneringskamp i gang, eller hvor der tælles på tabletten lige nu
 function optagneBaner(tournaments, gameStates) {
@@ -869,35 +868,13 @@ function optagneBaner(tournaments, gameStates) {
     return optaget;
 }
 
-function turneringBaneVaelger(tournamentId, m) {
-    if (!turneringBaneAntal) return '';
-    const valgt = String(turneringBaneValg.get(m.id) || '');
-    const baner = Array.from({ length: turneringBaneAntal }, (_, i) => {
-        const n = i + 1;
-        const iBrug = turneringOptagneBaner.has(n);
-        return `<option value="${n}" ${String(n) === valgt ? 'selected' : ''}>Bane ${n}${iBrug ? ' · i brug' : ''}</option>`;
-    }).join('');
-    return `<span class="kamp-linje__bane">
-            <select id="tBane_${m.id}" class="admin-input admin-input--sm turnering-bane-valg" aria-label="Bane"
-                onchange="turneringBaneValg.set(${m.id}, this.value)">
-                <option value="">Bane…</option>${baner}
-            </select>
-            <button onclick="tildelTurneringskampBane(${tournamentId}, ${m.id})" class="btn-primary btn-sm">Sæt på bane</button>
-        </span>`;
-}
-
 // Samme vej som bane-dialogen: tildel kampen (serveren afviser, hvis der
 // spilles på banen), og skriv navnene på banen, så baneoversigten viser dem
 // med det samme — tabletten henter selv kampen.
-async function tildelTurneringskampBane(tournamentId, matchId) {
+async function tildelTurneringskampBane(tournamentId, matchId, bane) {
     const t = sidsteTurneringer.find(x => x.id === tournamentId);
     const m = t && (t.matches || []).find(x => x.id === matchId);
-    if (!m) return;
-    const bane = parseInt(document.getElementById(`tBane_${matchId}`)?.value, 10);
-    if (!bane) {
-        showMessage('Vælg bane', 'Vælg hvilken bane kampen skal spilles på.');
-        return;
-    }
+    if (!m || !bane) return;
 
     const advarsler = [];
     const paaBanen = turneringOptagneBaner.get(bane);
@@ -927,7 +904,6 @@ async function tildelTurneringskampBane(tournamentId, matchId) {
         showMessage('Fejl', baneAfvistTekst(error) || 'Kampen kunne ikke sættes på banen. Prøv igen.');
         return;
     }
-    turneringBaneValg.delete(matchId);
 
     try {
         await api.updateCourt(bane, { isActive: true, isDoubles: !!m.doubles });
@@ -6368,6 +6344,7 @@ async function showTournament() {
 }
 
 function stopTournamentRefresh() {
+    kcFuld(false);                  // kontrolcenterets fulde bredde gælder kun Turnering-siden
     if (tournamentRefreshTimer) {
         stopInterval(tournamentRefreshTimer);
         tournamentRefreshTimer = null;
@@ -6385,6 +6362,9 @@ async function loadActiveTournaments() {
             try { turneringBaneAntal = (await api.getSettings()).courtCount || 0; } catch (e) { /* prøv igen næste gang */ }
         }
         turneringOptagneBaner = optagneBaner(tournaments, gameStates);
+        // Kontrolcenterets banetavle (admin-turnering.js)
+        kcGameStates = gameStates || [];
+        if (tournaments && tournaments.length) await kcHentKamera();
 
         const createForm = document.getElementById('createTournamentForm');
         const tsImportForm = document.getElementById('tsImportForm');
@@ -6402,12 +6382,11 @@ async function loadActiveTournaments() {
 
         // Skjul blocker hvis tilstanden er normal igen
         renderTournamentBlocker(null);
-        if (createForm) {
-            createForm.style.display = activeTeamMatch ? 'none' : 'block';
-        }
-        if (tsImportForm) {
-            tsImportForm.style.display = activeTeamMatch ? 'none' : 'block';
-        }
+        // Med en turnering i gang fylder kontrolcenteret skærmen — "Opret" og
+        // "Importér" vises kun, når admin beder om dem (⋯ i kontrolcenteret)
+        const visOpret = !activeTeamMatch && (!(tournaments && tournaments.length) || kcOpretAaben);
+        if (createForm) createForm.style.display = visOpret ? 'block' : 'none';
+        if (tsImportForm) tsImportForm.style.display = visOpret ? 'block' : 'none';
 
         // Spring re-render over hvis brugeren skriver i et input i turnerings-sektionen.
         // Vigtigt: tjek KUN for input/textarea — ellers blokerer et fokuseret button
@@ -6684,6 +6663,7 @@ function renderTournaments(tournaments) {
     if (!container) return;
 
     if (!tournaments || tournaments.length === 0) {
+        kcFuld(false);
         container.innerHTML = '<p class="tom-tekst">Ingen aktive turneringer. Opret en ovenfor for at komme i gang.</p>';
         return;
     }
@@ -6694,8 +6674,11 @@ function renderTournaments(tournaments) {
     const fokusId = fokus && fokus.classList && fokus.classList.contains('turnering-filter__soeg') ? fokus.id : null;
     const markoer = fokusId ? [fokus.selectionStart, fokus.selectionEnd] : null;
 
+    // Kontrolcenteret (admin-turnering.js): tegnes kun om, når noget er ændret,
+    // og ikke mens en menu er åben — så er der heller intet at binde igen
     const iGang = spillereIGang(tournaments);
-    container.innerHTML = tournaments.map(t => renderTournamentBlock(t, iGang)).join('');
+    kcFuld(true);
+    if (!kcTegn(container, tournaments, iGang)) return;
 
     if (fokusId) {
         const el = document.getElementById(fokusId);
@@ -6729,26 +6712,6 @@ function renderTournaments(tournaments) {
         const autoSyncCheck = document.getElementById(`t${t.id}_autoSync`);
         if (autoSyncCheck) {
             autoSyncCheck.addEventListener('change', () => toggleTournamentAutoSync(t.id, autoSyncCheck));
-        }
-
-        // Filtrene over kamplisten (søg, række, status)
-        const filter = turneringFilterFor(t.id);
-        const soegEl = document.getElementById(`t${t.id}_filterSoeg`);
-        if (soegEl) {
-            let ventTimer = null;
-            soegEl.addEventListener('input', () => {
-                filter.soeg = soegEl.value;
-                clearTimeout(ventTimer);
-                ventTimer = setTimeout(() => renderTournaments(sidsteTurneringer), 200);
-            });
-        }
-        for (const [felt, noegle] of [['filterRaekke', 'raekke'], ['filterStatus', 'status']]) {
-            const el = document.getElementById(`t${t.id}_${felt}`);
-            if (el) el.addEventListener('change', () => {
-                filter[noegle] = el.value;
-                el.blur();
-                renderTournaments(sidsteTurneringer);
-            });
         }
 
         const finishBtn = document.getElementById(`t${t.id}_finishBtn`);
@@ -6814,207 +6777,6 @@ function renderTournaments(tournaments) {
             toggleTournamentDoublesUI(t.id);
         }
     });
-}
-
-// Filtre pr. turnering over kamplisten. Overlever genoptegningen hvert 3. sek.
-// Standard: kun kampe, der ikke er færdige — med 200-300 kampe drukner de
-// næste ellers i de spillede.
-const turneringFiltre = new Map();
-function turneringFilterFor(id) {
-    if (!turneringFiltre.has(id)) turneringFiltre.set(id, { soeg: '', raekke: '', status: 'aktuelle' });
-    return turneringFiltre.get(id);
-}
-
-const TURNERING_STATUS_FILTRE = [
-    ['aktuelle', 'Ikke færdige'],
-    ['pending', 'Afventer'],
-    ['active', 'I gang'],
-    ['finished', 'Færdige'],
-    ['alle', 'Alle kampe'],
-];
-
-function turneringFilterHtml(t, filter, vist) {
-    const matches = t.matches || [];
-    const raekker = [...new Set(matches.map(m => turneringRaekke(m.label)).filter(Boolean))]
-        .sort((a, b) => a.localeCompare(b, 'da', { numeric: true }));
-    const faerdige = matches.filter(m => m.status === 'finished').length;
-    return `
-        <div class="raekke luft-under-12">
-            <input type="search" id="t${t.id}_filterSoeg" class="admin-input admin-input--sm turnering-filter__soeg"
-                placeholder="Søg spiller eller række" value="${escapeHtml(filter.soeg)}" autocomplete="off" style="flex:1; min-width:180px;">
-            ${raekker.length > 1 ? `<select id="t${t.id}_filterRaekke" class="admin-input admin-input--sm" style="width:auto;">
-                <option value="">Alle rækker</option>
-                ${raekker.map(r => `<option value="${escapeHtml(r)}" ${r === filter.raekke ? 'selected' : ''}>${escapeHtml(r)}</option>`).join('')}
-            </select>` : ''}
-            <select id="t${t.id}_filterStatus" class="admin-input admin-input--sm" style="width:auto;">
-                ${TURNERING_STATUS_FILTRE.map(([v, tekst]) => `<option value="${v}" ${v === filter.status ? 'selected' : ''}>${tekst}</option>`).join('')}
-            </select>
-            <span class="tekst-daempet tekst-mindre">${vist} af ${matches.length} kampe${filter.status === 'aktuelle' && faerdige ? ` · ${faerdige} færdige skjult` : ''}</span>
-        </div>`;
-}
-
-function renderTournamentBlock(t, iGang = new Map()) {
-    const matches = t.matches || [];
-    const filter = turneringFilterFor(t.id);
-    const medFilter = matches.length > 10;
-    const viste = !medFilter ? matches : matches.filter(m => {
-        if (filter.status === 'aktuelle' ? m.status === 'finished' : (filter.status !== 'alle' && m.status !== filter.status)) return false;
-        if (filter.raekke && turneringRaekke(m.label) !== filter.raekke) return false;
-        return turneringMatcher(filter.soeg, `${m.label || ''} ${turneringSide(m, 1)} ${turneringSide(m, 2)}`);
-    });
-    // Ved mange kampe: filtrene over listen
-    const filterHtml = medFilter ? turneringFilterHtml(t, filter, viste.length) : '';
-    const matchesHtml = matches.length === 0
-        ? '<p class="tom-tekst luft-under-8">Ingen kampe endnu — tilføj nedenfor.</p>'
-        : (viste.length === 0
-            ? '<p class="tom-tekst luft-under-8">Ingen kampe passer til filteret.</p>'
-            : viste.map(m => renderTournamentMatchRow(t.id, m, iGang)).join(''));
-
-    return `
-        <div class="turnering-kort" data-tournament-id="${t.id}">
-            <div class="turnering-kort__hoved">
-                <h3 class="turnering-kort__navn">${escapeHtml(t.name)}${Array.isArray(t.source_locations) && t.source_locations.length
-                    ? ` <span class="tekst-daempet tekst-mindre">— ${escapeHtml(t.source_locations.join(', '))}</span>` : ''}</h3>
-                <div class="raekke">
-                    ${t.source_tournament_id ? `<label class="afkrydsning tekst-mindre">
-                        <input type="checkbox" id="t${t.id}_autoSync" ${t.auto_sync ? 'checked' : ''} class="afkrydsning-boks">
-                        Auto-opdater hvert 2. minut
-                    </label>
-                    <button id="t${t.id}_syncBtn" class="btn-primary btn-sm">↻ Opdater fra Tournament Software</button>` : ''}
-                    <button id="t${t.id}_finishBtn" class="btn-secondary btn-sm">Afslut turnering</button>
-                    <button id="t${t.id}_deleteBtn" class="btn-danger btn-sm">Slet</button>
-                    ${autoSyncStatusHtml(t)}
-                </div>
-            </div>
-
-            ${filterHtml}
-            <div class="luft-under-18">
-                ${matchesHtml}
-            </div>
-
-            <div data-tournament-add-form="${t.id}" class="tilfoej-boks">
-                <h4 class="tilfoej-boks__titel">Tilføj kamp</h4>
-
-                <div class="gitter-felt-tjek">
-                    <input type="text" id="t${t.id}_label" placeholder="Label (valgfri) – fx 'U13 HS pulje A'" class="admin-input admin-input--sm">
-                    <label class="afkrydsning">
-                        <input type="checkbox" id="t${t.id}_doubles" class="afkrydsning-boks">
-                        Double
-                    </label>
-                </div>
-
-                <div class="gitter-2 luft-under-10">
-                    <div>
-                        <label class="felt-etiket">Side 1 – spiller 1</label>
-                        <input type="text" id="t${t.id}_side1p1" placeholder="Spillernavn" class="admin-input admin-input--sm">
-                    </div>
-                    <div>
-                        <label class="felt-etiket">Side 2 – spiller 1</label>
-                        <input type="text" id="t${t.id}_side2p1" placeholder="Spillernavn" class="admin-input admin-input--sm">
-                    </div>
-                    <div id="t${t.id}_side1p2_wrap" style="display:none;">
-                        <label class="felt-etiket">Side 1 – makker</label>
-                        <input type="text" id="t${t.id}_side1p2" placeholder="Makker" class="admin-input admin-input--sm">
-                    </div>
-                    <div id="t${t.id}_side2p2_wrap" style="display:none;">
-                        <label class="felt-etiket">Side 2 – makker</label>
-                        <input type="text" id="t${t.id}_side2p2" placeholder="Makker" class="admin-input admin-input--sm">
-                    </div>
-                </div>
-
-                <button id="t${t.id}_addBtn" class="btn-primary btn-block">+ Tilføj Kamp</button>
-            </div>
-        </div>
-    `;
-}
-
-function renderTournamentMatchRow(tournamentId, m, iGang = new Map()) {
-    // Hvis denne kamp er i edit-mode, render formularen i stedet for view-rækken
-    if (editingTournamentMatchIds.has(m.id)) {
-        return renderTournamentMatchEditForm(tournamentId, m);
-    }
-
-    const side1 = m.doubles
-        ? `${m.side1_player1 || '?'}${m.side1_player2 ? ' & ' + m.side1_player2 : ''}`
-        : (m.side1_player1 || '?');
-    const side2 = m.doubles
-        ? `${m.side2_player1 || '?'}${m.side2_player2 ? ' & ' + m.side2_player2 : ''}`
-        : (m.side2_player1 || '?');
-
-    // Navne med mærke-knap til at sætte spillerens klub-logo (gemmes pr. navn)
-    const side1Html = m.doubles
-        ? `${escapeHtml(m.side1_player1 || '?')}${tPlayerLogoBtn(m.side1_player1)}${m.side1_player2 ? ' &amp; ' + escapeHtml(m.side1_player2) + tPlayerLogoBtn(m.side1_player2) : ''}`
-        : `${escapeHtml(m.side1_player1 || '?')}${tPlayerLogoBtn(m.side1_player1)}`;
-    const side2Html = m.doubles
-        ? `${escapeHtml(m.side2_player1 || '?')}${tPlayerLogoBtn(m.side2_player1)}${m.side2_player2 ? ' &amp; ' + escapeHtml(m.side2_player2) + tPlayerLogoBtn(m.side2_player2) : ''}`
-        : `${escapeHtml(m.side2_player1 || '?')}${tPlayerLogoBtn(m.side2_player1)}`;
-
-    let statusBadge = '';
-    let courtInfo = '';
-    if (m.status === 'pending') {
-        // Banevælgeren står i stedet for "Afventer" (falder tilbage, hvis antal baner ikke er hentet)
-        statusBadge = turneringBaneVaelger(tournamentId, m) || '<span class="maerke maerke--afventer">Afventer</span>';
-    } else if (m.status === 'active') {
-        statusBadge = `<span class="maerke maerke--igang">I gang – Bane ${m.court_number ?? '?'}</span>`;
-    } else if (m.status === 'finished') {
-        const winnerLabel = m.winner_team === 1 ? side1 : (m.winner_team === 2 ? side2 : '?');
-        statusBadge = `<span class="maerke maerke--vundet">✓ ${escapeHtml(winnerLabel)} vandt</span>`;
-        if (m.set_scores) {
-            // Orienter sættene til side1 (venstre i "side1 vs side2"-rækken ovenfor).
-            // Raw-strengen har navnene som de stod på banen pr sæt — efter sideskift
-            // i 2./3. sæt flipper de rundt og man kan ikke se hvem der fik hvad.
-            const side1Key = m.doubles && m.side1_player2
-                ? `${m.side1_player1 || ''} / ${m.side1_player2}`
-                : (m.side1_player1 || '');
-            const nums = m.set_scores === 'W.O.' ? [] : orientHistorySetScoreNumbers(m.set_scores, side1Key);
-            const scoreText = nums.length ? nums.join(' · ') : m.set_scores;
-            courtInfo = `<div class="tekst-daempet tekst-lille">${escapeHtml(scoreText)}</div>`;
-        }
-    }
-
-    const tid = turneringTid(m.planned_time);
-    const labelHtml = (tid ? `<span class="maerke maerke--neutral luft-hoejre">${escapeHtml(tid)}</span>` : '')
-        + (m.label ? `<span class="tekst-daempet tekst-mindre luft-hoejre">${escapeHtml(m.label)}</span>` : '');
-
-    // En ventende kamp, hvor en af spillerne lige nu spiller på en bane
-    if (m.status === 'pending') {
-        const travle = travleSpillere(m, iGang);
-        if (travle.length) {
-            courtInfo = `<div class="tekst-advarsel tekst-lille">⚠ Spiller lige nu: ${escapeHtml(travle.join(', '))}</div>`;
-        }
-    }
-
-    // Rediger tillades for pending + active (sync-loop pusher navne videre til banen),
-    // men ikke for finished — der ville editet kun forvirre.
-    const canEdit = m.status !== 'finished';
-    const canDelete = m.status !== 'active';
-    const editBtn = canEdit
-        ? `<button onclick="startEditTournamentMatch(${tournamentId}, ${m.id})" class="btn-secondary btn-sm">Rediger</button>`
-        : '';
-    const deleteBtn = canDelete
-        ? `<button onclick="confirmDeleteTournamentMatch(${tournamentId}, ${m.id})" class="btn-danger btn-sm">Slet</button>`
-        : '';
-    // Manuelt resultat — fx baner uden tæller, eller et forkert resultat fra banen
-    const resultatAaben = turneringResultatAaben.get(m.id) === 'turnering';
-    const resultatBtn = `<button onclick="toggleTurneringResultat(${m.id})" class="btn-secondary btn-sm${resultatAaben ? ' er-valgt' : ''}">${m.status === 'finished' ? 'Ret resultat' : 'Resultat'}</button>`;
-
-    return `
-        <div class="kamp-linje">
-            <div class="kamp-linje__info">
-                <div class="tekst-primaer">
-                    ${labelHtml}<strong>${side1Html}</strong> <span class="tekst-daempet">vs</span> <strong>${side2Html}</strong>
-                </div>
-                ${courtInfo}
-            </div>
-            <div class="raekke">
-                ${statusBadge}
-                ${resultatBtn}
-                ${editBtn}
-                ${deleteBtn}
-            </div>
-        </div>
-        ${resultatAaben ? renderTurneringResultatForm(tournamentId, m) : ''}
-    `;
 }
 
 function renderTournamentMatchEditForm(tournamentId, m) {
@@ -7089,6 +6851,7 @@ async function addTournamentMatchFromForm(tournamentId) {
             label, doubles, side1Player1, side1Player2, side2Player1, side2Player2
         });
         tournamentDraftState.delete(String(tournamentId));
+        kcEfterTilfoej(tournamentId);        // kontrolcenterets dialog lukker
         await loadActiveTournaments();
     } catch (err) {
         showMessage('Fejl', 'Kunne ikke tilføje kamp: ' + (err.message || err));

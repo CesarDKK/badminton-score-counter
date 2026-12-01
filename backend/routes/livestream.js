@@ -77,9 +77,13 @@ async function ytTitelFor(req, bane, b) {
           WHERE g.court_number = ? AND tm.status = 'active' ORDER BY g.status = 'active' DESC, g.started_at DESC LIMIT 1`,
         [bane]);
     const klubnavn = (await klubLogoData(req).catch(() => ({}))).klubnavn || null;
+    // En turneringskamp (delkamp = -kampens id): rækken og runden, ikke navnene
+    const tk = b.grund === 'turneringskamp' && b.delkamp != null
+        ? await queryOne('SELECT label FROM tournament_matches WHERE id = ?', [-Number(b.delkamp)]) : null;
     return {
         titel: ls.ytTitel({ grund: b.grund, bane, hold: hk && [hk.team1_name, hk.team2_name],
-            delkamp: hk && hk.category ? ls.delkampNavn(hk.category, Number(hk.nr)) : null, klubnavn }),
+            delkamp: hk && hk.category ? ls.delkampNavn(hk.category, Number(hk.nr)) : null,
+            raekke: tk && tk.label, klubnavn }),
         beskrivelse: ls.ytBeskrivelse(klubnavn)
     };
 }
@@ -355,6 +359,16 @@ async function sletDelkampVedStop(bane, h) {
     return ls.sletVedStop(o, { delkamp: h.delkamp, faerdig: h.delkampFaerdig || await banensKampAfgjort(bane) });
 }
 
+// Turneringskampen i gang på banen, der skal streames (migration 059), eller null
+async function streamTurneringskamp(bane) {
+    try {
+        return await queryOne(
+            `SELECT m.id FROM tournament_matches m JOIN tournaments t ON t.id = m.tournament_id
+              WHERE t.status = 'active' AND m.court_number = ? AND m.status = 'active' AND m.stream = TRUE
+              LIMIT 1`, [bane]);
+    } catch (e) { return null; }   // før migration 059
+}
+
 // Skal banen sende lige nu (ls.beslutning) — og det, beslutningen bygger på.
 // Bruges af PC'ens forespørgsel (POST /pc) og af vagten over udsendelserne
 // (ytVagt), så de to aldrig dømmer forskelligt. court: null, når banen ikke
@@ -367,6 +381,7 @@ async function banensBeslutning(bane, { senderNu, indst, youtube: ytOk, nu = Dat
     const planner = await plannerPaaBane(bane);
     const b = court
         ? ls.beslutning({ opsaetning, gs, sidste, planner, holdkamp: await holdkampPaaBane(bane),
+            turneringskamp: await streamTurneringskamp(bane),
             senderNu, efterMs: indst.efterMin * 60 * 1000, youtube: ytOk, nu })
         : { send: false, grund: 'ingen-bane' };
     return { court, opsaetning, gs, sidste, b };

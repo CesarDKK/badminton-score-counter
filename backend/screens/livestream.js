@@ -292,7 +292,7 @@ function holdkampNu(h, nu = Date.now()) {
 // Returnerer { send, grund, kilde } — kilde: hvis kamp der står i billedet
 // ('gs', 'sidste' eller null). vaelg: tablettens "klar" bliver til kampen på
 // banen; glem: den valgte kamp er forbi, så den næste ikke sendes.
-function beslutning({ opsaetning, gs, sidste, planner, holdkamp = null, senderNu = false,
+function beslutning({ opsaetning, gs, sidste, planner, holdkamp = null, turneringskamp = null, senderNu = false,
     efterMs = EFTER_MS, youtube = false, nu = Date.now() }) {
     if (!opsaetning || !opsaetning.enabled) return { send: false, grund: 'slaaet-fra' };
     if (!opsaetning.stream_key && !youtube) return { send: false, grund: 'mangler-noegle' };
@@ -326,6 +326,13 @@ function beslutning({ opsaetning, gs, sidste, planner, holdkamp = null, senderNu
     // — ytStyr afslutter udsendelsen og opretter en ny, når den skifter.
     if (hk.koerer && !hkGrund && k.tilstand === 'kamp') {
         return { send: true, grund: 'holdkamp', kilde: 'gs', delkamp: holdkamp.delkamp ?? null };
+    }
+    // En turneringskamp, der skal streames (tournament_matches.stream, migration
+    // 059: begge spillere — og forældre til spillere under 18 — har sagt ja):
+    // mens den spilles, som en delkamp. Én video pr. kamp: delkamp er kampens id
+    // med minus foran, så den aldrig forveksles med en delkamps id (yt_delkamp)
+    if (turneringskamp && turneringskamp.id && k.tilstand === 'kamp' && !hk.koerer) {
+        return { send: true, grund: 'turneringskamp', kilde: 'gs', delkamp: -Number(turneringskamp.id) };
     }
     // Stoppet for denne kamp: heller ikke minutterne efter, den er afgjort
     if (hkGrund === 'holdkamp-sprunget-over' && !s) return { send: false, grund: hkGrund };
@@ -904,11 +911,15 @@ const datoTekst = (nu = Date.now()) => new Intl.DateTimeFormat('da-DK',
 // den er gammel. Navnene står stadig i scoreboardet i billedet og på /live.
 // delkamp: delkampens navn ("HD1", se delkampNavn) — først, så kampene er
 // lette at finde i kanalens liste bagefter (én video pr. delkamp, migration 056)
-function ytTitel({ grund, bane, hold = null, delkamp = null, klubnavn = null, nu = Date.now() }) {
+// raekke: en turneringskamps række og runde ("U13 A HS — Semifinale") — heller
+// ikke her spillernes navne
+function ytTitel({ grund, bane, hold = null, delkamp = null, raekke = null, klubnavn = null, nu = Date.now() }) {
     const ren = (s) => tekst(s, 100).replace(/[<>]/g, '');
     let titel;
     if (grund === 'holdkamp' && hold && hold[0] && hold[1]) {
         titel = `${delkamp ? `${ren(delkamp)}: ` : ''}${ren(hold[0])} – ${ren(hold[1])} (bane ${bane}, ${datoTekst(nu)})`;
+    } else if (grund === 'turneringskamp' && raekke) {
+        titel = `${ren(raekke)}${klubnavn ? ` – ${ren(klubnavn)}` : ''} (bane ${bane}, ${datoTekst(nu)})`;
     } else titel = `${klubnavn ? `${ren(klubnavn)} – ` : ''}Bane ${bane} (${datoTekst(nu)})`;
     return titel.length > 100 ? titel.slice(0, 99) + '…' : titel;
 }

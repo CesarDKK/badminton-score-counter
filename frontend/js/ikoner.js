@@ -26,7 +26,16 @@
         maerke:    'M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9zM7.5 8.5h.01',
         batteri:   'M4 7h13a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM22 11v2',
         lyn:       'M13 2 4 14h7l-1 8 9-12h-7z',
-        bold:      'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 7l4 3-1.5 4.5h-5L8 10zM12 7V2M16 10l5-1.5M14.5 14.5l3 4M9.5 14.5l-3 4M8 10 3 8.5'
+        bold:      'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 7l4 3-1.5 4.5h-5L8 10zM12 7V2M16 10l5-1.5M14.5 14.5l3 4M9.5 14.5l-3 4M8 10 3 8.5',
+        // Turneringens kontrolcenter (2026-12)
+        prikker:   'M5 12h.01M12 12h.01M19 12h.01',
+        kryds:     'M6 6l12 12M18 6 6 18',
+        flueben:   'M5 12.5l4.5 4.5L19 7.5',
+        pilned:    'M6 9l6 6 6-6',
+        plus:      'M12 5v14M5 12h14',
+        opdater:   'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
+        raab:      'M4 10v4h3l8 5V5l-8 5zM18.5 9a4 4 0 0 1 0 6',
+        kamera:    'M3 8h4l2-3h6l2 3h4v12H3zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z'
     };
 
     // størrelse i em, så ikonet følger den omgivende tekst
