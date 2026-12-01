@@ -177,4 +177,65 @@ async function meldAfgjortKamp(req, courtNumber, gs, opts = {}) {
     return null;
 }
 
-module.exports = { meldAfgjortKamp, resultatFraBane, saetTekst, holdPaaPlads, holdkampNavne, startetFoerTildeling };
+// Så længe efter kampslut kan en fortrudt matchbold åbne kampen igen. Tabletten
+// viser "Fortryd sidste point" i 7 sekunder (Jesper 2026-12-01: muligheden for
+// at snyde skal forsvinde hurtigt); resten er luft til en langsom forbindelse.
+const GENAABN_SEK = 120;
+
+/**
+ * Matchbolden er fortrudt på banen (stillingen var afgjort og er det ikke
+ * mere): delkampen/turneringskampen, serveren netop meldte ind fra banen, står
+ * i gang igen uden resultat — vindes kampen igen, meldes det nye resultat ind.
+ * Kun den kamp, der blev færdig fra banen inden for GENAABN_SEK, og hvis navne
+ * står på stillingen — et gammelt resultat åbnes aldrig. gs: banens række, som
+ * den var afgjort. Returnerer { type, id } eller null.
+ */
+async function genaabnAfgjortKamp(req, courtNumber, gs, opts = {}) {
+    const bane = parseInt(courtNumber, 10);
+    if (!Number.isInteger(bane) || !gs || !gs.match_completed) return null;
+    const erDouble = typeof opts.erDouble === 'boolean' ? opts.erDouble
+        : !!(await queryOne('SELECT is_doubles FROM courts WHERE court_number = ?', [bane]) || {}).is_doubles;
+
+    const g = await queryOne(
+        `SELECT g.id, g.category, g.team1_player1, g.team1_player2, g.team2_player1, g.team2_player2,
+                tm.team1_name, tm.team2_name
+           FROM team_match_games g JOIN team_matches tm ON tm.id = g.team_match_id
+          WHERE g.court_number = ? AND g.status = 'finished' AND tm.status = 'active'
+            AND g.finished_at >= NOW() - INTERVAL ${GENAABN_SEK} SECOND
+          ORDER BY g.finished_at DESC LIMIT 1`, [bane]);
+    if (g && holdkampFormater.erDouble(g.category) === erDouble
+        && resultatFraBane(gs, { erDouble, ...holdkampNavne(g) })) {
+        const res = await query(
+            `UPDATE team_match_games SET status = 'active', finished_at = NULL, winner_team = NULL, set_scores = NULL
+              WHERE id = ? AND status = 'finished'`, [g.id]);
+        if (!res.affectedRows) return null;
+        publishGameStateChange(req, bane, 'assignment');
+        console.log(`↺ Bane ${bane}: matchbolden fortrudt — delkamp #${g.id} er i gang igen`);
+        return { type: 'holdkamp', id: g.id };
+    }
+    if (opts.kunHoldkamp) return null;
+
+    const m = await queryOne(
+        `SELECT m.id, m.doubles, m.side1_player1, m.side1_player2, m.side2_player1, m.side2_player2
+           FROM tournament_matches m JOIN tournaments t ON t.id = m.tournament_id
+          WHERE m.court_number = ? AND m.status = 'finished' AND t.status = 'active'
+            AND m.finished_at >= NOW() - INTERVAL ${GENAABN_SEK} SECOND
+          ORDER BY m.finished_at DESC LIMIT 1`, [bane]);
+    if (m && !!m.doubles === erDouble && resultatFraBane(gs, {
+        erDouble,
+        hold1: [m.side1_player1, m.side1_player2].filter(Boolean),
+        hold2: [m.side2_player1, m.side2_player2].filter(Boolean)
+    })) {
+        const res = await query(
+            `UPDATE tournament_matches SET status = 'active', finished_at = NULL, winner_team = NULL, set_scores = NULL,
+                    ts_tastet = FALSE
+              WHERE id = ? AND status = 'finished'`, [m.id]);
+        if (!res.affectedRows) return null;
+        publishGameStateChange(req, bane, 'assignment');
+        console.log(`↺ Bane ${bane}: matchbolden fortrudt — turneringskamp #${m.id} er i gang igen`);
+        return { type: 'turnering', id: m.id };
+    }
+    return null;
+}
+
+module.exports = { meldAfgjortKamp, genaabnAfgjortKamp, GENAABN_SEK, resultatFraBane, saetTekst, holdPaaPlads, holdkampNavne, startetFoerTildeling };

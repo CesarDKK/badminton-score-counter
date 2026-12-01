@@ -166,3 +166,42 @@ test('stream: titlen har rækken og runden, aldrig spillernes navne', () => {
     const t = ls.ytTitel({ grund: 'turneringskamp', bane: 3, raekke: 'U13 A HS — Semifinale', klubnavn: 'Lyngby', nu: NU });
     assert.match(t, /^U13 A HS — Semifinale – Lyngby \(bane 3, /);
 });
+
+// ---------- Fortryd sidste point efter matchbolden ----------
+
+const melding = require('../../taeller/resultatMelding');
+const AFGJORT = {
+    match_completed: 1, player1_name: 'Anna', player1_name2: 'Makker 1', player2_name: 'Berit', player2_name2: 'Makker 2',
+    player1_games: 2, player2_games: 0,
+    set_scores_history: JSON.stringify([
+        { player1Name: 'Anna', player2Name: 'Berit', score: '15-9' },
+        { player1Name: 'Anna', player2Name: 'Berit', score: '15-12' }])
+};
+
+test('fortryd: turneringskampen, der lige blev meldt ind fra banen, står i gang igen', async () => {
+    nulstil(async (sql) => {
+        if (/FROM team_match_games/.test(sql)) return [];
+        if (/FROM tournament_matches m/.test(sql)) return [{ id: 9, doubles: 0, side1_player1: 'Anna', side2_player1: 'Berit' }];
+        if (/^\s*UPDATE tournament_matches/.test(sql)) return { affectedRows: 1 };
+        return [];
+    });
+    const r = await melding.genaabnAfgjortKamp({}, 4, AFGJORT, { erDouble: false });
+    assert.deepEqual(r, { type: 'turnering', id: 9 });
+    const opslag = kald.find(k => /FROM tournament_matches m/.test(k.sql));
+    assert.match(opslag.sql, /m\.status = 'finished'/);
+    assert.match(opslag.sql, new RegExp(`INTERVAL ${melding.GENAABN_SEK} SECOND`));
+    const upd = kald.find(k => /^\s*UPDATE tournament_matches/.test(k.sql));
+    assert.match(upd.sql, /status = 'active', finished_at = NULL, winner_team = NULL, set_scores = NULL/);
+    assert.match(upd.sql, /ts_tastet = FALSE/);
+});
+
+test('fortryd: en anden kamps navne eller single/double åbner intet', async () => {
+    for (const kamp of [
+        { id: 9, doubles: 0, side1_player1: 'Clara', side2_player1: 'Dorthe' },
+        { id: 9, doubles: 1, side1_player1: 'Anna', side2_player1: 'Berit' }
+    ]) {
+        nulstil(async (sql) => (/FROM tournament_matches m/.test(sql) ? [kamp] : /^\s*UPDATE/.test(sql) ? { affectedRows: 1 } : []));
+        assert.equal(await melding.genaabnAfgjortKamp({}, 4, AFGJORT, { erDouble: false }), null);
+        assert.ok(!kald.some(k => /^\s*UPDATE/.test(k.sql)));
+    }
+});

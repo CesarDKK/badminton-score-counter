@@ -22,7 +22,7 @@ const ejerskab = require('../taeller/ejerskab');
 // Klubbens tablets' batteri til admin (kun faste bane-adgangslinks, se taeller/batteri.js)
 const batteri = require('../taeller/batteri');
 // Afgjorte holdkamp-/turneringskampe meldes ind af serveren
-const { meldAfgjortKamp } = require('../taeller/resultatMelding');
+const { meldAfgjortKamp, genaabnAfgjortKamp } = require('../taeller/resultatMelding');
 // TV'ets LIVE-mærke: sender banens TV-PC kameraet lige nu?
 const { senderBane } = require('../screens/livestream');
 
@@ -795,6 +795,13 @@ async function gemTilstand(req, courtId, body, { skipAutoActive = false, tryk = 
         if (matchCompleted && frisk) {
             try { await meldAfgjortKamp(req, courtId, frisk, { kunHoldkamp: erQrSession(req.user) }); }
             catch (e) { console.error('Indmelding af kampresultat fejlede:', e.message); }
+        }
+        // Matchbolden er fortrudt (samme kamp spiller videre): kampen, der lige
+        // blev meldt ind fra banen, står i gang igen (tablettens "Fortryd sidste
+        // point" i 7 sekunder efter kampslut)
+        if (!matchCompleted && varAfsluttet && !isReset) {
+            try { await genaabnAfgjortKamp(req, courtId, existing, { kunHoldkamp: erQrSession(req.user) }); }
+            catch (e) { console.error('Genåbning af kampen fejlede:', e.message); }
         }
     }
 
