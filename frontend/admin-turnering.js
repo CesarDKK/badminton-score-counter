@@ -14,7 +14,6 @@
 // til resultat/ret kamp/tilføj kamp, tildelTurneringskampBane m.fl.).
 
 const KC_AUTO_RYD_MS = 5 * 60 * 1000;          // som serverens AUTO_RYD_EFTER_MIN
-const KC_SKIFT_SEK = 3 * 60;                    // spillere ind/ud mellem to kampe
 
 let kcGameStates = [];                          // /game-states/batch/all fra seneste hentning
 let kcKameraBaner = null;                       // Set: baner med kamera til livestream (null = ikke hentet)
@@ -129,7 +128,7 @@ function kcBane(t, n, gsMap, tempo) {
     const aktiv = kampe.find(m => m.status === 'active' && Number(m.court_number) === n) || null;
     const naeste = kampe.find(m => m.status === 'pending' && !m.skjult && Number(m.naeste_bane) === n) || null;
     const startet = kcStartet(gs);
-    const b = { n, gs, aktiv, naeste, kamp: aktiv, rest: null, sikker: false };
+    const b = { n, gs, aktiv, naeste, kamp: aktiv, rest: null, lang: null, sikker: false };
 
     if (gs && gs.matchCompleted && startet) {
         b.tilstand = 'faerdig';
@@ -159,7 +158,8 @@ function kcBane(t, n, gsMap, tempo) {
             pauseSekTilbage: gs.restBreakActive ? (gs.restBreakSecondsLeft || 0) : 0,
             mellemSaet: mellem
         }, tempo);
-        b.rest = r.sek;
+        b.rest = r.kort;
+        b.lang = r.lang;
         b.sikker = r.sikker;
     } else if (aktiv) {
         b.tilstand = 'venter';
@@ -188,7 +188,7 @@ function renderKontrolcenter(t, iGang) {
     const forslag = kcForslag(t, iGang);
 
     return `<div class="kc" data-tournament-id="${t.id}">
-        ${kcTopHtml(t, baner, gameMode, tempo)}
+        ${kcTopHtml(t, baner)}
         <div class="kc-hoved">
             <section class="kc-baner" aria-label="Baner" data-kc-rul="baner-${t.id}">
                 ${baner.map(b => kcBaneHtml(t, b, forslag, iGang)).join('') || '<p class="kc-liste__tom">Klubben har ingen baner sat op.</p>'}
@@ -206,23 +206,13 @@ function kcPrikker(label) {
     return `<summary class="kc-ikonknap kc-prikker" aria-label="${kcEsc(label)}">${Ikon('prikker')}</summary>`;
 }
 
-function kcTopHtml(t, baner, gameMode, tempo) {
+function kcTopHtml(t, baner) {
     const synlige = kcSynlige(t);
     const faerdige = synlige.filter(m => m.status === 'finished').length;
     const pct = synlige.length ? Math.round(faerdige / synlige.length * 1000) / 10 : 0;
     const ventende = kcVentende(t);
     const mangler = ventende.filter(kcManglerNavne).length;
     const f = kcFilter(t.id);
-
-    // Forventet slut: resten af kampene på banerne + de ventende fordelt på banerne
-    let slut = '';
-    const igang = baner.filter(b => b.rest != null);
-    if (baner.length && (ventende.length || igang.length)) {
-        const hel = TurneringEstimat.helKamp(gameMode, tempo) + KC_SKIFT_SEK;
-        const sek = (igang.reduce((s, b) => s + b.rest, 0) + ventende.length * hel) / baner.length;
-        const ms = Math.ceil((Date.now() + sek * 1000) / 300000) * 300000;   // hele 5 min — roligt
-        slut = `<div class="kc-slut">Forventet slut<b class="kc-tal">ca. ${kcKl(ms)}</b></div>`;
-    }
 
     const steder = Array.isArray(t.source_locations) && t.source_locations.length ? t.source_locations.join(', ') : '';
     const sync = t.source_tournament_id ? `
@@ -247,7 +237,6 @@ function kcTopHtml(t, baner, gameMode, tempo) {
             <span class="kc-fremdrift__tekst"><b class="kc-tal">${faerdige}</b> af ${synlige.length} kampe færdige</span>
             <div class="kc-bjaelke" role="progressbar" aria-valuenow="${faerdige}" aria-valuemin="0" aria-valuemax="${synlige.length}"><i style="width:${pct}%"></i></div>
         </div>
-        ${slut}
         <div class="kc-top__hoejre">
             ${mangler ? `<button class="kc-mangler" type="button" aria-pressed="${f.mangler}" onclick="kcSkiftFilter(${t.id}, 'mangler')"
                 title="Vis kun kampe, der mangler navne">${Ikon('advarsel')} ${mangler} ${mangler === 1 ? 'kamp mangler' : 'kampe mangler'} navne</button>` : ''}
@@ -377,11 +366,14 @@ function kcEstimatHtml(b, start) {
     if (b.rest == null) return '';
     const spillet = Math.max(0, (Date.now() - start) / 1000);
     const pct = Math.max(4, Math.min(98, Math.round(spillet / (spillet + b.rest) * 100)));
-    const slut = Date.now() + b.rest * 1000;
-    const min = Math.max(1, Math.round(b.rest / 60));
-    return `<div class="kc-estimat" title="Et skøn ud fra kampens tempo${b.sikker ? '' : ' (tidligt i kampen: mest dagens gennemsnit)'}">
+    // To udfald, ikke et gennemsnit: slut i 2 sæt — eller i 3., hvis det kan nå at komme
+    const linje = (tekst, sek, ekstra = '') => `<div class="kc-estimat__linje${ekstra}">
+        <span>${tekst} <b class="kc-tal">ca. ${kcKl(Date.now() + sek * 1000)}</b></span><span>om ~${Math.max(1, Math.round(sek / 60))} min</span></div>`;
+    const tre = b.lang != null && b.lang - b.rest >= 60;
+    return `<div class="kc-estimat" title="Et skøn ud fra kampens tempo${b.sikker ? '' : ' (tidligt i kampen: mest dagens tempo)'}">
         <div class="kc-bjaelke"><i style="width:${pct}%"></i></div>
-        <div class="kc-estimat__linje"><span>Færdig <b class="kc-tal">ca. ${kcKl(slut)}</b></span><span>om ~${min} min</span></div>
+        ${linje(tre ? 'Færdig i 2 sæt' : 'Færdig', b.rest)}
+        ${tre ? linje('Ved 3. sæt', b.lang, ' kc-estimat__linje--lang') : ''}
     </div>`;
 }
 
@@ -1013,7 +1005,8 @@ function kcBanemenuToggle(el) {
         koe.forEach(b => {
             const lille = b.tilstand === 'venter' ? 'venter på start'
                 : b.tilstand === 'faerdig' ? 'kamp færdig'
-                : b.rest != null ? `færdig ca. ${kcKl(Date.now() + b.rest * 1000)}` : '';
+                : b.rest != null ? `færdig ca. ${kcKl(Date.now() + b.rest * 1000)}`
+                    + (b.lang != null && b.lang - b.rest >= 60 ? ` · 3. sæt ${kcKl(Date.now() + b.lang * 1000)}` : '') : '';
             const tekst = { igang: 'I gang', pause: 'Pause', venter: 'Venter', faerdig: 'Færdig' }[b.tilstand] || '';
             ud.push(punkt(b.n, tekst, lille, `kcSaetIKoe(${tid}, ${mid}, ${b.n})`));
         });

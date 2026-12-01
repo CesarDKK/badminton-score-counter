@@ -37,14 +37,23 @@ test('estimat: tæt på matchbold er der kort tid tilbage', () => {
     assert.equal(r.sikker, true);
 });
 
-test('estimat: ved 1-0 kan der komme et tredje sæt — i det afgørende sæt ikke', () => {
+test('estimat: ved 1-0 kan der komme et tredje sæt — to udfald, ikke et gennemsnit', () => {
     const k = { score: [5, 5], gameMode: '21' };
     const eet = Estimat.restTid({ ...k, games: [1, 0], saet: ['21-18'], elapsedSec: 15 * 60 });
+    // Kort: kampen slutter med dette sæt. Lang: et helt sæt (+ pauser) mere
+    assert.ok(eet.lang - eet.kort > 8 * 60, `${eet.kort} / ${eet.lang}`);
+    assert.equal(eet.sek, eet.kort);
+    // I det afgørende sæt er der kun ét udfald
     const afgoerende = Estimat.restTid({ ...k, games: [1, 1], saet: ['21-18', '18-21'], elapsedSec: 30 * 60 });
-    assert.ok(afgoerende.sek < eet.sek);
-    // Første sæt 5-5: mindst ét sæt mere efter dette
+    assert.equal(afgoerende.lang, afgoerende.kort);
+    // Første sæt 5-5: mindst ét sæt mere efter dette, højst to
     const foerste = Estimat.restTid({ ...k, games: [0, 0], saet: [], elapsedSec: 4 * 60 });
-    assert.ok(foerste.sek > eet.sek);
+    assert.ok(foerste.kort > eet.kort);
+    assert.ok(foerste.lang - foerste.kort > 8 * 60);
+    // Mellem 1. og 2. sæt: ét eller to hele sæt
+    const mellem = Estimat.restTid({ score: [21, 18], games: [1, 0], saet: ['21-18'], elapsedSec: 12 * 60,
+        gameMode: '21', mellemSaet: true, pauseSekTilbage: 60 });
+    assert.ok(mellem.lang - mellem.kort > 8 * 60);
 });
 
 test('estimat: golden set (ét sæt) — kun resten af sættet', () => {
@@ -204,4 +213,11 @@ test('fortryd: en anden kamps navne eller single/double åbner intet', async () 
         assert.equal(await melding.genaabnAfgjortKamp({}, 4, AFGJORT, { erDouble: false }), null);
         assert.ok(!kald.some(k => /^\s*UPDATE/.test(k.sql)));
     }
+});
+
+test('kontrolcenteret: to sluttider på banen, intet "forventet slut" for turneringen', () => {
+    const kc = require('fs').readFileSync(path.join(__dirname, '../../../frontend/admin-turnering.js'), 'utf8');
+    assert.match(kc, /b\.rest = r\.kort;\s*b\.lang = r\.lang;/);
+    assert.match(kc, /linje\('Ved 3\. sæt', b\.lang/);
+    assert.doesNotMatch(kc, /Forventet slut/);
 });

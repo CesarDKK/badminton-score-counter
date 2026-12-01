@@ -2,8 +2,8 @@
  * Hvornår er kampen på banen færdig? (turneringens kontrolcenter i admin)
  *
  * Et skøn ud fra kampens eget tempo: sekunder pr. point indtil nu (uden
- * pauserne), de point der mangler i sættet, og hvor mange sæt der sandsynligvis
- * kommer endnu. Tidligt i kampen vejer turneringens gennemsnit mest — dagens
+ * pauserne), de point der mangler i sættet, og de sæt der kan komme endnu —
+ * med to udfald (2 eller 3 sæt). Tidligt i kampen vejer dagens tempo mest — dagens
  * færdige kampe (medianen af deres længde) eller et standardtempo.
  *
  * Kun til at gøre de næste spillere klar på sidelinjen — derfor "ca.". UMD:
@@ -24,8 +24,6 @@
     const STANDARD_SEK_PR_POINT = 15;
     // Så mange point vejer standardtempoet, før kampens eget tempo tager over
     const VAEGT_POINT = 12;
-    // Sandsynligheden for, at den, der fører i sæt (1-0), også vinder næste sæt
-    const FOERER_VINDER = 0.65;
 
     function graenser(gameMode) {
         return gameMode === '21' ? { vind: 21, midt: 11 } : { vind: 15, midt: 8 };
@@ -55,14 +53,18 @@
     }
 
     /**
-     * Skøn over resten af kampen.
+     * Skøn over resten af kampen — to udfald i stedet for et gennemsnit: kampen
+     * slutter i færrest mulige sæt (kort), eller den går til det afgørende sæt
+     * (lang). Et gennemsnit af de to rammer aldrig den enkelte kamp.
      *  k: { score: [a, b], games: [x, y], saet: ['21-17', ...] (afsluttede sæt),
      *       elapsedSec, gameMode, setsToWin, pauseSekTilbage (kørende pause, ellers 0),
      *       mellemSaet (pausen mellem sæt: pointene er stadig det afsluttede sæts),
      *       midtPauseTaget (pausen ved 11/8 er taget i sættet) }
      *  tempo: sekunder pr. point fra dagens kampe (tempoFraKampe) eller null
-     * Returnerer { sek, sikker } — sek til kampen er slut; sikker = nok point
-     * til, at kampens eget tempo vejer mest.
+     * Returnerer { kort, lang, sek (= kort), sikker } i sekunder til kampen er
+     * slut; lang === kort, når der ikke kan komme flere sæt end de nødvendige
+     * (1-1, det afgørende sæt, golden set). sikker = nok point til, at kampens
+     * eget tempo vejer mest.
      */
     function restTid(k, tempo = null) {
         const { vind, midt } = graenser(k.gameMode);
@@ -88,34 +90,27 @@
         const foer = Math.max(a, b), bag = Math.min(a, b);
         const mangler = Math.max(1, vind - foer);
         const andel = Math.min(1, Math.max(0.5, (bag + 2) / (foer + 2)));
-        let point = k.mellemSaet ? 0 : mangler * (1 + andel);
+        const point = k.mellemSaet ? 0 : mangler * (1 + andel);
         let pauseSek = k.pauseSekTilbage || 0;
         if (!k.mellemSaet && !k.midtPauseTaget && foer < midt) pauseSek += PAUSE_MIDT_SEK;
+        const nu = point * sekPrPoint + pauseSek;
 
-        // Sæt efter dette. Hvem vinder sættet? Jo større føring og jo færre point
-        // tilbage, jo mere sikkert (20-12: 90 %, 5-5: 50 %)
+        // Hele sæt efter det, der spilles nu (mellem sæt: games tæller allerede
+        // det afsluttede sæt med)
         const x = (k.games && k.games[0]) || 0, y = (k.games && k.games[1]) || 0;
-        const efter = (gx, gy) => {
-            if (Math.max(gx, gy) >= tilSejr) return 0;
-            // Lige (1-1): ét sæt mere. 1-0: ét, og et tredje, hvis den bagerste vinder det
-            return gx === gy ? 1 : 1 + (1 - FOERER_VINDER);
-        };
-        let flereSaet;
-        if (k.mellemSaet) {
-            flereSaet = efter(x, y);
-        } else {
-            const p1 = 0.5 + 0.45 * (a - b) / (Math.abs(a - b) + mangler);
-            flereSaet = p1 * efter(x + 1, y) + (1 - p1) * efter(x, y + 1);
-        }
-        point += flereSaet * pointISaet(vind);
+        const igang = k.mellemSaet ? 0 : 1;
+        const faerrest = Math.max(0, tilSejr - Math.max(x, y) - igang);
+        const flest = Math.max(0, 2 * tilSejr - 1 - x - y - igang);
         // Hvert nyt sæt: en sætpause før (undtagen den, der kører nu) og pausen ved midten
-        pauseSek += flereSaet * PAUSE_MIDT_SEK
-            + Math.max(0, flereSaet - (k.mellemSaet ? 1 : 0)) * PAUSE_SAET_SEK;
+        const saetSek = (n) => n * pointISaet(vind) * sekPrPoint + n * PAUSE_MIDT_SEK
+            + Math.max(0, n - (k.mellemSaet ? 1 : 0)) * PAUSE_SAET_SEK;
 
-        return { sek: Math.round(point * sekPrPoint + pauseSek), sikker: spillet >= VAEGT_POINT };
+        const kort = Math.round(nu + saetSek(faerrest));
+        const lang = Math.round(nu + saetSek(flest));
+        return { kort, lang, sek: kort, sikker: spillet >= VAEGT_POINT };
     }
 
-    /** En hel kamp, der ikke er begyndt (venter på start) */
+    /** En hel kamp, der ikke er begyndt (venter på start): færrest mulige sæt */
     function helKamp(gameMode, tempo = null, setsToWin = 2) {
         return restTid({ score: [0, 0], games: [0, 0], saet: [], elapsedSec: 0, gameMode, setsToWin }, tempo).sek;
     }
