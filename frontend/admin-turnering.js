@@ -56,6 +56,19 @@ function kcManglerNavne(m) {
     return kcManglerNavn(m.side1_player1) || kcManglerNavn(m.side2_player1)
         || (!!m.doubles && (kcManglerNavn(m.side1_player2) || kcManglerNavn(m.side2_player2)));
 }
+// Advarslen om manglende navne først 30 min før kampens planlagte start — ellers
+// står den hele dagen for finalerne (Jesper 2026-12-01). Uden planlagt tid: med det samme.
+const KC_NAVNE_VARSEL_MS = 30 * 60 * 1000;
+function kcPlanMs(m) {
+    // planned_time er hallens lokale tid: "2026-11-28 13:40"
+    const p = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(m.planned_time || '');
+    return p ? new Date(+p[1], +p[2] - 1, +p[3], +p[4], +p[5]).getTime() : null;
+}
+function kcManglerNavneSnart(m, nu = Date.now()) {
+    if (!kcManglerNavne(m)) return false;
+    const plan = kcPlanMs(m);
+    return plan == null || plan - nu <= KC_NAVNE_VARSEL_MS;
+}
 function kcHold(m, side) {
     const navn = (n) => (kcManglerNavn(n) ? '<span class="kc-ukendt">?</span>' : kcEsc(n));
     const a = m[`side${side}_player1`], b = m[`side${side}_player2`];
@@ -211,7 +224,7 @@ function kcTopHtml(t, baner) {
     const faerdige = synlige.filter(m => m.status === 'finished').length;
     const pct = synlige.length ? Math.round(faerdige / synlige.length * 1000) / 10 : 0;
     const ventende = kcVentende(t);
-    const mangler = ventende.filter(kcManglerNavne).length;
+    const mangler = ventende.filter(m => kcManglerNavneSnart(m)).length;
     const f = kcFilter(t.id);
 
     const steder = Array.isArray(t.source_locations) && t.source_locations.length ? t.source_locations.join(', ') : '';
@@ -239,7 +252,7 @@ function kcTopHtml(t, baner) {
         </div>
         <div class="kc-top__hoejre">
             ${mangler ? `<button class="kc-mangler" type="button" aria-pressed="${f.mangler}" onclick="kcSkiftFilter(${t.id}, 'mangler')"
-                title="Vis kun kampe, der mangler navne">${Ikon('advarsel')} ${mangler} ${mangler === 1 ? 'kamp mangler' : 'kampe mangler'} navne</button>` : ''}
+                title="Kampe inden for 30 min, der mangler navne">${Ikon('advarsel')} ${mangler} ${mangler === 1 ? 'kamp mangler' : 'kampe mangler'} navne</button>` : ''}
             <span class="kc-ur kc-tal" data-kc-klok>${kcKl(Date.now())}</span>
             <details class="kc-menu">
                 ${kcPrikker('Flere valg for turneringen')}
@@ -482,14 +495,14 @@ function kcKlarHtml(t, iGang, baner) {
     const alle = (t.matches || []).filter(m => m.status === 'pending');
     const skjulte = alle.filter(m => m.skjult).length;
     const ventende = alle.filter(m => !m.skjult);
-    const mangler = ventende.filter(kcManglerNavne).length;
+    const mangler = ventende.filter(m => kcManglerNavneSnart(m)).length;
     const raekker = [...new Set(alle.map(m => turneringRaekke(m.label)).filter(Boolean))]
         .sort((a, b) => a.localeCompare(b, 'da', { numeric: true }));
     if (f.raekke && !raekker.includes(f.raekke)) f.raekke = '';
 
     const viste = alle.filter(m => {
         if (m.skjult && !f.skjulte) return false;
-        if (f.mangler && !kcManglerNavne(m)) return false;
+        if (f.mangler && !kcManglerNavneSnart(m)) return false;
         if (f.raekke && turneringRaekke(m.label) !== f.raekke) return false;
         return turneringMatcher(f.soeg, kcSoegetekst(m));
     });
@@ -524,7 +537,9 @@ function kcKampHtml(t, m, iGang, ledig) {
     if (m.skjult) maerker.push('<span class="maerke maerke--neutral">Skjult · spilles ikke med appen</span>');
     if (m.naeste_bane != null) maerker.push(`<span class="maerke maerke--info">Næste på bane ${Number(m.naeste_bane)}</span>`);
     for (const s of travleSpillere(m, iGang)) maerker.push(`<span class="maerke maerke--afventer">${Ikon('advarsel')} ${kcEsc(s.replace(/ \(bane (\d+)\)$/, ' spiller nu på bane $1'))}</span>`);
-    if (kcManglerNavne(m)) maerker.push(`<span class="maerke maerke--afventer">${Ikon('advarsel')} Mangler navn</span><button class="kc-link" type="button" onclick="kcAabnRet(${t.id}, ${m.id})">Ret navne</button>`);
+    // Navnene kan rettes hele tiden; advarslen kommer først 30 min før start
+    if (kcManglerNavneSnart(m)) maerker.push(`<span class="maerke maerke--afventer">${Ikon('advarsel')} Mangler navn</span>`);
+    if (kcManglerNavne(m)) maerker.push(`<button class="kc-link" type="button" onclick="kcAabnRet(${t.id}, ${m.id})">Ret navne</button>`);
     if (m.stream) maerker.push(`<span class="maerke maerke--info">${Ikon('kamera')} Streames</span>`);
 
     let valg = '';

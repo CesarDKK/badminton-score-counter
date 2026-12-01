@@ -221,3 +221,23 @@ test('kontrolcenteret: to sluttider på banen, intet "forventet slut" for turner
     assert.match(kc, /linje\('Ved 3\. sæt', b\.lang/);
     assert.doesNotMatch(kc, /Forventet slut/);
 });
+
+test('kontrolcenteret: advarslen om manglende navne først 30 min før kampens start', () => {
+    const kc = require('fs').readFileSync(path.join(__dirname, '../../../frontend/admin-turnering.js'), 'utf8').replace(/\r/g, '');
+    const a = kc.indexOf('const kcManglerNavn = ');
+    const b = kc.indexOf('function kcHold(');
+    const ctx = {};
+    require('vm').runInNewContext(kc.slice(a, b) + '\nthis.snart = kcManglerNavneSnart;', ctx);
+    const nu = new Date(2026, 10, 28, 12, 0).getTime();
+    const kamp = (tid, navn = '?') => ({ planned_time: tid, side1_player1: 'Anna Holm', side2_player1: navn });
+    assert.equal(ctx.snart(kamp('2026-11-28 14:00'), nu), false, 'om 2 timer: ingen advarsel');
+    assert.equal(ctx.snart(kamp('2026-11-28 12:31'), nu), false, 'om 31 min');
+    assert.equal(ctx.snart(kamp('2026-11-28 12:30'), nu), true, 'om 30 min');
+    assert.equal(ctx.snart(kamp('2026-11-28 11:45'), nu), true, 'forsinket');
+    assert.equal(ctx.snart(kamp(null), nu), true, 'uden planlagt tid: med det samme');
+    assert.equal(ctx.snart(kamp('2026-11-28 12:10', 'Sofie Lund'), nu), false, 'har navne');
+    // Alle tre steder bruger den samme regel; "Ret navne" kan altid bruges
+    assert.equal((kc.match(/ventende\.filter\(m => kcManglerNavneSnart\(m\)\)\.length/g) || []).length, 2);
+    assert.match(kc, /if \(f\.mangler && !kcManglerNavneSnart\(m\)\) return false;/);
+    assert.match(kc, /if \(kcManglerNavne\(m\)\) maerker\.push\(`<button class="kc-link"[^`]*Ret navne/);
+});
