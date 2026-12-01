@@ -148,6 +148,10 @@ async function autoRydAfsluttedeBaner(req) {
         if (await rydAfsluttetBane(court_number, req)) {
             ryddet++;
             console.log(`✓ Bane ${court_number} ryddet automatisk (${AUTO_RYD_EFTER_MIN} min efter holdkamp-/turneringskamp)`);
+            // Næste turneringskamp i kø til banen kommer på (migration 059).
+            // Kun her og ikke i rydAfsluttetBane selv: den bruges også, lige før
+            // admin sætter en anden kamp på banen
+            await require('./turneringKoe').saetNaesteKampPaa(court_number, req);
         }
     }
     return ryddet;

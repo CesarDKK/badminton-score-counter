@@ -16,6 +16,7 @@ const { validerIndtastning, vundneSaet } = require('../config/kampResultat');
 const { varighedTekst } = require('../config/matchTiming');
 const { gemSidsteAfsluttedeKamp } = require('../config/banerydning');
 const { glemFrigivetKamp } = require('../config/frigivneKampe');
+const { saetNaesteKampPaa } = require('../config/turneringKoe');
 // Kun én tæller ad gangen pr. bane (se taeller/ejerskab.js og migration 031)
 const ejerskab = require('../taeller/ejerskab');
 // Klubbens tablets' batteri til admin (kun faste bane-adgangslinks, se taeller/batteri.js)
@@ -1147,6 +1148,13 @@ router.delete('/:courtId', requireWriteAuthInClubMode, kunEgenBane('courtId'), q
         try { await invalidateCourtTokens(parseInt(courtId, 10)); } catch (e) { console.error('Token invalidation failed:', e); }
 
         publishGameStateChange(req, courtId, 'reset');
+
+        // Kampen var færdig: står der en turneringskamp i kø til banen, kommer den
+        // på nu (tablettens "Start næste kamp", admins "Frigiv banen"). En kamp,
+        // der afbrydes (Nulstil midt i kampen), sætter ikke køen i gang
+        if (existing && existing.match_completed && !erQrSession(req.user)) {
+            await saetNaesteKampPaa(parseInt(courtId, 10), req);
+        }
 
         res.json({ success: true });
     } catch (error) {
