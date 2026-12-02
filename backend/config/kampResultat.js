@@ -17,11 +17,24 @@ function graenser(gameMode) {
     return gameMode === '21' ? { vind: 21, maks: 30 } : { vind: 15, maks: 21 };
 }
 
-/** Er sættet spillet færdigt efter reglerne? (først til vind med 2 i forspring, dog højst maks) */
+/**
+ * Er sættet spillet færdigt efter reglerne? Først til vind med 2 i forspring —
+ * over vind kun med præcis 2 (ellers var sættet slut før), og ved loftet maks
+ * kun fra maks-2/maks-1 (21-19/21-20, 30-28/30-29). 25-10 og 21-5 kan ikke ske.
+ */
 function saetFaerdigt(a, b, gameMode) {
     const { vind, maks } = graenser(gameMode);
     const hoj = Math.max(a, b), lav = Math.min(a, b);
-    return (hoj >= vind && hoj - lav >= 2) || hoj === maks;
+    if (hoj === vind) return lav <= vind - 2;
+    if (hoj > vind && hoj < maks) return hoj - lav === 2;
+    return hoj === maks && lav >= maks - 2;
+}
+
+/** Kan et sæt være stoppet ved denne stilling? (18-10 i 15-point kan ikke: sættet sluttede ved 15) */
+function saetKanVaereAfbrudt(a, b, gameMode) {
+    const { vind, maks } = graenser(gameMode);
+    const hoj = Math.max(a, b), lav = Math.min(a, b);
+    return hoj < vind || (lav >= vind - 1 && hoj - lav <= 1 && hoj < maks);
 }
 
 /** 1 eller 2 hvis sættet er vundet, ellers 0 (ikke færdigspillet eller lige). */
@@ -99,6 +112,9 @@ function validerIndtastning(body, gameMode) {
         const sidst = i === saet.length - 1;
         if (!sidst && saetVinder(a, b, gameMode) === 0) {
             return { error: `Sæt ${i + 1} er ikke spillet færdigt — kun sidste sæt må være afbrudt` };
+        }
+        if (sidst && saetVinder(a, b, gameMode) === 0 && !saetKanVaereAfbrudt(a, b, gameMode)) {
+            return { error: `Sæt ${i + 1} (${a}-${b}) er ikke en lovlig score — et sæt vindes med 2 point, højst til ${graenser(gameMode).maks}` };
         }
         const [v1, v2] = vundneSaet(saet.slice(0, i), gameMode);
         if (Math.max(v1, v2) >= 2) return { error: `Kampen var afgjort efter sæt ${i}` };
