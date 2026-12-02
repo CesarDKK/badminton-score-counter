@@ -15,6 +15,12 @@ const { rydBaneEfterResultat } = require('../config/banerydning');
 const { saetNaesteKampPaa } = require('../config/turneringKoe');
 const { historikSide } = require('../config/historikSide');
 const demo = require('../config/demo');
+const testTurnering = require('../config/testTurnering');
+
+// Testturneringer (config/testTurnering.js) hører ikke til historikken og
+// eksporten — de er kun til at prøve turneringsdelen af. (SQL; alias t = tournaments)
+const IKKE_TEST = "(t.source_tournament_id IS NULL OR t.source_tournament_id NOT LIKE 'test-%')";
+const TEST_MAKS_DEMO = 2;
 
 // ── Import-fremskridt (in-memory) ──
 // Klub-opsamlingen kører i baggrunden efter kampene er indsat; frontend poller
@@ -494,7 +500,7 @@ router.get('/export.csv', authMiddleware, requirePage('history'), async (req, re
                         m.side1_player1, m.side1_player2, m.side2_player1, m.side2_player2,
                         m.started_at, m.finished_at, t.name AS tournament_name
                  FROM tournament_matches m JOIN tournaments t ON t.id = m.tournament_id
-                 WHERE m.status = 'finished' ${efter === null ? '' : 'AND m.id < ?'}
+                 WHERE m.status = 'finished' AND ${IKKE_TEST} ${efter === null ? '' : 'AND m.id < ?'}
                  ORDER BY m.id DESC LIMIT ${Number(antal)}`,
                 efter === null ? [] : [efter]),
             eksport.turneringRaekke);
@@ -512,7 +518,7 @@ router.get('/history', authMiddleware, requirePage('history'), async (req, res, 
         const { limit, offset } = historikSide(req.query);
         const tournaments = await query(
             `SELECT id, name, status, created_at
-             FROM tournaments WHERE status = 'finished'
+             FROM tournaments t WHERE status = 'finished' AND ${IKKE_TEST}
              ORDER BY created_at DESC
              LIMIT ${limit} OFFSET ${offset}`
         );
@@ -690,10 +696,22 @@ router.post('/import', authMiddleware, requirePage('tournament'), async (req, re
                 err.status = 409;
                 throw err;
             }
+            // En testturnering opdaterer sig selv fra start (det er hele
+            // pointen), og demoen kan højst have TEST_MAKS_DEMO ad gangen
+            const test = testTurnering.erTest(sourceTournamentId);
+            if (test && demo.erDemo(req)) {
+                const n = await tx.queryOne(
+                    `SELECT COUNT(*) AS n FROM tournaments WHERE status = 'active' AND source_tournament_id LIKE 'test-%'`);
+                if (n && Number(n.n) >= TEST_MAKS_DEMO) {
+                    const err = new Error(`Demoen kan højst have ${TEST_MAKS_DEMO} testturneringer ad gangen. Slet en af dem først.`);
+                    err.status = 409;
+                    throw err;
+                }
+            }
             const r = await tx.query(
-                `INSERT INTO tournaments (name, status, source_tournament_id, source_locations) VALUES (?, 'active', ?, ?)`,
+                `INSERT INTO tournaments (name, status, source_tournament_id, source_locations, auto_sync) VALUES (?, 'active', ?, ?, ?)`,
                 [String(name).trim(), sourceTournamentId || null,
-                    sourceTournamentId && spillesteder ? JSON.stringify(spillesteder) : null]
+                    sourceTournamentId && spillesteder ? JSON.stringify(spillesteder) : null, test ? 1 : 0]
             );
             const { inserted, skipped } = await indsaetKampe(tx, r.insertId, matches);
             return { id: r.insertId, inserted, skipped };
@@ -773,7 +791,7 @@ async function syncTournamentCore(tournament, { skipClubs = false, idag = null }
     // fetchAndParseTournamentMatches. En Swiss-række med ventende kampe kan
     // ikke få en ny runde endnu.
     const auto = idag ? { idag, travleSwiss: travleSwissRaekker(existing) } : null;
-    const { matches: alleSteder } = await fetchAndParseTournamentMatches(tournament.source_tournament_id, auto);
+    const { matches: alleSteder } = await fetchAndParseTournamentMatches(tournament.source_tournament_id, auto, existing);
     // Kun de spillesteder, turneringen er importeret med (migration 058)
     const incoming = filtrerSpillesteder(alleSteder, await turneringensSpillesteder(tournament.id));
 
@@ -893,6 +911,15 @@ async function syncTournamentCore(tournament, { skipClubs = false, idag = null }
 // Kaldes af scheduleren hvert 2. minut — SKAL køres i tenant-kontekst
 // (runWithTenant) med dbLabel som matcher req.clubDbName-konventionen.
 async function runTournamentAutoSync(dbLabel, nu = new Date()) {
+    // Testturneringer slettes et døgn efter deres start (kampene følger med, CASCADE)
+    const tests = await query(
+        `SELECT id, source_tournament_id FROM tournaments WHERE source_tournament_id LIKE 'test-%'`);
+    for (const t of (Array.isArray(tests) ? tests : [])) {
+        if (testTurnering.udloebet(t.source_tournament_id, nu.getTime())) {
+            await query('DELETE FROM tournaments WHERE id = ?', [t.id]);
+            console.log(`  🗑 ${dbLabel}: testturnering ${t.id} slettet (et døgn gammel)`);
+        }
+    }
     const tournaments = await query(
         `SELECT id, source_tournament_id FROM tournaments
          WHERE status = 'active' AND auto_sync = 1 AND source_tournament_id IS NOT NULL
@@ -923,7 +950,8 @@ async function runTournamentAutoSync(dbLabel, nu = new Date()) {
         );
         const dage = (Array.isArray(dageRaekker) ? dageRaekker : [])
             .map(r => r && r.d).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d || ''));
-        const plan = autoPlan({ nu: nu.getTime(), dato, time, dage, tidligere: _autoSyncPlan.get(key) });
+        const plan = autoPlan({ nu: nu.getTime(), dato, time, dage, tidligere: _autoSyncPlan.get(key),
+            test: testTurnering.erTest(t.source_tournament_id) });
         const status = _autoSyncStatus.get(key);
         if (!plan.koer) {
             if (status || plan.pause !== 'venter') _autoSyncStatus.set(key, { ...(status || {}), pause: plan.pause, naeste: plan.naeste || null });
@@ -983,8 +1011,9 @@ function koebenhavnNu(nu = new Date()) {
 // Skal den automatiske opdatering køre nu? Ren funktion.
 // dage: turneringens datoer (fra TS' tidspunkter), tidligere: { fejl, naeste }.
 // → { koer: true, turneringsdag } eller { koer: false, pause: 'nat'|'slut'|'fejl'|'venter', naeste? }
-function autoPlan({ nu, dato, time, dage, tidligere }) {
-    if (time >= AUTO_NAT_FRA || time < AUTO_NAT_TIL) return { koer: false, pause: 'nat' };
+// test: en testturnering — den skåner ingen, så den holder ikke natpause.
+function autoPlan({ nu, dato, time, dage, tidligere, test = false }) {
+    if (!test && (time >= AUTO_NAT_FRA || time < AUTO_NAT_TIL)) return { koer: false, pause: 'nat' };
     if (dage.length && dato > dage[dage.length - 1]) return { koer: false, pause: 'slut' };
     if (tidligere && tidligere.naeste && nu < tidligere.naeste) {
         return { koer: false, pause: tidligere.fejl ? 'fejl' : 'venter', naeste: tidligere.naeste };

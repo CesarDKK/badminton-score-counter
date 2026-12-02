@@ -3,6 +3,8 @@ const express = require('express');
 const router = express.Router();
 const { authMiddleware } = require('../middleware/auth');
 const { requirePage } = require('../middleware/pagePermission');
+const testTurnering = require('../config/testTurnering');
+const { queryOne } = require('../config/database');
 
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 const TS_BASE = 'https://badmintondenmark.tournamentsoftware.com';
@@ -421,9 +423,12 @@ function assignSourceMatchIds(matches) {
 // næste runde, hentes hver gang. Alle dage er stadig med (fra cachen), så
 // løbenumrene i kilde-id'erne er de samme som ved importen.
 //   auto = { idag: 'YYYY-MM-DD', travleSwiss: Set<drawId> }
+// rows: turneringens kampe i databasen — kun testturneringen bruger dem
+// (fluebenet "Tastet", se config/testTurnering.js); TS hentes aldrig for den.
 const AUTO_GEMT_MS = 15 * 60 * 1000;
 
-async function fetchAndParseTournamentMatches(tournamentId, auto = null) {
+async function fetchAndParseTournamentMatches(tournamentId, auto = null, rows = null) {
+    if (testTurnering.erTest(tournamentId)) return testTurnering.generer(tournamentId, { rows: rows || [] });
     const gemt = auto ? { maxAlder: AUTO_GEMT_MS } : undefined;
     // Hent Matches-siden — bruges til at extrahere turneringsnavn + liste af dage.
     // OBS: /Matches defaulter til dag 1's kampe, så vi henter eksplicit per-dag bagefter
@@ -586,15 +591,23 @@ async function supplerSwissKampe(tournamentId, matches, hentValg = () => undefin
 
 // POST /api/import/tournament/preview
 // Body: { url } — URL fra tournamentsoftware.com (eller bare UUID)
+//   eller { test: { startOmMin, stor } } — en testturnering (config/testTurnering.js)
+//   på klubbens baner, der starter om startOmMin minutter (negativ = i gang)
 // Returnerer: { tournamentName, matchCount, matches: [...], days: [{date, value, label}] }
 router.post('/preview', authMiddleware, requirePage('tournament'), async (req, res, next) => {
     try {
-        const { url } = req.body;
-        if (!url || typeof url !== 'string') {
+        const { url, test } = req.body || {};
+        let tournamentId;
+        if (test && typeof test === 'object') {
+            const r = await queryOne('SELECT setting_value FROM settings WHERE setting_key = ?', ['court_count']);
+            tournamentId = testTurnering.nytId({
+                startOmMin: test.startOmMin, stor: test.stor === true, baner: parseInt(r?.setting_value || '4', 10)
+            });
+        } else if (!url || typeof url !== 'string') {
             return res.status(400).json({ error: 'URL er påkrævet' });
+        } else {
+            tournamentId = extractTournamentId(url);
         }
-
-        const tournamentId = extractTournamentId(url);
         if (!tournamentId) {
             return res.status(400).json({
                 error: 'Kunne ikke finde turnerings-ID i URL — kopiér linket direkte fra tournamentsoftware.com'
@@ -654,6 +667,13 @@ async function resolveClubNames(tournamentId, matches, onProgress = null) {
         for (const p of [...(m.side1 || []), ...(m.side2 || [])]) {
             if (p.clubId) clubIds.add(p.clubId);
         }
+    }
+
+    // Testturneringen kender selv sine klubber
+    if (testTurnering.erTest(tournamentId)) {
+        const alle = testTurnering.klubNavne();
+        if (typeof onProgress === 'function') onProgress(0, 0);
+        return new Map([...clubIds].filter(c => alle.has(c)).map(c => [c, alle.get(c)]));
     }
 
     const map = new Map();

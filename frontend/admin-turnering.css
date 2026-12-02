@@ -305,3 +305,27 @@ select.kc-felt { padding-right: 8px; max-width: 170px; }
     .kc-side { min-height: 58px; }
     .kc-pauseboks b { font-size: 62px; }
 }
+
+/* ---- Spillerens klub og klublogo (logo foran navnet, klubben efter) ---- */
+.kc-logo { height: 18px; width: auto; max-width: 30px; object-fit: contain; flex: none; }
+.kc-navn { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.kc-navn__tekst { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Klubben giver plads, før navnet gør */
+.kc-klub { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: 12px; font-weight: 500; color: var(--text-muted); }
+.kc-navne--double .kc-logo { height: 16px; }
+.kc-hold .kc-logo { height: 16px; max-width: 26px; vertical-align: -3px; margin-right: 5px; }
+.kc-hold .kc-logo + .kc-logo { margin-left: -2px; }
+.kc-hold .kc-klub { margin-left: 6px; }
+.kc-naeste__tekst .kc-hold .kc-logo { height: 14px; vertical-align: -2px; }
+
+/* ---- Testturnering ---- */
+.kc-test { vertical-align: 4px; font-family: var(--font-body, inherit); letter-spacing: .5px; }
+.kc-test-hjaelp { flex-shrink: 0; margin: 0 14px 8px; font-size: 12.5px; line-height: 1.4; color: var(--text-secondary); }
+.test-turnering { margin-top: 14px; }
+.test-turnering > summary { cursor: pointer; color: var(--text-secondary); font-weight: 600; }
+.test-turnering[open] > summary { margin-bottom: 8px; }
+/* Banekortet: logoet i en fast boks, så navnene står på linje */
+.kc-navn .kc-logo { width: 26px; height: 18px; max-width: none; }
+.kc-navne--double .kc-navn .kc-logo { height: 16px; }
+.kc-logo--tom { display: inline-block; }

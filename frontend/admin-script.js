@@ -170,6 +170,7 @@ function setupEventListeners() {
     document.getElementById('tsImportUrl').addEventListener('keypress', e => {
         if (e.key === 'Enter') handleTournamentImportPreview();
     });
+    document.getElementById('testTurneringBtn').addEventListener('click', handleTestTurneringPreview);
 
     // badmintonplayer.dk import
     document.getElementById('bpImportBtn').addEventListener('click', bpImport);
@@ -7019,6 +7020,27 @@ async function handleTournamentImportPreview() {
         tsImportData = null;
     } finally {
         document.getElementById('tsImportBtn').disabled = false;
+    }
+}
+
+// Testturnering: samme preview og import som en TS-turnering, men kampene laves
+// af serveren (backend/config/testTurnering.js) — ingen URL
+async function handleTestTurneringPreview() {
+    const btn = document.getElementById('testTurneringBtn');
+    const startOmMin = Number(document.getElementById('testTurneringStart').value);
+    const stor = document.getElementById('testTurneringStoerrelse').value === 'stor';
+    document.getElementById('tsImportPreview').style.display = 'none';
+    btn.disabled = true;
+    try {
+        const data = await api.previewTestTournament(startOmMin, stor);
+        tsImportData = data;
+        tsImportStatus(`✓ Testturnering med ${data.matchCount} kampe — vælg spillested(er) og opret den nedenfor`, 'success');
+        renderTournamentImportPreview(data);
+    } catch (err) {
+        tsImportStatus('Fejl: ' + (err.message || err), 'error');
+        tsImportData = null;
+    } finally {
+        btn.disabled = false;
     }
 }
 

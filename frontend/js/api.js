@@ -1099,6 +1099,14 @@ class BadmintonAPI {
         });
     }
 
+    /** Preview af en testturnering (laves af serveren, se backend/config/testTurnering.js) */
+    async previewTestTournament(startOmMin, stor) {
+        return this.request('/import/tournament/preview', {
+            method: 'POST',
+            body: JSON.stringify({ test: { startOmMin, stor: !!stor } })
+        });
+    }
+
     // ==================== Club Admin Auth ====================
 
     async loginAsClubAdmin(username, password) {

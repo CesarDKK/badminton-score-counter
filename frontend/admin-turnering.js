@@ -69,15 +69,58 @@ function kcManglerNavneSnart(m, nu = Date.now()) {
     const plan = kcPlanMs(m);
     return plan == null || plan - nu <= KC_NAVNE_VARSEL_MS;
 }
-function kcHold(m, side) {
+// Testturnering (backend/config/testTurnering.js) — kilde-id "test-…"
+const kcErTest = (t) => /^test-/.test(String(t.source_tournament_id || ''));
+
+// ---- Spillerens klub og klublogo (samme opslag som oversigten og TV'et:
+// spiller-logo, ellers klubben fra turneringen/Spiller info → centralt logo) ----
+function kcKlub(navn) {
+    if (kcManglerNavn(navn) || !window.LogoMatch) return '';
+    return (typeof _adminClubByName === 'object' && _adminClubByName && _adminClubByName[LogoMatch.normalizeName(navn)]) || '';
+}
+function kcLogo(navn) {
+    if (kcManglerNavn(navn) || !window.LogoMatch || !LogoMatch.resolvePlayerLogo) return null;
+    return LogoMatch.resolvePlayerLogo(navn, {
+        playerLogos: _adminPlayerLogos, clubByName: _adminClubByName, logos: _adminLogoCache
+    });
+}
+// "Gentofte Badminton Klub" → "Gentofte" (det fulde navn står i title)
+function kcKortKlub(k) {
+    const kort = String(k || '').replace(/\s+(badminton\s*klub|badmintonklub|badminton\s*club|badmintonforening|badminton)\s*$/i, '').trim();
+    return kort || String(k || '');
+}
+const kcLogoImg = (logo) => (logo ? `<img class="kc-logo" src="${kcEsc(logo.url)}" alt="" onerror="this.remove()">` : '');
+const kcKlubHtml = (klubber) => (klubber.length
+    ? `<span class="kc-klub" title="${kcEsc(klubber.join(' / '))}">${kcEsc(klubber.map(kcKortKlub).join(' / '))}</span>` : '');
+
+// hvad: '' (kun navne), 'logo' (logo foran) eller 'klub' (logo foran, klub efter).
+// En double fra samme klub får ét logo og klubben én gang.
+function kcHold(m, side, hvad = '') {
     const navn = (n) => (kcManglerNavn(n) ? '<span class="kc-ukendt">?</span>' : kcEsc(n));
     const a = m[`side${side}_player1`], b = m[`side${side}_player2`];
-    return m.doubles ? `${navn(a)} / ${navn(b)}` : navn(a);
+    const navne = m.doubles ? `${navn(a)} / ${navn(b)}` : navn(a);
+    if (!hvad) return navne;
+    const spillere = m.doubles ? [a, b] : [a];
+    const logoer = [];
+    for (const s of spillere) { const l = kcLogo(s); if (l && !logoer.some(x => x.id === l.id)) logoer.push(l); }
+    const klubber = hvad === 'klub' ? [...new Set(spillere.map(kcKlub).filter(Boolean))] : [];
+    return `<span class="kc-hold">${logoer.map(kcLogoImg).join('')}${navne}${kcKlubHtml(klubber)}</span>`;
 }
-function kcNavne(m, vinder = 0) {
-    const s = (side) => (vinder === side ? `<b>${kcHold(m, side)}</b>` : kcHold(m, side));
+function kcNavne(m, vinder = 0, hvad = '') {
+    const s = (side) => (vinder === side ? `<b>${kcHold(m, side, hvad)}</b>` : kcHold(m, side, hvad));
     return `${s(1)} <i>mod</i> ${s(2)}`;
 }
+// Én linje på banekortet: logo, navn og klub (klubben giver plads først).
+// plads: et af kortets navne har et logo — de andre får en tom plads, så
+// navnene står på linje.
+function kcNavnLinje(navn, ekstra = '', plads = false) {
+    const tom = plads ? '<span class="kc-logo kc-logo--tom"></span>' : '';
+    if (kcManglerNavn(navn)) return `<div class="kc-navn"${ekstra}>${tom}<span class="kc-ukendt">?</span></div>`;
+    const klub = kcKlub(navn);
+    const logo = kcLogo(navn);
+    return `<div class="kc-navn"${ekstra}>${logo ? kcLogoImg(logo) : tom}<span class="kc-navn__tekst">${kcEsc(navn)}</span>${kcKlubHtml(klub ? [klub] : [])}</div>`;
+}
+const kcLogoPlads = (navne) => navne.some(n => !!kcLogo(n));
 // "U15 A HD — Kvartfinale" → ["U15 A HD", "Kvartfinale"]
 function kcLabel(label) {
     const s = String(label || '');
@@ -231,7 +274,7 @@ function kcTopHtml(t, baner) {
     const sync = t.source_tournament_id ? `
         <span class="kc-top__skille"></span>
         <div class="kc-sync">
-            ${autoSyncStatusHtml(t) || '<div class="status-linje">Tournament Software</div>'}
+            ${autoSyncStatusHtml(t) || `<div class="status-linje">${kcErTest(t) ? 'Testdata' : 'Tournament Software'}</div>`}
             <label class="afkrydsning kc-skjul-smal">
                 <input type="checkbox" id="t${t.id}_autoSync" ${t.auto_sync ? 'checked' : ''} class="afkrydsning-boks">
                 Auto hvert 2. min
@@ -241,7 +284,7 @@ function kcTopHtml(t, baner) {
 
     return `<div class="kc-top">
         <div class="kc-top__navn">
-            <h3>${kcEsc(t.name)}</h3>
+            <h3>${kcErTest(t) ? `<span class="maerke maerke--afventer kc-test" title="Testturnering med opdigtede spillere — slettes et døgn efter start">TEST</span> ` : ''}${kcEsc(t.name)}</h3>
             <p>${kcEsc(steder || 'Turneringens kontrolcenter')} · ${baner.length} baner</p>
         </div>
         ${sync}
@@ -339,6 +382,7 @@ function kcSiderHtml(b) {
     // Pausen mellem sæt viser ikke point (de er stadig det afsluttede sæts); pausen ved 8/11 gør
     const medPoint = !faerdig && !mellem;
 
+    const plads = kcLogoPlads(gs.isDoubles ? [gs.player1?.name, gs.player1?.name2, gs.player2?.name, gs.player2?.name2] : [gs.player1?.name, gs.player2?.name]);
     const side = (i) => {
         const p = i === 1 ? gs.player1 : gs.player2;
         const navne = gs.isDoubles ? [p?.name, p?.name2] : [p?.name];
@@ -349,7 +393,7 @@ function kcSiderHtml(b) {
         }).join('');
         return `<div class="${klasser}">
             <span class="kc-streg"></span>
-            <div class="kc-navne${gs.isDoubles ? ' kc-navne--double' : ''}">${navne.map(x => `<div class="kc-navn" title="${kcEsc(x)}">${kcEsc(x || '?')}</div>`).join('')}</div>
+            <div class="kc-navne${gs.isDoubles ? ' kc-navne--double' : ''}">${navne.map(x => kcNavnLinje(x, ` title="${kcEsc(x)}"`, plads)).join('')}</div>
             ${vinder === i ? '<span class="maerke maerke--vundet">Vinder</span>' : ''}
             ${serv === i && medPoint ? '<span class="kc-servprik" title="Server"></span>' : ''}
             ${bokse ? `<div class="kc-saet">${bokse}</div>` : ''}
@@ -366,10 +410,11 @@ function kcSiderHtml(b) {
 
 // Venter på start: navnene fra kampen (ingen 0-0)
 function kcSiderFraKampHtml(m) {
+    const plads = kcLogoPlads([m.side1_player1, m.side2_player1, ...(m.doubles ? [m.side1_player2, m.side2_player2] : [])]);
     const side = (i) => {
         const navne = m.doubles ? [m[`side${i}_player1`], m[`side${i}_player2`]] : [m[`side${i}_player1`]];
         return `<div class="kc-side"><span class="kc-streg"></span>
-            <div class="kc-navne${m.doubles ? ' kc-navne--double' : ''}">${navne.map(x => `<div class="kc-navn">${kcManglerNavn(x) ? '<span class="kc-ukendt">?</span>' : kcEsc(x)}</div>`).join('')}</div>
+            <div class="kc-navne${m.doubles ? ' kc-navne--double' : ''}">${navne.map(x => kcNavnLinje(x, '', plads)).join('')}</div>
         </div>`;
     };
     return `<div class="kc-sider">${side(1)}${side(2)}</div>`;
@@ -421,7 +466,7 @@ function kcLedigHtml(t, b, forslag, iGang) {
     const m = b.naeste || forslag;
     const forslagHtml = m ? `<div class="kc-ledig__forslag">
             <small>${b.naeste ? 'Næste kamp i kø' : 'Næste i planen'}${kcPlanTid(m)[0] ? ` · ${kcEsc(turneringTid(m.planned_time))}` : ''}${m.label ? ` · ${kcEsc(m.label)}` : ''}</small>
-            <b>${kcHold(m, 1)}</b> <i>mod</i> <b>${kcHold(m, 2)}</b>
+            <b>${kcHold(m, 1, 'klub')}</b> <i>mod</i> <b>${kcHold(m, 2, 'klub')}</b>
         </div>` : '<div class="kc-ledig__tom">Ingen kampe klar i planen</div>';
     const knapper = `<div class="kc-ledig__knapper">
         ${m ? `<button class="btn-primary btn-lg" type="button" onclick="kcSaetPaa(${t.id}, ${m.id}, ${n})">Sæt på bane ${n}</button>` : ''}
@@ -460,7 +505,7 @@ function kcNaesteHtml(t, b) {
     const under = [m.label, kaldt ? `kaldt op ${kcKl(kaldt)}` : '', m.stream ? 'streames' : ''].filter(Boolean).map(kcEsc).join(' · ');
     return `<div class="kc-naeste">
         <span class="kc-naeste__maerke">Næste</span>
-        <div class="kc-naeste__tekst"><b>${kcHold(m, 1)} <i>mod</i> ${kcHold(m, 2)}</b>${under ? `<small>${under}</small>` : ''}</div>
+        <div class="kc-naeste__tekst"><b>${kcHold(m, 1, 'logo')} <i>mod</i> ${kcHold(m, 2, 'logo')}</b>${under ? `<small>${under}</small>` : ''}</div>
         <button class="kc-ikonknap" type="button" onclick="kcFjernKoe(${t.id}, ${m.id})" aria-label="Fjern næste kamp fra bane ${b.n}" title="Fjern fra køen">${Ikon('kryds')}</button>
     </div>`;
 }
@@ -573,7 +618,7 @@ function kcKampHtml(t, m, iGang, ledig) {
         <div class="kc-kamp__tid">${kl ? `<b>${kl}</b><small>${kcEsc(dag)}</small>` : '<small>–</small>'}</div>
         <div class="kc-kamp__info">
             <div class="kc-kamp__raekke">${kcEsc(m.label || '')}</div>
-            <div class="kc-kamp__navne">${kcNavne(m)}</div>
+            <div class="kc-kamp__navne">${kcNavne(m, 0, 'klub')}</div>
         </div>
         <div class="kc-kamp__fod">
             <div class="kc-kamp__maerker">${maerker.join('')}</div>
@@ -643,6 +688,7 @@ function kcTsHtml(t) {
             ${mangler ? `<span class="maerke maerke--afventer">${mangler} mangler at blive tastet</span>` : '<span class="maerke maerke--vundet">Alt er tastet</span>'}
             <span class="kc-panel__antal kc-skub kc-skjul-smal">nyeste øverst</span>
         </div>
+        ${kcErTest(t) ? `<p class="kc-test-hjaelp">Testturnering: flueben i <b>Tastet</b> = tastet i Tournament Software. Så får næste runde navne (og Swiss-rækken sin næste runde) ved næste opdatering.</p>` : ''}
         <div class="kc-ts-kolonner"><span>Kamp · vinderen med fed</span><span>Set fra side 1</span><span>Tastet</span></div>
         <div class="kc-liste" data-kc-rul="ts-${t.id}">
             ${linjer || `<p class="kc-liste__tom">${faerdige.length ? 'Alle resultater er tastet.' : 'Ingen færdige kampe endnu.'}</p>`}
