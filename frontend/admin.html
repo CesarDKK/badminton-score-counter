@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="fundament.css?v=3">
     <link rel="stylesheet" href="styles.css?v=12">
     <link rel="stylesheet" href="admin-styles.css?v=41">
-    <link rel="stylesheet" href="admin-turnering.css?v=1">
+    <link rel="stylesheet" href="admin-turnering.css?v=3">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
 <body>
@@ -202,6 +202,31 @@
                                placeholder="https://badmintondenmark.tournamentsoftware.com/tournament/...">
                         <button id="tsImportBtn" class="btn-primary">Hent kampdata</button>
                     </div>
+                    <!-- Testturnering (backend/config/testTurnering.js): opdigtede spillere fra rigtige klubber -->
+                    <details id="testTurneringBoks" class="test-turnering">
+                        <summary>Ingen turnering at importere? Lav en testturnering</summary>
+                        <p class="admin-help">
+                            En turnering med opdigtede spillere fra rigtige klubber, på klubbens baner, med de tider du vælger.
+                            Den importeres og opdateres hvert 2. minut som en rigtig turnering fra Tournament Software.
+                            <b>Testhallen</b> er jeres: når en kamp er færdig og har flueben i <b>Tastet</b>, får næste runde navne
+                            (og Swiss-rækken sin næste runde) ved næste opdatering. <b>Anden hal</b> spiller sig selv.
+                            Den slettes af sig selv et døgn efter start og kommer ikke i kamphistorikken.
+                        </p>
+                        <div class="admin-inline">
+                            <select id="testTurneringStart" class="admin-input" aria-label="Hvornår starter testturneringen">
+                                <option value="-60">Startede for 1 time siden</option>
+                                <option value="0">Starter nu</option>
+                                <option value="15">Starter om 15 min</option>
+                                <option value="30" selected>Starter om 30 min</option>
+                                <option value="60">Starter om 1 time</option>
+                            </select>
+                            <select id="testTurneringStoerrelse" class="admin-input" aria-label="Testturneringens størrelse">
+                                <option value="lille">Lille (ca. 35 kampe)</option>
+                                <option value="stor">Stor (ca. 110 kampe)</option>
+                            </select>
+                            <button id="testTurneringBtn" class="btn-secondary" type="button">Lav testturnering</button>
+                        </div>
+                    </details>
                     <div id="tsImportStatus" style="display:none; margin-top:10px; padding:10px; border-radius:5px; font-size:0.9em;"></div>
                     <div id="tsImportPreview" style="display:none; margin-top:20px;"></div>
                 </div>
@@ -584,7 +609,7 @@
         </div>
     </div>
 
-    <script src="js/api.js?v=52"></script>
+    <script src="js/api.js?v=53"></script>
     <script src="js/session-vagt.js?v=2"></script>
     <script src="js/auth-guard.js?v=4"></script>
     <script src="js/logo-match.js?v=2"></script>
@@ -592,7 +617,7 @@
     <script src="js/holdkamp-formater.js?v=1"></script>
     <script src="js/ikoner.js?v=4"></script>
     <script src="js/turnering-estimat.js?v=1"></script>
-    <script src="admin-script.js?v=137"></script>
-    <script src="admin-turnering.js?v=1"></script>
+    <script src="admin-script.js?v=138"></script>
+    <script src="admin-turnering.js?v=3"></script>
 </body>
 </html>
