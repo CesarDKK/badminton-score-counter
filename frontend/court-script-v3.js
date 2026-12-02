@@ -2712,10 +2712,18 @@ function holdKnapHtml(tekst, klasse = '') {
         <span class="ks-holdknap__ur" aria-hidden="true">3</span></button>`;
 }
 
-function kampSlutHandlingHtml(kanFortryde) {
-    const n = _kampSlutNaeste;
+function kampSlutHandlingHtml(kanFortryde, fri = false) {
+    const n = fri ? null : _kampSlutNaeste;
     const fortryd = kanFortryde
         ? `<button type="button" class="ks-fortryd" data-ks="fortryd">Fortryd sidste point <span data-ks-fortryd-tid></span></button>` : '';
+    // Almindelig kamp: "Ny kamp" er et tryk som før — intet skal meldes ind, og
+    // serveren rydder ikke banen af sig selv
+    if (fri) {
+        return `<footer class="ks-handling">
+            <button type="button" class="ks-holdknap ks-holdknap--start ks-holdknap--ny" data-ks="ny">Ny kamp</button>
+            ${fortryd}
+        </footer>`;
+    }
     if (n) {
         const side = (s) => escapeMessageHtml((s || []).join(' / ') || '?');
         return `<footer class="ks-handling ks-handling--naeste">
@@ -2738,11 +2746,12 @@ function kampSlutHandlingHtml(kanFortryde) {
 }
 
 // Kan sidste point fortrydes? Kun en talt kamp (ikke et indtastet resultat) med
-// noget at fortryde, og kun i 7 sek. efter matchbolden
-function kampSlutKanFortryde() {
+// noget at fortryde, og kun i 7 sek. efter matchbolden. En almindelig kamp
+// meldes ikke ind nogen steder — dér kan der fortrydes som før, uden tidsgrænse
+function kampSlutKanFortryde(fri = false) {
     const slut = Number(gameState.matchEndTime) || 0;
     return !gameState.resultOutcome && !!(gameState.history && gameState.history.length)
-        && !!slut && Date.now() - slut < FORTRYD_KAMPSLUT_MS;
+        && (fri || (!!slut && Date.now() - slut < FORTRYD_KAMPSLUT_MS));
 }
 
 function visKampSlutSkaerm(d) {
@@ -2772,10 +2781,10 @@ function visKampSlutSkaerm(d) {
             ${hold(d.sideA, d.sideAWinsMatch, cA, d.sideAGames)}
             ${hold(d.sideB, !d.sideAWinsMatch, cB, d.sideBGames)}
         </div>
-        <div class="ks-gemt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Resultatet er gemt og meldt ind</div>
-        <div data-ks-handling>${kampSlutHandlingHtml(kampSlutKanFortryde())}</div>`;
+        <div class="ks-gemt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>${d.fri ? 'Resultatet er gemt i kamphistorikken' : 'Resultatet er gemt og meldt ind'}</div>
+        <div data-ks-handling>${kampSlutHandlingHtml(kampSlutKanFortryde(d.fri), d.fri)}</div>`;
     el.hidden = false;
-    el.dataset.naeste = _kampSlutNaeste ? String(_kampSlutNaeste.id) : '';
+    el.dataset.naeste = !d.fri && _kampSlutNaeste ? String(_kampSlutNaeste.id) : '';
     bindKampSlutHandling(el);
 
     clearInterval(_kampSlutUr);
@@ -2784,13 +2793,13 @@ function visKampSlutSkaerm(d) {
         const auto = el.querySelector('[data-ks-auto]');
         if (auto) auto.textContent = mmss(slut + AUTO_RYD_MS - Date.now());
         const f = el.querySelector('[data-ks="fortryd"]');
-        if (f) {
+        if (f && !d.fri) {
             const tilbage = slut + FORTRYD_KAMPSLUT_MS - Date.now();
             if (tilbage <= 0 || !kampSlutKanFortryde()) f.remove();
             else f.querySelector('[data-ks-fortryd-tid]').textContent = `(${Math.ceil(tilbage / 1000)})`;
         }
         // Næste kamp i kø: admin kan sætte den i kø, mens skærmen står
-        if (Date.now() - _kampSlutNaesteHentet > 5000) hentKampSlutNaeste(el);
+        if (!d.fri && Date.now() - _kampSlutNaesteHentet > 5000) hentKampSlutNaeste(el);
     };
     opdater();
     _kampSlutUr = setInterval(opdater, 250);
@@ -2798,8 +2807,11 @@ function visKampSlutSkaerm(d) {
 }
 
 function bindKampSlutHandling(el) {
-    const knap = el.querySelector('.ks-holdknap');
+    const knap = el.querySelector('.ks-holdknap:not([data-ks])');
     if (knap) bindHoldKnap(knap, 3000, () => { hideMessage(); performClearCourtNow(); });
+    // Almindelig kamp: QR-telefonen spørger først (nr. 69), den faste tablet rydder direkte
+    const ny = el.querySelector('[data-ks="ny"]');
+    if (ny) ny.addEventListener('click', () => { hideMessage(); if (isMatchSessionToken()) bekraeftNyKampQr(false); else performClearCourtNow(); });
     const f = el.querySelector('[data-ks="fortryd"]');
     if (f) f.addEventListener('click', fortrydMatchbold);
 }
@@ -2895,14 +2907,16 @@ function showMatchWonMessage(isReportedMatch = false) {
         sideAWinsMatch = vinder === sideAName;
     }
 
-    // Holdkamp og turnering: hele skærmen som TV-tavlen (se visKampSlutSkaerm)
+    // Hele skærmen som TV-tavlen (se visKampSlutSkaerm): holdkamp, turnering og
+    // en almindelig kamp (Jesper 2026-12-01). Planner-banen beholder dialogen —
+    // resultatet står dér til næste runde og kan rettes
     const navneAf = (n, makker) => (isDoubles && makker && !/^Makker [12]$/.test(makker) ? [n, makker] : [n]);
-    if (isReportedMatch && visKampSlutSkaerm({
-        outcome, setCells, sideAGames, sideBGames, sideAWinsMatch,
+    if ((isReportedMatch || !gameState.planner) && visKampSlutSkaerm({
+        outcome, setCells, sideAGames, sideBGames, sideAWinsMatch, fri: !isReportedMatch,
         sideA: navneAf(sideAName, sideAPartner), sideB: navneAf(sideBName, sideBPartner)
     })) {
         document.getElementById('messageOverlay').style.display = 'none';
-        _kampSlutRapporteret = true;
+        _kampSlutRapporteret = isReportedMatch;
         _kampSlutVist = true;
         return;
     }
