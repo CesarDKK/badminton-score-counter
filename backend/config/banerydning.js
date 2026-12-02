@@ -84,11 +84,11 @@ async function rydAfsluttetBane(courtNumber, req, skalVaere = null) {
  * Et afgjort resultat på banen gemmes til TV'et. Kalderen har sikret, at
  * kampen stod på netop denne bane, da resultatet blev gemt.
  */
-async function rydBaneEfterResultat(courtNumber, req) {
+async function rydBaneEfterResultat(courtNumber, req, { gem = true } = {}) {
     const court = await queryOne('SELECT id FROM courts WHERE court_number = ?', [courtNumber]);
     if (!court) return false;
     const existing = await queryOne('SELECT * FROM game_states WHERE court_id = ?', [court.id]);
-    if (existing && (existing.match_completed || existing.player1_games >= 2 || existing.player2_games >= 2)) {
+    if (gem && existing && (existing.match_completed || existing.player1_games >= 2 || existing.player2_games >= 2)) {
         await gemSidsteAfsluttedeKamp(court.id, existing);
     }
     await query('DELETE FROM game_states WHERE court_id = ?', [court.id]);
@@ -157,4 +157,37 @@ async function autoRydAfsluttedeBaner(req) {
     return ryddet;
 }
 
-module.exports = { gemSidsteAfsluttedeKamp, rydAfsluttetBane, rydBaneEfterResultat, autoRydAfsluttedeBaner, autoRydSql, AUTO_RYD_EFTER_MIN };
+/**
+ * En turnering eller holdkamp slettes, mens dens kampe står på baner: banerne
+ * ryddes, så navnene og stillingen ikke bliver stående på tablet, TV og admins
+ * baneoversigt under en kamp, der ikke findes mere — og så banen ikke spærres
+ * for den næste tildeling.
+ *
+ * `kampe`: rækker med court_number, status og spillernes navne (p1..p4), hentet
+ * FØR sletningen. En kamp, der står på banen nu ('active'), ryddes uden at
+ * gemme noget til TV'et (den blev aldrig færdig). En færdigspillet kamp, hvis
+ * "Kamp vundet" stadig står på banen, ryddes som ved "Ryd banen" — men kun når
+ * stillingen er netop den kamps (navnene), så en ny almindelig kamp på banen
+ * ikke røres. Ellers ryddede auto-rydningen den aldrig: den leder efter kampen,
+ * og den er slettet. Returnerer de ryddede baners numre.
+ */
+async function rydBanerForSlettedeKampe(kampe, req) {
+    const ryddet = [];
+    const aktive = new Set();
+    for (const k of kampe) if (k.court_number != null && k.status === 'active') aktive.add(Number(k.court_number));
+    for (const nr of aktive) {
+        await rydBaneEfterResultat(nr, req, { gem: false });
+        ryddet.push(nr);
+    }
+    for (const k of kampe) {
+        const nr = Number(k.court_number);
+        if (k.court_number == null || k.status !== 'finished' || ryddet.includes(nr)) continue;
+        const navne = [k.p1, k.p2, k.p3, k.p4].filter(Boolean);
+        const kampens = (gs) => navne.includes(gs.player1_name) && navne.includes(gs.player2_name);
+        if (await rydAfsluttetBane(nr, req, kampens)) ryddet.push(nr);
+    }
+    for (const nr of ryddet) publishGameStateChange(req, nr, 'assignment');
+    return ryddet;
+}
+
+module.exports = { gemSidsteAfsluttedeKamp, rydAfsluttetBane, rydBaneEfterResultat, rydBanerForSlettedeKampe, autoRydAfsluttedeBaner, autoRydSql, AUTO_RYD_EFTER_MIN };

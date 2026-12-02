@@ -11,7 +11,7 @@ const { currentTenant } = require('../config/tenantPools');
 const { banensStartTid } = require('../config/matchTiming');
 const baneTildeling = require('../config/baneTildeling');
 const turneringEnhed = require('../config/turneringEnhed');
-const { rydBaneEfterResultat } = require('../config/banerydning');
+const { rydBaneEfterResultat, rydBanerForSlettedeKampe } = require('../config/banerydning');
 const { saetNaesteKampPaa } = require('../config/turneringKoe');
 const { historikSide } = require('../config/historikSide');
 const demo = require('../config/demo');
@@ -916,7 +916,9 @@ async function runTournamentAutoSync(dbLabel, nu = new Date()) {
         `SELECT id, source_tournament_id FROM tournaments WHERE source_tournament_id LIKE 'test-%'`);
     for (const t of (Array.isArray(tests) ? tests : [])) {
         if (testTurnering.udloebet(t.source_tournament_id, nu.getTime())) {
+            const kampe = await kampePaaBaner(t.id);
             await query('DELETE FROM tournaments WHERE id = ?', [t.id]);
+            await rydBanerForSlettedeKampe(kampe, { clubDbName: dbLabel });
             console.log(`  🗑 ${dbLabel}: testturnering ${t.id} slettet (et døgn gammel)`);
         }
     }
@@ -1391,12 +1393,25 @@ router.delete('/:id/matches/:matchId', authMiddleware, requirePage('tournament')
     }
 });
 
-// DELETE /api/tournaments/:id - Slet turnering (kræver auth, cascade fjerner matches)
+// Turneringens kampe, der står (eller stod) på en bane — hentes før sletningen
+async function kampePaaBaner(tournamentId) {
+    const r = await query(
+        `SELECT court_number, status, side1_player1 AS p1, side1_player2 AS p2,
+                side2_player1 AS p3, side2_player2 AS p4
+           FROM tournament_matches WHERE tournament_id = ? AND court_number IS NOT NULL`,
+        [tournamentId]);
+    return Array.isArray(r) ? r : [];
+}
+
+// DELETE /api/tournaments/:id - Slet turnering (kræver auth, cascade fjerner matches).
+// Banerne med turneringens kampe ryddes, så navnene ikke bliver stående
 router.delete('/:id', authMiddleware, requirePage('tournament'), async (req, res, next) => {
     try {
         const { id } = req.params;
+        const kampe = await kampePaaBaner(id);
         await query('DELETE FROM tournaments WHERE id = ?', [id]);
-        res.json({ success: true });
+        const ryddet = await rydBanerForSlettedeKampe(kampe, req);
+        res.json({ success: true, ryddet });
     } catch (error) {
         next(error);
     }

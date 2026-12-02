@@ -8,7 +8,7 @@ const { currentTenant } = require('../config/tenantPools');
 const { banensStartTid } = require('../config/matchTiming');
 const { publishGameStateChange, publishHoldkampChange } = require('../events/gameStateEvents');
 const { invalidateCourtTokens } = require('./matchSessionTokens');
-const { rydAfsluttetBane } = require('../config/banerydning');
+const { rydAfsluttetBane, rydBanerForSlettedeKampe } = require('../config/banerydning');
 const holdkampFormater = require('../config/holdkampFormater');
 const { KLADDE_MULIG } = require('../config/bpResultat'); // kun om koden er sat — aldrig koden selv
 const { historikSide } = require('../config/historikSide');
@@ -618,12 +618,20 @@ router.delete('/', authMiddleware, requirePage('history'), async (req, res, next
     }
 });
 
-// DELETE /api/team-matches/:id - Delete team match (requires auth)
+// DELETE /api/team-matches/:id - Delete team match (requires auth).
+// Banerne med holdkampens delkampe ryddes, så navnene ikke bliver stående
 router.delete('/:id', authMiddleware, requirePage('holdkamp'), async (req, res, next) => {
     try {
         const { id } = req.params;
+        const kampe = await query(
+            `SELECT court_number, status, team1_player1 AS p1, team1_player2 AS p2,
+                    team2_player1 AS p3, team2_player2 AS p4
+               FROM team_match_games WHERE team_match_id = ? AND court_number IS NOT NULL`,
+            [id]);
         await query(`DELETE FROM team_matches WHERE id = ?`, [id]);
-        res.json({ success: true });
+        const ryddet = await rydBanerForSlettedeKampe(Array.isArray(kampe) ? kampe : [], req);
+        if (ryddet.length) publishHoldkampChange(req);
+        res.json({ success: true, ryddet });
     } catch (error) {
         next(error);
     }
