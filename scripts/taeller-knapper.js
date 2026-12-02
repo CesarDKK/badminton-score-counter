@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Knapperne på tablet-siden: tilfældige kampe spilles ved at KLIKKE på de rigtige
 // knapper (+1, Start serv, Fortryd, Fortsæt kamp, Skift side, byt spillere, og
-// "Ny kamp → Annuller" for at nå Fortryd efter en matchbold) — ikke ved at kalde
+// kampslut-skærmens "Fortryd sidste point" efter en matchbold) — ikke ved at kalde
 // funktionerne — og tilstanden sammenlignes med reglerne (backend/taeller/regler.js)
 // efter hvert klik. Kun knapper, der kan nås på skærmen (ikke dækket af en besked
 // eller pause-overlayet), bliver trykket, som en dommer ville gøre. Dobbelttryk-
@@ -15,6 +15,8 @@
 //     node:22-alpine sh -c "apk add -q chromium nss freetype harfbuzz ttf-freefont && mkdir -p /tmp/pw && cd /tmp/pw \
 //       && npm i -s playwright && cd /repo && node scripts/taeller-knapper.js"
 // KAMPE (standard 10) og SEED (standard 7) kan sættes. Bruger installationens sidste bane.
+// BT_STI: en kopi af frontend/ et andet sted på serveren (fx /_test), så en
+// branch kan prøves uden at røre installationens egne filer.
 const { chromium } = require('playwright');
 const regler = require('../backend/taeller/regler');
 
@@ -28,6 +30,7 @@ function rng(seed) {
 }
 const KNAP = { S1: '#startServPlayer1', S2: '#startServPlayer2', X1: '#swapPlayer1Btn', X2: '#swapPlayer2Btn', V: '#switchSidesCourtBtn',
     K: '#startMatchBtn', P1: '#addPointPlayer1', P2: '#addPointPlayer2', B: '#skipRestBreak', U: '#undoBtn' };
+const FORTRYD = ['#undoBtn', '#undoInRestBreak', '#kampSlutSkaerm [data-ks="fortryd"]'];
 
 function naesteHandling(st, r, styrke) {
     if (st.matchCompleted) return r() < 0.4 ? 'U' : null;
@@ -63,7 +66,7 @@ async function main() {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     const fejl = [];
     page.on('pageerror', e => fejl.push(e.message));
-    await page.goto(`${URL}/court-v3.html?court=${BANE}`, { waitUntil: 'networkidle' });
+    await page.goto(`${URL}${process.env.BT_STI || ''}/court-v3.html?court=${BANE}`, { waitUntil: 'networkidle' });
     await sov(1500);
 
     const sig = () => page.evaluate(() => TaellerRegler.signatur(gameState));
@@ -85,8 +88,9 @@ async function main() {
         await knap.click({ timeout: 2000 });
         await sov(80);
     };
-    // Beskeder lukkes, som en dommer ville: Sæt vundet → Fortsæt (pausen vises);
-    // kampen vundet → Ny kamp → Annuller (så Fortryd kan nås); ellers OK
+    // Beskeder lukkes, som en dommer ville (Annuller, ellers første knap). Et vundet
+    // sæt går direkte til pausen, og en vundet kamp viser kampslut-skærmen — dér
+    // findes fortryd-knappen (se FORTRYD)
     const lukBeskeder = async () => {
         for (let i = 0; i < 4; i++) {
             const t = await beskedTitel();
@@ -125,17 +129,20 @@ async function main() {
             let h = naesteHandling(st, r, styrke);
             if (!h) break;
             await lukBeskeder();
-            if (!(await kanNaas(KNAP[h]))) {
+            // Fortryd: tavlens knap, pausens eller kampslut-skærmens — den, der kan nås
+            let sel = KNAP[h];
+            if (h === 'U') for (const s of FORTRYD) if (await kanNaas(s)) { sel = s; break; }
+            if (!(await kanNaas(sel))) {
                 // Knappen kan ikke nås (pause-overlay, skjult knap): som en dommer
                 // trykker vi "Fortsæt kamp", hvis det er pausen, ellers lader vi være
-                if (h !== 'B' && (await kanNaas(KNAP.B))) h = 'B';
+                if (h !== 'B' && (await kanNaas(KNAP.B))) { h = 'B'; sel = KNAP.B; }
                 else { sprunget++; continue; }
             }
             if (h === 'P1' || h === 'P2') {   // dobbelttryk-værnet: 250 ms på samme side
                 const v = 350 - (Date.now() - sidstePoint[h[1]]);
                 if (v > 0) await sov(v);
             }
-            await page.click(KNAP[h], { timeout: 2000 });
+            await page.click(sel, { timeout: 2000 });
             if (h === 'P1' || h === 'P2') sidstePoint[h[1]] = Date.now();   // målt EFTER trykket
             klik++; brugt[h] = (brugt[h] || 0) + 1;
             anvend(st, h);

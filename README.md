@@ -61,7 +61,7 @@ A real-time badminton score tracking system with multi-device support, sponsor s
 - **Servering** skifter automatisk efter badminton-reglerne
 - **Sæt- og kamplogik:** Første til 21 (skal vinde med 2, maks 30), bedst af 3 sæt
 - **Sætvisning:** Fyldte/tomme cirkler (●/○) viser vundne sæt
-- **Sæt vundet:** Besked vises — tryk "Fortsæt" for næste sæt
+- **Sæt vundet:** Pausen (2 min) tæller ned med det samme og viser, hvem der vandt sættet — "Fortsæt kamp" springer den over
 - **Kamp vundet:** Besked med vinder — tryk "Ny kamp" for nulstilling
 - **Synkroniserer** i realtid med TV-view, admin og Court V3
 

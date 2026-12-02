@@ -1498,6 +1498,15 @@ html, body {
     color: #ffffff;
 }
 
+/* Sætpausen: "Mikkel Hansen vinder 1. sæt 15-11" mellem titel og nedtælling */
+.court-overlay-info {
+    margin: 6px 0 0;
+    font-size: 1.25em;
+    font-weight: 600;
+    color: var(--color-win, #45d17e);
+}
+.court-overlay-info[hidden] { display: none; }
+
 .court-overlay-countdown {
     color: var(--color-accent);
 }
