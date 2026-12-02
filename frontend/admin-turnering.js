@@ -127,8 +127,10 @@ function kcLabel(label) {
     const i = s.indexOf(' — ');
     return i < 0 ? [s.trim(), ''] : [s.slice(0, i).trim(), s.slice(i + 3).trim()];
 }
+// Række, spillere og deres klubber — så man også kan søge en klubs kampe frem
 function kcSoegetekst(m) {
-    return `${m.label || ''} ${turneringSide(m, 1)} ${turneringSide(m, 2)}`;
+    const klubber = [m.side1_player1, m.side1_player2, m.side2_player1, m.side2_player2].map(kcKlub).filter(Boolean);
+    return `${m.label || ''} ${turneringSide(m, 1)} ${turneringSide(m, 2)} ${[...new Set(klubber)].join(' ')}`;
 }
 // "lør 13:40" → ["13:40", "lør"]
 function kcPlanTid(m) {
@@ -1022,7 +1024,7 @@ function kcVaelgerToggle(el) {
                 return `<button class="kc-vaelger__kamp" type="button" data-soeg="${kcEsc(kcSoegetekst(m).toLowerCase())}"
                     onclick="kcVaelg(${tid}, ${m.id}, ${bane}, '${hvad}')">
                     <span class="kc-vaelger__tid">${kcEsc(kcPlanTid(m)[0] || '–')}</span>
-                    <span><b>${kcHold(m, 1)} <i>mod</i> ${kcHold(m, 2)}</b><small>${kcEsc(m.label || '')}</small></span>
+                    <span><b>${kcHold(m, 1, 'klub')} <i>mod</i> ${kcHold(m, 2, 'klub')}</b><small>${kcEsc(m.label || '')}</small></span>
                     ${note}
                 </button>`;
             }).join('') || '<p class="kc-vaelger__tom">Ingen ventende kampe.</p>'}

@@ -265,5 +265,10 @@ test('kontrolcenteret: klub og logo ved spillerne; TEST-mærke', () => {
     assert.match(kc, /<div class="kc-kamp__navne">\$\{kcNavne\(m, 0, 'klub'\)\}<\/div>/);
     assert.match(kc, /kcHold\(m, 1, 'klub'\)\}<\/b> <i>mod<\/i>/);
     assert.match(kc, /kcHold\(m, 1, 'logo'\)/);
+    // … og i vælgeren "Anden kamp" / "Vælg kamp" / "Sæt næste kamp i kø" (Jesper 2026-12-02)
+    assert.match(kc, /<span><b>\$\{kcHold\(m, 1, 'klub'\)\} <i>mod<\/i> \$\{kcHold\(m, 2, 'klub'\)\}<\/b><small>/);
+    // Klubben kan søges frem
+    const soeg = kc.slice(kc.indexOf('function kcSoegetekst('), kc.indexOf('// "lør 13:40"'));
+    assert.match(soeg, /map\(kcKlub\)/);
     assert.match(kc, /kcErTest\(t\) \? `<span class="maerke maerke--afventer kc-test"/);
 });
