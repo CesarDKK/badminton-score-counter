@@ -185,9 +185,14 @@ test('nr. 25: tablettens mærke vises ved første fejl eller en hængende gemnin
     assert.match(laes('court-v3.html'), /Ingen forbindelse — tæl videre, genindlæs ikke/);
 });
 
-test('nr. 26: fortryd i "Sæt Vundet!", pausen og kampslut; "Ny kamp" rydder direkte; kampslut vises igen ved indlæsning', () => {
+test('nr. 26: fortryd i sætpausen og kampslut; "Ny kamp" rydder direkte; kampslut vises igen ved indlæsning', () => {
     const src = laes('court-script-v3.js');
-    assert.match(src, /'Sæt Vundet!',[\s\S]{0,700}text: 'Fortryd sidste point', callback: \(\) => undoLastAction\(\)/);
+    // Et vundet sæt går direkte til pausen (med fortryd) — "Sæt Vundet!"-dialogen
+    // med samme valg er fjernet (Jesper 2026-12-02); pausen viser, hvem der vandt sættet
+    assert.match(src, /function saetVundet\(\) \{\s*startRestBreak\(TaellerRegler\.PAUSE_SAET\.sek, TaellerRegler\.PAUSE_SAET\.titel, naesteSaet, true\);\s*\}/);
+    assert.doesNotMatch(src, /'Sæt Vundet!'/);
+    assert.match(src, /info\.textContent = pauseSaetTekst\(\); info\.hidden = !info\.textContent;/);
+    assert.match(laes('court-v3.html'), /id="restBreakInfo"/);
     assert.match(src, /getElementById\('undoInRestBreak'\)\.addEventListener\('click', undoLastAction\)/);
     assert.match(laes('court-v3.html'), /id="undoInRestBreak"/);
     // Den faste tablet rydder stadig direkte; QR-telefonen spørger først (nr. 69, pakke-j.test.js)

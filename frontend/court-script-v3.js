@@ -870,7 +870,7 @@ function addPoint(player) {
     }
 
     if (haendelser.includes('kamp')) kampVundet(vinder);
-    else if (haendelser.includes('saet')) saetVundet(vinder);
+    else if (haendelser.includes('saet')) saetVundet();
 
     updateDisplay();
     flashPointFeedback(player);
@@ -979,28 +979,24 @@ function kampVundet(vinder) {
     showMatchWonMessage(isReportedMatch);
 }
 
-// Et sæt er vundet, men ikke kampen: reglerne har sat sætpausen (2 min), her
-// tælles den ned i baggrunden og vises på "Fortsæt". Næste sæt begynder, når
-// den slutter (naesteSaet)
-function saetVundet(vinder) {
-    const winner = vinder === 1 ? gameState.player1 : gameState.player2;
-    const winnerNames = formatPlayerNames(winner.name, winner.name2);
-    startRestBreak(TaellerRegler.PAUSE_SAET.sek, TaellerRegler.PAUSE_SAET.titel, naesteSaet, false);
-    showMessage(
-        'Sæt Vundet!',
-        `${winnerNames} vinder dette sæt!`,
-        [
-            {
-                text: 'Fortsæt',
-                // Er pausen udløbet imens, er sættet allerede nulstillet
-                callback: () => { if (gameState.restBreakActive) showRestBreakOverlay(); },
-                style: 'primary'
-            },
-            // En forkert sætbold opdages her — før skulle man først springe
-            // pausen over (næste sæt begyndte, siderne byttedes) for at nå Fortryd
-            { text: 'Fortryd sidste point', callback: () => undoLastAction(), style: 'secondary' }
-        ]
-    );
+// Et sæt er vundet, men ikke kampen: reglerne har sat sætpausen (2 min), og
+// nedtællingen vises med det samme. Før kom en "Sæt Vundet!"-dialog med
+// Fortsæt/Fortryd først — det samme valg som pausen selv har (Jesper
+// 2026-12-02). Hvem der vandt sættet står i pausen (pauseSaetTekst). Næste sæt
+// begynder, når pausen slutter (naesteSaet)
+function saetVundet() {
+    startRestBreak(TaellerRegler.PAUSE_SAET.sek, TaellerRegler.PAUSE_SAET.titel, naesteSaet, true);
+}
+
+// "Mikkel Hansen vinder 1. sæt 15-11" i sætpausen — tom i pausen ved 11 (8).
+// Pointene står stadig på det afsluttede sæt, til næste sæt begynder
+function pauseSaetTekst() {
+    if (!erSaetAfgjort()) return '';
+    const a = gameState.player1, b = gameState.player2;
+    const v = (a.score || 0) > (b.score || 0) ? a : b;
+    const t = v === a ? b : a;
+    const nr = (a.games || 0) + (b.games || 0);
+    return `${formatPlayerNames(v.name, v.name2)} vinder ${nr}. sæt ${v.score || 0}-${t.score || 0}`;
 }
 
 // Efter sætpausen: nyt sæt, siderne byttes (TaellerRegler.nytSaet)
@@ -1039,7 +1035,6 @@ function foelgServerEfterPause(s) {
     gameState.restBreakCallback = null;
     const overlay = document.getElementById('restBreakOverlay');
     if (overlay) overlay.style.display = 'none';
-    if (document.getElementById('messageTitle')?.textContent === 'Sæt Vundet!') hideMessage();
     applyLoadedState(s);
     updateDisplay();
 }
@@ -2458,6 +2453,8 @@ async function startRestBreak(duration = 60, title = 'Pause 1 minut', callback =
     const titleElement = document.getElementById('restBreakTitle');
 
     titleElement.textContent = title;
+    const info = document.getElementById('restBreakInfo');
+    if (info) { info.textContent = pauseSaetTekst(); info.hidden = !info.textContent; }
 
     if (showOverlay) {
         overlay.style.display = 'flex';
@@ -2507,12 +2504,6 @@ async function endRestBreak() {
 
     // Immediately save to database so TV page sees it ended right away
     await performSave();
-}
-
-function showRestBreakOverlay() {
-    // Show the rest break overlay (timer should already be running)
-    const overlay = document.getElementById('restBreakOverlay');
-    overlay.style.display = 'flex';
 }
 
 // Message overlay functions (replaces alert/confirm dialogs)
