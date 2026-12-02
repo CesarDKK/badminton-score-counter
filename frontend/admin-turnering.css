@@ -190,7 +190,8 @@ body.kc-fuld #tournamentSection > div:first-child { display: none; }
 .kc-vaelger__kamp { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 48px; padding: 6px 10px;
     border-radius: var(--r-sm, 6px); background: var(--moerk); border: 1px solid transparent; text-align: left; color: var(--text-primary); font: inherit; cursor: pointer; }
 .kc-vaelger__kamp:hover { border-color: var(--color-win); }
-.kc-vaelger__kamp b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Med klubberne må navnene gå over flere linjer (før blev side 2 skåret af) */
+.kc-vaelger__kamp b { display: block; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .kc-vaelger__kamp small { display: block; font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kc-vaelger__tid { font-family: var(--font-mono); font-size: 13px; color: var(--text-secondary); }
 .kc-vaelger__tom { padding: 12px 4px; color: var(--text-muted); font-size: 13px; }

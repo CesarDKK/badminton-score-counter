@@ -1072,22 +1072,15 @@ async function gemTurneringResultat(tournamentId, matchId) {
         // Sættene skal stå i rækkefølge (et tomt sæt 2 før et udfyldt sæt 3 giver ikke mening)
         const sidsteUdfyldte = saet.reduce((n, [a], i) => (a !== '' ? i + 1 : n), 0);
         if (udfyldt.length !== sidsteUdfyldte) { showMessage('Mangler sætscore', 'Udfyld sættene i rækkefølge.'); return; }
-        if (foerTid) {
-            // Stoppet før tid: mindst ét sæt; alle sæt før det sidste skal være afgjort
-            if (!udfyldt.length) { showMessage('Mangler sætscore', 'Udfyld mindst det sæt, kampen blev stoppet i.'); return; }
-            if (udfyldt.slice(0, -1).some(s => !turneringSaetVinder(s))) {
-                showMessage('Ugyldig score', 'Kun sidste sæt må være uafgjort eller uafsluttet.'); return;
-            }
-            const vundneFoer = [1, 2].map(v => udfyldt.slice(0, -1).filter(s => turneringSaetVinder(s) === v).length);
-            if (Math.max(...vundneFoer) >= 2) { showMessage('Ugyldig score', 'Kampen var allerede afgjort før sidste sæt — slå "Før tid" fra.'); return; }
-        } else {
-            if (udfyldt.length < 2) { showMessage('Mangler sætscore', 'Udfyld sæt 1 og 2 — eller vælg W.O. eller "Før tid".'); return; }
-            if (udfyldt.some(s => !turneringSaetVinder(s))) { showMessage('Ugyldig score', 'Et sæt kan ikke ende uafgjort.'); return; }
-            const vundne = [1, 2].map(v => udfyldt.filter(s => turneringSaetVinder(s) === v).length);
-            if (udfyldt.length === 2 && vundne[0] === 1) { showMessage('Mangler sætscore', 'Sæt 3 skal udfyldes, når det står 1-1 i sæt.'); return; }
-            if (vundne[vinder - 1] < vundne[2 - vinder]) {
-                showMessage('Vinderen passer ikke', 'Den valgte vinder har vundet færrest sæt. Ret vinderen eller sætscoren.'); return;
-            }
+        if (foerTid && !udfyldt.length) { showMessage('Mangler sætscore', 'Udfyld mindst det sæt, kampen blev stoppet i.'); return; }
+        if (!foerTid && udfyldt.length < 2) { showMessage('Mangler sætscore', 'Udfyld sæt 1 og 2 — eller vælg W.O. eller "Før tid".'); return; }
+        // Badmintonreglerne (js/taeller-regler.js, samme som tavlen): lovlige sæt
+        // (15/21 eller 21/30 — rækken kan spille begge, men alle sæt efter den
+        // samme), ikke flere sæt end kampen varer, og vinderen passer
+        const tjek = TaellerRegler.tjekResultat(udfyldt, { foerTid });
+        if (!tjek.ok) { showMessage('Ugyldig score', tjek.fejl); return; }
+        if (!foerTid && tjek.vinder !== vinder) {
+            showMessage('Vinderen passer ikke', 'Den valgte vinder har ikke vundet kampen efter sætscoren. Ret vinderen eller sætscoren.'); return;
         }
         const s1 = turneringHold(m.side1_player1, m.side1_player2) || 'Side 1';
         const s2 = turneringHold(m.side2_player1, m.side2_player2) || 'Side 2';
@@ -2507,6 +2500,11 @@ async function saveManualResult(teamMatchId, gameId, gameMode = '21') {
             showMessage('Mangler score', 'Udfyld scoren i golden set.');
             return;
         }
+        const tjek = TaellerRegler.tjekResultat([[t1, t2]], { gameMode, setsToWin: 1 });
+        if (!tjek.ok) { showMessage('Ugyldig score', tjek.fejl); return; }
+        if (tjek.vinder !== winnerTeam) {
+            showMessage('Vinderen passer ikke', 'Den valgte vinder har ikke vundet golden set. Ret vinderen eller scoren.'); return;
+        }
         setScores = `${t1}-${t2}`;
     } else {
         const sets = [1, 2, 3].map(s => {
@@ -2520,21 +2518,12 @@ async function saveManualResult(teamMatchId, gameId, gameMode = '21') {
             return;
         }
 
-        const winTarget = gameMode === '15' ? 15 : 21;
-        const cap = gameMode === '15' ? 21 : 30;
-        function getSetWinner(score) {
-            const [a, b] = score.split('-').map(Number);
-            if (Math.max(a, b) >= cap) return a > b ? 1 : 2;
-            if (Math.max(a, b) >= winTarget && Math.abs(a - b) >= 2) return a > b ? 1 : 2;
-            return null;
-        }
-        const w1 = getSetWinner(sets[0]);
-        const w2 = getSetWinner(sets[1]);
-        if ((w1 === 1 && w2 === 2) || (w1 === 2 && w2 === 1)) {
-            if (!sets[2]) {
-                showMessage('Mangler sætscore', 'Sæt 3 er påkrævet når sætstillingen er 1-1.');
-                return;
-            }
+        // Badmintonreglerne for holdkampens spilletype (js/taeller-regler.js):
+        // lovlige sæt, sæt 3 kun ved 1-1, og vinderen passer
+        const tjek = TaellerRegler.tjekResultat(sets.filter(Boolean).map(s => s.split('-')), { gameMode });
+        if (!tjek.ok) { showMessage('Ugyldig score', tjek.fejl); return; }
+        if (tjek.vinder !== winnerTeam) {
+            showMessage('Vinderen passer ikke', 'Den valgte vinder har ikke vundet kampen efter sætscoren. Ret vinderen eller sætscoren.'); return;
         }
 
         setScores = sets.filter(Boolean).join(' ');
