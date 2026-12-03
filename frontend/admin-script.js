@@ -4145,24 +4145,27 @@ async function refreshLivestreamStatus() {
     if (!_livestream) return;
     try { _livestream = await api.getLivestream(); } catch { return; }
     // En bane, der har fået eller mistet sit kamera (TV-PC'en satte det selv på),
-    // tegnes forfra: den klappes ud eller sammen. Ellers kun kortets kant.
-    document.querySelectorAll('.ls-bane').forEach(el => {
+    // flytter mellem kortene og listen "Uden kamera" — siden tegnes forfra (ugemte
+    // felter og åbne afsnit bevares). Ellers kun kortets kant.
+    const flyttet = [...document.querySelectorAll('.ls-bane')].some(el => {
         const b = _livestream.baner.find(x => x.bane === Number(el.dataset.bane));
-        if (!b) return;
+        if (!b) return false;
         const tom = livestreamBaneTom(b);
         // Et kort med ugemte ændringer klappes ikke sammen — ændringerne ville gå tabt
-        const ugemte = lsUgemteAendringer(el);
-        if (el.classList.contains('ls-bane--tom') !== tom && !(tom && ugemte.size)) {
-            const aaben = !!el.querySelector('.ls-kamera[open]');
-            el.outerHTML = livestreamBaneHtml(b, aaben);
-            const nyt = document.querySelector(`.ls-bane[data-bane="${b.bane}"]`);
-            lsGenskabAendringer(nyt, ugemte);
-        } else el.dataset.tilstand = livestreamTilstand(b.bane);
+        return el.classList.contains('ls-bane--tom') !== tom && !(tom && lsUgemteAendringer(el).size);
+    });
+    if (flyttet) { renderLivestream(); return; }
+    document.querySelectorAll('.ls-bane:not(.ls-bane--tom)').forEach(el => {
+        el.dataset.tilstand = livestreamTilstand(Number(el.dataset.bane));
+    });
+    // PC'ens USB-kameraer (valget tegnes ikke om, mens admin er ved at vælge)
+    document.querySelectorAll('.ls-usb').forEach(el => {
+        if (el.contains(document.activeElement)) return;
+        const pc = _livestream.kameraer.find(k => k.bane === Number(el.dataset.bane));
+        if (pc) el.innerHTML = livestreamUsbHtml(pc);
     });
     // Kun statusserne — felterne, admin er i gang med at udfylde, må ikke ryddes
     document.querySelectorAll('.ls-status').forEach(el => {
-        // Kameravalget i linjen: tegnes ikke om, mens admin er ved at vælge
-        if (el.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
         el.innerHTML = livestreamStatusHtml(Number(el.dataset.bane));
     });
     document.querySelectorAll('.ls-yt').forEach(el => {
@@ -4202,7 +4205,8 @@ function livestreamVisningSpaerret(s) {
 
 function livestreamVisningHtml(bane) {
     const pc = (_livestream?.kameraer || []).find(k => k.bane === bane);
-    if (!pc) return '';
+    // Et netværkskamera stilles op med kameraets egen side — knappen ville altid være grå
+    if (!pc || pc.net) return '';
     if (pc.visning) {
         const til = new Date(pc.visning.til).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' });
         return `<span class="maerke maerke--igang">Kameraet vises på TV'et</span>
@@ -4271,11 +4275,11 @@ function livestreamPcStatusHtml(pc, bane) {
             ? `<span class="maerke maerke--fare">Netværkskamera</span> ${escapeHtml(s.fejl)}`
             : `<span class="maerke maerke--afventer">Netværkskamera</span> <span class="tekst-daempet">${escapeHtml(pc.navn)} forbinder til ${escapeHtml(pc.net.vaert)} …</span>`;
     }
-    if (!s.kamera) return `<span class="maerke maerke--afventer">Intet kamera</span> <span class="tekst-daempet">${escapeHtml(pc.navn)} finder intet USB-kamera${(s.kameraer || []).length || pc.enhed ? ` · ${livestreamPcKameraValg(pc, '')}` : ''}</span>`;
+    if (!s.kamera) return `<span class="maerke maerke--afventer">Intet kamera</span> <span class="tekst-daempet">${escapeHtml(pc.navn)} finder intet USB-kamera</span>`;
     if (s.fejl) return `<span class="maerke maerke--fare">Fejl</span> ${escapeHtml(s.fejl)}${livestreamFejlDetaljer(s, bane)}`;
-    // Kameraets formater som værktøjstip på navnet (nye Badminton TV-versioner)
-    // … og selv et valg af PC'ens kamera, når PC'en har meldt dem
-    const kamera = livestreamPcKameraValg(pc, `<span${s.kameraFormater ? ` title="Kameraet kan: ${escapeHtml(s.kameraFormater)}"` : ''}>${escapeHtml(s.kamera)}</span>`);
+    // Kameraets formater som værktøjstip på navnet (nye Badminton TV-versioner).
+    // Valget af PC'ens kamera står i kortets Kamera-række, ikke her
+    const kamera = `<span${s.kameraFormater ? ` title="Kameraet kan: ${escapeHtml(s.kameraFormater)}"` : ''}>${escapeHtml(s.kamera)}</span>`;
     if (s.sender) {
         const siden = s.senderSiden ? new Date(s.senderSiden).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' }) : '';
         const b = _livestream.baner.find(x => x.bane === bane);
@@ -4378,9 +4382,14 @@ function livestreamValg(felt, vaerdi) {
 // Fælles for alle baner: billede, overlay, tid efter kampen og klubbens logo
 function livestreamIndstillingerHtml() {
     const i = _livestream.indstillinger;
+    const navn = (felt, v) => (LS_VALG[felt].find(([x]) => String(x) === String(v)) || [, ''])[1];
+    const resume = [`${i.oploesning}p`, `${i.billeder} billeder/s`, `${navn('kvalitet', i.kvalitet).toLowerCase()} kvalitet`,
+        `scoreboard ${navn('placering', i.placering).toLowerCase()}`].join(' · ');
     return `
-        <div class="ls-faelles">
-            <h3 class="ls-overskrift">Billede og scoreboard <span class="tekst-mindre tekst-daempet">— fælles for alle baner</span></h3>
+        <details class="ls-faelles" data-husk="faelles">
+            <summary><span class="ls-overskrift">Billede, scoreboard og logo</span>
+                <span class="tekst-mindre tekst-daempet">${escapeHtml(resume)}</span>
+                <span class="maerke maerke--afventer ls-ugemt" hidden>Ikke gemt</span></summary>
             <div class="ls-faelles-felter">
                 <label><span class="felt-etiket">Opløsning</span>${livestreamValg('oploesning', i.oploesning)}</label>
                 <label><span class="felt-etiket">Billeder i sekundet</span>${livestreamValg('billeder', i.billeder)}</label>
@@ -4393,10 +4402,9 @@ function livestreamIndstillingerHtml() {
             ${livestreamKlubLogoHtml()}
             <div class="ls-faelles-gem">
                 <button class="btn-primary btn-sm" onclick="gemLivestreamIndstillinger()">Gem fælles indstillinger</button>
-                <span class="maerke maerke--afventer ls-ugemt" hidden>Ikke gemt</span>
                 <span class="ls-besked tekst-mindre" id="lsFaellesBesked" hidden></span>
             </div>
-        </div>`;
+        </details>`;
 }
 
 // ---- YouTube-kanalen (kun når serveren har YouTube-API'et) ----
@@ -4412,8 +4420,9 @@ function livestreamYoutubeHtml() {
     const besked = '<span class="ls-besked tekst-mindre" id="lsYoutubeBesked" hidden></span>';
     if (!y.forbundet) {
         return `
-        <div class="ls-faelles ls-youtube">
-            <h3 class="ls-overskrift">YouTube-kanal</h3>
+        <details class="ls-faelles ls-youtube" data-husk="youtube" open>
+            <summary><span class="ls-overskrift">YouTube-kanal</span>
+                <span class="maerke maerke--neutral">Ikke forbundet</span></summary>
             <p class="tekst-mindre ls-hjaelp">Forbind klubbens YouTube-kanal, så opretter Badmintonapp selv en ny udsendelse, hver gang en bane
                 begynder at sende — ingen skal ind i YouTube Studio først. Stream-nøglerne til banerne oprettes også af sig selv.</p>
             <div class="ls-faelles-gem">
@@ -4426,17 +4435,22 @@ function livestreamYoutubeHtml() {
                 Hvad Badmintonapp bruger adgangen til, står i
                 <a href="https://badmintonapp.dk/privatliv.html" target="_blank" rel="noopener">privatlivspolitikken</a>.</p>
             ${besked}
-        </div>`;
+        </details>`;
     }
     const i = _livestream.indstillinger;
+    const synlighed = (LS_SYNLIGHED.find(([v]) => v === i.ytSynlighed) || [, ''])[1];
     const status = y.fejl
-        ? `<span class="maerke maerke--fare">Virker ikke</span> <span class="tekst-mindre">${escapeHtml(y.fejl)}</span>
-           <button class="btn-primary btn-sm" onclick="forbindLivestreamYoutube()">Forbind igen</button>`
-        : `<span class="maerke maerke--vundet">✓ Forbundet</span> <strong>${escapeHtml(y.kanal || 'YouTube-kanal')}</strong>`;
+        ? `<span class="maerke maerke--fare">Virker ikke</span>`
+        : `<span class="maerke maerke--vundet">✓ Forbundet</span> <strong>${escapeHtml(y.kanal || 'YouTube-kanal')}</strong>
+           <span class="tekst-mindre tekst-daempet">· ${escapeHtml(synlighed.toLowerCase())}${i.ytBoern ? ' · lavet til børn' : ''}</span>`;
+    // En fejl skal ses: afsnittet står åbent, til kanalen virker igen
     return `
-        <div class="ls-faelles ls-youtube">
-            <h3 class="ls-overskrift">YouTube-kanal</h3>
-            <div class="ls-youtube-raekke">${status}
+        <details class="ls-faelles ls-youtube" data-husk="youtube"${y.fejl ? ' open' : ''}>
+            <summary><span class="ls-overskrift">YouTube-kanal</span> ${status}</summary>
+            <div class="ls-youtube-raekke">${y.fejl
+                ? `<span class="tekst-mindre">${escapeHtml(y.fejl)}</span>
+                   <button class="btn-primary btn-sm" onclick="forbindLivestreamYoutube()">Forbind igen</button>`
+                : ''}
                 <button class="btn-danger btn-sm" onclick="fjernLivestreamYoutube()">Fjern forbindelsen</button></div>
             <div class="ls-faelles-felter">
                 <label><span class="felt-etiket">Hvem kan se udsendelserne</span>
@@ -4454,7 +4468,7 @@ function livestreamYoutubeHtml() {
                 klubbens hjemmeside: <a href="/live" target="_blank" rel="noopener">${escapeHtml(location.host)}/live</a>
                 ${i.ytSynlighed === 'private' ? '<span class="tekst-daempet">(private udsendelser vises ikke på siden)</span>' : ''}</p>
             ${besked}
-        </div>`;
+        </details>`;
 }
 
 // Ved banen: nøglen fra YouTube, udsendelsen lige nu og en fejl hos YouTube
@@ -4521,6 +4535,7 @@ async function gemLivestreamYoutube() {
         return;
     }
     Object.assign(_livestream.indstillinger, data);
+    renderLivestream();   // afsnittets overskrift viser synligheden
     livestreamYoutubeBesked('Gemt — gælder de næste udsendelser');
     setTimeout(() => livestreamYoutubeBesked(''), 4000);
 }
@@ -4729,31 +4744,60 @@ function renderLivestream(gemt = null) {
     const boks = document.getElementById('livestreamBox');
     if (!boks || !_livestream) return;
     const baner = _livestream.baner.filter(b => b.bane <= _livestreamBaner);
-    const til = baner.filter(b => b.enabled).length;
-    // Foldede kamera-bokse forbliver åbne, når siden tegnes igen efter "Gem"
-    const aabne = new Set([...boks.querySelectorAll('.ls-kamera[open]')].map(d => d.closest('.ls-bane').dataset.bane));
+    const medKamera = baner.filter(b => !livestreamBaneTom(b));
+    const tomme = baner.filter(livestreamBaneTom);
+    const til = medKamera.filter(b => b.enabled).length;
+    // Foldede afsnit står, som admin efterlod dem, når siden tegnes igen efter "Gem"
+    const aabne = lsAabneAfsnit(boks);
     // … og det, der er ændret uden at blive gemt, står der stadig bagefter
     const ugemte = lsUgemteAendringer(boks, gemt === null ? null : String(gemt));
-    const raekker = baner.map(b => livestreamBaneHtml(b, aabne.has(String(b.bane)))).join('');
     const yt = livestreamYoutubeVirker();
 
     const efter = _livestream.indstillinger.efterMin;
+    // Rækkefølgen efter brug: banerne (kampdagen) øverst, det fælles (sættes én gang) nederst
     boks.innerHTML = `
-        <p class="tekst-mindre tekst-daempet ls-intro">
-            Et USB-kamera i TV-PC'en sender banen til YouTube. Holdkampe sendes af sig selv — uden afbrydelser, fra første delkamp
+        <details class="ls-intro" data-husk="intro">
+            <summary class="tekst-mindre tekst-daempet">Et kamera ved TV-PC'en sender banen til YouTube. Sådan virker det</summary>
+            <p class="tekst-mindre tekst-daempet ls-hjaelp">
+            Kameraet er et USB-kamera i TV-PC'en eller et netværkskamera (AXIS) på hallens net. Holdkampe sendes af sig selv — uden afbrydelser, fra første delkamp
             sættes på banen, til ${efter ? `${efter} ${efter === 1 ? 'minut' : 'minutter'} efter` : 'lige når'} den sidste delkamp er afgjort.
             Andre kampe startes på tabletten (Indstillinger → Start livestream) — én kamp ad gangen — eller her med "Send hele dagen".
             Badmintonplanner-kampe sendes ikke. ${yt
                 ? 'Udsendelserne og stream-nøglerne oprettes af sig selv på klubbens YouTube-kanal.'
                 : 'Stream-nøglen finder du i YouTube Studio → Gå live → Stream. Én nøgle pr. bane.'}
-        </p>
+            </p>
+        </details>
+        <div class="ls-afsnit-top">
+            <h3 class="ls-afsnit">Baner</h3>
+            <span class="tekst-mindre tekst-daempet">${medKamera.length
+                ? `${til} af ${medKamera.length} ${medKamera.length === 1 ? 'bane' : 'baner'} med kamera slået til`
+                : 'Ingen baner har et kamera endnu — vælg TV-PC\'en ved banen herunder'}</span>
+        </div>
+        ${medKamera.length ? `<div class="ls-baner">${medKamera.map(livestreamBaneHtml).join('')}</div>` : ''}
+        ${tomme.length ? `
+        <div class="ls-tomme">
+            <span class="felt-etiket">${medKamera.length ? 'Uden kamera' : 'Vælg TV-PC'}</span>
+            <div class="ls-tomme-liste">${tomme.map(livestreamBaneHtml).join('')}</div>
+        </div>` : ''}
+        <h3 class="ls-afsnit">Fælles for alle baner</h3>
         ${livestreamYoutubeHtml()}
-        ${livestreamIndstillingerHtml()}
-        <p class="tekst-mindre ls-intro">${til ? `${til} ${til === 1 ? 'bane' : 'baner'} slået til` : 'Ingen baner slået til endnu'}</p>
-        <div class="ls-baner">${raekker}</div>`;
+        ${livestreamIndstillingerHtml()}`;
+    lsGenskabAabne(boks, aabne);
     lsGenskabAendringer(boks, ugemte);
     lsMarkerUgemte();
     boks.oninput = boks.onchange = lsMarkerUgemte;
+}
+
+// Foldede afsnit (details[data-husk]): åben/lukket som admin efterlod dem —
+// også de lukkede, så et afsnit, der står åbent som standard, kan lukkes
+function lsAabneAfsnit(rod) {
+    return new Map([...rod.querySelectorAll('details[data-husk]')].map(d => [d.dataset.husk, d.open]));
+}
+
+function lsGenskabAabne(rod, aabne) {
+    rod.querySelectorAll('details[data-husk]').forEach(d => {
+        if (aabne.has(d.dataset.husk)) d.open = aabne.get(d.dataset.husk);
+    });
 }
 
 function livestreamKameraValg(bane) {
@@ -4802,83 +4846,180 @@ async function saetLivestreamPcKamera(bane, tokenId, enhed) {
     setTimeout(() => livestreamBesked(bane, ''), 5000);
 }
 
-// En bane uden kamera, der ikke er slået til og ikke har en egen nøgle, har
-// intet at indstille — den står som én linje, til der vælges et kamera
+// En bane uden kamera har intet at indstille — den står som én linje under
+// "Uden kamera", til der vælges en TV-PC. Også når den var slået til eller har
+// en egen nøgle: før blev kortet stående åbent, når kameraet blev fjernet igen
+// (slået til og nøglen beholdes — vælges kameraet igen, er banen som før)
 function livestreamBaneTom(b) {
-    return !_livestream.kameraer.some(k => k.bane === b.bane) && !b.enabled && !b.noegle;
+    return !_livestream.kameraer.some(k => k.bane === b.bane);
 }
 
-// Ét kort pr. bane: top (navn + status), felterne, nøglen, og en bund med
-// kameraets indstillinger og "Send hele dagen". Kanten farves efter tilstanden.
-function livestreamBaneHtml(b, kameraAaben = false) {
+// Ét kort pr. bane med kamera: top (navn + status + udsendelsen), tre rækker —
+// Kamera, Billede, YouTube — og en bund med "slået til" og "Gem". Kanten farves
+// efter tilstanden.
+function livestreamBaneHtml(b) {
     if (livestreamBaneTom(b)) {
         return `
         <div class="ls-bane ls-bane--tom" data-bane="${b.bane}" data-tilstand="ingen">
-            <div class="ls-bane-top">
-                <strong class="ls-bane-navn">Bane ${b.bane}</strong>
-                <span class="ls-status" data-bane="${b.bane}">${livestreamStatusHtml(b.bane)}</span>
-                <span class="ls-tom-valg">${livestreamKameraValg(b.bane)}</span>
-            </div>
+            <strong class="ls-bane-navn">Bane ${b.bane}</strong>
+            <span class="ls-tom-valg">${livestreamKameraValg(b.bane)}</span>
             <div class="ls-besked tekst-mindre" hidden></div>
         </div>`;
     }
+    const pc = _livestream.kameraer.find(k => k.bane === b.bane);
     const mangler = livestreamMangler(b), laast = !!mangler && !b.enabled;
-    // Med YouTube-kanalen forbundet er en indtastet nøgle kun reserve
-    const yt = livestreamYoutubeVirker();
+    const net = livestreamKildeNet(pc);
     return `
         <div class="ls-bane" data-bane="${b.bane}" data-tilstand="${livestreamTilstand(b.bane)}">
             <div class="ls-bane-top">
                 <strong class="ls-bane-navn">Bane ${b.bane}</strong>
                 <span class="ls-status" data-bane="${b.bane}">${livestreamStatusHtml(b.bane)}</span>
             </div>
-            <div class="ls-felter">
-                <label><span class="felt-etiket">Kamera (TV-PC)</span>${livestreamKameraValg(b.bane)}</label>
-                <label><span class="felt-etiket">${yt ? 'Egen stream-nøgle (reserve)' : 'Stream-nøgle'}</span>
-                    <input type="password" class="admin-input admin-input--sm ls-noegle" autocomplete="off" spellcheck="false"
-                        oninput="livestreamNoegleIndtastet(this)"
-                        placeholder="${b.noegle ? 'Indsæt for at skifte nøgle' : yt ? 'Kun hvis YouTube-kanalen ikke virker' : 'Indsæt nøglen fra YouTube Studio'}"></label>
+            <div class="ls-start" data-bane="${b.bane}">${livestreamStartHtml(b)}</div>
+            <div class="ls-raekker">
+                <div class="ls-raekke">
+                    <span class="ls-raekke-navn">Kamera</span>
+                    <div class="ls-raekke-indhold">
+                        <div class="ls-kamera-linje">
+                            <label><span class="felt-etiket">TV-PC</span>${livestreamKameraValg(b.bane)}</label>
+                            <label><span class="felt-etiket">Kameraet</span>
+                                <select class="admin-input admin-input--sm ls-kilde" aria-label="USB- eller netværkskamera på bane ${b.bane}" onchange="livestreamKilde(${b.bane}, this.value)">
+                                    <option value="usb"${net ? '' : ' selected'}>USB-kamera i PC'en</option>
+                                    <option value="net"${net ? ' selected' : ''}>Netværkskamera (AXIS)</option>
+                                </select></label>
+                            <span class="ls-usb" data-bane="${b.bane}"${net ? ' hidden' : ''}>${livestreamUsbHtml(pc)}</span>
+                        </div>
+                        ${livestreamNetHtml(b.bane, net)}
+                        <div class="ls-visning" data-bane="${b.bane}">${livestreamVisningHtml(b.bane)}</div>
+                    </div>
+                </div>
+                <div class="ls-raekke">
+                    <span class="ls-raekke-navn">Billede</span>
+                    <details class="ls-kamera ls-raekke-indhold" data-husk="billede-${b.bane}">
+                        <summary class="tekst-mindre">${livestreamKameraResume(b)}</summary>
+                        <div class="ls-kamera-felter">
+                            <label class="ls-flueben"><input type="checkbox" class="ls-overlay"${b.overlay ? ' checked' : ''}> Navne og stilling i billedet</label>
+                            <label class="ls-flueben"><input type="checkbox" class="ls-vend"${b.vend ? ' checked' : ''}> Vend billedet 180°</label>
+                            <label class="ls-flueben"><input type="checkbox" class="ls-spejl"${b.spejl ? ' checked' : ''}> Spejlvend</label>
+                            <label class="ls-flueben"><input type="checkbox" class="ls-autofokus"${b.autofokus ? ' checked' : ''}> Autofokus</label>
+                            <label class="ls-flueben"><input type="checkbox" class="ls-lyd"${b.lyd ? ' checked' : ''} onchange="livestreamLydAendret(this)"> Lyd fra kameraets mikrofon</label>
+                            <label><span class="felt-etiket">Logo i hjørnet</span>
+                                <select class="admin-input admin-input--sm ls-logo-valg">
+                                    <option value="ingen"${b.logo === 'ingen' ? ' selected' : ''}>Intet logo</option>
+                                    <option value="sponsor"${b.logo === 'sponsor' ? ' selected' : ''}>Banens sponsor</option>
+                                    <option value="klub"${b.logo === 'klub' ? ' selected' : ''}>Klubbens logo${livestreamHarKlubLogo() ? '' : ' (klubben har intet logo)'}</option>
+                                </select></label>
+                        </div>
+                        <div class="advarsel-boks tekst-mindre ls-lyd-advarsel"${b.lyd ? '' : ' hidden'}>
+                            <strong>Pas på med musik i hallen.</strong> Spilles der musik (opvarmning, højttalere, en telefon), kan YouTube
+                            slå lyden fra eller blokere streamen på grund af ophavsretten til musikken. Slå kun lyden til, når der ikke spilles musik.
+                        </div>
+                        <p class="tekst-mindre tekst-daempet ls-hjaelp">Autofokus er fra som standard: det "pumper", når spillerne løber, så fast fokus på lang afstand er
+                            normalt skarpest. "Banens sponsor" er bane-bannerne fra Sponsorer — de skifter som på TV'et. Lyd virker kun med et USB-kamera.</p>
+                    </details>
+                </div>
+                <div class="ls-raekke">
+                    <span class="ls-raekke-navn">YouTube</span>
+                    <div class="ls-raekke-indhold">${livestreamNoegleHtml(b)}</div>
+                </div>
+            </div>
+            <div class="ls-bane-bund">
                 <label class="ls-flueben ls-til-felt${laast ? ' ls-flueben--laast' : ''}"><input type="checkbox" class="ls-til"${b.enabled ? ' checked' : ''}${laast ? ' disabled' : ''}> Livestream slået til
                     <small class="ls-mangler"${laast ? '' : ' hidden'}>${escapeHtml(mangler)}</small></label>
-                <label class="ls-flueben"><input type="checkbox" class="ls-overlay"${b.overlay ? ' checked' : ''}> Navne og stilling i billedet</label>
-                <span class="raekke"><span class="maerke maerke--afventer ls-ugemt" hidden>Ikke gemt</span>
+                <span class="ls-besked tekst-mindre" hidden></span>
+                <span class="raekke ls-gem"><span class="maerke maerke--afventer ls-ugemt" hidden>Ikke gemt</span>
                     <button class="btn-primary btn-sm" onclick="gemLivestream(${b.bane})">Gem bane ${b.bane}</button></span>
             </div>
-            <div class="ls-noegle-status ls-yt" data-bane="${b.bane}">${livestreamYtBaneHtml(b)}</div>
-            <div class="ls-noegle-status">
-                ${b.noegle
-                    ? `<span class="maerke maerke--vundet">✓ ${yt ? 'Egen nøgle gemt' : 'Nøgle gemt'}</span>
-                       <span class="tekst-mindre tekst-daempet">slutter på <code>${escapeHtml(b.noegle.replace(/^…/, ''))}</code>${yt ? ' — bruges, hvis YouTube-kanalen ikke virker' : ''}</span>
-                       <button class="btn-danger btn-sm" onclick="fjernLivestreamNoegle(${b.bane})">Fjern nøglen</button>`
-                    : yt ? '' : `<span class="maerke maerke--afventer">Ingen nøgle</span>`}
-            </div>
-            <div class="ls-besked tekst-mindre" hidden></div>
-            <div class="ls-bund">
-            <div class="ls-visning" data-bane="${b.bane}">${livestreamVisningHtml(b.bane)}</div>
-            ${livestreamNetHtml(b.bane)}
-            <details class="ls-kamera"${kameraAaben ? ' open' : ''}>
-                <summary class="tekst-mindre">Kameraet på banen${livestreamKameraResume(b)}</summary>
-                <div class="ls-kamera-felter">
-                    <label class="ls-flueben"><input type="checkbox" class="ls-vend"${b.vend ? ' checked' : ''}> Vend billedet 180°</label>
-                    <label class="ls-flueben"><input type="checkbox" class="ls-spejl"${b.spejl ? ' checked' : ''}> Spejlvend</label>
-                    <label class="ls-flueben"><input type="checkbox" class="ls-autofokus"${b.autofokus ? ' checked' : ''}> Autofokus</label>
-                    <label class="ls-flueben"><input type="checkbox" class="ls-lyd"${b.lyd ? ' checked' : ''} onchange="livestreamLydAendret(this)"> Lyd fra kameraets mikrofon</label>
-                    <label><span class="felt-etiket">Logo i hjørnet</span>
-                        <select class="admin-input admin-input--sm ls-logo-valg">
-                            <option value="ingen"${b.logo === 'ingen' ? ' selected' : ''}>Intet logo</option>
-                            <option value="sponsor"${b.logo === 'sponsor' ? ' selected' : ''}>Banens sponsor</option>
-                            <option value="klub"${b.logo === 'klub' ? ' selected' : ''}>Klubbens logo${livestreamHarKlubLogo() ? '' : ' (klubben har intet logo)'}</option>
-                        </select></label>
-                </div>
-                <div class="advarsel-boks tekst-mindre ls-lyd-advarsel"${b.lyd ? '' : ' hidden'}>
-                    <strong>Pas på med musik i hallen.</strong> Spilles der musik (opvarmning, højttalere, en telefon), kan YouTube
-                    slå lyden fra eller blokere streamen på grund af ophavsretten til musikken. Slå kun lyden til, når der ikke spilles musik.
-                </div>
-                <p class="tekst-mindre tekst-daempet ls-hjaelp">Autofokus er fra som standard: det "pumper", når spillerne løber, så fast fokus på lang afstand er
-                    normalt skarpest. "Banens sponsor" er bane-bannerne fra Sponsorer — de skifter som på TV'et. Gem med "Gem bane ${b.bane}" ovenfor.</p>
-            </details>
-            <div class="ls-start" data-bane="${b.bane}">${livestreamStartHtml(b)}</div>
-            </div>
         </div>`;
+}
+
+// YouTube-rækken: nøglen fra kanalen (og udsendelsen lige nu) — eller den
+// indtastede nøgle. Med kanalen forbundet er en indtastet nøgle kun reserve og
+// gemt væk under en fold
+function livestreamNoegleHtml(b) {
+    const yt = livestreamYoutubeVirker();
+    const felt = `<input type="password" class="admin-input admin-input--sm ls-noegle" autocomplete="off" spellcheck="false"
+                aria-label="Stream-nøgle til bane ${b.bane}" oninput="livestreamNoegleIndtastet(this)"
+                placeholder="${b.noegle ? 'Indsæt for at skifte nøgle' : yt ? 'Kun hvis YouTube-kanalen ikke virker' : 'Indsæt nøglen fra YouTube Studio'}">`;
+    const gemt = b.noegle
+        ? `<span class="maerke maerke--vundet">✓ ${yt ? 'Egen nøgle gemt' : 'Nøgle gemt'}</span>
+           <span class="tekst-mindre tekst-daempet">slutter på <code>${escapeHtml(b.noegle.replace(/^…/, ''))}</code>${yt ? ' — bruges, hvis YouTube-kanalen ikke virker' : ''}</span>
+           <button class="btn-danger btn-sm" onclick="fjernLivestreamNoegle(${b.bane})">Fjern nøglen</button>`
+        : yt ? '' : '<span class="maerke maerke--afventer">Ingen nøgle</span>';
+    if (!yt) {
+        return `<div class="ls-noegle-status">${gemt}</div>
+            <label class="ls-noegle-felt"><span class="felt-etiket">Stream-nøgle</span>${felt}</label>`;
+    }
+    return `<div class="ls-noegle-status ls-yt" data-bane="${b.bane}">${livestreamYtBaneHtml(b)}</div>
+        <details class="ls-reserve" data-husk="reserve-${b.bane}"${b.noegle ? ' open' : ''}>
+            <summary class="tekst-mindre tekst-daempet">Egen stream-nøgle (reserve)</summary>
+            ${gemt ? `<div class="ls-noegle-status">${gemt}</div>` : ''}
+            <label class="ls-noegle-felt">${felt}</label>
+        </details>`;
+}
+
+// PC'ens USB-kamera: valget, når PC'en har meldt sine kameraer — ellers navnet
+function livestreamUsbHtml(pc) {
+    const s = pc.status || {};
+    if (!pc.net && ((s.kameraer || []).length || pc.enhed)) return livestreamPcKameraValg({ ...pc, net: null }, '');
+    const tekst = !s.online ? 'PC\'en har ikke meldt sig'
+        : s.kamera && !s.netKamera ? s.kamera
+        : 'PC\'en finder intet USB-kamera';
+    return `<span class="tekst-mindre tekst-daempet">${escapeHtml(tekst)}</span>`;
+}
+
+// Kameraet ved banen: USB-kameraet i PC'en eller et netværkskamera. Admin kan
+// vælge netværkskamera, før det er gemt — valget huskes, til siden genindlæses
+const _lsNetValgt = new Set();
+
+function livestreamKildeNet(pc) {
+    return !!(pc && (pc.net || _lsNetValgt.has(pc.bane)));
+}
+
+async function livestreamKilde(bane, valg) {
+    const el = document.querySelector(`.ls-bane[data-bane="${bane}"]`);
+    const pc = _livestream.kameraer.find(k => k.bane === bane);
+    if (!el || !pc) return;
+    // Tilbage til USB med et gemt netværkskamera: det slettes (efter et ja)
+    if (valg === 'usb' && pc.net) {
+        if (!await fjernNetKamera(bane, Number(pc.tokenId))) el.querySelector('.ls-kilde').value = 'net';
+        return;
+    }
+    if (valg === 'net') _lsNetValgt.add(bane); else _lsNetValgt.delete(bane);
+    el.querySelector('.ls-net').hidden = valg !== 'net';
+    el.querySelector('.ls-usb').hidden = valg === 'net';
+    if (valg === 'net') el.querySelector('.ls-net-vaert').focus();
+}
+
+// ── Netværkskamera (AXIS eller et andet RTSP-kamera) ved banens TV-PC ──
+// (backend: PUT /api/livestream/kamera/:tokenId { net }, migration 060; PC'en:
+// kiosk stream). Hører til TV-PC'en (adgangslinket), ikke banen — derfor sin egen
+// "Gem". Koden vises aldrig igen, kun at der er en.
+function livestreamNetHtml(bane, vis) {
+    const pc = (_livestream?.kameraer || []).find(k => k.bane === bane);
+    if (!pc) return '';
+    const n = pc.net || { vaert: '', bruger: '', kode: false };
+    const id = Number(pc.tokenId);
+    return `
+                <div class="ls-net"${vis ? '' : ' hidden'}>
+                    <div class="ls-kamera-felter">
+                        <label><span class="felt-etiket">IP-adresse</span>
+                            <input type="text" class="admin-input admin-input--sm ls-net-vaert" value="${escapeHtml(n.vaert)}"
+                                placeholder="fx 192.168.1.50" spellcheck="false" autocomplete="off"></label>
+                        <label><span class="felt-etiket">Brugernavn</span>
+                            <input type="text" class="admin-input admin-input--sm ls-net-bruger" value="${escapeHtml(n.bruger)}"
+                                spellcheck="false" autocomplete="off"></label>
+                        <label><span class="felt-etiket">Adgangskode</span>
+                            <input type="password" class="admin-input admin-input--sm ls-net-kode" autocomplete="new-password"
+                                placeholder="${n.kode ? 'Gemt — skriv for at skifte' : ''}"></label>
+                        <button class="btn-secondary btn-sm" onclick="gemNetKamera(${Number(bane)}, ${id})">${pc.net ? 'Gem ændringen' : 'Gem netværkskameraet'}</button>
+                    </div>
+                    <div class="ls-net-fundet tekst-mindre" data-bane="${Number(bane)}">${livestreamNetFundetHtml(pc)}</div>
+                    <p class="tekst-mindre tekst-daempet ls-hjaelp">Alle AXIS-kameraer: skriv kun kameraets IP-adresse — modellen er ligegyldig.
+                        Andre mærker: skriv kameraets fulde RTSP-adresse (rtsp://…, se kameraets vejledning) og brugernavn/adgangskode i felterne.
+                        Opret gerne en bruger med rollen "Viewer" på kameraet, så koden her kun kan se billedet.
+                        Kameraet skal være på samme netværk som TV-PC'en (helst på kabel). Stil billedet op på kameraets egen side i en browser.</p>
+                </div>`;
 }
 
 // Har klubben et logo til streamen (uploadet eller fra logo-databasen)?
@@ -4887,46 +5028,11 @@ function livestreamHarKlubLogo() {
     return !!(k.upload || (k.database && k.database.url));
 }
 
-// Det, der er slået til for kameraet, i overskriften på den foldede boks
+// Billedet på banen i én linje — overskriften på den foldede Billede-række
 function livestreamKameraResume(b) {
-    const dele = [b.vend && 'vendt 180°', b.spejl && 'spejlvendt', b.autofokus && 'autofokus', b.lyd && 'med lyd',
-        b.logo === 'sponsor' && 'sponsor-logo', b.logo === 'klub' && livestreamHarKlubLogo() && 'klublogo'].filter(Boolean);
-    return dele.length ? ` <span class="tekst-daempet">· ${dele.join(' · ')}</span>` : '';
-}
-
-// ── Netværkskamera (AXIS eller et andet RTSP-kamera) ved banens TV-PC ──
-// (backend: PUT /api/livestream/kamera/:tokenId { net }, migration 060; PC'en:
-// kiosk stream). Hører til TV-PC'en (adgangslinket), ikke banen — derfor sin egen
-// "Gem". Koden vises aldrig igen, kun at der er en.
-function livestreamNetHtml(bane) {
-    const pc = (_livestream?.kameraer || []).find(k => k.bane === bane);
-    if (!pc) return '';
-    const n = pc.net || { vaert: '', bruger: '', kode: false };
-    const id = Number(pc.tokenId);
-    return `
-            <details class="ls-kamera ls-net"${pc.net ? ' open' : ''}>
-                <summary class="tekst-mindre">Netværkskamera (AXIS)${pc.net ? ` <span class="tekst-daempet">· ${escapeHtml(n.vaert)} — bruges i stedet for USB-kameraet</span>` : ''}</summary>
-                <div class="ls-kamera-felter">
-                    <label><span class="felt-etiket">IP-adresse</span>
-                        <input type="text" class="admin-input admin-input--sm ls-net-vaert" value="${escapeHtml(n.vaert)}"
-                            placeholder="fx 192.168.1.50" spellcheck="false" autocomplete="off"></label>
-                    <label><span class="felt-etiket">Brugernavn</span>
-                        <input type="text" class="admin-input admin-input--sm ls-net-bruger" value="${escapeHtml(n.bruger)}"
-                            spellcheck="false" autocomplete="off"></label>
-                    <label><span class="felt-etiket">Adgangskode</span>
-                        <input type="password" class="admin-input admin-input--sm ls-net-kode" autocomplete="new-password"
-                            placeholder="${n.kode ? 'Gemt — skriv for at skifte' : ''}"></label>
-                    <span class="raekke">
-                        <button class="btn-primary btn-sm" onclick="gemNetKamera(${Number(bane)}, ${id})">Gem netværkskamera</button>
-                        ${pc.net ? `<button class="btn-secondary btn-sm" onclick="fjernNetKamera(${Number(bane)}, ${id})">Brug USB-kameraet igen</button>` : ''}
-                    </span>
-                </div>
-                <div class="ls-net-fundet tekst-mindre" data-bane="${Number(bane)}">${livestreamNetFundetHtml(pc)}</div>
-                <p class="tekst-mindre tekst-daempet ls-hjaelp">Alle AXIS-kameraer: skriv kun kameraets IP-adresse — modellen er ligegyldig.
-                    Andre mærker: skriv kameraets fulde RTSP-adresse (rtsp://…, se kameraets vejledning) og brugernavn/adgangskode i felterne.
-                    Opret gerne en bruger med rollen "Viewer" på kameraet, så koden her kun kan se billedet.
-                    Kameraet skal være på samme netværk som TV-PC'en (helst på kabel). Lyd og "Vis kamera på TV'et" virker kun med USB-kamera.</p>
-            </details>`;
+    const logo = b.logo === 'sponsor' ? 'sponsor-logo' : b.logo === 'klub' && livestreamHarKlubLogo() ? 'klublogo' : 'intet logo';
+    return [b.overlay ? 'Navne og stilling i billedet' : 'Uden navne og stilling', logo, b.vend && 'vendt 180°',
+        b.spejl && 'spejlvendt', b.autofokus && 'autofokus', b.lyd && 'med lyd'].filter(Boolean).join(' · ');
 }
 
 // De AXIS-kameraer, TV-PC'en har fundet på sit netværk — et klik sætter IP-adressen ind
@@ -4968,16 +5074,18 @@ async function gemNetKamera(bane, tokenId) {
 async function fjernNetKamera(bane, tokenId) {
     if (!await BadmintonUtils.confirmDialog('Brug USB-kameraet igen',
         `Fjern netværkskameraet fra TV-PC'en ved bane ${bane}? Adresse, brugernavn og adgangskode slettes, og PC'en bruger sit USB-kamera igen.`,
-        { okText: 'Fjern netværkskameraet' })) return;
+        { okText: 'Fjern netværkskameraet' })) return false;
     try {
         await api.setLivestreamNetKamera(tokenId, null);
     } catch (e) {
         livestreamBesked(bane, e.message, true);
-        return;
+        return false;
     }
+    _lsNetValgt.delete(bane);
     await loadLivestream();
     livestreamBesked(bane, 'Netværkskameraet er fjernet — PC\'en bruger USB-kameraet igen');
     setTimeout(() => livestreamBesked(bane, ''), 5000);
+    return true;
 }
 
 function livestreamBesked(bane, tekst, fejl = false) {

@@ -82,8 +82,22 @@ test('43: "Gem" på én bane tegner kun dens felter forfra — de andres ugemte 
     assert.match(adminFunktion('gemLivestreamIndstillinger'), /await loadLivestream\('faelles'\);/);
     // Statussen hvert 10. s klapper ikke et kort med ugemte ændringer sammen
     const refresh = adminFunktion('refreshLivestreamStatus');
-    assert.match(refresh, /!\(tom && ugemte\.size\)/);
-    assert.match(refresh, /lsGenskabAendringer\(nyt, ugemte\)/);
+    assert.match(refresh, /!\(tom && lsUgemteAendringer\(el\)\.size\)/);
+    // En bane, der får/mister kameraet, flytter mellem kortene og "Uden kamera":
+    // siden tegnes forfra, og renderLivestream sætter de ugemte felter ind igen
+    assert.match(refresh, /if \(flyttet\) \{ renderLivestream\(\); return; \}/);
+});
+
+test('livestream-siden: en bane uden kamera klappes sammen — også når den er slået til eller har en nøgle', () => {
+    // Jesper 2026-12-03: kamera sat på bane 1 og fjernet igen → kortet stod åbent
+    const _livestream = { kameraer: [{ tokenId: 1, bane: 2 }] };
+    const tom = new Function('_livestream', `${adminFunktion('livestreamBaneTom')}; return livestreamBaneTom;`)(_livestream);
+    assert.equal(tom({ bane: 1, enabled: true, noegle: '…abcd' }), true);
+    assert.equal(tom({ bane: 1, enabled: false, noegle: null }), true);
+    assert.equal(tom({ bane: 2, enabled: false, noegle: null }), false);
+    // Siden: banerne med kamera øverst, de andre i "Uden kamera", det fælles nederst
+    const render = adminFunktion('renderLivestream');
+    assert.ok(render.indexOf('ls-baner') < render.indexOf('ls-tomme') && render.indexOf('ls-tomme') < render.indexOf('livestreamYoutubeHtml()'));
 });
 
 test('43: lsUgemteAendringer/lsGenskabAendringer husker ændrede felter pr. kort', () => {
@@ -141,7 +155,7 @@ test('43: ingen tekniske ord i det, admin læser (ffmpeg, overlay, CPU)', () => 
     assert.doesNotMatch(synlig, />[^<]*\bOverlay\b/);
     assert.doesNotMatch(synlig, /og overlay/);
     assert.doesNotMatch(synlig, /CPU'en/);
-    assert.match(adminScript, /Billede og scoreboard/);
+    assert.match(adminScript, /Billede, scoreboard og logo/);
     assert.match(adminScript, /Kodningens sidste linjer:/);
 });
 

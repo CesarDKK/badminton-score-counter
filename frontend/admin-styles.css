@@ -1081,8 +1081,63 @@ header > div {
     margin: 0;
 }
 
-/* Livestream: én blok pr. bane — kamera, nøgle, til/fra, overlay, gem */
-.ls-intro { margin: 0 0 6px; }
+/* Livestream: banerne øverst (et kort pr. bane med kamera, en lav liste over
+   baner uden kamera), det fælles nederst i foldede afsnit */
+
+/* Foldede afsnit: pilen som i resten af admin (.dt-gruppe) */
+.ls-intro > summary,
+.ls-faelles > summary,
+.ls-kamera > summary,
+.ls-reserve > summary {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+}
+
+.ls-intro > summary::-webkit-details-marker,
+.ls-faelles > summary::-webkit-details-marker,
+.ls-kamera > summary::-webkit-details-marker,
+.ls-reserve > summary::-webkit-details-marker { display: none; }
+
+.ls-intro > summary::before,
+.ls-faelles > summary::before,
+.ls-kamera > summary::before,
+.ls-reserve > summary::before {
+    content: '▸';
+    color: var(--color-accent);
+    transition: transform 0.15s ease;
+}
+
+.ls-intro[open] > summary::before,
+.ls-faelles[open] > summary::before,
+.ls-kamera[open] > summary::before,
+.ls-reserve[open] > summary::before { transform: rotate(90deg); }
+
+.ls-intro { margin: 0 0 14px; }
+.ls-intro .ls-hjaelp { max-width: 70em; }
+
+/* "Baner" og "Fælles for alle baner" */
+.ls-afsnit-top {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+}
+
+.ls-afsnit {
+    margin: 22px 0 10px;
+    font-size: 0.78em;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted, rgba(255, 255, 255, 0.62));
+}
+
+.ls-afsnit-top .ls-afsnit { margin: 8px 0 10px; }
 
 /* Hver bane er sit eget kort; venstre kant i tilstandens farve (teksten i
    status-mærket siger det samme, så farven er aldrig alene om det) */
@@ -1109,72 +1164,104 @@ header > div {
     align-items: center;
     flex-wrap: wrap;
     gap: 6px 14px;
-    margin-bottom: 12px;
 }
 
 .ls-bane-navn { font-size: 1.15em; }
 
 .ls-status { font-size: 0.85em; min-width: 0; max-width: 100%; }
-/* Kameravalget i statuslinjen: kameraets navn er selv et lille valg */
-.ls-status .ls-kamera-valg {
-    display: inline-block;
-    width: auto;
-    max-width: 20em;   /* fast loft: en procent tæller ikke med i kortets mindste bredde */
-    padding: 2px 6px;
-    font-size: 1em;
-    vertical-align: baseline;
-    text-overflow: ellipsis;
+
+/* Baner uden kamera: små, stiplede felter side om side — kun TV-PC-valget */
+.ls-tomme { margin-top: 14px; }
+
+.ls-tomme-liste {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 8px;
 }
 
-/* Bane uden kamera: én lav linje med kameravalget til højre */
 .ls-bane--tom {
-    padding: 10px 16px;
-    background: transparent;
-    border-style: dashed;
-    border-left: 4px solid transparent;
-}
-
-.ls-bane--tom .ls-bane-top { margin-bottom: 0; }
-.ls-bane--tom .ls-bane-navn { font-size: 1em; color: var(--text-secondary, rgba(255, 255, 255, 0.78)); }
-.ls-tom-valg { margin-left: auto; min-width: 180px; }
-.ls-tom-valg .admin-input { width: 100%; box-sizing: border-box; }
-
-/* Kortets bund: kameraets indstillinger og "Send hele dagen" */
-.ls-bund {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px 24px;
-    margin-top: 12px;
-    padding-top: 10px;
+    gap: 6px 12px;
+    padding: 8px 12px;
+    background: transparent;
+    border-style: dashed;
+    border-left: 1px dashed rgba(255, 255, 255, 0.10);
+}
+
+.ls-bane--tom .ls-bane-navn { font-size: 0.95em; color: var(--text-secondary, rgba(255, 255, 255, 0.78)); }
+.ls-tom-valg { flex: 1 1 140px; }
+.ls-tom-valg .admin-input { width: 100%; box-sizing: border-box; }
+.ls-bane--tom .ls-besked { flex-basis: 100%; margin-top: 0; }
+
+/* Udsendelsen lige nu: holdkampen, "Send hele dagen", "Stop" — under toppen */
+.ls-start {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    margin-top: 10px;
+}
+
+.ls-start:empty { display: none; }
+
+/* Holdkampen bag banen (hvorfor den sendes, "Stop for i dag") — på sin egen linje over resten */
+.ls-holdkamp {
+    flex: 1 0 100%;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+}
+
+/* Kamera, Billede, YouTube: navnet til venstre, indholdet til højre */
+.ls-raekker { margin-top: 12px; }
+
+.ls-raekke {
+    display: grid;
+    grid-template-columns: 6.5em minmax(0, 1fr);
+    gap: 4px 14px;
+    padding: 10px 0;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-.ls-bund .ls-kamera { margin-top: 0; }
-.ls-bund .ls-kamera[open] { flex-basis: 100%; }
-.ls-bund .ls-start { margin-top: 0; flex: 1 1 320px; }
+.ls-raekke-navn {
+    padding-top: 4px;
+    font-size: 0.72em;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted, rgba(255, 255, 255, 0.62));
+}
 
-/* "Vis kamera på TV'et" — på sin egen linje øverst i bunden af kortet */
+.ls-raekke-indhold { min-width: 0; }
+
+.ls-kamera-linje {
+    display: flex;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+}
+
+.ls-kamera-linje > label { flex: 0 1 15em; min-width: 11em; }
+.ls-kamera-linje .admin-input { width: 100%; box-sizing: border-box; }
+.ls-usb { flex: 1 1 16em; min-width: 0; padding-bottom: 6px; }
+.ls-usb .ls-kamera-valg { width: 100%; max-width: 28em; }
+.ls-usb[hidden], .ls-net[hidden] { display: none; }
+
+.ls-net { margin-top: 8px; }
+
+/* "Vis kamera på TV'et" */
 .ls-visning {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 6px 10px;
-    flex-basis: 100%;
+    margin-top: 10px;
 }
 
 .ls-visning:empty { display: none; }
-
-/* Faste bredder til fluebenene, så kolonnerne står ens på alle baner — med
-   "auto" fik hver bane sine egne bredder efter indholdet */
-.ls-felter {
-    display: grid;
-    grid-template-columns: minmax(160px, 1fr) minmax(200px, 1.4fr) 11.5em 15em auto;
-    align-items: end;
-    gap: 10px 14px;
-}
-
-.ls-felter .admin-input { width: 100%; box-sizing: border-box; }
 
 .ls-flueben {
     display: flex;
@@ -1193,47 +1280,49 @@ header > div {
     align-items: center;
     flex-wrap: wrap;
     gap: 6px 10px;
-    margin-top: 8px;
 }
 
+.ls-noegle-status:empty { display: none; }
 .ls-noegle-status code { font-family: var(--font-mono, monospace); }
+.ls-noegle-felt { display: block; max-width: 26em; margin-top: 8px; }
+.ls-noegle-felt .admin-input { width: 100%; box-sizing: border-box; }
+.ls-reserve { margin-top: 8px; }
+.ls-reserve > summary { padding: 2px 0; }
+.ls-reserve .ls-noegle-status { margin-top: 8px; }
 
-/* "Send hele dagen" — eller hvad tabletten har startet */
-.ls-start {
+/* Bunden: "Livestream slået til" og "Gem bane" */
+.ls-bane-bund {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 6px 10px;
-    margin-top: 8px;
+    gap: 6px 14px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-.ls-start:empty { display: none; }
-
-/* Holdkampen bag banen (hvorfor den sendes, "Stop for i dag") — på sin egen linje over resten */
-.ls-holdkamp {
-    flex: 1 0 100%;
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px 10px;
-}
+.ls-bane-bund .ls-flueben { padding-bottom: 0; flex-wrap: wrap; }
+.ls-bane-bund .ls-mangler { position: static; }
+.ls-bane-bund .ls-besked { margin-top: 0; }
+.ls-gem { margin-left: auto; }
 
 .ls-besked { margin-top: 6px; color: var(--color-win, #45d17e); }
 .ls-besked--fejl { color: rgb(var(--color-danger-rgb, 217, 44, 63)); }
 /* "Ikke gemt" (nr. 43) og andre mærker med hidden: .maerke sætter display, som ellers vinder over hidden-attributten */
 .maerke[hidden] { display: none; }
 
-/* Fælles for alle baner: billede, overlay, tid efter kampen, klubbens logo */
+/* Fælles for alle baner: YouTube-kanalen og billede/scoreboard/logo — foldet */
 .ls-faelles {
-    margin: 12px 0 16px;
-    padding: 14px 16px;
+    margin: 0 0 10px;
+    padding: 12px 16px;
     background: rgba(255, 255, 255, 0.03);
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 10px;
 }
 
+.ls-faelles[open] > summary { margin-bottom: 12px; }
+
 .ls-overskrift {
-    margin: 0 0 10px;
+    margin: 0;
     font-size: 1em;
     font-weight: 600;
 }
@@ -1291,9 +1380,8 @@ header > div {
 .ls-youtube .ls-faelles-felter { align-items: end; }
 .ls-yt:empty { display: none; }
 
-/* Kameraet på banen (foldes ud) */
-.ls-kamera { margin-top: 8px; }
-.ls-kamera > summary { cursor: pointer; padding: 4px 0; }
+/* Billedet på banen (foldes ud) */
+.ls-kamera > summary { padding: 4px 0; }
 
 .ls-kamera-felter {
     display: flex;
@@ -1303,16 +1391,17 @@ header > div {
     margin-top: 6px;
 }
 
-.ls-kamera-felter > label:last-child { min-width: 180px; }
+.ls-kamera-felter > label:not(.ls-flueben) { min-width: 180px; }
+.ls-kamera-felter > .btn-sm { margin-bottom: 4px; }
 
 .ls-lyd-advarsel { margin: 8px 0 0; padding: 10px 14px; border-width: 1px; }
 
 @media (max-width: 760px) {
-    .ls-felter { grid-template-columns: 1fr 1fr; }
-    .ls-felter > label:nth-child(-n+2) { grid-column: 1 / -1; }
-    /* På telefonen står hvert felt for sig — så må teksten gerne fylde i rækken */
-    .ls-felter .ls-flueben--laast { flex-wrap: wrap; }
-    .ls-felter .ls-mangler { position: static; flex-basis: 100%; }
+    /* På telefonen står rækkens navn over indholdet */
+    .ls-raekke { grid-template-columns: 1fr; }
+    .ls-raekke-navn { padding-top: 0; }
+    .ls-kamera-linje > label, .ls-usb { flex-basis: 100%; }
+    .ls-gem { margin-left: 0; }
 }
 
 /* Skærmenes hændelseslog: tid · skærm · hvad — på en telefon står hvad under skærmen */
