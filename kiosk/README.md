@@ -275,6 +275,22 @@ Kun klubbens egen server (TV_URL's adresse) må åbne kameraet i browseren —
 ved hver opstart; alle andre sider er spærret (og browseren kræver https). Kræver
 Badminton TV fra denne version.
 
+**Netværkskamera (AXIS eller et andet RTSP-kamera)** i stedet for USB-kameraet:
+admin → Livestream → banen → **Netværkskamera (AXIS)**. Skriv kameraets
+IP-adresse (eller værtsnavn) og en bruger på kameraet — opret gerne en egen
+bruger med rollen *Viewer* på kameraets side. Til et AXIS-kamera hentes billedet
+med VAPIX-adressen `rtsp://<ip>/axis-media/media.amp` (H.264 i det valgte
+format; kan kameraet ikke det, tages kameraets standard). Andre mærker: skriv
+hele `rtsp://`-adressen uden bruger/kode — dem skrives i felterne. Koden gemmes
+krypteret på serveren, vises aldrig igen i admin og fjernes fra journalen og
+fejlloggen på PC'en. PC'en finder selv AXIS-kameraer på nettet (mDNS
+`_axis-video._tcp`, hvert 5. minut) og viser dem under feltet, så de kan vælges
+med ét tryk; adressen kan altid skrives i hånden. **Brug USB-kameraet igen**
+fjerner netværkskameraet. Begrænsninger: ingen lyd fra netværkskameraet, ingen
+**Vis kamera på TV'et** (stil det op med kameraets egen side i en browser), og
+kameraets egne indstillinger (fokus, eksponering) sættes på kameraet. PC'en og
+kameraet skal være på samme net, og RTSP (port 554) må ikke være spærret imellem.
+
 ### Ting der kan drille
 
 | Symptom | Løsning |

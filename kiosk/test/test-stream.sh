@@ -931,6 +931,189 @@ forvent "prøvebillederne tages igen bagefter" "$([ "$(proever)" -gt "$FOER" ] &
 stop_stream
 rm -rf "$TMP/sys/class/video4linux/video8" "$TMP/sys/class/video4linux/video9" "$TMP/video8"* "$TMP/video9"* "$TMP/by-id/"*
 
+echo "21. Netværkskamera: adresser, skjult kode og mDNS-svaret (uden net)"
+UD=$(python3 - "$STREAM" <<'EOF'
+import importlib.machinery, importlib.util, struct, sys
+l = importlib.machinery.SourceFileLoader('stream', sys.argv[1])
+m = importlib.util.module_from_spec(importlib.util.spec_from_loader('stream', l)); l.exec_module(m)
+net = m.rens_net({'vaert': '192.168.1.50', 'bruger': 'tv', 'kode': 'hemm@lig kode'})
+a = m.net_adresser(net, {'bredde': 1280, 'hoejde': 720, 'billeder': 30})
+print('axis1', a[0]); print('axis2', a[1]); print('axis3', a[2])
+print('rtsp', m.net_adresser(m.rens_net({'vaert': 'rtsp://10.0.0.7:554/Streaming/Channels/101', 'bruger': 'admin', 'kode': 'x'}))[0])
+print('skjult', m.skjul_kode('rtsp://tv:hemm%40lig%20kode@192.168.1.50/x: 401 Unauthorized (hemm@lig kode)', net))
+print('ugyldig', m.rens_net({'vaert': '1.2.3.4; rm -rf /'}), m.rens_net({'vaert': 'rtsp://a:b@1.2.3.4/'}), m.rens_net('x'))
+print('uden-bruger', m.rens_net({'vaert': '1.2.3.4', 'kode': 'x'}))
+# Et mDNS-svar med DNS-komprimering (som kameraerne sender): PTR → SRV → A
+def navn(n): return b''.join(bytes([len(d)]) + d.encode() for d in n.split('.')) + b'\0'
+tj = navn('_axis-video._tcp.local')
+hoved = struct.pack('>HHHHHH', 0, 0x8400, 0, 1, 0, 2)
+inst = bytes([len('AXIS P1455-LE - ACCC8E0F1234')]) + b'AXIS P1455-LE - ACCC8E0F1234' + b'\xc0\x0c'
+ptr = tj + struct.pack('>HHIH', 12, 1, 120, len(inst)) + inst
+inst_peger = 12 + len(tj) + 10           # instansnavnet i PTR-posten
+vaert = bytes([len('axis-accc8e0f1234')]) + b'axis-accc8e0f1234' + b'\x05local\x00'
+srv_rd = struct.pack('>HHH', 0, 0, 80) + vaert
+srv = struct.pack('>H', 0xC000 | inst_peger) + struct.pack('>HHIH', 33, 0x8001, 120, len(srv_rd)) + srv_rd
+vaert_peger = 12 + len(ptr) + 2 + 10 + 6
+a_ = struct.pack('>H', 0xC000 | vaert_peger) + struct.pack('>HHIH', 1, 0x8001, 120, 4) + bytes([192, 168, 1, 61])
+print('mdns', m.axis_fra_svar(hoved + ptr + srv + a_, '10.9.9.9'))
+print('mdns-uden-a', m.axis_fra_svar(hoved[:10] + struct.pack('>H', 0) + ptr, '192.168.1.62'))
+print('model', m.axis_model('AXIS P1455-LE - ACCC8E0F1234'), m.axis_model('Kamera'))
+print('ødelagt', m.axis_fra_svar(b'\x00\x01', '1.1.1.1'), m.axis_fra_svar(hoved + b'\xc0\x0c', '1.1.1.1'))
+f = dict(m.net_sendeformat({'bredde': 1920, 'hoejde': 1080, 'billeder': 25, 'codec': 'h264'},
+    m.rens_video({'bredde': 1280, 'hoejde': 720, 'billeder': 30}), 'rtsp://x'))
+print('format', f['kamera'], f['ud'], f['billeder'])
+f = dict(m.net_sendeformat({'bredde': 1280, 'hoejde': 960, 'billeder': None, 'codec': 'h264'},
+    m.rens_video({'bredde': 1920, 'hoejde': 1080, 'billeder': 50}), 'rtsp://x'))
+print('format2', f['kamera'], f['ud'], f['billeder'])
+print('forklar', m.forklar(['[rtsp @ 0x1] method DESCRIBE failed: 401 Unauthorized'], input_='rtsp', vaert='10.0.0.7'))
+print('forklar-yt', m.forklar(['[rtmp @ 0x2] Connection refused'], input_='rtsp', vaert='10.0.0.7'))
+EOF
+)
+indeholder "AXIS: VAPIX-adressen med valgt opløsning, koden URL-kodet" "$UD" \
+    "axis1 rtsp://tv:hemm%40lig%20kode@192.168.1.50/axis-media/media.amp?videocodec=h264&resolution=1280x720&fps=30"
+indeholder "… ellers kameraets standard i H.264" "$UD" "axis2 rtsp://tv:hemm%40lig%20kode@192.168.1.50/axis-media/media.amp?videocodec=h264"
+indeholder "… og til sidst uden parametre" "$UD" "axis3 rtsp://tv:hemm%40lig%20kode@192.168.1.50/axis-media/media.amp"
+indeholder "andre mærker: den fulde adresse med bruger" "$UD" "rtsp rtsp://admin:x@10.0.0.7:554/Streaming/Channels/101"
+indeholder "koden skjult i adressen og i teksten" "$UD" "skjult rtsp://tv:<kode>@192.168.1.50/x: 401 Unauthorized (<kode>)"
+indeholder "ugyldige adresser afvises" "$UD" "ugyldig None None None"
+indeholder "ingen kode uden bruger" "$UD" "uden-bruger {'vaert': '1.2.3.4', 'bruger': '', 'kode': ''}"
+indeholder "mDNS: navn og IP fra A-posten (komprimerede navne)" "$UD" \
+    "mdns [{'navn': 'AXIS P1455-LE - ACCC8E0F1234', 'vaert': '192.168.1.61'}]"
+indeholder "mDNS uden A-post: den, der svarede" "$UD" "mdns-uden-a [{'navn': 'AXIS P1455-LE - ACCC8E0F1234', 'vaert': '192.168.1.62'}]"
+indeholder "modellen uden MAC-adressen (andre navne som de er)" "$UD" "model AXIS P1455-LE Kamera"
+indeholder "et ødelagt svar giver ingen kameraer" "$UD" "ødelagt [] []"
+indeholder "1080p@25 fra kameraet, 720p@30 valgt → skaleret, 25 billeder" "$UD" "format (1920, 1080) (1280, 720) 25"
+indeholder "4:3-kamera under det valgte: sendes som det er" "$UD" "format2 (1280, 960) (1280, 960) 50"
+indeholder "kameraets 401 i ord" "$UD" "forklar Netværkskameraet afviste brugernavnet eller adgangskoden"
+indeholder "YouTube-fejlen er stadig YouTube's" "$UD" "forklar-yt YouTube afviste forbindelsen"
+
+# ── 22–25: et rigtigt RTSP-kamera (mediamtx) — kun når mediamtx findes ──
+#   docker run --rm -v "$PWD/kiosk:/src" -v <mappe med mediamtx>:/opt/mediamtx debian:trixie bash /src/test/test-stream.sh
+MEDIAMTX=${MEDIAMTX:-/opt/mediamtx/mediamtx}
+if [ ! -x "$MEDIAMTX" ]; then
+    echo "22.–25. Netværkskamera mod mediamtx: sprunget over (mediamtx findes ikke i $MEDIAMTX)"
+else
+    NET_KODE='hemm@lig#kode'   # mediamtx tillader ikke mellemrum
+    cat > "$TMP/mediamtx.yml" <<EOF
+logLevel: error
+rtspAddress: 127.0.0.1:18554
+rtpAddress: 127.0.0.1:18000
+rtcpAddress: 127.0.0.1:18001
+rtmp: no
+hls: no
+webrtc: no
+srt: no
+api: no
+authMethod: internal
+authInternalUsers:
+- user: tv
+  pass: "$NET_KODE"
+  ips: []
+  permissions:
+  - action: read
+    path:
+- user: any
+  pass:
+  ips: ['127.0.0.1']
+  permissions:
+  - action: publish
+    path:
+paths:
+  all_others:
+EOF
+    "$MEDIAMTX" "$TMP/mediamtx.yml" > "$TMP/mediamtx.log" 2>&1 &
+    MEDIAMTX_PID=$!
+    sleep 1
+    # "AXIS-kameraet": 1080p @ 25 på VAPIX-adressen
+    ffmpeg -hide_banner -loglevel error -re -f lavfi -i testsrc2=size=1920x1080:rate=25 -c:v libx264 -preset ultrafast \
+        -tune zerolatency -g 25 -pix_fmt yuv420p -f rtsp -rtsp_transport tcp \
+        rtsp://127.0.0.1:18554/axis-media/media.amp > "$TMP/kamera.log" 2>&1 &
+    KAMERA_PID=$!
+    # "Bonjour": svarer på PC'ens forespørgsel med et AXIS-kamera
+    cat > "$TMP/mdns.py" <<'EOF'
+import socket, struct, sys
+def navn(n): return b''.join(bytes([len(d)]) + d.encode() for d in n.split('.')) + b'\0'
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(('127.0.0.1', 0))
+open(sys.argv[1], 'w').write(str(s.getsockname()[1]))
+while True:
+    data, afs = s.recvfrom(2000)
+    inst = 'AXIS M1135 - ACCC8E123456._axis-video._tcp.local'
+    ptr_rd = navn(inst); srv_rd = struct.pack('>HHH', 0, 0, 80) + navn('axis-accc8e123456.local')
+    svar = struct.pack('>HHHHHH', 0, 0x8400, 0, 1, 0, 2)
+    svar += navn('_axis-video._tcp.local') + struct.pack('>HHIH', 12, 1, 120, len(ptr_rd)) + ptr_rd
+    svar += navn(inst) + struct.pack('>HHIH', 33, 1, 120, len(srv_rd)) + srv_rd
+    svar += navn('axis-accc8e123456.local') + struct.pack('>HHIH', 1, 1, 120, 4) + bytes([127, 0, 0, 1])
+    s.sendto(svar, afs)
+EOF
+    python3 "$TMP/mdns.py" "$TMP/mdns.port" &
+    MDNS_PID=$!
+    vent_paa 5 test -s "$TMP/mdns.port"
+    vent_paa 10 sh -c "ffprobe -v error -rtsp_transport tcp 'rtsp://tv:hemm%40lig%23kode@127.0.0.1:18554/axis-media/media.amp' >/dev/null 2>&1" || true
+    NET_SVAR() { # bruger kode [vært]
+        printf '"netKamera":{"vaert":"%s","bruger":"%s","kode":"%s"}' "${3:-127.0.0.1:18554}" "$1" "$2"
+    }
+    NET_ENV=(BT_MDNS_ADRESSE=127.0.0.1 BT_MDNS_PORT="$(cat "$TMP/mdns.port")" BT_MDNS_HVERT=3
+             BT_NET_PROEV_OK=2 BT_NET_PROEV_FEJL=1 BT_NET_TIMEOUT=2)
+    hemmelig_vaek() { # navn — koden må hverken stå i PC'ens log eller i statussen til serveren
+        forvent "$1" "$(cat "$TMP/stream.log" "$TMP/status.jsonl" | grep -c -e "$NET_KODE" -e 'hemm%40lig' -e 'hemm@lig' -e 'lig%23kode')" "0"
+    }
+
+    echo "22. Forkert adgangskode: fejlen i ord, kameraet fundet på netværket, koden aldrig i loggen"
+    svar "{\"kamera\":true,\"send\":false,\"grund\":\"ingen-bane-valgt\",$(NET_SVAR tv forkert-kode)}"
+    P0=$(proever)
+    start_stream "${NET_ENV[@]}"
+    vent_paa 20 sh -c "tail -n 1 '$TMP/status.jsonl' | grep -q 'afviste brugernavnet'" || true
+    indeholder "status: fejlen til admin" "$(sidste_status | felt fejl)" "Netværkskameraet afviste brugernavnet eller adgangskoden"
+    forvent "status: intet kamera" "$(sidste_status | felt kamera)" ""
+    forvent "status: bruger et netværkskamera" "$(sidste_status | felt netKamera)" "True"
+    forvent "status: browseren kan ikke vise det" "$(sidste_status | felt kameraVisning)" "False"
+    vent_paa 10 sh -c "tail -n 1 '$TMP/status.jsonl' | grep -q 'ACCC8E123456'" || true
+    indeholder "status: AXIS-kameraet fundet med mDNS" "$(sidste_status | felt netKameraer)" \
+        "{'navn': 'AXIS M1135 - ACCC8E123456', 'vaert': '127.0.0.1'}"
+    forvent "ingen prøvebilleder af USB-kameraer" "$(proever)" "$P0"
+
+    echo "23. Rigtig kode: kameraets model og format til admin"
+    svar "{\"kamera\":true,\"send\":false,\"grund\":\"ingen-kamp\",$(NET_SVAR tv "$NET_KODE")}"
+    vent_paa 20 sh -c "tail -n 1 '$TMP/status.jsonl' | grep -q 'AXIS M1135 (127'" || true
+    forvent "status: modellen og adressen" "$(sidste_status | felt kamera)" "AXIS M1135 (127.0.0.1:18554)"
+    forvent "status: det, kameraet sender" "$(sidste_status | felt kameraFormater)" "H.264 1920x1080@25 over RTSP"
+    forvent "status: ingen fejl" "$(sidste_status | felt fejl)" ""
+
+    echo "24. Kamp på banen: sendes fra netværkskameraet, skaleret til det valgte"
+    modtager "$TMP/modtaget-net.flv"
+    svar "{\"kamera\":true,\"bane\":3,\"send\":true,\"grund\":\"kamp\",\"url\":\"rtmp://127.0.0.1:$RTMP_PORT/live2\",\"noegle\":\"$NOEGLE\",\"overlay\":true,\"linjer\":[\"A\",\"B\"],\"tavle\":$(TAVLE_JSON 5 3),\"video\":{\"bredde\":1280,\"hoejde\":720,\"billeder\":30,\"kvalitet\":\"normal\"},$(NET_SVAR tv "$NET_KODE")}"
+    vent_paa 20 sh -c "tail -n 1 '$TMP/status.jsonl' | grep -q '\"sender\": true'" || true
+    forvent "status: sender" "$(sidste_status | felt sender)" "True"
+    forvent "status: fra kameraet" "$(sidste_status | felt kameraInput)" "RTSP H.264 1920x1080"
+    forvent "status: det, der sendes (kameraets 25 billeder)" "$(sidste_status | felt format)" "1280x720@25"
+    indeholder "ffmpeg læser RTSP over TCP" "$(tail -n 1 "$TMP/ffmpeg.log.args")" "-rtsp_transport tcp"
+    sleep 6
+    svar "{\"kamera\":true,\"bane\":3,\"send\":false,\"grund\":\"ingen-kamp\",$(NET_SVAR tv "$NET_KODE")}"
+    vent_paa 10 sh -c "! kill -0 $MODTAGER_PID 2>/dev/null" || true
+    indeholder "modtaget H.264 1280x720" "$(ffprobe -v error -show_entries stream=codec_name,width,height -of compact "$TMP/modtaget-net.flv" 2>&1)" \
+        "codec_name=h264|width=1280|height=720"
+    forvent "scoreboardet står i billedet" "$(panel_farve "$TMP/modtaget-net.flv")" "mørk"
+    hemmelig_vaek "koden står ikke i loggen eller statussen"
+
+    echo "25. Kameraet svarer ikke — og netværkskameraet fjernes igen"
+    # En lukket port på et kamera, der findes: afvist med det samme
+    svar "{\"kamera\":true,\"send\":false,\"grund\":\"ingen-kamp\",$(NET_SVAR tv "$NET_KODE" 127.0.0.1:18999)}"
+    vent_paa 20 sh -c "tail -n 1 '$TMP/status.jsonl' | grep -q '18999 tager ikke imod'" || true
+    indeholder "status: porten afviser" "$(sidste_status | felt fejl)" "Netværkskameraet på 127.0.0.1:18999 tager ikke imod video"
+    # En adresse, hvor intet svarer (TEST-NET-1): giver op efter BT_NET_TIMEOUT
+    svar "{\"kamera\":true,\"send\":false,\"grund\":\"ingen-kamp\",$(NET_SVAR tv "$NET_KODE" 192.0.2.1)}"
+    vent_paa 30 sh -c "tail -n 1 '$TMP/status.jsonl' | grep -q 'svarer ikke på 192.0.2.1'" || true
+    indeholder "status: svarer ikke, med adressen" "$(sidste_status | felt fejl)" "Netværkskameraet svarer ikke på 192.0.2.1"
+    svar "$INGEN_SVAR"
+    vent_paa 10 grep -q "netværkskameraet er fjernet — USB-kameraet bruges" "$TMP/stream.log" || true
+    indeholder "fjernet: USB-kameraet igen" "$(cat "$TMP/stream.log")" "netværkskameraet er fjernet — USB-kameraet bruges"
+    vent_paa 10 sh -c "tail -n 1 '$TMP/status.jsonl' | grep -q '\"netKamera\": false'" || true
+    forvent "status: intet netværkskamera" "$(sidste_status | felt netKamera)" "False"
+    hemmelig_vaek "koden står stadig ikke i loggen"
+    stop_stream
+    kill "$KAMERA_PID" "$MEDIAMTX_PID" "$MDNS_PID" 2>/dev/null
+fi
+
 echo
 if [ "$FEJL" -eq 0 ]; then echo "Alle test bestået"; else echo "$FEJL fejl"; tail -n 30 "$TMP/stream.log"; fi
 exit "$FEJL"

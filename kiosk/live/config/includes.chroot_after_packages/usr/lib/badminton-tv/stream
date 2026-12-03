@@ -48,6 +48,7 @@ import json
 import os
 import re
 import signal
+import socket
 import struct
 import subprocess
 import sys
@@ -618,6 +619,276 @@ def bitrate(hoejde, billeder, kvalitet):
     return min(int(BITRATE[trin][1 if billeder > 30 else 0] * KVALITET.get(kvalitet, 1.0)), BITRATE_MAX)
 
 
+# ---------- Netværkskameraet (AXIS eller et andet RTSP-kamera) ----------
+#
+# Admin kan give PC'en et netværkskamera i stedet for USB-kameraet (Livestream →
+# banen → "Netværkskamera"): kameraets IP-adresse (eller værtsnavn), brugernavn og
+# adgangskode — eller en fuld rtsp://-adresse til andre mærker end AXIS. Serveren
+# sender det med i svaret (netKamera); koden ligger krypteret på serveren og står
+# aldrig i loggen eller i admin (skjul_kode).
+#
+# AXIS: alle kameraer med AXIS OS sender på samme adresse (VAPIX "RTSP over
+# TCP"): rtsp://<ip>/axis-media/media.amp — med opløsning, billeder i sekundet
+# og H.264 som parametre. Kan kameraet ikke den opløsning, prøves uden (kameraets
+# standard), så PC'en skalerer selv. ffprobe spørger kameraet, før der sendes —
+# så admin ser kameraets model, opløsning eller fejlen (forkert kode, svarer ikke).
+#
+# Kameraerne findes også på netværket: AXIS-kameraer melder sig med mDNS
+# (Bonjour, _axis-video._tcp) — PC'en spørger hvert 5. minut og sender listen
+# med til admin, der kan vælge et af dem. AXIS har varslet, at navnet udfases i en
+# kommende AXIS OS-version — så kan IP-adressen stadig tastes i admin.
+
+FFPROBE = os.environ.get('BT_FFPROBE', 'ffprobe')
+NET_TIMEOUT = _tal('BT_NET_TIMEOUT', 5)           # s, før et kamera "ikke svarer"
+NET_PROEV_OK = _tal('BT_NET_PROEV_OK', 60)        # et svarende kamera spørges igen efter så længe (ledig)
+NET_PROEV_FEJL = _tal('BT_NET_PROEV_FEJL', 15)    # … et, der fejlede
+AXIS_STI = '/axis-media/media.amp'
+NET_VAERT = re.compile(r'[A-Za-z0-9](?:[A-Za-z0-9.-]{0,252})(?::\d{1,5})?')
+NET_URL = re.compile(r'(rtsps?://)([^\s@/?#]+)([/?#]\S*)?', re.I)
+CODEC_NAVN = {'h264': 'H.264', 'hevc': 'H.265', 'mjpeg': 'MJPEG', 'av1': 'AV1'}
+
+
+def rens_net(n):
+    """Serverens netværkskamera ({vaert, bruger, kode}) renset — eller None. vaert er
+    en IP-adresse/et værtsnavn (AXIS) eller en fuld rtsp://-adresse (andre kameraer,
+    uden bruger og kode i adressen — de står i felterne)."""
+    if not isinstance(n, dict) or not isinstance(n.get('vaert'), str):
+        return None
+    vaert = n['vaert'].strip()
+    if not (NET_VAERT.fullmatch(vaert) or NET_URL.fullmatch(vaert)) or len(vaert) > 300:
+        return None
+    bruger = n.get('bruger') if isinstance(n.get('bruger'), str) else ''
+    kode = n.get('kode') if isinstance(n.get('kode'), str) else ''
+    if bruger and not re.fullmatch(r'[^\s:@/]{1,64}', bruger):
+        bruger = ''
+    if len(kode) > 128 or re.search(r'[\x00-\x1f]', kode):
+        kode = ''
+    return {'vaert': vaert, 'bruger': bruger, 'kode': kode if bruger else ''}
+
+
+def net_vaert(net):
+    """Kameraets adresse uden sti og koder, til admin og loggen: '192.168.1.50'."""
+    m = NET_URL.fullmatch(net['vaert'])
+    return m.group(2) if m else net['vaert']
+
+
+def net_adresser(net, video=None):
+    """De adresser, der prøves i rækkefølge (med bruger og kode). En fuld
+    rtsp://-adresse bruges, som den er. AXIS (kun en vært): VAPIX-adressen med den
+    valgte opløsning og billeder i sekundet — kan kameraet ikke det, kameraets
+    standard i H.264 — og til sidst kameraets første profil uden parametre."""
+    info = ''
+    if net['bruger']:
+        info = (urllib.parse.quote(net['bruger'], safe='') + ':' +
+                urllib.parse.quote(net['kode'], safe='') + '@')
+    m = NET_URL.fullmatch(net['vaert'])
+    if m:
+        return [m.group(1) + info + m.group(2) + (m.group(3) or '')]
+    basis = f'rtsp://{info}{net["vaert"]}{AXIS_STI}'
+    ud = []
+    if video:
+        ud.append(f'{basis}?videocodec=h264&resolution={video["bredde"]}x{video["hoejde"]}&fps={video["billeder"]}')
+    return ud + [f'{basis}?videocodec=h264', basis]
+
+
+def skjul_kode(tekst, net):
+    """Teksten uden kameraets kode — heller ikke i adressen (ffmpeg skriver den i
+    fejlen): rtsp://bruger:kode@… bliver rtsp://bruger:<kode>@…"""
+    if not tekst:
+        return tekst
+    tekst = re.sub(r'(rtsps?://[^\s:@/]*):[^\s@/]*@', r'\1:<kode>@', tekst, flags=re.I)
+    if net and net.get('kode'):
+        for k in {net['kode'], urllib.parse.quote(net['kode'], safe='')}:
+            if len(k) >= 3:
+                tekst = tekst.replace(k, '<kode>')
+    return tekst
+
+
+def forklar_net(tekst, vaert):
+    """En fejl fra kameraet (ffprobe eller ffmpeg) i ord, admin kan bruge — eller None."""
+    if re.search(r'\b401\b|Unauthorized', tekst, re.I):
+        return 'Netværkskameraet afviste brugernavnet eller adgangskoden — tjek dem under Livestream'
+    if re.search(r'\b403\b|Forbidden', tekst, re.I):
+        return 'Netværkskameraet tillader ikke brugeren at se video — giv brugeren rollen "Viewer" på kameraet'
+    if re.search(r'\b(400|404|415|454|461)\b|Not Found|Bad Request|Unsupported|DESCRIBE failed', tekst, re.I):
+        return (f'Netværkskameraet på {vaert} kender ikke adressen — er det et AXIS-kamera? '
+                f'Ellers skriv kameraets fulde RTSP-adresse under Livestream')
+    if re.search(r'Connection refused', tekst, re.I):
+        return f'Netværkskameraet på {vaert} tager ikke imod video (RTSP slået fra på kameraet?)'
+    if re.search(r'timed out|No route to host|Network is unreachable|Host is unreachable|'
+                 r'Name or service not known|Temporary failure in name resolution|Connection timed', tekst, re.I):
+        return (f'Netværkskameraet svarer ikke på {vaert} — er IP-adressen rigtig, er kameraet tændt, '
+                f'og er det på samme netværk som PC\'en?')
+    if re.search(r'Invalid data|could not find codec|no video', tekst, re.I):
+        return 'Netværkskameraet sender ikke video, PC\'en kan bruge'
+    return None
+
+
+def net_proev(url, net):
+    """ffprobe mod kameraet: ({'bredde', 'hoejde', 'billeder', 'codec'}, None) — eller
+    (None, (fejl i ord, prøv næste adresse?)). Næste adresse prøves kun, når kameraet
+    svarede, men ikke kendte adressen eller parametrene (400/404 …)."""
+    args = [FFPROBE, '-v', 'error', '-rtsp_transport', 'tcp', '-timeout', str(NET_TIMEOUT * 1000000),
+            '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,width,height,avg_frame_rate,r_frame_rate',
+            '-of', 'json', url]
+    vaert = net_vaert(net)
+    try:
+        r = subprocess.run(args, capture_output=True, text=True, errors='replace', timeout=NET_TIMEOUT * 3)
+    except subprocess.TimeoutExpired:
+        return None, (forklar_net('timed out', vaert), False)
+    except OSError as e:
+        return None, (f'ffprobe kunne ikke startes: {e}'[:200], False)
+    try:
+        s = (json.loads(r.stdout or '{}').get('streams') or [{}])[0]
+    except ValueError:
+        s = {}
+    bredde, hoejde = s.get('width'), s.get('height')
+    if r.returncode == 0 and isinstance(bredde, int) and isinstance(hoejde, int) and bredde > 0 and hoejde > 0:
+        billeder = 0
+        for felt in ('avg_frame_rate', 'r_frame_rate'):
+            try:
+                a, _, b = str(s.get(felt) or '0/1').partition('/')
+                billeder = float(a) / float(b or 1)
+            except (ValueError, ZeroDivisionError):
+                billeder = 0
+            if 1 <= billeder <= 120:
+                break
+            billeder = 0
+        return {'bredde': bredde, 'hoejde': hoejde, 'billeder': round(billeder) or None,
+                'codec': str(s.get('codec_name') or '?')}, None
+    tekst = skjul_kode(r.stderr.strip(), net)
+    fejl = forklar_net(tekst, vaert) or (tekst.splitlines()[-1][:200] if tekst else
+                                         f'Netværkskameraet på {vaert} sendte ingen video')
+    naeste = bool(re.search(r'\b(400|404|415|454|461)\b|Not Found|Bad Request|Unsupported|DESCRIBE failed|'
+                            r'Invalid data', tekst, re.I))
+    return None, (fejl, naeste)
+
+
+def net_sendeformat(info, video, url):
+    """sendeformat() for et netværkskamera: kameraets opløsning (det, ffprobe så) og
+    det valgte — større 16:9 skaleres ned, mindre sendes som det er; billeder i
+    sekundet højst det valgte (fps-filteret giver en jævn strøm og nøglebilleder)."""
+    kb, kh = info['bredde'], info['hoejde']
+    if (kb, kh) == (video['bredde'], video['hoejde']) or (kh > video['hoejde'] and abs(kb / kh - 16 / 9) < 0.02):
+        ud = (video['bredde'], video['hoejde'])
+    else:
+        ud = (kb - kb % 2, kh - kh % 2)
+    billeder = min(video['billeder'], info['billeder'] or video['billeder'])
+    return (('input', 'rtsp'), ('kamera', (kb, kh)), ('billeder', billeder), ('ud', ud),
+            ('kbit', bitrate(ud[1], billeder, video['kvalitet'])),
+            ('vend', video['vend']), ('spejl', video['spejl']), ('autofokus', False),
+            ('placering', video['placering']), ('stoerrelse', video['stoerrelse']),
+            ('mikrofon', None), ('mikrofon_navn', None), ('url', url), ('codec', info['codec']))
+
+
+# ---- mDNS (Bonjour): AXIS-kameraer på PC'ens netværk ----
+MDNS = (os.environ.get('BT_MDNS_ADRESSE', '224.0.0.251'), int(_tal('BT_MDNS_PORT', 5353)))
+AXIS_TJENESTE = '_axis-video._tcp.local'
+MDNS_LYT = 2            # s, der lyttes efter svar
+MDNS_HVERT = _tal('BT_MDNS_HVERT', 300)
+
+
+def mdns_foresp(tjeneste=AXIS_TJENESTE):
+    """En PTR-forespørgsel efter tjenesten. Sendt fra en anden port end 5353 er det
+    en "legacy unicast"-forespørgsel: kameraerne svarer direkte til PC'en (RFC 6762
+    6.7) — der skal ikke lyttes på 5353 (som en anden tjeneste kan have)."""
+    q = struct.pack('>HHHHHH', 0, 0, 1, 0, 0, 0)
+    for del_ in tjeneste.split('.'):
+        b = del_.encode()
+        q += bytes([len(b)]) + b
+    return q + b'\0' + struct.pack('>HH', 12, 0x8001)     # PTR, IN + "svar mig direkte"
+
+
+def dns_navn(data, i):
+    """(navn, næste position) — med DNS-komprimering (pegere)."""
+    dele, slut, hop = [], None, 0
+    while True:
+        n = data[i]
+        if n == 0:
+            i += 1
+            break
+        if n & 0xC0 == 0xC0:
+            if slut is None:
+                slut = i + 2
+            i = ((n & 0x3F) << 8) | data[i + 1]
+            hop += 1
+            if hop > 32:
+                raise ValueError('for mange pegere')
+            continue
+        dele.append(data[i + 1:i + 1 + n].decode('utf-8', 'replace'))
+        i += 1 + n
+    return '.'.join(dele), (slut if slut is not None else i)
+
+
+def mdns_poster(data):
+    """Svarets poster: [(navn, 'PTR'|'SRV'|'A', værdi)] — andre typer springes over."""
+    _, _, qd, an, ns, ar = struct.unpack('>HHHHHH', data[:12])
+    i = 12
+    for _ in range(qd):
+        _, i = dns_navn(data, i)
+        i += 4
+    poster = []
+    for _ in range(an + ns + ar):
+        navn, i = dns_navn(data, i)
+        typ, _, _, laengde = struct.unpack('>HHIH', data[i:i + 10])
+        i += 10
+        rd, i = i, i + laengde
+        if typ == 12:
+            poster.append((navn.lower(), 'PTR', dns_navn(data, rd)[0]))
+        elif typ == 33:
+            poster.append((navn.lower(), 'SRV', dns_navn(data, rd + 6)[0]))
+        elif typ == 1 and laengde == 4:
+            poster.append((navn.lower(), 'A', '.'.join(str(b) for b in data[rd:rd + 4])))
+    return poster
+
+
+def axis_fra_svar(data, afsender):
+    """AXIS-kameraerne i ét mDNS-svar: [{'navn': 'AXIS M1135 - ACCC8E123456', 'vaert': ip}].
+    IP'en fra A-posten — ellers den, der svarede (et kamera svarer for sig selv)."""
+    try:
+        poster = mdns_poster(data)
+    except (ValueError, IndexError, struct.error):
+        return []
+    srv = {n: v for n, t, v in poster if t == 'SRV'}
+    a = {n: v for n, t, v in poster if t == 'A'}
+    ud = []
+    for n, t, inst in poster:
+        if t != 'PTR' or n != AXIS_TJENESTE:
+            continue
+        navn = inst[:-len(AXIS_TJENESTE) - 1] if inst.lower().endswith('.' + AXIS_TJENESTE) else inst
+        vaert = a.get(srv.get(inst.lower(), '').lower()) or afsender
+        if navn and vaert:
+            ud.append({'navn': navn.replace('\\', '')[:100], 'vaert': vaert})
+    return ud
+
+
+def find_axis(lyt=MDNS_LYT):
+    """AXIS-kameraerne på PC'ens netværk (højst 10), sorteret efter navn — [] uden svar."""
+    fundet = {}
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
+            s.settimeout(0.3)
+            s.sendto(mdns_foresp(), MDNS)
+            slut = time.monotonic() + lyt
+            while time.monotonic() < slut:
+                try:
+                    data, (afsender, _) = s.recvfrom(9000)
+                except socket.timeout:
+                    continue
+                for k in axis_fra_svar(data, afsender):
+                    fundet[(k['navn'], k['vaert'])] = k
+    except OSError as e:
+        log(f'kunne ikke lede efter netværkskameraer: {e}')
+        return []
+    return sorted(fundet.values(), key=lambda k: (k['navn'], k['vaert']))[:10]
+
+
+def axis_model(navn):
+    """'AXIS M1135 - ACCC8E123456' → 'AXIS M1135' (MAC-adressen bagerst væk)."""
+    return re.sub(r'\s*-\s*[0-9A-F]{12}$', '', navn or '', flags=re.I).strip() or None
+
+
 # ---------- ffmpeg ----------
 
 def sendeformat(enhed, video, formater, mikrofon, input_='mjpeg'):
@@ -643,14 +914,22 @@ def ffmpeg_args(enhed, maal, overlay, koder, fmt=None):
             '-progress', 'pipe:1', '-stats_period', '2']
     if koder == 'vaapi':
         args += ['-vaapi_device', RENDER]
-    args += ['-f', 'v4l2', '-input_format', f['input'], '-video_size', f'{kb}x{kh}',
-             '-framerate', str(billeder), '-thread_queue_size', '512', '-i', enhed]
+    if f['input'] == 'rtsp':
+        # Netværkskameraet: RTSP over TCP (pakketab på WiFi giver ellers grå
+        # klatter); -timeout: ffmpeg giver op, når kameraet holder op med at sende
+        args += ['-rtsp_transport', 'tcp', '-timeout', str(NET_TIMEOUT * 1000000),
+                 '-thread_queue_size', '512', '-i', f['url']]
+    else:
+        args += ['-f', 'v4l2', '-input_format', f['input'], '-video_size', f'{kb}x{kh}',
+                 '-framerate', str(billeder), '-thread_queue_size', '512', '-i', enhed]
     if f['mikrofon']:
         args += ['-f', 'alsa', '-thread_queue_size', '1024', '-i', f['mikrofon']]
     else:
         args += ['-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100']
-    # Kameraet: vendt 180° (= vandret + lodret), spejlvendt, skaleret ned
-    kamera = []
+    # Kameraet: vendt 180° (= vandret + lodret), spejlvendt, skaleret ned. Et
+    # netværkskamera sender med sin egen billedhastighed: fps-filteret gør den jævn
+    # (og nøglebillederne kommer hvert 2. sekund, som YouTube vil have)
+    kamera = [f'fps={billeder}'] if f['input'] == 'rtsp' else []
     if f['vend'] != f['spejl']:
         kamera.append('hflip')
     if f['vend']:
@@ -927,9 +1206,15 @@ KAMERA_FORMAT_FEJL = re.compile(r'Cannot find a proper format|video4linux2.*(not
 FEJLLOG_LINJER = 10     # ffmpegs sidste linjer til admin, når den stopper med en fejl
 
 
-def forklar(linjer, str_='1280x720', input_='mjpeg'):
-    """ffmpegs fejl i ord, admin kan bruge. str_ og input_: det, kameraet blev bedt om."""
+def forklar(linjer, str_='1280x720', input_='mjpeg', vaert=None):
+    """ffmpegs fejl i ord, admin kan bruge. str_ og input_: det, kameraet blev bedt om.
+    vaert: netværkskameraets adresse — dets fejl står i linjer med "rtsp"."""
     alt = '\n'.join(linjer)
+    if input_ == 'rtsp':
+        net = '\n'.join(l for l in linjer if 'rtsp' in l.lower())
+        tekst = net and forklar_net(net, vaert or 'kameraet')
+        if tekst:
+            return tekst
     if MIKROFON_FEJL.search(alt):
         return 'Kameraets mikrofon kunne ikke bruges — sender uden lyd'
     if re.search(r'Device or resource busy', alt):
@@ -1079,6 +1364,74 @@ class Stream:
         # Kameraet vises på TV'et (admin → "Vis kamera på TV'et"): browseren har
         # kameraet, så ingen prøvebilleder imens (serveren siger det i svaret)
         self.visning = False
+        # Netværkskameraet (serverens netKamera, rens_net): None = USB-kameraet
+        self.net = None
+        self.net_svar = None        # {'noegle', 'tid', 'info', 'url', 'fejl'} — seneste ffprobe
+        self.net_fundet = []        # AXIS-kameraer på netværket (find_axis)
+
+    def net_kamera(self, video=None):
+        """(enhed, navn) for netværkskameraet, når det svarer — ellers (None, None),
+        og fejlen står i net_fejl(). enhed er 'rtsp:<vært>' (uden koden). ffprobe
+        spørges, når kameraet eller opløsningen er ny, og ellers kun, mens PC'en er
+        ledig (højst hvert NET_PROEV_OK sekund — et kamera med fejl hvert
+        NET_PROEV_FEJL). Mens der sendes, melder ffmpeg selv fejlen."""
+        net = self.net
+        if not net:
+            return None, None
+        video = video or STANDARD_VIDEO
+        noegle = (net['vaert'], net['bruger'], net['kode'], video['bredde'], video['hoejde'], video['billeder'])
+        s = self.net_svar
+        ny = not s or s['noegle'][:3] != noegle[:3]
+        if ny or (s['noegle'] != noegle and not self.koerer()) or (not self.koerer() and time.monotonic() - s['tid'] >= (
+                NET_PROEV_OK if s['info'] else NET_PROEV_FEJL)):
+            s = self._net_proev(net, video, noegle, s)
+        if not s['info']:
+            return None, None
+        vaert = net_vaert(net)
+        model = next((axis_model(k['navn']) for k in self.net_fundet if k['vaert'] == vaert.split(':')[0]), None)
+        return f'rtsp:{vaert}', (model or 'Netværkskamera') + f' ({vaert})'
+
+    def _net_proev(self, net, video, noegle, forrige):
+        info = fejl = url = None
+        for url in net_adresser(net, video if not NET_URL.fullmatch(net['vaert']) else None):
+            info, svar = net_proev(url, net)
+            if info:
+                break
+            fejl, naeste = svar
+            if not naeste:
+                break
+        s = {'noegle': noegle, 'tid': time.monotonic(), 'info': info, 'url': url if info else None,
+             'fejl': None if info else fejl}
+        tekst = (f'netværkskameraet {net_vaert(net)}: {CODEC_NAVN.get(info["codec"], info["codec"])} '
+                 f'{info["bredde"]}x{info["hoejde"]}' + (f'@{info["billeder"]}' if info['billeder'] else '') +
+                 (' (kameraets standard — kan ikke den valgte opløsning)' if not url.count('resolution=')
+                  and not NET_URL.fullmatch(net['vaert']) else '')) if info else f'netværkskameraet: {fejl}'
+        if not forrige or (forrige['info'], forrige['fejl'], forrige['url']) != (info, s['fejl'], s['url']):
+            log(skjul_kode(tekst, net))
+        self.net_svar = s
+        return s
+
+    def net_fejl(self):
+        """Netværkskameraets fejl fra ffprobe (til admin), mens der ikke sendes."""
+        s = self.net_svar
+        return s['fejl'] if self.net and s and not s['info'] and not self.koerer() else None
+
+    def net_sendeformat(self, video):
+        """sendeformat() for netværkskameraet — None, hvis det ikke svarer."""
+        enhed, _ = self.net_kamera(video)
+        if not enhed:
+            return None
+        s = self.net_svar
+        return net_sendeformat(s['info'], video, s['url'])
+
+    def net_formater_tekst(self):
+        """Til admin: det, kameraet sender, fx 'H.264 1920x1080@30 over RTSP'."""
+        s = self.net_svar
+        if not self.net or not s or not s['info']:
+            return None
+        i = s['info']
+        return (f'{CODEC_NAVN.get(i["codec"], i["codec"])} {i["bredde"]}x{i["hoejde"]}' +
+                (f'@{i["billeder"]}' if i['billeder'] else '') + ' over RTSP')
 
     def format_tekst(self):
         """Til admin: det, der faktisk sendes, fx '1280x720@30' (None: sender ikke)."""
@@ -1131,9 +1484,10 @@ class Stream:
             linje = linje.rstrip()
             if not linje:
                 continue
-            # Nøglen må hverken stå i journalen eller i admin
+            # Nøglen (og netværkskameraets kode) må hverken stå i journalen eller i admin
             if self.noegle:
                 linje = linje.replace(self.noegle, '<nøgle>')
+            linje = skjul_kode(linje, self.net)
             self.linjer.append(linje)
             log(f'ffmpeg: {linje}')
 
@@ -1234,7 +1588,7 @@ class Stream:
 
     def node_tekst(self):
         """Til admin: den node, der sender, fx 'video0 · interface 00'."""
-        if not self.koerer() or not self.opsaetning:
+        if not self.koerer() or not self.opsaetning or dict(self.fmt or ()).get('input') == 'rtsp':
             return None
         enhed = self.opsaetning[0]
         nr = next((n.interface for n in kamera_noder() if n.enhed == enhed), None)
@@ -1246,6 +1600,8 @@ class Stream:
         if not self.koerer() or not self.fmt:
             return None
         f = dict(self.fmt)
+        if f['input'] == 'rtsp':
+            return f'RTSP {CODEC_NAVN.get(f["codec"], "video")} {f["kamera"][0]}x{f["kamera"][1]}'
         return f'{INPUT_NAVN.get(f["input"], f["input"])} {f["kamera"][0]}x{f["kamera"][1]}'
 
     def formater_tekst(self, enhed):
@@ -1280,7 +1636,8 @@ class Stream:
         if time.monotonic() < self.naeste:
             return
         f = dict(fmt)
-        stil_kamera(enhed, f['autofokus'])
+        if f['input'] != 'rtsp':
+            stil_kamera(enhed, f['autofokus'])
         self.noegle = noegle
         self.linjer.clear()
         try:
@@ -1357,12 +1714,14 @@ class Stream:
                 f'{INPUT_NAVN[vaelg_input(self.formater.get(enhed, {}), afvist)[0]]}')
             return
         if self.koder == 'vaapi' and kort < VAAPI_TIDLIG and not any(
-                re.search(r'rtmp|Connection|Input/output|Network|handshake|/dev/video|busy', l, re.I) for l in linjer):
+                re.search(r'rtmp|rtsp|Connection|Input/output|Network|handshake|/dev/video|busy|timed out|'
+                          r'Unauthorized|40[134]', l, re.I) for l in linjer):
             # Grafikkortet kunne ikke kode (driver, ældre PC): CPU'en med det samme
             log(f'VAAPI-kodningen stoppede efter {kort:.0f} s (kode {kode}) — koder på CPU\'en fremover')
             self.koder = 'x264'
             return
-        self.fejl = forklar(linjer, '{}x{}'.format(*f['kamera']) if f else '1280x720', f.get('input', 'mjpeg'))
+        self.fejl = forklar(linjer, '{}x{}'.format(*f['kamera']) if f else '1280x720', f.get('input', 'mjpeg'),
+                            net_vaert(self.net) if self.net else None)
         # ffmpegs egne ord med til admin (nøglen er allerede skiftet ud i _laes)
         self.fejllog = linjer[-FEJLLOG_LINJER:] or None
         log(f'ffmpeg stoppede (kode {kode}) efter {kort:.0f} s: {self.fejl}')
@@ -1430,6 +1789,18 @@ def main():
     valgt = None            # nodens id, admin har valgt for PC'en (serverens seneste svar)
     valg = {'valg': None}   # hvordan kameraet blev valgt (find_kamera) — til admin
     meldt = [None]
+    video_sidst = dict(STANDARD_VIDEO)   # serverens seneste video-indstillinger (netværkskameraets adresse)
+
+    # AXIS-kameraer på netværket (mDNS) — i baggrunden, så et svar aldrig venter på det
+    def soeg_net():
+        while not stop.is_set():
+            fundet = find_axis()
+            if fundet != stream.net_fundet:
+                log('netværkskameraer fundet: ' + (', '.join(f'{k["navn"]} ({k["vaert"]})' for k in fundet) or 'ingen'))
+                stream.net_fundet = fundet
+            stop.wait(MDNS_HVERT)
+    if MDNS_HVERT > 0:
+        threading.Thread(target=soeg_net, daemon=True).start()
 
     def meld_valg():
         if valg['valg'] != meldt[0]:
@@ -1451,7 +1822,12 @@ def main():
         # også midt i en udsendelse (start() genstarter ffmpeg på den nye enhed)
         # Prøvebilledet afgør det kun i en oplyst hal; et for mørkt tages igen (se
         # Stream.kameraets_billede) — mens der sendes, tages ingen nye prøver
-        enhed, kamera = find_kamera(stream.kameraets_info, stream.kameraets_billede, valgt, valg)
+        if stream.net:
+            # Netværkskameraet (admin har givet PC'en et): USB-kameraerne bruges ikke
+            enhed, kamera = stream.net_kamera(video_sidst)
+            valg['valg'] = None
+        else:
+            enhed, kamera = find_kamera(stream.kameraets_info, stream.kameraets_billede, valgt, valg)
         meld_valg()
         # Kameraet taget ud og sat i igen (fx i et andet stik): enheden oprettes på
         # ny — og formaterne kan være andre (USB 1.1-fart i en hub har intet MJPEG)
@@ -1463,7 +1839,8 @@ def main():
             logget = True
             # Samme navn, anden enhed (Lenovo 500: billedet og IR'en hedder det samme): et skift
             if (kamera, enhed) != sidst_kamera[:2] or not enhed:
-                log(f'kamera: {kamera} ({enhed})' if kamera else 'intet USB-kamera')
+                log(f'kamera: {kamera} ({enhed})' if kamera else
+                    'netværkskameraet svarer ikke' if stream.net else 'intet USB-kamera')
             else:
                 log(f'kameraet er sat i igen ({enhed})')
             sidst_kamera = kamera_id
@@ -1475,17 +1852,21 @@ def main():
         # Døde ffmpeg siden sidst? Så skal fejlen med i statussen — og læses,
         # før start() rydder op
         stream.tjek()
-        kort, usb = kamera_til_browser(enhed)
+        kort, usb = kamera_til_browser(enhed) if not stream.net else (None, None)
         svar = spoerg(STREAM_URL or f'{server}/api/livestream/pc', token, {
             'navn': navn, 'kioskVersion': version, 'kamera': kamera,
-            'sender': stream.koerer(), 'koder': stream.koder, 'fejl': stream.fejl,
+            'sender': stream.koerer(), 'koder': stream.koder, 'fejl': stream.fejl or stream.net_fejl(),
             'format': stream.format_tekst(), 'mikrofon': stream.mikrofon_navn(), 'pcId': pc_id,
-            'kameraFormater': stream.formater_tekst(enhed), 'fejllog': stream.fejllog,
+            'kameraFormater': stream.net_formater_tekst() if stream.net else stream.formater_tekst(enhed),
+            'fejllog': stream.fejllog,
             'kameraInput': stream.input_tekst(), 'kameraNode': stream.node_tekst(),
             'kameraer': stream.kamera_liste(), 'kameraValg': valg['valg'],
             'billedhastighed': stream.billedhastighed(),
-            # Browseren må vise kameraet på TV'et (kamera-politikken, se setup)
-            'kameraVisning': True, 'kameraKort': kort, 'kameraUsb': usb})
+            # Browseren må vise USB-kameraet på TV'et (kamera-politikken, se setup) —
+            # et netværkskamera kan browseren ikke åbne
+            'kameraVisning': not stream.net, 'kameraKort': kort, 'kameraUsb': usb,
+            # Netværkskameraer: dem, PC'en har fundet (AXIS), og om den bruger et
+            'netKameraer': stream.net_fundet, 'netKamera': bool(stream.net)})
         if svar is None:
             if stream.koerer() and time.monotonic() - sidste_svar > UDEN_SVAR:
                 log(f'intet svar fra serveren i {UDEN_SVAR:.0f} s — stopper')
@@ -1501,6 +1882,18 @@ def main():
                 stream.visning = visning
             k = svar.get('kameraEnhed')
             valgt = k if isinstance(k, str) and re.fullmatch(r'[\w.:+-]{1,160}', k) else None
+            # Netværkskameraet (nye servere): skiftet til/fra eller ændret — næste
+            # gennemløb bruger det (ffmpeg genstartes af start(), adressen er ny)
+            net = rens_net(svar.get('netKamera'))
+            if net != stream.net:
+                log(f'netværkskamera: {net_vaert(net)}' + (f' (bruger {net["bruger"]})' if net['bruger'] else '')
+                    if net else 'netværkskameraet er fjernet — USB-kameraet bruges')
+                stream.net = net
+                stream.net_svar = None
+                if net or (stream.opsaetning and dict(stream.fmt or ()).get('input') == 'rtsp'):
+                    stream.stop()
+                stop.wait(0.2)
+                continue
             anden = svar.get('grund') == 'anden-pc'
             if anden != sidst_anden:
                 log('en anden TV-PC på samme adgangslink sender banen — sender ikke' if anden
@@ -1518,7 +1911,13 @@ def main():
                     stop.wait(SPOERG_FEJL)
                     continue
                 video = rens_video(svar.get('video'))
-                fmt = stream.sendeformat(enhed, video)
+                video_sidst = video
+                fmt = stream.net_sendeformat(video) if stream.net else stream.sendeformat(enhed, video)
+                if fmt is None:
+                    # Netværkskameraet svarer ikke (længere): fejlen står i statussen
+                    stream.stop()
+                    stop.wait(SPOERG_FEJL)
+                    continue
                 bredde = dict(fmt)['ud'][0]
                 logo = hent_logo(server, svar.get('logo')) if svar.get('logo') else None
                 overlay = None

@@ -121,7 +121,8 @@ test('PUT /kamera/:tokenId { enhed }: kun kameraet på PC\'en gemmes — banen r
 test('POST /pc sender admins valg med (kameraEnhed), og admin får det i listen', () => {
     const kilde = laes('backend/routes/livestream.js');
     assert.match(kilde, /SELECT id, camera_court, camera_manual, camera_device, destination, token_type/);
-    assert.match(kilde, /svar\.kameraEnhed = link\.camera_device \|\| null;\s*\n\s*res\.json\(svar\);/);
+    // (netværkskameraet, migration 060, står mellem valget og svaret)
+    assert.match(kilde, /svar\.kameraEnhed = link\.camera_device \|\| null;\s*\n[^]*?svar\.netKamera = [^]*?\n\s*res\.json\(svar\);/);
     assert.match(kilde, /enhed: l\.camera_device \|\| null,/);
     assert.match(laes('backend/migrations/047_kamera_enhed.sql'), /ADD COLUMN camera_device VARCHAR\(160\) NULL/);
 });

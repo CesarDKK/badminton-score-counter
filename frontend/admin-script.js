@@ -4178,6 +4178,11 @@ async function refreshLivestreamStatus() {
     document.querySelectorAll('.ls-visning').forEach(el => {
         el.innerHTML = livestreamVisningHtml(Number(el.dataset.bane));
     });
+    // … og netværkskameraerne, TV-PC'en har fundet (felterne røres ikke)
+    document.querySelectorAll('.ls-net-fundet').forEach(el => {
+        const pc = _livestream.kameraer.find(k => k.bane === Number(el.dataset.bane));
+        if (pc) el.innerHTML = livestreamNetFundetHtml(pc);
+    });
 }
 
 // ── Kameravisning på TV'et: banens kamera i fuld skærm på TV'et ved kameraet ──
@@ -4186,7 +4191,9 @@ async function refreshLivestreamStatus() {
 // Samme grunde som serveren (ls.visningSpaerret) — knappen er grå, og grunden står ved den
 function livestreamVisningSpaerret(s) {
     if (!s || !s.online) return 'TV-PC\'en har ikke meldt sig det seneste minut — er den tændt?';
-    if (!s.kamera) return 'TV-PC\'en finder intet USB-kamera';
+    if (!s.kamera) return s.netKamera ? 'Netværkskameraet svarer ikke' : 'TV-PC\'en finder intet USB-kamera';
+    // Browseren kan ikke åbne et netværkskamera (RTSP) — samme grund som serveren
+    if (s.netKamera) return 'Et netværkskamera kan ikke vises på TV\'et — stil det op med kameraets egen side i en browser (kameraets IP-adresse)';
     if (!s.kanVise) return 'Kræver en nyere Badminton TV-version på PC\'en (den opdaterer selv)';
     if (s.sender) return 'Kameraet sender lige nu — det kan vises på TV\'et, når udsendelsen er slut';
     if (s.skalSende || s.grund === 'kamera-visning') return 'Banen skal sendes nu — kameraet kan vises på TV\'et, når udsendelsen er slut';
@@ -4257,6 +4264,13 @@ function livestreamPcStatusHtml(pc, bane) {
     if (!s || !s.online) {
         return `<span class="maerke maerke--neutral">Ikke meldt</span> <span class="tekst-daempet">${escapeHtml(pc.navn)} har ikke spurgt serveren det seneste minut — slukket, eller ældre Badminton TV uden livestream</span>`;
     }
+    // Netværkskameraet: PC'en har ikke fået det endnu (ældre Badminton TV), eller det svarer ikke
+    if (!s.kamera && pc.net) {
+        if (!s.netKamera) return `<span class="maerke maerke--afventer">Netværkskamera</span> <span class="tekst-daempet">${escapeHtml(pc.navn)} bruger ikke netværkskameraet endnu — kræver en nyere Badminton TV-version på PC'en (den opdaterer selv)</span>`;
+        return s.fejl
+            ? `<span class="maerke maerke--fare">Netværkskamera</span> ${escapeHtml(s.fejl)}`
+            : `<span class="maerke maerke--afventer">Netværkskamera</span> <span class="tekst-daempet">${escapeHtml(pc.navn)} forbinder til ${escapeHtml(pc.net.vaert)} …</span>`;
+    }
     if (!s.kamera) return `<span class="maerke maerke--afventer">Intet kamera</span> <span class="tekst-daempet">${escapeHtml(pc.navn)} finder intet USB-kamera${(s.kameraer || []).length || pc.enhed ? ` · ${livestreamPcKameraValg(pc, '')}` : ''}</span>`;
     if (s.fejl) return `<span class="maerke maerke--fare">Fejl</span> ${escapeHtml(s.fejl)}${livestreamFejlDetaljer(s, bane)}`;
     // Kameraets formater som værktøjstip på navnet (nye Badminton TV-versioner)
@@ -4273,7 +4287,7 @@ function livestreamPcStatusHtml(pc, bane) {
         // Prøvebillederne kunne ikke skille PC'ens kameraer ad (for mørkt i hallen):
         // valgt efter navn, formater og interface — prøven tages igen før næste start
         const uafgjort = s.kameraValg === 'uafgjort' ? ' · kameraet valgt uden prøvebillede (for mørkt) — tjek billedet' : '';
-        return `<span class="maerke maerke--igang">● Sender</span> <span class="tekst-daempet">siden kl. ${siden} · ${kamera}${fra}${uafgjort}${livestreamFormatTekst(s.format, s.billedhastighed)}${s.koder === 'x264' ? ' · kodes af processoren (uden grafikkortets hjælp)' : ''}${b && b.lyd ? (s.mikrofon ? ' · med lyd' : ' · uden lyd (ingen mikrofon i kameraet)') : ''}</span>`;
+        return `<span class="maerke maerke--igang">● Sender</span> <span class="tekst-daempet">siden kl. ${siden} · ${kamera}${fra}${uafgjort}${livestreamFormatTekst(s.format, s.billedhastighed)}${s.koder === 'x264' ? ' · kodes af processoren (uden grafikkortets hjælp)' : ''}${b && b.lyd ? (s.mikrofon ? ' · med lyd' : s.netKamera ? ' · uden lyd (netværkskamera)' : ' · uden lyd (ingen mikrofon i kameraet)') : ''}</span>`;
     }
     // "Klar — venter på en kamp" → mærket "Klar" + resten; andre grunde i gult
     const [hoved, rest] = (LS_GRUND[s.grund] || 'Klar').split(' — ');
@@ -4759,7 +4773,8 @@ function livestreamKameraValg(bane) {
 function livestreamPcKameraValg(pc, navn) {
     const s = pc.status || {};
     const liste = s.kameraer || [];
-    if (!liste.length && !pc.enhed) return navn;
+    // Med et netværkskamera bruges USB-kameraerne ikke — intet valg
+    if (pc.net || (!liste.length && !pc.enhed)) return navn;
     const tekst = (k) => [k.navn, k.node && `${k.node}${k.interface ? ` · interface ${k.interface}` : ''}`,
         k.format && k.format.replace('x', '×'),
         k.billede === 'graa' ? 'gråt billede (infrarødt)' : k.billede === 'farve' ? 'billede i farver'
@@ -4839,6 +4854,7 @@ function livestreamBaneHtml(b, kameraAaben = false) {
             <div class="ls-besked tekst-mindre" hidden></div>
             <div class="ls-bund">
             <div class="ls-visning" data-bane="${b.bane}">${livestreamVisningHtml(b.bane)}</div>
+            ${livestreamNetHtml(b.bane)}
             <details class="ls-kamera"${kameraAaben ? ' open' : ''}>
                 <summary class="tekst-mindre">Kameraet på banen${livestreamKameraResume(b)}</summary>
                 <div class="ls-kamera-felter">
@@ -4876,6 +4892,92 @@ function livestreamKameraResume(b) {
     const dele = [b.vend && 'vendt 180°', b.spejl && 'spejlvendt', b.autofokus && 'autofokus', b.lyd && 'med lyd',
         b.logo === 'sponsor' && 'sponsor-logo', b.logo === 'klub' && livestreamHarKlubLogo() && 'klublogo'].filter(Boolean);
     return dele.length ? ` <span class="tekst-daempet">· ${dele.join(' · ')}</span>` : '';
+}
+
+// ── Netværkskamera (AXIS eller et andet RTSP-kamera) ved banens TV-PC ──
+// (backend: PUT /api/livestream/kamera/:tokenId { net }, migration 060; PC'en:
+// kiosk stream). Hører til TV-PC'en (adgangslinket), ikke banen — derfor sin egen
+// "Gem". Koden vises aldrig igen, kun at der er en.
+function livestreamNetHtml(bane) {
+    const pc = (_livestream?.kameraer || []).find(k => k.bane === bane);
+    if (!pc) return '';
+    const n = pc.net || { vaert: '', bruger: '', kode: false };
+    const id = Number(pc.tokenId);
+    return `
+            <details class="ls-kamera ls-net"${pc.net ? ' open' : ''}>
+                <summary class="tekst-mindre">Netværkskamera (AXIS)${pc.net ? ` <span class="tekst-daempet">· ${escapeHtml(n.vaert)} — bruges i stedet for USB-kameraet</span>` : ''}</summary>
+                <div class="ls-kamera-felter">
+                    <label><span class="felt-etiket">IP-adresse</span>
+                        <input type="text" class="admin-input admin-input--sm ls-net-vaert" value="${escapeHtml(n.vaert)}"
+                            placeholder="fx 192.168.1.50" spellcheck="false" autocomplete="off"></label>
+                    <label><span class="felt-etiket">Brugernavn</span>
+                        <input type="text" class="admin-input admin-input--sm ls-net-bruger" value="${escapeHtml(n.bruger)}"
+                            spellcheck="false" autocomplete="off"></label>
+                    <label><span class="felt-etiket">Adgangskode</span>
+                        <input type="password" class="admin-input admin-input--sm ls-net-kode" autocomplete="new-password"
+                            placeholder="${n.kode ? 'Gemt — skriv for at skifte' : ''}"></label>
+                    <span class="raekke">
+                        <button class="btn-primary btn-sm" onclick="gemNetKamera(${Number(bane)}, ${id})">Gem netværkskamera</button>
+                        ${pc.net ? `<button class="btn-secondary btn-sm" onclick="fjernNetKamera(${Number(bane)}, ${id})">Brug USB-kameraet igen</button>` : ''}
+                    </span>
+                </div>
+                <div class="ls-net-fundet tekst-mindre" data-bane="${Number(bane)}">${livestreamNetFundetHtml(pc)}</div>
+                <p class="tekst-mindre tekst-daempet ls-hjaelp">Alle AXIS-kameraer: skriv kun kameraets IP-adresse — modellen er ligegyldig.
+                    Andre mærker: skriv kameraets fulde RTSP-adresse (rtsp://…, se kameraets vejledning) og brugernavn/adgangskode i felterne.
+                    Opret gerne en bruger med rollen "Viewer" på kameraet, så koden her kun kan se billedet.
+                    Kameraet skal være på samme netværk som TV-PC'en (helst på kabel). Lyd og "Vis kamera på TV'et" virker kun med USB-kamera.</p>
+            </details>`;
+}
+
+// De AXIS-kameraer, TV-PC'en har fundet på sit netværk — et klik sætter IP-adressen ind
+function livestreamNetFundetHtml(pc) {
+    const fundet = (pc.status && pc.status.online && pc.status.netKameraer) || [];
+    if (!fundet.length) return '';
+    return `Fundet på netværket ved ${escapeHtml(pc.navn)}: ` + fundet.map(k =>
+        `<button type="button" class="btn-secondary btn-sm" onclick="brugNetKamera(${Number(pc.bane)}, '${escapeHtml(k.vaert)}')"
+            title="Sæt IP-adressen ind">${escapeHtml(k.navn)} · ${escapeHtml(k.vaert)}</button>`).join(' ');
+}
+
+function brugNetKamera(bane, vaert) {
+    const el = document.querySelector(`.ls-bane[data-bane="${bane}"]`);
+    if (!el || !/^\d{1,3}(\.\d{1,3}){3}$/.test(vaert)) return;
+    el.querySelector('.ls-net-vaert').value = vaert;
+    el.querySelector('.ls-net-bruger').focus();
+}
+
+async function gemNetKamera(bane, tokenId) {
+    const el = document.querySelector(`.ls-bane[data-bane="${bane}"]`);
+    if (!el) return;
+    const kode = el.querySelector('.ls-net-kode').value;
+    const net = { vaert: el.querySelector('.ls-net-vaert').value.trim(), bruger: el.querySelector('.ls-net-bruger').value.trim() };
+    // Tom kode: behold den gemte (feltet er altid tomt, når siden tegnes)
+    if (kode) net.kode = kode;
+    // Intet brugernavn: heller ingen kode
+    if (!net.bruger) net.kode = '';
+    try {
+        await api.setLivestreamNetKamera(tokenId, net);
+    } catch (e) {
+        livestreamBesked(bane, e.message, true);
+        return;
+    }
+    await loadLivestream();
+    livestreamBesked(bane, 'Netværkskameraet er gemt — TV-PC\'en forbinder inden for få sekunder');
+    setTimeout(() => livestreamBesked(bane, ''), 6000);
+}
+
+async function fjernNetKamera(bane, tokenId) {
+    if (!await BadmintonUtils.confirmDialog('Brug USB-kameraet igen',
+        `Fjern netværkskameraet fra TV-PC'en ved bane ${bane}? Adresse, brugernavn og adgangskode slettes, og PC'en bruger sit USB-kamera igen.`,
+        { okText: 'Fjern netværkskameraet' })) return;
+    try {
+        await api.setLivestreamNetKamera(tokenId, null);
+    } catch (e) {
+        livestreamBesked(bane, e.message, true);
+        return;
+    }
+    await loadLivestream();
+    livestreamBesked(bane, 'Netværkskameraet er fjernet — PC\'en bruger USB-kameraet igen');
+    setTimeout(() => livestreamBesked(bane, ''), 5000);
 }
 
 function livestreamBesked(bane, tekst, fejl = false) {
