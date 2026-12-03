@@ -649,6 +649,43 @@ function rensKameraListe(v) {
     return liste.length ? liste : null;
 }
 
+// ---------- Netværkskameraet (migration 060) ----------
+// Adressen: en IP-adresse/et værtsnavn (AXIS — PC'en bruger VAPIX-adressen
+// /axis-media/media.amp) eller en fuld rtsp://-adresse til andre mærker. Bruger og
+// kode står i felterne, aldrig i adressen (så koden kan krypteres og skjules).
+const NET_VAERT = /^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,252})(?::\d{1,5})?$/;
+const NET_URL = /^rtsps?:\/\/[^\s@/?#]+(?:[/?#]\S*)?$/i;
+
+// { vaert, bruger, kode } fra admin → { vaert, bruger, kode } renset, eller { fejl }.
+// kode: undefined = behold den gemte, '' = ingen kode
+function rensNetKamera(v) {
+    if (!v || typeof v !== 'object') return { fejl: 'Ugyldigt netværkskamera' };
+    let vaert = typeof v.vaert === 'string' ? v.vaert.trim() : '';
+    if (!/^rtsps?:/i.test(vaert)) vaert = vaert.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+    if (!vaert) return { fejl: 'Skriv kameraets IP-adresse' };
+    if (/^rtsps?:\/\/[^/]*@/i.test(vaert)) return { fejl: 'Skriv brugernavn og adgangskode i felterne — ikke i adressen' };
+    if (vaert.length > 300 || !(NET_VAERT.test(vaert) || NET_URL.test(vaert))) {
+        return { fejl: 'Ugyldig adresse — skriv kameraets IP-adresse (fx 192.168.1.50) eller en fuld rtsp://-adresse' };
+    }
+    const bruger = typeof v.bruger === 'string' ? v.bruger.trim() : '';
+    if (bruger && !/^[^\s:@/]{1,64}$/.test(bruger)) return { fejl: 'Ugyldigt brugernavn (ingen mellemrum, :, @ eller /)' };
+    let kode;
+    if (v.kode !== undefined && v.kode !== null) {
+        if (typeof v.kode !== 'string' || v.kode.length > 128 || /[\x00-\x1f]/.test(v.kode)) return { fejl: 'Ugyldig adgangskode' };
+        kode = v.kode;
+    }
+    return { vaert, bruger, kode };
+}
+
+// AXIS-kameraerne, PC'en har fundet på sit netværk (mDNS) — højst 10
+function rensNetListe(v) {
+    if (!Array.isArray(v)) return null;
+    const liste = v.slice(0, 10).map(k => k && typeof k === 'object' && k.navn
+        && typeof k.vaert === 'string' && /^\d{1,3}(\.\d{1,3}){3}$/.test(k.vaert)
+        ? { navn: tekst(k.navn, 100), vaert: k.vaert } : null).filter(Boolean);
+    return liste.length ? liste : null;
+}
+
 // Det PC'en fortæller i sin forespørgsel
 function rensStatus(body) {
     const b = body && typeof body === 'object' ? body : {};
@@ -671,7 +708,9 @@ function rensStatus(body) {
         kameraFormater: b.kameraFormater ? tekst(b.kameraFormater, 400) : null,
         // Det, kameraet leverer til den kørende stream: "MJPEG 1920x1080". Et
         // infrarødt Windows Hello-kamera ses som fx "YUYV 640x360"
-        kameraInput: typeof b.kameraInput === 'string' && /^(MJPEG|YUYV) \d{2,4}x\d{2,4}$/.test(b.kameraInput)
+        // — et netværkskamera som "RTSP H.264 1920x1080"
+        kameraInput: typeof b.kameraInput === 'string'
+            && /^(MJPEG|YUYV|RTSP (H\.264|H\.265|MJPEG|AV1|video)) \d{2,4}x\d{2,4}$/.test(b.kameraInput)
             ? b.kameraInput : null,
         // Den node, der sender: "video0 · interface 00" (billedet er typisk 00, IR'en 02)
         kameraNode: typeof b.kameraNode === 'string' && /^video\d{1,3}( · interface \d{2})?$/.test(b.kameraNode)
@@ -691,7 +730,11 @@ function rensStatus(body) {
         // TV-siden kan finde det samme kamera som streamen blandt browserens kameraer
         kanVise: b.kameraVisning === true,
         kameraKort: b.kameraKort ? tekst(b.kameraKort, 100) : null,
-        kameraUsb: typeof b.kameraUsb === 'string' && /^[0-9a-f]{4}:[0-9a-f]{4}$/.test(b.kameraUsb) ? b.kameraUsb : null
+        kameraUsb: typeof b.kameraUsb === 'string' && /^[0-9a-f]{4}:[0-9a-f]{4}$/.test(b.kameraUsb) ? b.kameraUsb : null,
+        // Netværkskameraet (nye Badminton TV-versioner): PC'en bruger et, og de
+        // AXIS-kameraer, den har fundet på sit netværk
+        netKamera: b.netKamera === true,
+        netKameraer: rensNetListe(b.netKameraer)
     };
 }
 
@@ -1010,7 +1053,9 @@ function visningHolderKamera(tenant, tokenId, nu = Date.now()) {
 // Hvorfor kameraet ikke kan vises på TV'et lige nu (til admin) — null: det kan
 function visningSpaerret(s) {
     if (!s || !s.online) return 'TV-PC\'en har ikke meldt sig det seneste minut — er den tændt?';
-    if (!s.kamera) return 'TV-PC\'en finder intet USB-kamera';
+    if (!s.kamera) return s.netKamera ? 'Netværkskameraet svarer ikke' : 'TV-PC\'en finder intet USB-kamera';
+    // Browseren kan ikke åbne et netværkskamera (RTSP)
+    if (s.netKamera) return 'Et netværkskamera kan ikke vises på TV\'et — stil det op med kameraets egen side i en browser (kameraets IP-adresse)';
     if (!s.kanVise) return 'Kræver en nyere Badminton TV-version på PC\'en (den opdaterer selv)';
     if (s.sender) return 'Kameraet sender lige nu — det kan vises på TV\'et, når udsendelsen er slut';
     // Banen skal sendes (PC'en venter kun på, at browseren slipper kameraet)
@@ -1051,7 +1096,7 @@ module.exports = {
     STANDARD_INDSTILLINGER, laesIndstillinger, rensIndstillinger, videoTilPc, sponsorNu, gyldigLogoFil,
     beslutning, kampNu, startet, holdkampNu, holdkampStoppet, erUngdomsHoldkamp, delkampSprungetOver, ytSkiftDelkamp, sletVedStop, delkampNavn, holdkampTilAdmin, tabletStatus, dagensSlut, overlayTavle, overlayLinjer,
     spillerLogoer, klubLogoFraDatabase,
-    rensStatus, rensKameraEnhed, registrer, statusFor, senderBane, pcSidstPaaBane, liveBaner,
+    rensStatus, rensKameraEnhed, rensNetKamera, rensNetListe, registrer, statusFor, senderBane, pcSidstPaaBane, liveBaner,
     pcNoegle, maaBrugeKamera, registrerAnden, svarTilAnden, autoKameraBane,
     VISNING_MS, VISNING_FRIGIV_MS, startVisning, stopVisning, visning, visningHolderKamera, visningSpaerret, visningTilTv,
     _nulstilStatus

@@ -643,7 +643,8 @@ router.get('/', livestreamAdmin, async (req, res, next) => {
         const baner = await query(`SELECT court_number FROM courts WHERE ${synligBane()} ORDER BY court_number`);
         const opsaetning = new Map((await query('SELECT * FROM court_streams')).map(r => [r.court_number, r]));
         const links = await query(
-            `SELECT id, name, destination, camera_court, camera_manual, camera_device FROM device_tokens
+            `SELECT id, name, destination, camera_court, camera_manual, camera_device,
+                    camera_net_host, camera_net_user, camera_net_pass FROM device_tokens
               WHERE is_active = 1 AND token_type = 'permanent' AND destination LIKE 'tv%'
               ORDER BY name`);
         const status = ls.statusFor(tenantKey(req));
@@ -700,6 +701,9 @@ router.get('/', livestreamAdmin, async (req, res, next) => {
                 automatisk: !!l.camera_court && !l.camera_manual,
                 // Kameraet på PC'en, admin har valgt (by-id-link) — null: PC'en vælger selv
                 enhed: l.camera_device || null,
+                // Netværkskameraet (migration 060) — koden vises aldrig, kun om der er en
+                net: l.camera_net_host
+                    ? { vaert: l.camera_net_host, bruger: l.camera_net_user || '', kode: !!l.camera_net_pass } : null,
                 status: status[l.id] || null,
                 // Kameraet vises på PC'ens TV lige nu (til = hvornår det lukker af sig selv)
                 visning: (v => v ? { til: new Date(v.til).toISOString() } : null)(ls.visning(tenantKey(req), l.id))
@@ -933,6 +937,24 @@ router.put('/kamera/:tokenId', livestreamAdmin, async (req, res, next) => {
         const link = Number.isInteger(id) && await queryOne(
             "SELECT id FROM device_tokens WHERE id = ? AND token_type = 'permanent'", [id]);
         if (!link) return res.status(404).json({ error: 'Adgangslinket findes ikke' });
+        // Netværkskameraet ({ net: { vaert, bruger, kode } } eller { net: null } = USB igen).
+        // kode udeladt: den gemte beholdes; '' fjerner den. Krypteres (config/hemmelig.js)
+        if (req.body && 'net' in req.body) {
+            if (req.body.net === null) {
+                await query('UPDATE device_tokens SET camera_net_host = NULL, camera_net_user = NULL, camera_net_pass = NULL WHERE id = ?', [id]);
+                console.log(`[livestream] ${tenantKey(req)} adgangslink ${id}: netværkskameraet fjernet — USB-kameraet bruges`);
+                return res.json({ success: true });
+            }
+            const net = ls.rensNetKamera(req.body.net);
+            if (net.fejl) return res.status(400).json({ error: net.fejl });
+            const kode = net.kode === undefined ? undefined : net.kode ? krypter(net.kode) : null;
+            await query(`UPDATE device_tokens SET camera_net_host = ?, camera_net_user = ?${kode !== undefined ? ', camera_net_pass = ?' : ''}
+                          WHERE id = ?`, [net.vaert, net.bruger || null, ...(kode !== undefined ? [kode] : []), id]);
+            // Aldrig koden i loggen — kun om den er skiftet
+            console.log(`[livestream] ${tenantKey(req)} adgangslink ${id}: netværkskamera ${net.vaert.replace(/[?#].*$/, '')}` +
+                (net.bruger ? ` (bruger ${net.bruger})` : '') + (kode !== undefined ? (kode ? ', ny kode' : ', kode fjernet') : ''));
+            return res.json({ success: true });
+        }
         // Kun kameraet på PC'en ({ enhed }): by-id-linket, eller null = PC'en vælger selv.
         // Banen røres ikke
         if (req.body && 'enhed' in req.body && !('bane' in req.body)) {
@@ -1176,7 +1198,8 @@ router.post('/pc', async (req, res, next) => {
         if (!gyldigtToken(token)) return res.status(401).json({ error: 'Mangler adgangslink' });
         // Ikke QR-kodens link (match_session, nr. 21d): dets token står i QR-koden
         const link = await queryOne(
-            `SELECT id, camera_court, camera_manual, camera_device, destination, token_type
+            `SELECT id, camera_court, camera_manual, camera_device, destination, token_type,
+                    camera_net_host, camera_net_user, camera_net_pass
                FROM device_tokens WHERE token = ? AND is_active = 1
                 AND COALESCE(token_type, 'permanent') <> 'match_session'`, [token]);
         if (!link) return res.status(403).json({ error: 'Ugyldigt eller tilbagekaldt adgangslink' });
@@ -1279,6 +1302,14 @@ router.post('/pc', async (req, res, next) => {
         }
         // Kameraet, admin har valgt for PC'en (migration 047) — null: PC'en vælger selv
         svar.kameraEnhed = link.camera_device || null;
+        // Netværkskameraet (migration 060): adresse, bruger og koden (dekrypteret) —
+        // kun til PC'en med adgangslinket. Med et netværkskamera spørger PC'en ofte
+        // (kamera: true), også før det har svaret, så admin ser fejlen med det samme
+        if (link.camera_net_host) {
+            svar.netKamera = { vaert: link.camera_net_host, bruger: link.camera_net_user || '',
+                kode: link.camera_net_pass ? (dekrypter(link.camera_net_pass) || '') : '' };
+            svar.kamera = true;
+        }
         res.json(svar);
     } catch (error) {
         next(error);

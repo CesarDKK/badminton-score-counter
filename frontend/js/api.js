@@ -1251,6 +1251,14 @@ class BadmintonAPI {
         });
     }
 
+    // Netværkskameraet ved TV-PC'en: { vaert, bruger, kode? } — null: USB-kameraet igen
+    async setLivestreamNetKamera(tokenId, net) {
+        return this.request(`/livestream/kamera/${encodeURIComponent(tokenId)}`, {
+            method: 'PUT',
+            body: JSON.stringify({ net })
+        });
+    }
+
     async createDeviceToken(name, destination, locked, showQrOnTv) {
         const body = { name, destination, locked };
         if (showQrOnTv !== undefined) body.showQrOnTv = showQrOnTv;
