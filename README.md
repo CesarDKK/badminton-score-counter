@@ -565,7 +565,7 @@ Hard-refresh i browseren efter en opdatering: `Ctrl+Shift+R`.
 ./opdater-server.sh
 ```
 
-Køres i hånden, fx en gang om måneden, uden kampe i gang (appen er nede et par minutter). Tag et snapshot i Hetzner-konsollen først — scriptet spørger. Det opdaterer Linux og pakkerne (`apt full-upgrade` uden spørgsmål undervejs; ændrede opsætningsfiler beholdes), henter nye base-images (`docker compose pull` + `build --pull` — `deploy.sh` henter dem aldrig selv), kører `deploy.sh` og tilbyder at genstarte serveren, hvis en opdatering kræver det. `-j` svarer ja til begge spørgsmål. Alt skrives også i `/var/log/badminton-opdatering.log`. Data i volumes røres ikke.
+Køres i hånden, fx en gang om måneden, uden kampe i gang (appen er nede et par minutter). Tag et snapshot i Hetzner-konsollen først — scriptet spørger. Til sidst kommer en opsummering af, hvad der blev opdateret (pakker med før → efter, Docker, base-images, genstart) — også hvis et trin fejlede. Den gemmes i `/var/log/badminton-opdatering-seneste.txt` (`./opdater-server.sh -s` viser den igen) og i `deploy-info/`, så super-admin viser den under Serverens helbred → "Seneste serveropdatering" (med mærke, hvis den fejlede, genstart mangler eller den er over 60 dage gammel). Det opdaterer Linux og pakkerne (`apt full-upgrade` uden spørgsmål undervejs; ændrede opsætningsfiler beholdes), henter nye base-images (`docker compose pull` + `build --pull` — `deploy.sh` henter dem aldrig selv), kører `deploy.sh` og tilbyder at genstarte serveren, hvis en opdatering kræver det. `-j` svarer ja til begge spørgsmål. Alt skrives også i `/var/log/badminton-opdatering.log`. Data i volumes røres ikke.
 
 ## Troubleshooting
 

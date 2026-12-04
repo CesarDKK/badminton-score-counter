@@ -469,3 +469,20 @@ header .subtitle {
     .btn-sm + .btn-danger.btn-sm,
     .btn-danger.btn-sm + .btn-sm { margin-left: 12px; }
 }
+
+/* Seneste serveropdatering (./opdater-server.sh) */
+.sh-opdatering { margin-top: 12px; }
+.sh-opdatering-maerke { display: inline-block; margin: 0 0 0 8px; }
+.sh-opdatering-linje { margin: 10px 0 0; }
+.sh-opdatering-tekst {
+    margin: 10px 0 0;
+    padding: 10px 12px;
+    max-height: 420px;
+    overflow: auto;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 0.8em;
+    line-height: 1.45;
+    white-space: pre;
+    background: rgba(0, 0, 0, 0.25);
+    border-radius: 6px;
+}
