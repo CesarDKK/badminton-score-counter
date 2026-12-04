@@ -559,6 +559,14 @@ git pull
 
 Hard-refresh i browseren efter en opdatering: `Ctrl+Shift+R`.
 
+### Opdatering af serveren (Linux, Docker og base-images)
+
+```bash
+./opdater-server.sh
+```
+
+Køres i hånden, fx en gang om måneden, uden kampe i gang (appen er nede et par minutter). Tag et snapshot i Hetzner-konsollen først — scriptet spørger. Det opdaterer Linux og pakkerne (`apt full-upgrade` uden spørgsmål undervejs; ændrede opsætningsfiler beholdes), henter nye base-images (`docker compose pull` + `build --pull` — `deploy.sh` henter dem aldrig selv), kører `deploy.sh` og tilbyder at genstarte serveren, hvis en opdatering kræver det. `-j` svarer ja til begge spørgsmål. Alt skrives også i `/var/log/badminton-opdatering.log`. Data i volumes røres ikke.
+
 ## Troubleshooting
 
 ### Application won't start
