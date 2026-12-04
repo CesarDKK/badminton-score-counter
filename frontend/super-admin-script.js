@@ -1991,6 +1991,7 @@ function renderHelbred(d) {
     renderHelbredGrafer();
     renderHelbredTabel();
     renderHelbredDisk(d.lokal && d.lokal.diskforbrug);
+    renderHelbredOpdatering(d.lokal && d.lokal.serveropdatering);
 
     const disk = d.lokal && d.lokal.disk;
     const dele = [];
@@ -2368,6 +2369,66 @@ function diskforbrugTekst(df) {
         (p.under || []).forEach(u => linjer.push(linje(u, '    - ')));
     });
     return linjer.join('\n');
+}
+
+// Seneste serveropdatering: ./opdater-server.sh skriver opsummeringen i
+// deploy-info/ til sidst (også når et trin fejlede). Over 60 dage gammel,
+// fejlet eller genstart mangler → mærke i overskriften, så det ses foldet.
+const OPDATERING_GAMMEL_DAGE = 60;
+const GENSTART_TEKST = {
+    nej: 'genstart ikke nødvendig',
+    noedvendig: 'genstart nødvendig',
+    udfoert: 'genstartet bagefter',
+    udskudt: 'genstart mangler'
+};
+
+function serveropdateringMaerker(o, nu = Date.now()) {
+    const maerker = [];
+    if (!o.ok) maerker.push({ niveau: 'kritisk', tekst: 'Stoppede med en fejl' });
+    if (o.genstart === 'udskudt' || o.genstart === 'noedvendig') maerker.push({ niveau: 'advarsel', tekst: 'Genstart mangler' });
+    const t = Date.parse(o.start || '');
+    if (Number.isFinite(t) && nu - t > OPDATERING_GAMMEL_DAGE * 86400000) {
+        maerker.push({ niveau: 'advarsel', tekst: `Over ${OPDATERING_GAMMEL_DAGE} dage siden` });
+    }
+    return maerker;
+}
+
+function renderHelbredOpdatering(o) {
+    const resume = document.getElementById('helbredOpdateringResume');
+    const indhold = document.getElementById('helbredOpdateringIndhold');
+    if (!o) {
+        resume.textContent = 'Seneste serveropdatering — ikke kørt endnu';
+        indhold.innerHTML = '<p class="sh-opdatering-linje"><small>Opdatér Linux, Docker og base-images ved at køre '
+            + '<code>./opdater-server.sh</code> på serveren (i appens mappe). Opsummeringen kommer så her.</small></p>';
+        return;
+    }
+    const t = Date.parse(o.start || '');
+    const dage = Number.isFinite(t) ? Math.floor((Date.now() - t) / 86400000) : null;
+    const siden = dage == null ? '' : dage === 0 ? ' (i dag)' : dage === 1 ? ' (i går)' : ` (for ${dage} dage siden)`;
+    resume.innerHTML = `Seneste serveropdatering — ${o.start ? escapeHtml(formatDate(o.start)) : 'ukendt tidspunkt'}${siden}`
+        + serveropdateringMaerker(o).map(m => ` <span class="sh-maerke sh-maerke--${m.niveau} sh-opdatering-maerke">${ikonAdvarsel()} ${escapeHtml(m.tekst)}</span>`).join('');
+
+    const dele = [o.ok ? '✓ Gik godt' : `Stoppede under "${o.fase || 'ukendt trin'}"`];
+    if (o.opdateret != null) {
+        dele.push(`${shTal(o.opdateret)} pakker opdateret` + (o.nye ? `, ${shTal(o.nye)} nye` : '') + (o.fjernet ? `, ${shTal(o.fjernet)} fjernet` : ''));
+    }
+    if (o.genstart) dele.push(GENSTART_TEKST[o.genstart]);
+    const genstartHjaelp = o.genstart === 'udskudt' || o.genstart === 'noedvendig'
+        ? '<p class="sh-opdatering-linje"><small>Genstart serveren, når der ikke er kampe: <code>reboot</code> — appen starter selv igen efter 1-2 minutter.</small></p>' : '';
+    indhold.innerHTML = `<p class="sh-opdatering-linje"><strong>${escapeHtml(dele.join(' · '))}</strong></p>${genstartHjaelp}`
+        + (o.tekst ? '<pre class="sh-opdatering-tekst"></pre><button type="button" class="btn-secondary sh-disk-kopier" id="helbredOpdateringKopierBtn">Kopiér som tekst</button>' : '');
+    if (o.tekst) {
+        // Ren tekst — aldrig HTML
+        indhold.querySelector('.sh-opdatering-tekst').textContent = o.tekst;
+        document.getElementById('helbredOpdateringKopierBtn').addEventListener('click', async () => {
+            try {
+                await navigator.clipboard.writeText(o.tekst);
+                notify('Opsummeringen er kopieret', 'success');
+            } catch {
+                notify('Kunne ikke kopiere — tag et skærmbillede i stedet', 'error');
+            }
+        });
+    }
 }
 
 async function kopierDiskforbrug() {

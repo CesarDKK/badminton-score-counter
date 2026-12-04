@@ -213,7 +213,9 @@ function lokal() {
         // Den deployede version (nr. 54, 110): deploy.sh skriver den i deploy-info/
         version: deployVersion(),
         // Hvad fylder disken (målt af deploy.sh efter hvert deploy)
-        diskforbrug: diskforbrug()
+        diskforbrug: diskforbrug(),
+        // Seneste kørsel af ./opdater-server.sh (Linux, Docker og base-images)
+        serveropdatering: serveropdatering()
     };
 }
 
@@ -269,6 +271,41 @@ function diskforbrug(fil = DISKFORBRUG) {
     return ud;
 }
 
+// Seneste serveropdatering (./opdater-server.sh skriver begge filer i
+// deploy-info/ til sidst — også når et trin fejlede). JSON'en har tilstanden
+// og tallene, .txt hele opsummeringen, som den stod på skærmen. Alt renses:
+// tidspunkter som ISO eller null, tal som heltal ≥ 0, genstart og fase fra en
+// fast liste/tegnmængde, teksten uden styretegn (super-admin viser den som
+// ren tekst). null, når scriptet aldrig er kørt.
+const SERVEROPDATERING = process.env.SERVEROPDATERING_FIL || '/app/deploy-info/serveropdatering.json';
+const GENSTART = ['nej', 'noedvendig', 'udfoert', 'udskudt'];
+function serveropdatering(fil = SERVEROPDATERING) {
+    let j;
+    try {
+        j = JSON.parse(fs.readFileSync(fil, 'utf8').slice(0, 4096));
+    } catch { return null; }
+    if (!j || typeof j !== 'object' || Array.isArray(j)) return null;
+    const tal = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);
+    const tid = (v) => { const t = Date.parse(typeof v === 'string' ? v : ''); return Number.isFinite(t) ? new Date(t).toISOString() : null; };
+    let tekst = null;
+    try {
+        tekst = fs.readFileSync(fil.replace(/\.json$/, '.txt'), 'utf8').slice(0, 64 * 1024)
+            .replace(/\r/g, '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '') || null;
+    } catch { /* kun tallene */ }
+    return {
+        start: tid(j.start),
+        slut: tid(j.slut),
+        ok: j.ok === true,
+        fase: j.ok === true ? null : (typeof j.fase === 'string' ? j.fase.replace(/[^0-9A-Za-zæøåÆØÅ ().\/_-]/g, '').slice(0, 80) : '') || null,
+        fejlkode: tal(j.fejlkode),
+        opdateret: tal(j.opdateret),
+        nye: tal(j.nye),
+        fjernet: tal(j.fjernet),
+        genstart: GENSTART.includes(j.genstart) ? j.genstart : null,
+        tekst
+    };
+}
+
 // ── til ruten ──────────────────────────────────────────────
 
 // { opsat, kilde, ulaeselig, opdateret, lokal, hetzner?, fejl?, vaelg? }
@@ -316,4 +353,4 @@ async function helbred(periode, nu = Date.now()) {
     }
 }
 
-module.exports = { opsaetning, gem, vaelgServer, fjern, tjek, helbred, omform, laesMeminfo, serie, PERIODER, HetznerFejl, deployVersion, diskforbrug };
+module.exports = { opsaetning, gem, vaelgServer, fjern, tjek, helbred, omform, laesMeminfo, serie, PERIODER, HetznerFejl, deployVersion, diskforbrug, serveropdatering };
