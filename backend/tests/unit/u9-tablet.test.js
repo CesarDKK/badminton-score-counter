@@ -11,6 +11,11 @@ function stub(rel, exports) {
 }
 
 const kald = [];
+let turneringstilstand = false;
+stub('../../config/database', {
+    query: async () => [],
+    queryOne: async (sql) => (/show_reset_button/.test(sql) ? { setting_value: turneringstilstand ? 'false' : 'true' } : null)
+});
 stub('../../config/halvbaner', {
     delBane: async (n) => { kald.push(`del:${n}`); return { status: { bane: n, delt: true } }; },
     gorHel: async (n, req, o) => { kald.push(`hel:${n}:${!!o.naarFaerdig}`); return { status: { bane: n, delt: false } }; },
@@ -70,6 +75,21 @@ test('klub: kun bane 3\'s egen tablet kan dele bane 3', async () => {
         assert.equal((await put(server, '/api/courts/3/u9/tablet', {}, tablet3)).status, 400);
         assert.deepEqual(kald, []);
     } finally {
+        server.close();
+    }
+});
+
+test('turneringstilstand: tabletten kan ikke dele banen — det gør admin', async () => {
+    const server = app('club').listen(0);
+    turneringstilstand = true;
+    try {
+        const tablet3 = { role: 'device', tokenType: 'permanent', destination: 'court/3' };
+        const svar = await put(server, '/api/courts/3/u9/tablet', { delt: true }, tablet3);
+        assert.equal(svar.status, 403);
+        assert.match(svar.body.error, /turneringstilstand/);
+        assert.deepEqual(kald, []);
+    } finally {
+        turneringstilstand = false;
         server.close();
     }
 });

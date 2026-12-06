@@ -58,6 +58,11 @@ router.put('/:id/u9/tablet', requireWriteAuthInClubMode, async (req, res, next) 
             const egenTablet = u.role === 'device' && u.tokenType !== 'match_session' && u.destination === `court/${n}`;
             if (!egenTablet) return res.status(403).json({ error: 'Kun banens egen tablet (eller admin) kan dele banen' });
         }
+        // Turneringstilstand: det er admin, der bestemmer, om banen er U9
+        const turnering = await queryOne("SELECT setting_value FROM settings WHERE setting_key = 'show_reset_button'");
+        if (turnering && turnering.setting_value === 'false') {
+            return res.status(403).json({ error: 'I turneringstilstand deler admin banen til U9' });
+        }
         const { delt, naarFaerdig, fortryd } = req.body || {};
         let svar;
         if (fortryd === true) svar = await halvbaner.fortrydHel(n, req);

@@ -448,7 +448,8 @@ function opdaterHalvbane() {
 // — ikke QR-telefonen og ikke på 3B. Samme regler som i admin: banen kan ikke
 // gøres hel, mens der spilles på en halvdel ("Gør hel, når færdig" i stedet).
 function kanDeleBanen() {
-    if (Halvbaner.erHalvB(courtId) || isMatchSessionToken()) return false;
+    // I turneringstilstand er det admin, der bestemmer, om banen er U9
+    if (isTournamentMode || Halvbaner.erHalvB(courtId) || isMatchSessionToken()) return false;
     return !getDeviceTokenPayload() || erKlubbensTablet();
 }
 
@@ -1337,6 +1338,7 @@ function anvendIndstillinger(settings, { fraServeren }) {
     // Hide "Ryd Banen", "Skift til Double" (updateDisplay styrer den bagefter —
     // modul-variablen bruges dér) og "Skift til 15/21" i turneringstilstand.
     // Vises igen, hvis en gemt kopi sagde turnering, og serveren siger andet
+    opdaterU9Knap();
     for (const id of ['clearCourtBtn', 'doublesToggle', 'gameModeToggle']) {
         const el = document.getElementById(id);
         // På en U9-halvbane spilles der single — ingen "Skift til Double"
