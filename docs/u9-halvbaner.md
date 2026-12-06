@@ -1,6 +1,6 @@
 # U9-halvbaner — afklaret specifikation (udkast)
 
-Status: afklaret med ejeren 2026-12-06. Endnu ikke bygget.
+Status: afklaret med ejeren 2026-12-06 (2. runde efter designskitser). Endnu ikke bygget.
 
 ## Formål
 U9 spiller single på halv bane. En almindelig bane deles i to, så der kan spilles
@@ -11,22 +11,25 @@ to kampe samtidig. Det bruges kun ved holdkampe og turneringer.
 |---|---|
 | Model | En U9-bane deles i to **halvbaner**. Hver halvbane opfører sig som en almindelig bane med egen stilling, egen tæller, egen QR og egen historik. |
 | Navne | **Bane 3A / 3B** på TV, tablet, admin, oversigt og live. |
-| Opsætning | Admin slår "U9-bane" til og fra for en eller flere baner. Det gælder, til admin slår det fra igen. Det er ikke knyttet til en holdkamp eller turnering. |
+| Opsætning | Bruges sjældent, så det fylder ikke i admin. Admin slår det til med kontakten **"U9-halvbane (del i 3A/3B)"** i den eksisterende dialog "Redigér bane", under Double-tilstand og Spiltilstand. Når det er slået til, får banekortet et lille "U9"-mærke. Der er ikke et eget panel. |
+| Automatisk nulstilling | Er der ikke tildelt eller startet en kamp på nogen af halvdelene i **2 timer**, bliver banen automatisk en normal bane igen, så ikke-U9-spillere kan bruge den. |
 | U9-genkendelse | Ingen automatik. Admin markerer banerne, fordi ikke alle U9-holdkampe skal bruge halvbaner. |
 | Kontrol ved placering | Systemet ved ikke, hvad en U9-kamp er. Der advares derfor kun ved det, det kan se: en **double** lagt på en halvbane. Admin vælger så en anden bane eller gør banen hel igen. |
-| Tablet | Tablet på bane 3 tæller altid **3A**. 3B tælles med telefon via QR. Android-appen og adgangslinks til `court/3` kører uændret og lander på 3A. |
+| Ur-tælling | **Ikke muligt** på en opdelt U9-bane. |
+| Tablet | Tablet på bane 3 tæller altid **3A**. 3A er altid den øverste halvdel på tabletten. Banetegningen ændres, så kun 3A's halvdel er aktiv, og 3B's halvdel er nedtonet med "Tælles med telefon". 3B tælles med telefon via QR. Android-appen og adgangslinks til `court/3` kører uændret og lander på 3A. |
 | TV | Et TV-link til bane 3 viser **begge kampe**: 3A i venstre side og 3B i højre. Skriftstørrelsen skaleres automatisk, så lange navne passer i halv bredde. |
-| Spejlvending | Admin kan markere et TV-link som **spejlvendt**. Til TV'et i modsatte ende af banen. Her spejles *alt*: 3B står til venstre og 3A til højre, og spillerne i hver kamp bytter også side, så det passer med det, man ser fra den ende. |
+| Spejlvending | Admin kan markere et TV-link som **spejlvendt**. Til TV'et i modsatte ende af banen. Kun halvdelene bytter plads: 3B står til venstre og 3A til højre. Spillerne i hver kamp bytter **ikke** plads (op/ned), så tilskuere og den, der tæller ved nettet, ser samme rækkefølge på begge skærme. Der er **ingen** spejlvendt-markering på skærmen, hverken banner eller mærke. Det kan kun ses i admin. |
 | Ledig halvdel på TV | 3A viser "Ledig" og sidste resultat. 3B viser QR-kode til telefontælling. Den eksisterende indstilling `hide_tv_qr` respekteres. |
+| QR under kamp | En lille QR står i 3B's header under kampen, så tællingen kan genoptages fra en anden telefon. |
+| Begge ledige | TV'et bliver på den delte ledig-visning. Det skifter ikke til sponsor-slideshow. |
 | Pointregler | Halvbanerne arver banens spilform (15/21). |
-| Slå fra | Kan ikke slås fra, mens en kamp er i gang på en halvdel. Banen bliver hel, når begge halvdele er ledige. |
+| Slå fra | Kan ikke slås fra, mens en kamp er i gang på en halvdel. Admin kan i stedet vælge **"Gør hel, når 3B er færdig"**, så banen bliver hel af sig selv, når begge halvdele er ledige. |
 | Oversigt og live | Et kort pr. bane, delt i to (3A \| 3B). Grid-layoutet bevares. |
 | badmintonplanner | Ingen kobling. planner.badmintonapp.dk er kun til planlægning af Tournament Software. |
 
 ## Antagelser (ikke spurgt endnu, rettes hvis forkert)
-- Ur-tælling (6-cifret kode) virker pr. halvbane ligesom på en hel bane.
 - Holdkamp- og turneringskampe kan tildeles 3A og 3B i banevælgeren på samme måde som hele baner.
-- Sponsorbannere pr. bane vises ikke på et delt TV, mens begge halvdele er i brug. Der er ikke plads.
+- Sponsorbanner og bundlinje vises ikke på et delt TV. Der er ikke plads.
 - Pausetimer og "sidste resultat" håndteres pr. halvbane.
 - Halvbaner tæller ikke med i `court_count` (max 20). Banen er stadig én fysisk bane.
 
@@ -37,3 +40,10 @@ to kampe samtidig. Det bruges kun ved holdkampe og turneringer.
 - 3A kan genbruge bane 3's egen række. Så bliver eksisterende tablets og links ikke brudt.
 - Nyt flag på `device_tokens`: `spejlvendt`.
 - TV-siden får en delt visning, når banen er en U9-bane. Den abonnerer på begge halvbaners SSE.
+
+## Designskitser
+Fable lavede skitser 2026-12-06. Ændringer i forhold til dem:
+- Ingen spejlvendt-markering på TV'et.
+- Spillerne bytter ikke op/ned på det spejlvendte TV.
+- U9-panelet øverst i Baneoversigt erstattes af en kontakt i "Redigér bane".
+- Ingen ur-kode på 3B.
