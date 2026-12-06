@@ -427,12 +427,99 @@ function opdaterHalvbane() {
     if (courtNameDisplay) courtNameDisplay.textContent = 'Bane ' + banenavn();
     const halv = erHalvbane();
     document.body.classList.toggle('u9-halvbane', halv);
-    // Kun bane 3's egen tablet (3A) viser 3B's halvdel tonet ned
-    document.body.classList.toggle('u9-halvbane-a', halv && !Halvbaner.erHalvB(courtId));
+    // Halvbanen tegnes som en halv bane: 3A (tabletten) spiller på den øverste
+    // halvdel, 3B (telefonen) på den nederste — som på TV'et og tabletten. Den
+    // anden halvdel tones ned med en tekst om, hvor den tælles.
+    const erB = Halvbaner.erHalvB(courtId);
+    const f = Halvbaner.fysiskNr(courtId);
+    document.body.classList.toggle('u9-halvbane-a', halv && !erB);
+    document.body.classList.toggle('u9-halvbane-b', halv && erB);
     const id = document.getElementById('u9AndenHalvdelId');
-    if (id) id.textContent = `${Halvbaner.fysiskNr(courtId)}B`;
+    if (id) id.textContent = erB ? `${f}A` : `${f}B`;
+    const overskrift = document.getElementById('u9AndenHalvdelOverskrift');
+    if (overskrift) overskrift.textContent = erB ? 'Tælles på tabletten' : 'Tælles med telefon';
     const tekst = document.getElementById('u9AndenHalvdelTekst');
-    if (tekst) tekst.textContent = `Scan QR-koden for ${Halvbaner.fysiskNr(courtId)}B på TV'et`;
+    if (tekst) tekst.textContent = erB ? `Den anden U9-kamp på bane ${f}` : `Scan QR-koden for ${f}B på TV'et`;
+    opdaterU9Knap();
+}
+
+// ---- "Del banen til U9" fra tablettens menu (docs/u9-halvbaner.md) ----
+// Kun banens egen faste tablet (eller en lokal installation uden adgangslinks)
+// — ikke QR-telefonen og ikke på 3B. Samme regler som i admin: banen kan ikke
+// gøres hel, mens der spilles på en halvdel ("Gør hel, når færdig" i stedet).
+function kanDeleBanen() {
+    if (Halvbaner.erHalvB(courtId) || isMatchSessionToken()) return false;
+    return !getDeviceTokenPayload() || erKlubbensTablet();
+}
+
+function u9HelNaarFaerdig() {
+    return ((tabletSettings && tabletSettings.u9HelNaarFaerdig) || []).map(Number).includes(Halvbaner.fysiskNr(courtId));
+}
+
+function opdaterU9Knap() {
+    const btn = document.getElementById('u9Toggle');
+    if (!btn) return;
+    btn.style.display = kanDeleBanen() ? '' : 'none';
+    const f = Halvbaner.fysiskNr(courtId);
+    btn.textContent = !erHalvbane() ? `Del banen til U9 (${f}A/${f}B)`
+        : u9HelNaarFaerdig() ? 'U9: fortryd "gør hel, når færdig"'
+        : 'Gør banen hel (ikke U9)';
+}
+
+async function sendU9(data) {
+    try {
+        await api.request(`/courts/${Halvbaner.fysiskNr(courtId)}/u9/tablet`, { method: 'PUT', body: JSON.stringify(data) }, 1);
+        await genlaesIndstillinger();
+        return null;
+    } catch (error) {
+        return error;
+    }
+}
+
+async function toggleU9() {
+    const f = Halvbaner.fysiskNr(courtId);
+    const kampIGang = gameState.matchStartTime && !gameState.matchEndTime;
+    if (!erHalvbane()) {
+        if (kampIGang) {
+            showMessage('Ikke muligt', 'Banen kan ikke deles, mens en kamp er i gang. Ryd banen først.');
+            return;
+        }
+        showMessage('Del banen til U9',
+            `Bane ${f} deles i to halvbaner, så U9 kan spille to singler på én bane.\n\n` +
+            `Tabletten tæller ${f}A. ${f}B tælles med telefon via QR-koden på TV'et.\n\n` +
+            'Banen bliver hel igen af sig selv efter 2 timer uden kampe.',
+            [
+                { text: 'Del banen', style: 'primary', callback: async () => {
+                    const fejl = await sendU9({ delt: true });
+                    if (fejl) showMessage('Banen blev ikke delt', fejl.body?.error || fejl.message || 'Prøv igen.');
+                } },
+                { text: 'Annuller', style: 'secondary', callback: () => {} }
+            ]);
+        return;
+    }
+    if (u9HelNaarFaerdig()) {
+        const fejl = await sendU9({ fortryd: true });
+        if (fejl) showMessage('Fejl', fejl.body?.error || fejl.message || 'Prøv igen.');
+        return;
+    }
+    showMessage('Gør banen hel', `Bane ${f} bliver en almindelig bane igen (ikke U9).`, [
+        { text: 'Gør hel', style: 'primary', callback: async () => {
+            const fejl = await sendU9({ delt: false });
+            if (!fejl) return;
+            if (fejl.status === 409 && fejl.body?.code === 'halvbane_i_brug') {
+                showMessage('Der spilles stadig', fejl.body.error, [
+                    { text: 'Gør hel, når begge er færdige', style: 'primary', callback: async () => {
+                        const f2 = await sendU9({ delt: false, naarFaerdig: true });
+                        if (f2) showMessage('Fejl', f2.body?.error || f2.message || 'Prøv igen.');
+                    } },
+                    { text: 'Annuller', style: 'secondary', callback: () => {} }
+                ]);
+            } else {
+                showMessage('Banen blev ikke gjort hel', fejl.body?.error || fejl.message || 'Prøv igen.');
+            }
+        } },
+        { text: 'Annuller', style: 'secondary', callback: () => {} }
+    ]);
 }
 
 // Banen er delt eller gjort hel (config-event 'settings'): hent indstillingerne igen
@@ -539,6 +626,11 @@ function setupEventListeners() {
     document.getElementById('doublesToggle').addEventListener('click', () => {
         toggleDoubles();
         closeSettingsMenu();
+    });
+
+    document.getElementById('u9Toggle').addEventListener('click', () => {
+        closeSettingsMenu();
+        toggleU9();
     });
 
     document.getElementById('gameModeToggle').addEventListener('click', () => {
@@ -664,6 +756,7 @@ function setStanding(on) {
 
 function openSettingsMenu() {
     document.getElementById('settingsMenu').style.display = 'flex';
+    opdaterU9Knap();
     opdaterLivestreamKnap();
     opdaterUrKnap();
 }
@@ -1493,7 +1586,8 @@ function updateDisplay() {
         switchSidesCourtBtn.style.display = matchActive ? 'none' : 'flex';
     }
     if (doublesBtn) {
-        doublesBtn.style.display = (matchActive || isTournamentMode) ? 'none' : 'block';
+        // U9-halvbane: single — ingen "Skift til double"
+        doublesBtn.style.display = (matchActive || isTournamentMode || erHalvbane()) ? 'none' : 'block';
     }
 
     // Show/hide start button and timer

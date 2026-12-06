@@ -2124,6 +2124,11 @@ html, body {
 .u9-halvbane-a .serve-right-bottom { top: 27%; }
 .u9-halvbane-a .court-center-overlay { top: 17%; }
 .u9-halvbane-a .btn-switch-sides { top: 37%; }
+/* Banens navn ("Bane 3A") står lille i halvdelens hjørne, så det ikke
+   ligger oven i "Start kamp", hjælpeteksten og "Skift side" */
+.u9-halvbane-a .court-name-display,
+.u9-halvbane-b .court-name-display { top: 3%; left: 2.5%; transform: none; font-size: 2em; color: rgba(255, 255, 255, 0.75); }
+.u9-halvbane-b .court-name-display { top: 53%; }
 .u9-anden-halvdel { display: none; }
 .u9-halvbane-a .u9-anden-halvdel {
     position: absolute; left: 0; right: 0; top: 50%; bottom: 0; z-index: 20;
@@ -2133,6 +2138,27 @@ html, body {
         repeating-linear-gradient(135deg, rgba(0, 0, 0, 0) 0 14px, rgba(0, 0, 0, 0.16) 14px 28px),
         rgba(8, 14, 20, 0.72);
     border-top: 5px solid #ffffff;
+    pointer-events: none;
+}
+.u9-halvbane-b .player-left-top,
+.u9-halvbane-b .player-left-bottom { top: 50%; bottom: 0; }
+.u9-halvbane-b .player-right-top,
+.u9-halvbane-b .player-right-bottom { top: 50%; bottom: 0; }
+.u9-halvbane-b .serve-left-top,
+.u9-halvbane-b .serve-left-bottom,
+.u9-halvbane-b .serve-right-top,
+.u9-halvbane-b .serve-right-bottom { top: 77%; }
+.u9-halvbane-b .court-center-overlay { top: 67%; }
+.u9-halvbane-b .btn-switch-sides { top: 87%; }
+/* 3B (telefonen): 3A's halvdel øverst tones ned */
+.u9-halvbane-b .u9-anden-halvdel {
+    position: absolute; left: 0; right: 0; top: 0; bottom: 50%; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 0 7%;
+    background:
+        repeating-linear-gradient(135deg, rgba(0, 0, 0, 0) 0 14px, rgba(0, 0, 0, 0.16) 14px 28px),
+        rgba(8, 14, 20, 0.72);
+    border-bottom: 5px solid #ffffff;
     pointer-events: none;
 }
 .u9-anden-halvdel__id {

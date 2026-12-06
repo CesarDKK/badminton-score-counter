@@ -44,6 +44,34 @@ router.get('/u9/status', authMiddleware, async (req, res, next) => {
 // PUT /api/courts/:id/u9 — { delt: true } deler banen i A/B; { delt: false } gør den hel.
 // { delt: false, naarFaerdig: true } gør den hel, når begge halvdele er ledige;
 // { fortryd: true } fortryder det. Kun admin.
+// PUT /api/courts/:id/u9/tablet — banens egen tablet deler banen (eller gør
+// den hel) fra sin menu, så de i hallen kan gøre det uden en admin. Kun den
+// faste tablet på netop denne bane (adgangslink court/N) — ikke en QR-telefon,
+// et TV-link eller en anden banes tablet. Lokal installation (direct-mode):
+// samme åbne adgang som tablettens øvrige knapper.
+router.put('/:id/u9/tablet', requireWriteAuthInClubMode, async (req, res, next) => {
+    try {
+        const n = Number(req.params.id);
+        if (!Number.isInteger(n) || n < 1 || n > 100) return res.status(400).json({ error: 'Ugyldig bane' });
+        if (req.accessMode === 'club') {
+            const u = req.user || {};
+            const egenTablet = u.role === 'device' && u.tokenType !== 'match_session' && u.destination === `court/${n}`;
+            if (!egenTablet) return res.status(403).json({ error: 'Kun banens egen tablet (eller admin) kan dele banen' });
+        }
+        const { delt, naarFaerdig, fortryd } = req.body || {};
+        let svar;
+        if (fortryd === true) svar = await halvbaner.fortrydHel(n, req);
+        else if (delt === true) svar = await halvbaner.delBane(n, req);
+        else if (delt === false) svar = await halvbaner.gorHel(n, req, { naarFaerdig: naarFaerdig === true });
+        else return res.status(400).json({ error: 'delt skal være true eller false' });
+        if (svar.fejl) return res.status(svar.http).json({ error: svar.fejl, code: svar.code, status: svar.status });
+        console.log(`[u9] bane ${n} ${delt === true ? 'delt' : fortryd ? 'fortryd hel' : naarFaerdig ? 'hel, når færdig' : 'gjort hel'} fra tabletten`);
+        res.json({ success: true, status: svar.status });
+    } catch (error) {
+        next(error);
+    }
+});
+
 router.put('/:id/u9', authMiddleware, ikkeQrSession, async (req, res, next) => {
     try {
         const { delt, naarFaerdig, fortryd } = req.body || {};
