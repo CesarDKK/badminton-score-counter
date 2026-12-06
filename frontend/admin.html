@@ -8,8 +8,9 @@
     <link rel="icon" type="image/png" href="/favicon.png?v=5">
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=3">
-    <link rel="stylesheet" href="styles.css?v=11">
-    <link rel="stylesheet" href="admin-styles.css?v=31">
+    <link rel="stylesheet" href="styles.css?v=12">
+    <link rel="stylesheet" href="admin-styles.css?v=42">
+    <link rel="stylesheet" href="admin-turnering.css?v=4">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
 <body>
@@ -36,6 +37,8 @@
 
         <!-- Admin Dashboard -->
         <div id="adminDashboard" style="display: none;">
+            <!-- Vises efter 2 fejlede hentninger i træk, væk ved næste vellykkede (nr. 49) -->
+            <div id="forbindelseMaerke" class="forbindelse-maerke" role="status" aria-live="polite" hidden></div>
             <header>
                 <h1>Admin Oversigt</h1>
                 <div style="display: flex; gap: 10px; align-items: center;">
@@ -60,7 +63,7 @@
                         <a href="player-info.html" class="btn-primary" data-page="playerinfo">Spillere</a>
                         <a href="sponsor.html" class="btn-primary" data-page="sponsors">Sponsorer</a>
                         <button id="deviceTokensBtn" class="btn-primary" data-section="deviceTokens" data-page="devicetokens" style="display:none;">Adgangslinks</button>
-                        <button id="livestreamBtn" class="btn-primary" data-section="livestream" data-page="devicetokens" style="display:none;">Livestream</button>
+                        <button id="livestreamBtn" class="btn-primary" data-section="livestream" data-page="livestream" style="display:none;">Livestream</button>
                         <button id="plannerBtn" class="btn-primary" data-section="planner" data-page="planner">Badmintonplanner</button>
                         <a href="settings.html" class="btn-primary" data-page="settings">Indstillinger</a>
                     </div>
@@ -136,6 +139,11 @@
                             <option value="4spillere8">4 spillere / 4 piger (8 kampe): 4x Double (2 + 2), 4x Single</option>
                             <option value="u9_3spillere">U9 3 spillere (5 kampe): 4x Single, 1x Double</option>
                         </select>
+                        <label class="toggle-label luft-over-8">
+                            <input type="checkbox" id="holdkampUngdom">
+                            <span class="toggle-text">Ungdomsholdkamp (spillere under 18)</span>
+                        </label>
+                        <div class="toggle-hint">Sendes ikke automatisk på livestream — Badminton Danmark og DIF anbefaler ikke livestream af børn og unge. Kampen kan stadig startes med vilje fra tabletten.</div>
                     </div>
 
                     <!-- Player name inputs (generated dynamically) -->
@@ -194,6 +202,31 @@
                                placeholder="https://badmintondenmark.tournamentsoftware.com/tournament/...">
                         <button id="tsImportBtn" class="btn-primary">Hent kampdata</button>
                     </div>
+                    <!-- Testturnering (backend/config/testTurnering.js): opdigtede spillere fra rigtige klubber -->
+                    <details id="testTurneringBoks" class="test-turnering">
+                        <summary>Ingen turnering at importere? Lav en testturnering</summary>
+                        <p class="admin-help">
+                            En turnering med opdigtede spillere fra rigtige klubber, på klubbens baner, med de tider du vælger.
+                            Den importeres og opdateres hvert 2. minut som en rigtig turnering fra Tournament Software.
+                            <b>Testhallen</b> er jeres: når en kamp er færdig og har flueben i <b>Tastet</b>, får næste runde navne
+                            (og Swiss-rækken sin næste runde) ved næste opdatering. <b>Anden hal</b> spiller sig selv.
+                            Den slettes af sig selv et døgn efter start og kommer ikke i kamphistorikken.
+                        </p>
+                        <div class="admin-inline">
+                            <select id="testTurneringStart" class="admin-input" aria-label="Hvornår starter testturneringen">
+                                <option value="-60">Startede for 1 time siden</option>
+                                <option value="0">Starter nu</option>
+                                <option value="15">Starter om 15 min</option>
+                                <option value="30" selected>Starter om 30 min</option>
+                                <option value="60">Starter om 1 time</option>
+                            </select>
+                            <select id="testTurneringStoerrelse" class="admin-input" aria-label="Testturneringens størrelse">
+                                <option value="lille">Lille (ca. 35 kampe)</option>
+                                <option value="stor">Stor (ca. 110 kampe)</option>
+                            </select>
+                            <button id="testTurneringBtn" class="btn-secondary" type="button">Lav testturnering</button>
+                        </div>
+                    </details>
                     <div id="tsImportStatus" style="display:none; margin-top:10px; padding:10px; border-radius:5px; font-size:0.9em;"></div>
                     <div id="tsImportPreview" style="display:none; margin-top:20px;"></div>
                 </div>
@@ -218,6 +251,7 @@
 
                 <!-- Single matches tab -->
                 <div id="singleMatchesTab">
+                    <div class="historik-eksport"><button type="button" class="btn-secondary btn-sm" data-eksport="single">Eksportér til Excel (CSV)</button></div>
                     <!-- Search and Filter Controls -->
                     <div class="match-history-controls">
                         <div class="search-box">
@@ -235,11 +269,13 @@
 
                 <!-- Team matches tab -->
                 <div id="teamMatchesTab" style="display: none;">
+                    <div class="historik-eksport"><button type="button" class="btn-secondary btn-sm" data-eksport="team">Eksportér til Excel (CSV)</button></div>
                     <div id="teamMatchHistoryContainer"></div>
                 </div>
 
                 <!-- Tournament matches tab -->
                 <div id="tournamentMatchesTab" style="display: none;">
+                    <div class="historik-eksport"><button type="button" class="btn-secondary btn-sm" data-eksport="tournament">Eksportér til Excel (CSV)</button></div>
                     <div id="tournamentMatchHistoryContainer"></div>
                 </div>
 
@@ -253,54 +289,53 @@
 
             <!-- Edit Court Modal -->
             <div id="editCourtModal" class="modal">
-                <div class="modal-content">
+                <div class="modal-content bane-dialog">
                     <span class="close-modal">&times;</span>
                     <h2>Redigér Bane <span id="editCourtNumber"></span></h2>
                     <div class="edit-form">
-                        <!-- 1. Markér som Aktiv -->
-                        <div class="active-toggle" style="margin-bottom: 20px;">
-                            <label class="toggle-label">
-                                <input type="checkbox" id="editCourtActive">
-                                <span class="toggle-text">Markér som Aktiv (Bane i brug)</span>
-                            </label>
-                            <p class="toggle-hint">Aktivér dette for at angive at banen er optaget eller reserveret, selv før pointtælling begynder.</p>
-                        </div>
-
-                        <!-- 2. Planlagt kamp fra turnering -->
-                        <div id="editTournamentMatchWrap" style="margin-bottom: 20px; display: none;">
-                            <label>Planlagt kamp fra turnering:</label>
-                            <select id="editTournamentMatchSelect" style="width:100%; padding:10px; background:var(--color-bg-dark); color:var(--text-primary, #eaeaea); border:1px solid var(--color-primary); border-radius:5px; margin-top:5px;">
+                        <!-- 1. Planlagt kamp fra turnering (kun når der er en aktiv turnering) -->
+                        <div id="editTournamentMatchWrap" class="bane-dialog__turnering" style="display: none;">
+                            <div class="bane-dialog__turnering-hoved">
+                                <label for="editTournamentMatchSearch">Kamp fra turnering</label>
+                                <span id="editTournamentMatchCount" class="tekst-daempet tekst-lille"></span>
+                            </div>
+                            <input type="search" id="editTournamentMatchSearch" placeholder="Søg spiller eller række, fx Anna eller U11 D HS" autocomplete="off">
+                            <select id="editTournamentMatchSelect" class="bane-dialog__vaelger">
                                 <option value="">-- Manuel (skriv navne nedenfor) --</option>
                             </select>
-                            <p style="color:var(--text-muted, rgba(255, 255, 255, 0.62)); font-size:0.82em; margin-top:6px; margin-bottom:0;">Vælg en pending kamp fra en aktiv turnering for at fylde spillernavne ind og markere kampen som i gang på denne bane.</p>
+                            <p id="editTournamentMatchWarn" class="bane-dialog__advarsel" style="display:none;"></p>
+                            <p class="bane-dialog__hjaelp">Sorteret efter tidspunkt i Tournament Software · ⚠ = en spiller er i gang på en anden bane</p>
                         </div>
 
-                        <!-- 3. Spillernavne -->
-                        <label>Spiller 1:</label>
-                        <input type="text" id="editPlayer1Name" placeholder="Spiller 1">
+                        <!-- 2. Spillernavne, side om side -->
+                        <div class="bane-dialog__sider">
+                            <div class="bane-dialog__side">
+                                <label for="editPlayer1Name">Spiller 1</label>
+                                <input type="text" id="editPlayer1Name" placeholder="Spiller 1">
+                                <label id="editPlayer1Name2Label" for="editPlayer1Name2" style="display: none;">Makker</label>
+                                <input type="text" id="editPlayer1Name2" placeholder="Makker 1" style="display: none;">
+                            </div>
+                            <div class="bane-dialog__side">
+                                <label for="editPlayer2Name">Spiller 2</label>
+                                <input type="text" id="editPlayer2Name" placeholder="Spiller 2">
+                                <label id="editPlayer2Name2Label" for="editPlayer2Name2" style="display: none;">Makker</label>
+                                <input type="text" id="editPlayer2Name2" placeholder="Makker 2" style="display: none;">
+                            </div>
+                        </div>
 
-                        <label id="editPlayer1Name2Label" style="display: none;">Spiller 1 Makker:</label>
-                        <input type="text" id="editPlayer1Name2" placeholder="Makker 1" style="display: none;">
-
-                        <label>Spiller 2:</label>
-                        <input type="text" id="editPlayer2Name" placeholder="Spiller 2">
-
-                        <label id="editPlayer2Name2Label" style="display: none;">Spiller 2 Makker:</label>
-                        <input type="text" id="editPlayer2Name2" placeholder="Makker 2" style="display: none;">
-
-                        <!-- 3. Double-Tilstand -->
-                        <div class="active-toggle" style="margin-bottom: 20px;">
+                        <!-- 3. Indstillinger på én linje -->
+                        <div class="bane-dialog__valg">
+                            <label class="toggle-label" title="Banen er optaget eller reserveret, selv før pointtælling begynder">
+                                <input type="checkbox" id="editCourtActive">
+                                <span class="toggle-text">Bane i brug</span>
+                            </label>
                             <label class="toggle-label">
                                 <input type="checkbox" id="editDoublesMode">
-                                <span class="toggle-text">Double-Tilstand</span>
+                                <span class="toggle-text">Double</span>
                             </label>
-                        </div>
-
-                        <!-- 4. Spiltilstand -->
-                        <div class="active-toggle" style="margin-bottom: 20px;">
-                            <label class="toggle-label">
+                            <label class="toggle-label" title="Ikke markeret = spil til 21 (maks. 30)">
                                 <input type="checkbox" id="editGameMode">
-                                <span class="toggle-text">Spiltilstand: 15/21 (ikke markeret = 21/30)</span>
+                                <span class="toggle-text">Spil til 15 (maks. 21)</span>
                             </label>
                         </div>
 
@@ -373,7 +408,7 @@
 
             <!-- Livestream fra TV-PC'ernes USB-kamera — udfyldes af renderLivestream() -->
             <div id="livestreamSection" class="overview-section" style="display: none;">
-                <h2>Livestream <span class="tekst-daempet" style="font-family:'DM Sans';font-size:0.5em;font-weight:400;">USB-kamera i TV-PC'en → YouTube</span></h2>
+                <h2>Livestream <span class="tekst-daempet" style="font-family:'DM Sans';font-size:0.5em;font-weight:400;">Kamera ved TV-PC'en → YouTube</span></h2>
                 <div id="livestreamBox"></div>
             </div>
 
@@ -555,7 +590,7 @@
         <div style="text-align: center; color: white; max-width: 600px; padding: 40px;">
             <h1 id="messageTitle" style="font-size: 2.5em; margin-bottom: 30px; color: var(--color-accent);"></h1>
             <p id="messageText" style="font-size: 1.5em; margin-bottom: 40px; line-height: 1.5;"></p>
-            <div id="messageButtons" style="display: flex; gap: 20px; justify-content: center;">
+            <div id="messageButtons" style="display: flex; flex-wrap: wrap; gap: 20px; justify-content: center;">
                 <!-- Buttons will be added dynamically -->
             </div>
         </div>
@@ -574,13 +609,16 @@
         </div>
     </div>
 
-    <script src="js/api.js?v=42"></script>
+    <script src="js/api.js?v=54"></script>
     <script src="js/session-vagt.js?v=2"></script>
     <script src="js/auth-guard.js?v=4"></script>
     <script src="js/logo-match.js?v=2"></script>
-    <script src="js/live-updates.js?v=2"></script>
+    <script src="js/taeller-regler.js?v=5"></script>
+    <script src="js/live-updates.js?v=3"></script>
     <script src="js/holdkamp-formater.js?v=1"></script>
-    <script src="js/ikoner.js?v=2"></script>
-    <script src="admin-script.js?v=106"></script>
+    <script src="js/ikoner.js?v=4"></script>
+    <script src="js/turnering-estimat.js?v=1"></script>
+    <script src="admin-script.js?v=141"></script>
+    <script src="admin-turnering.js?v=4"></script>
 </body>
 </html>

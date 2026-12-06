@@ -16,6 +16,7 @@ const { krypter, dekrypter } = require('./hemmelig');
 const fuldBackup = require('./fuldBackup');
 const opstart = require('./opstart');
 const migrationRunner = require('./migrationRunner');
+const noeglekontrol = require('./noeglekontrol');
 
 const API ='https://api.hetzner.cloud/v1';
 const TIMEOUT_MS = 8000;
@@ -206,7 +207,102 @@ function lokal() {
         fuldBackup: fuldBackup.status(),
         // Backend-processen: hvornår den startede, om opstarten lykkedes, og
         // databaser med migrationer, der fejlede
-        backend: opstart.status(migrationRunner.status())
+        backend: opstart.status(migrationRunner.status()),
+        // Kan de krypterede hemmeligheder læses med den nuværende JWT_SECRET? (nr. 21c)
+        noegler: noeglekontrol.status(),
+        // Den deployede version (nr. 54, 110): deploy.sh skriver den i deploy-info/
+        version: deployVersion(),
+        // Hvad fylder disken (målt af deploy.sh efter hvert deploy)
+        diskforbrug: diskforbrug(),
+        // Seneste kørsel af ./opdater-server.sh (Linux, Docker og base-images)
+        serveropdatering: serveropdatering()
+    };
+}
+
+// Den deployede version (nr. 110): deploy.sh skriver commit og tidspunkt i
+// deploy-info/version.json i repo-roden, som er monteret skrivebeskyttet her
+// (docker-compose.yml). Før lå de i imaget (build-args → ENV), og så skiftede
+// backend-imaget ved HVERT deploy, og backenden blev genstartet — også når kun
+// frontenden var ændret. Læses ved hvert kald, for backenden genstartes ikke
+// nødvendigvis, når deploy.sh skriver en ny version.
+const DEPLOY_INFO = process.env.DEPLOY_INFO_FIL || '/app/deploy-info/version.json';
+
+// { sha, deployet } — sha 'ukendt', når filen mangler (docker compose up uden
+// deploy.sh, eller deploy.sh kunne ikke skrive den) eller ikke kan læses
+function deployVersion(fil = DEPLOY_INFO) {
+    let v = {};
+    try {
+        const j = JSON.parse(fs.readFileSync(fil, 'utf8').slice(0, 4096));
+        if (j && typeof j === 'object') v = j;
+    } catch { /* mangler eller ødelagt: ukendt */ }
+    const sha = (typeof v.sha === 'string' ? v.sha : '').replace(/[^0-9A-Za-zæøåÆØÅ+._-]/g, '').slice(0, 40) || 'ukendt';
+    const t = Date.parse(typeof v.deployet === 'string' ? v.deployet : '');
+    return { sha, deployet: Number.isFinite(t) ? new Date(t).toISOString() : null };
+}
+
+// Hvad fylder disken (deploy.sh → scripts/diskforbrug.sh efter hvert deploy)?
+// Kun tal i filen — navne og forklaringer står i super-admin. Hvert tal renses:
+// et heltal ≥ 0, ellers null (målingen fejlede). binlogDage er -1, når MySQL's
+// binlogs er slået fra — det bliver også null, og mysql.binlogs er så 0.
+// Hele svaret er null, når filen mangler (deployet før målingen fandtes) eller
+// ikke kan læses.
+const DISKFORBRUG = process.env.DISKFORBRUG_FIL || '/app/deploy-info/diskforbrug.json';
+const DISK_FELTER = {
+    disk: ['total', 'brugt', 'ledig'],
+    docker: ['images', 'imagesFri', 'cache', 'cacheFri', 'containere', 'volumes'],
+    mysql: ['total', 'binlogs', 'binlogDage'],
+    backup: ['db', 'billeder', 'antal'],
+    system: ['journal', 'apt']
+};
+function diskforbrug(fil = DISKFORBRUG) {
+    let j;
+    try {
+        j = JSON.parse(fs.readFileSync(fil, 'utf8').slice(0, 8192));
+    } catch { return null; }
+    if (!j || typeof j !== 'object' || Array.isArray(j)) return null;
+    const tal = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);
+    const t = Date.parse(typeof j.tid === 'string' ? j.tid : '');
+    const ud = { tid: Number.isFinite(t) ? new Date(t).toISOString() : null };
+    for (const [gruppe, felter] of Object.entries(DISK_FELTER)) {
+        const g = j[gruppe] && typeof j[gruppe] === 'object' ? j[gruppe] : {};
+        ud[gruppe] = Object.fromEntries(felter.map(f => [f, tal(g[f])]));
+    }
+    for (const f of ['uploads', 'klubBackups', 'statistik']) ud[f] = tal(j[f]);
+    return ud;
+}
+
+// Seneste serveropdatering (./opdater-server.sh skriver begge filer i
+// deploy-info/ til sidst — også når et trin fejlede). JSON'en har tilstanden
+// og tallene, .txt hele opsummeringen, som den stod på skærmen. Alt renses:
+// tidspunkter som ISO eller null, tal som heltal ≥ 0, genstart og fase fra en
+// fast liste/tegnmængde, teksten uden styretegn (super-admin viser den som
+// ren tekst). null, når scriptet aldrig er kørt.
+const SERVEROPDATERING = process.env.SERVEROPDATERING_FIL || '/app/deploy-info/serveropdatering.json';
+const GENSTART = ['nej', 'noedvendig', 'udfoert', 'udskudt'];
+function serveropdatering(fil = SERVEROPDATERING) {
+    let j;
+    try {
+        j = JSON.parse(fs.readFileSync(fil, 'utf8').slice(0, 4096));
+    } catch { return null; }
+    if (!j || typeof j !== 'object' || Array.isArray(j)) return null;
+    const tal = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);
+    const tid = (v) => { const t = Date.parse(typeof v === 'string' ? v : ''); return Number.isFinite(t) ? new Date(t).toISOString() : null; };
+    let tekst = null;
+    try {
+        tekst = fs.readFileSync(fil.replace(/\.json$/, '.txt'), 'utf8').slice(0, 64 * 1024)
+            .replace(/\r/g, '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '') || null;
+    } catch { /* kun tallene */ }
+    return {
+        start: tid(j.start),
+        slut: tid(j.slut),
+        ok: j.ok === true,
+        fase: j.ok === true ? null : (typeof j.fase === 'string' ? j.fase.replace(/[^0-9A-Za-zæøåÆØÅ ().\/_-]/g, '').slice(0, 80) : '') || null,
+        fejlkode: tal(j.fejlkode),
+        opdateret: tal(j.opdateret),
+        nye: tal(j.nye),
+        fjernet: tal(j.fjernet),
+        genstart: GENSTART.includes(j.genstart) ? j.genstart : null,
+        tekst
     };
 }
 
@@ -218,6 +314,8 @@ async function helbred(periode, nu = Date.now()) {
     const o = await opsaetning();
     const svar = { opsat: !!o.token, kilde: o.kilde, ulaeselig: o.ulaeselig, opdateret: o.opdateret,
         periode: PERIODER[periode] ? periode : '24t', lokal: lokal() };
+    // Databasens forbindelser (nr. 55) — kan databasen ikke spørges, vises de bare ikke
+    try { svar.lokal.database = await require('./dbForbindelser').status(); } catch { svar.lokal.database = null; }
     if (!o.token) return svar;
 
     let serverId = o.serverId;
@@ -255,4 +353,4 @@ async function helbred(periode, nu = Date.now()) {
     }
 }
 
-module.exports = { opsaetning, gem, vaelgServer, fjern, tjek, helbred, omform, laesMeminfo, serie, PERIODER, HetznerFejl };
+module.exports = { opsaetning, gem, vaelgServer, fjern, tjek, helbred, omform, laesMeminfo, serie, PERIODER, HetznerFejl, deployVersion, diskforbrug, serveropdatering };

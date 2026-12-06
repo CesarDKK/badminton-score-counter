@@ -6,10 +6,21 @@ const { requirePage } = require('../middleware/pagePermission');
 const { ikkeQrSession } = require('../middleware/qrSession');
 const { publishGameStateChange } = require('../events/gameStateEvents');
 const { invalidateCourtTokens } = require('./matchSessionTokens');
-const { fetchAndParseTournamentMatches, resolveClubNames, buildPlayerClubRows } = require('./importTournament');
+const { fetchAndParseTournamentMatches, resolveClubNames, buildPlayerClubRows, filtrerSpillesteder } = require('./importTournament');
 const { currentTenant } = require('../config/tenantPools');
 const { banensStartTid } = require('../config/matchTiming');
 const baneTildeling = require('../config/baneTildeling');
+const turneringEnhed = require('../config/turneringEnhed');
+const { rydBaneEfterResultat, rydBanerForSlettedeKampe } = require('../config/banerydning');
+const { saetNaesteKampPaa } = require('../config/turneringKoe');
+const { historikSide } = require('../config/historikSide');
+const demo = require('../config/demo');
+const testTurnering = require('../config/testTurnering');
+
+// Testturneringer (config/testTurnering.js) hører ikke til historikken og
+// eksporten — de er kun til at prøve turneringsdelen af. (SQL; alias t = tournaments)
+const IKKE_TEST = "(t.source_tournament_id IS NULL OR t.source_tournament_id NOT LIKE 'test-%')";
+const TEST_MAKS_DEMO = 2;
 
 // ── Import-fremskridt (in-memory) ──
 // Klub-opsamlingen kører i baggrunden efter kampene er indsat; frontend poller
@@ -49,8 +60,9 @@ async function captureTournamentClubs(tournamentId, sourceTournamentId, prefetch
     if (!sourceTournamentId) return;
     if (trackProgress) setImportProgress(tournamentId, { phase: 'fetching-matches', current: 0, total: 0 });
     try {
-        const matches = prefetchedMatches
-            || (await fetchAndParseTournamentMatches(sourceTournamentId)).matches;
+        const matches = prefetchedMatches || filtrerSpillesteder(
+            (await fetchAndParseTournamentMatches(sourceTournamentId)).matches,
+            await turneringensSpillesteder(tournamentId));
 
         const onProgress = trackProgress
             ? (done, total) => setImportProgress(tournamentId, { phase: 'fetching-clubs', current: done, total })
@@ -90,14 +102,14 @@ function isRealName(s) {
     if (!t || t === '?') return false;
     const lower = t.toLowerCase();
     if (lower === 'bye' || lower.startsWith('winner of') || lower.startsWith('vinder af')) return false;
-    // Kun et seed-mærke som "[1]" uden navn
-    if (/^\[\d+\]$/.test(t)) return false;
+    // Kun et seed-mærke som "[1]" eller "[3/4]" uden navn
+    if (/^\[[^\]]*\]$/.test(t)) return false;
     return true;
 }
 
-// Normaliser et navn til sammenligning: fjern seed-suffiks "[1]" og kollaps whitespace.
+// Normaliser et navn til sammenligning: fjern seed-suffiks ("[1]", "[3/4]") og kollaps whitespace.
 function normalizeName(s) {
-    return String(s || '').replace(/\s*\[\d+\]\s*$/, '').replace(/\s+/g, ' ').trim().toLowerCase();
+    return String(s || '').replace(/\s*\[[^\]]*\]\s*$/, '').replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
 // Trunkér til kolonne-grænsen (VARCHAR(100)) så et langt navn ikke fejler hele UPDATE'en.
@@ -182,13 +194,55 @@ function sammeSpillere(a, b) {
     return (ensListe(a.s1, b.s1) && ensListe(a.s2, b.s2)) || (ensListe(a.s1, b.s2) && ensListe(a.s2, b.s1));
 }
 
-// Begge kender spillerne på begge sider, men ikke én spiller er fælles: en
-// anden kamp. (En udskiftning af én spiller deler stadig mindst én.)
+// Begge kender mindst én spiller, men ikke én spiller er fælles: en anden
+// kamp. (En udskiftning af én spiller deler stadig mindst én.) Før skulle
+// begge kende begge sider — så kunne en walkover med en afmeldt spiller
+// ("C mod [WDN]") parres på id med en helt anden kamp ("A mod B").
 function modsigerHinanden(a, b) {
-    if (!begge(a) || !begge(b)) return false;
+    const a2 = [...a.s1, ...a.s2];
     const b2 = new Set([...b.s1, ...b.s2]);
-    return ![...a.s1, ...a.s2].some(n => b2.has(n));
+    if (!a2.length || !b2.size) return false;
+    return !a2.some(n => b2.has(n));
 }
+
+// Alle TS' rigtige navne findes i rækken (og der er mindst ét): sikkert nok
+// til at flytte et resultat fra TS over på rækken.
+function navneForenelige(row, m) {
+    const r = kampNavne(row, true);
+    const i = kampNavne(m, false);
+    const rs = new Set([...r.s1, ...r.s2]);
+    const is = [...i.s1, ...i.s2];
+    return is.length > 0 && is.every(n => rs.has(n));
+}
+
+// TS viser kampens sider ombyttet ift. rækken (afgjort på navne-overlap)
+function sideOmbyttet(row, m) {
+    const r = kampNavne(row, true);
+    const i = kampNavne(m, false);
+    const faelles = (a, b) => a.filter(n => b.includes(n)).length;
+    return faelles(i.s1, r.s2) + faelles(i.s2, r.s1) > faelles(i.s1, r.s1) + faelles(i.s2, r.s2);
+}
+
+// Resultatet fra TS som kolonner (vinder/sæt), når TS har kampen som spillet
+// eller walkover — ellers null. s1/s2 er rækkens holdnavne (side 1/2), byttet =
+// TS' sider er ombyttet ift. rækken. Sættene skrives i banernes format
+// ("A 21-15 B, A 18-21 B"), så Turnering og Kamphistorik viser dem som ellers.
+function tsResultat(m, s1, s2, byttet = false) {
+    if (m.tsStatus !== 'walkover' && m.tsStatus !== 'spillet') return null;
+    let vinder = m.tsWinner === 1 || m.tsWinner === 2 ? m.tsWinner : null;
+    if (vinder && byttet) vinder = 3 - vinder;
+    let saet = 'W.O.';
+    if (m.tsStatus === 'spillet') {
+        const sets = (m.tsSets || []).map(([a, b]) => (byttet ? [b, a] : [a, b]));
+        saet = sets.length ? sets.map(([a, b]) => `${s1} ${a}-${b} ${s2}`).join(', ') : null;
+    }
+    return { winner_team: vinder, set_scores: saet ? saet.substring(0, 200) : null };
+}
+
+const holdNavn = (a, b) => [a, b].filter(Boolean).join(' / ');
+
+// Planlagt tidspunkt fra TS ("YYYY-MM-DD HH:MM") eller null
+const planlagt = (m) => (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(m.plannedAt || '') ? m.plannedAt : null);
 
 /**
  * Parrer indkommende TS-kampe med eksisterende rækker. Ren funktion.
@@ -255,36 +309,78 @@ function tenantSyncKey(tenant, tournamentId) {
     return `${tenant || 'direct'}:${tournamentId}`;
 }
 
-// Hjælper: hent alle matches for en turnering (sorteret efter match_order)
+// ---- Demoen og tournamentsoftware (nr. 91, lofterne i config/demo.js) ----
+// Hvornår en turnering i demoen sidst er set (GET /active — admin, TV og
+// oversigt henter den) og sidst hentet fra tournamentsoftware. Kun i hukommelsen:
+// efter en genstart regnes alle som set ved opstarten.
+const _demoStart = Date.now();
+const _demoSidstSet = new Map();      // turnering-id -> ms
+const _demoSidstHentet = new Map();   // turnering-id -> ms
+
+// Sekunder til turneringen må hentes igen (0 = nu, og hentningen noteres)
+function demoSyncVent(id, nu = Date.now()) {
+    const sidst = _demoSidstHentet.get(Number(id));
+    if (sidst && nu - sidst < demo.DEMO_SYNC_PAUSE_MS) return Math.ceil((demo.DEMO_SYNC_PAUSE_MS - (nu - sidst)) / 1000);
+    _demoSidstHentet.set(Number(id), nu);
+    return 0;
+}
+const demoUset = (id, nu = Date.now()) => nu - (_demoSidstSet.get(Number(id)) || _demoStart) > demo.DEMO_AUTO_SYNC_USET_MS;
+
+// Hjælper: hent alle matches for en turnering — efter TS' planlagte tidspunkt
+// (kampe uden tidspunkt sidst), ellers i den rækkefølge, de blev tilføjet
 async function getMatchesForTournament(tournamentId) {
     return query(
-        `SELECT id, match_order, label, doubles, source_match_id,
+        `SELECT id, match_order, label, planned_time, doubles, source_match_id,
                 side1_player1, side1_player2, side2_player1, side2_player2,
                 court_number, status, winner_team, set_scores, created_at,
-                started_at, finished_at
+                started_at, finished_at, naeste_bane, ts_tastet, kaldt_op, skjult, stream
          FROM tournament_matches
          WHERE tournament_id = ?
-         ORDER BY match_order ASC`,
+         ORDER BY planned_time IS NULL, planned_time, match_order ASC`,
         [tournamentId]
     );
+}
+
+// Én række til tournament_matches ud fra en kamp fra import/kandidater/sync.
+// Har TS allerede kampen som spillet eller walkover, gemmes den som færdig.
+function nyKampRaekke(tournamentId, matchOrder, m, kilde) {
+    const s1 = [clampName(m.side1Player1) || null, clampName(m.side1Player2) || null];
+    const s2 = [clampName(m.side2Player1) || null, clampName(m.side2Player2) || null];
+    const res = tsResultat(m, holdNavn(s1[0], s1[1]), holdNavn(s2[0], s2[1]));
+    return {
+        sql: `INSERT INTO tournament_matches
+              (tournament_id, match_order, label, planned_time, doubles, source_match_id,
+               side1_player1, side1_player2, side2_player1, side2_player2,
+               status, winner_team, set_scores, ts_tastet, finished_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${res ? 'CURRENT_TIMESTAMP' : 'NULL'})`,
+        params: [
+            tournamentId, matchOrder, m.label || null, planlagt(m), m.doubles ? 1 : 0, kilde,
+            s1[0], s1[1], s2[0], s2[1],
+            res ? 'finished' : 'pending', res ? res.winner_team : null, res ? res.set_scores : null,
+            // Resultatet kommer fra Tournament Software — det skal ikke tastes ind dér
+            res ? 1 : 0
+        ]
+    };
 }
 
 // GET /api/tournaments/active - Alle aktive turneringer med matches (public)
 router.get('/active', async (req, res, next) => {
     try {
         const tournaments = await query(
-            `SELECT id, name, status, source_tournament_id, auto_sync, created_at
+            `SELECT id, name, status, source_tournament_id, source_locations, auto_sync, created_at
              FROM tournaments WHERE status = 'active'
              ORDER BY created_at DESC`
         );
 
         const tenant = req.clubDbName || 'direct';
+        if (demo.erDemo(req)) for (const t of tournaments) _demoSidstSet.set(t.id, Date.now());
         const result = [];
         for (const t of tournaments) {
             const matches = await getMatchesForTournament(t.id);
             result.push({
                 ...t,
                 auto_sync: !!t.auto_sync,
+                source_locations: laesSpillesteder(t.source_locations),
                 matches,
                 // Seneste serverbaserede auto-sync-kørsel (null hvis ingen endnu)
                 autoSyncStatus: _autoSyncStatus.get(tenantSyncKey(tenant, t.id)) || null
@@ -297,13 +393,134 @@ router.get('/active', async (req, res, next) => {
     }
 });
 
-// GET /api/tournaments/history - Alle afsluttede turneringer (public)
-router.get('/history', async (req, res, next) => {
+// GET /api/tournaments/program - Programmet til telefonerne (public): de aktive
+// turneringers kampe — spillede med resultat, i gang og kommende med TS' tid —
+// og spillernes klub, så man kan søge sit navn eller sin klub frem
+// (oversigt.html → fanerne Afsluttet / Program, Jesper 2026-11-27). Kun de
+// felter siden bruger; ved et stævne kan en hel hal have siden åben, så svaret
+// gemmes 10 sekunder pr. klub (Express' ETag giver 304, når intet er ændret).
+const PROGRAM_CACHE_MS = 10 * 1000;
+const _programCache = new Map(); // tenant -> { t, data }
+
+function programKamp(m) {
+    return {
+        id: m.id,
+        raekke: m.label || null,
+        tid: m.planned_time || null,
+        double: !!m.doubles,
+        side1: [m.side1_player1, m.side1_player2].filter(Boolean),
+        side2: [m.side2_player1, m.side2_player2].filter(Boolean),
+        bane: m.status === 'active' ? m.court_number : null,
+        status: m.status,
+        vinder: m.winner_team === 1 || m.winner_team === 2 ? m.winner_team : null,
+        saet: m.status === 'finished' ? (m.set_scores || null) : null,
+        slut: m.status === 'finished' && m.finished_at ? new Date(m.finished_at).toISOString() : null
+    };
+}
+
+async function byggProgram() {
+    const turneringer = await query(
+        `SELECT id, name FROM tournaments WHERE status = 'active' ORDER BY created_at DESC`
+    );
+    const ud = [];
+    for (const t of turneringer) {
+        const kampe = await getMatchesForTournament(t.id);
+        const klubRaekker = await query(
+            'SELECT player_name, club FROM tournament_player_clubs WHERE tournament_id = ?', [t.id]
+        );
+        const klubber = {};
+        for (const r of klubRaekker) if (r.player_name && r.club) klubber[r.player_name] = r.club;
+        ud.push({ id: t.id, navn: t.name, kampe: kampe.map(programKamp), klubber });
+    }
+    return ud;
+}
+
+router.get('/program', async (req, res, next) => {
     try {
+        const tenant = req.clubDbName || 'direct';
+        const nu = Date.now();
+        let c = _programCache.get(tenant);
+        if (!c || nu - c.t > PROGRAM_CACHE_MS) {
+            c = { t: nu, data: await byggProgram() };
+            _programCache.set(tenant, c);
+        }
+        if (demo.erDemo(req)) for (const t of c.data) _demoSidstSet.set(t.id, nu);
+        res.set('Cache-Control', 'no-cache');
+        res.json(c.data);
+    } catch (error) {
+        next(error);
+    }
+});
+
+// GET /api/tournaments/court/:courtNumber - Den turneringskamp, der spilles på
+// banen (public, som /active). Tabletten spørger her i stedet for at hente
+// hele turneringen ved hvert point — med 200-300 kampe var det ~100 kB pr.
+// point pr. tablet. Svarer { tournament: { id, name, matches: [kampen] } }
+// eller { tournament: null }.
+router.get('/court/:courtNumber', async (req, res, next) => {
+    try {
+        const bane = parseInt(req.params.courtNumber, 10);
+        if (!Number.isFinite(bane)) return res.status(400).json({ error: 'Ugyldig bane' });
+        const m = await queryOne(
+            `SELECT m.id, m.tournament_id, m.match_order, m.label, m.planned_time, m.doubles, m.source_match_id,
+                    m.side1_player1, m.side1_player2, m.side2_player1, m.side2_player2,
+                    m.court_number, m.status, m.winner_team, m.set_scores, m.created_at,
+                    m.started_at, m.finished_at, t.name AS tournament_name
+             FROM tournament_matches m JOIN tournaments t ON t.id = m.tournament_id
+             WHERE t.status = 'active' AND m.court_number = ? AND m.status = 'active'
+             ORDER BY t.created_at DESC LIMIT 1`,
+            [bane]
+        );
+        // Næste kamp i kø til banen — tabletten viser den på "Kamp vundet"
+        // (Start næste kamp). Kun navne og række.
+        let naeste = null;
+        try {
+            const k = await require('../config/turneringKoe').kampIKoe(bane);
+            if (k) naeste = { id: k.id, label: k.label, doubles: !!k.doubles,
+                side1: [k.side1_player1, k.side1_player2].filter(Boolean),
+                side2: [k.side2_player1, k.side2_player2].filter(Boolean) };
+        } catch (e) { /* kolonnen findes først efter migration 059 */ }
+        if (!m) return res.json({ tournament: null, naeste });
+        const { tournament_id, tournament_name, ...kamp } = m;
+        res.json({ tournament: { id: tournament_id, name: tournament_name, matches: [kamp] }, naeste });
+    } catch (error) {
+        next(error);
+    }
+});
+
+// GET /api/tournaments/export.csv - alle afsluttede turneringskampe (også i
+// turneringer, der stadig er i gang — som historik-fanen) som CSV til Excel
+// (nr. 48). Samme adgang som historikken; hentes i bidder (config/historikEksport.js).
+router.get('/export.csv', authMiddleware, requirePage('history'), async (req, res, next) => {
+    const eksport = require('../config/historikEksport');
+    try {
+        await eksport.skrivCsv(res, eksport.filnavn('turneringskampe'), eksport.TURNERING_HOVED,
+            (efter, antal) => query(
+                `SELECT m.id, m.label, m.match_order, m.court_number, m.winner_team, m.set_scores,
+                        m.side1_player1, m.side1_player2, m.side2_player1, m.side2_player2,
+                        m.started_at, m.finished_at, t.name AS tournament_name
+                 FROM tournament_matches m JOIN tournaments t ON t.id = m.tournament_id
+                 WHERE m.status = 'finished' AND ${IKKE_TEST} ${efter === null ? '' : 'AND m.id < ?'}
+                 ORDER BY m.id DESC LIMIT ${Number(antal)}`,
+                efter === null ? [] : [efter]),
+            eksport.turneringRaekke);
+    } catch (error) {
+        if (res.headersSent) { console.error('Eksport af turneringskampe fejlede:', error.message); return res.destroy(); }
+        next(error);
+    }
+});
+
+// GET /api/tournaments/history - afsluttede turneringer, nyeste først. Kun admin
+// (siden Kamphistorik) og højst 200 pr. side (?limit=, ?offset=) — nr. 88: før
+// uden login og uden loft. Oversigt og TV bruger /active.
+router.get('/history', authMiddleware, requirePage('history'), async (req, res, next) => {
+    try {
+        const { limit, offset } = historikSide(req.query);
         const tournaments = await query(
             `SELECT id, name, status, created_at
-             FROM tournaments WHERE status = 'finished'
-             ORDER BY created_at DESC`
+             FROM tournaments t WHERE status = 'finished' AND ${IKKE_TEST}
+             ORDER BY created_at DESC
+             LIMIT ${limit} OFFSET ${offset}`
         );
 
         const result = [];
@@ -403,21 +620,37 @@ async function indsaetKampe(tx, tournamentId, matches) {
     for (const m of matches) {
         const kilde = m.sourceMatchId || null;
         if (kilde && kendte.has(kilde)) { skipped++; continue; }
+        if (m.tsStatus === 'aflyst') { skipped++; continue; } // aflyst på TS — spilles ikke
         if (kilde) kendte.add(kilde);
-        await tx.query(
-            `INSERT INTO tournament_matches
-             (tournament_id, match_order, label, doubles, source_match_id,
-              side1_player1, side1_player2, side2_player1, side2_player2)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [
-                tournamentId, nextOrder++, m.label || null, m.doubles ? 1 : 0, kilde,
-                clampName(m.side1Player1) || null, clampName(m.side1Player2) || null,
-                clampName(m.side2Player1) || null, clampName(m.side2Player2) || null
-            ]
-        );
+        const r = nyKampRaekke(tournamentId, nextOrder++, m, kilde);
+        await tx.query(r.sql, r.params);
         inserted++;
     }
     return { inserted, skipped };
+}
+
+// Turneringens valgte spillesteder (navne) eller null = alle (migration 058)
+async function turneringensSpillesteder(tournamentId) {
+    const t = await queryOne('SELECT source_locations FROM tournaments WHERE id = ?', [tournamentId]);
+    return laesSpillesteder(t && t.source_locations);
+}
+
+function laesSpillesteder(v) {
+    if (!v) return null;
+    try {
+        const a = JSON.parse(v);
+        return Array.isArray(a) && a.length ? a.filter(s => typeof s === 'string') : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+// Spillesteder fra importen: navne (højst 50, hver højst 200 tegn) eller null
+function rensSpillesteder(v) {
+    if (!Array.isArray(v)) return null;
+    const navne = [...new Set(v.filter(s => typeof s === 'string').map(s => s.trim()).filter(Boolean))];
+    if (navne.length === 0 || navne.length > 50 || navne.some(s => s.length > 200)) return null;
+    return navne;
 }
 
 // Klub-opsamling for en TS-importeret turnering — i BAGGRUNDEN (ikke await'et),
@@ -438,12 +671,18 @@ async function startKlubOpsamling(id) {
 // som spærrede holdkamp-køen, og et nyt forsøg lavede en turnering mere.
 router.post('/import', authMiddleware, requirePage('tournament'), async (req, res, next) => {
     try {
-        const { name, sourceTournamentId, matches } = req.body || {};
+        const { name, sourceTournamentId, matches, sourceLocations } = req.body || {};
         if (!name || !String(name).trim()) {
             return res.status(400).json({ error: 'Navn er påkrævet' });
         }
         if (!Array.isArray(matches) || matches.length === 0) {
             return res.status(400).json({ error: 'Ingen kampe at importere' });
+        }
+        // Valgte spillesteder (null/tom = alle) — gemmes, så opdateringen
+        // heller ikke henter de andre steders kampe ind
+        const spillesteder = rensSpillesteder(sourceLocations);
+        if (Array.isArray(sourceLocations) && sourceLocations.length > 0 && !spillesteder) {
+            return res.status(400).json({ error: 'Ugyldige spillesteder' });
         }
         if (matches.length > 5000) {
             return res.status(400).json({ error: 'For mange kampe (højst 5000)' });
@@ -457,9 +696,22 @@ router.post('/import', authMiddleware, requirePage('tournament'), async (req, re
                 err.status = 409;
                 throw err;
             }
+            // En testturnering opdaterer sig selv fra start (det er hele
+            // pointen), og demoen kan højst have TEST_MAKS_DEMO ad gangen
+            const test = testTurnering.erTest(sourceTournamentId);
+            if (test && demo.erDemo(req)) {
+                const n = await tx.queryOne(
+                    `SELECT COUNT(*) AS n FROM tournaments WHERE status = 'active' AND source_tournament_id LIKE 'test-%'`);
+                if (n && Number(n.n) >= TEST_MAKS_DEMO) {
+                    const err = new Error(`Demoen kan højst have ${TEST_MAKS_DEMO} testturneringer ad gangen. Slet en af dem først.`);
+                    err.status = 409;
+                    throw err;
+                }
+            }
             const r = await tx.query(
-                `INSERT INTO tournaments (name, status, source_tournament_id) VALUES (?, 'active', ?)`,
-                [String(name).trim(), sourceTournamentId || null]
+                `INSERT INTO tournaments (name, status, source_tournament_id, source_locations, auto_sync) VALUES (?, 'active', ?, ?, ?)`,
+                [String(name).trim(), sourceTournamentId || null,
+                    sourceTournamentId && spillesteder ? JSON.stringify(spillesteder) : null, test ? 1 : 0]
             );
             const { inserted, skipped } = await indsaetKampe(tx, r.insertId, matches);
             return { id: r.insertId, inserted, skipped };
@@ -532,9 +784,16 @@ function drawScopeOf(sourceMatchId) {
 //     spillerne er afgjort → auto-tilføjes HVIS den hører til en draw/pulje
 //     vi allerede har kampe fra, og mindst ét rigtigt navn er kendt.
 // Genuint nye kategorier (draw vi ikke kender) forbliver manuelle kandidater.
-async function syncTournamentCore(tournament, { skipClubs = false } = {}) {
-    const { matches: incoming } = await fetchAndParseTournamentMatches(tournament.source_tournament_id);
+async function syncTournamentCore(tournament, { skipClubs = false, idag = null } = {}) {
     const existing = await getMatchesForTournament(tournament.id);
+    // Den automatiske opdatering (idag sat) skåner TS: kun dagens kampe og
+    // Swiss-rækker uden ventende kampe hentes hver gang — se
+    // fetchAndParseTournamentMatches. En Swiss-række med ventende kampe kan
+    // ikke få en ny runde endnu.
+    const auto = idag ? { idag, travleSwiss: travleSwissRaekker(existing) } : null;
+    const { matches: alleSteder } = await fetchAndParseTournamentMatches(tournament.source_tournament_id, auto, existing);
+    // Kun de spillesteder, turneringen er importeret med (migration 058)
+    const incoming = filtrerSpillesteder(alleSteder, await turneringensSpillesteder(tournament.id));
 
     const knownDraws = new Set();
     for (const row of existing) {
@@ -548,8 +807,13 @@ async function syncTournamentCore(tournament, { skipClubs = false } = {}) {
     const newCandidates = []; // kræver manuel godkendelse (ny draw/kategori)
     const autoAdd = [];       // bracket-progression i kendt draw → tilføjes automatisk
 
+    // Aflyste kampe på TS spilles ikke: de tilføjes ikke og parres ikke (en
+    // aflyst kamp har ofte kun afmeldte spillere uden navn og ville ellers
+    // blive tilbudt som "ny kamp" ved hver opdatering)
+    const spilbare = incoming.filter(m => m.tsStatus !== 'aflyst');
+
     // Spillerne først, så id'et (nr. 74) — se parSyncKampe
-    for (const { m, row, sourceMatchId } of parSyncKampe(existing, incoming)) {
+    for (const { m, row, sourceMatchId } of parSyncKampe(existing, spilbare)) {
         if (!row) {
             const cand = {
                 sourceMatchId,
@@ -557,6 +821,10 @@ async function syncTournamentCore(tournament, { skipClubs = false } = {}) {
                 category: m.category,
                 round: m.round,
                 dayLabel: m.dayLabel || '',
+                plannedAt: planlagt(m) || '',
+                tsStatus: m.tsStatus || '',
+                tsWinner: m.tsWinner || null,
+                tsSets: m.tsSets || [],
                 doubles: !!m.doubles,
                 side1Player1: m.side1Player1, side1Player2: m.side1Player2,
                 side2Player1: m.side2Player1, side2Player2: m.side2Player2
@@ -577,10 +845,33 @@ async function syncTournamentCore(tournament, { skipClubs = false } = {}) {
         if (row.status !== 'pending') { skipped++; continue; } // aktiv/afsluttet — rør aldrig
 
         const changes = computeFillOnlyChanges(row, m);
+
+        // TS' planlagte tidspunkt følger med, når TS flytter kampen
+        const tid = planlagt(m);
+        if (tid && tid !== (row.planned_time || null)) changes.planned_time = tid;
+
+        // Spillet eller walkover på TS (fx tastet på stævnekontoret, eller
+        // spillet på en bane uden tablet): kampen er færdig og skal ikke kunne
+        // sættes på en bane. Kun når TS' navne alle findes i rækken.
+        let afslut = '';
+        if ((m.tsStatus === 'walkover' || m.tsStatus === 'spillet') && navneForenelige(row, m)) {
+            const n = { ...row, ...changes };
+            const res = tsResultat(m, holdNavn(n.side1_player1, n.side1_player2),
+                holdNavn(n.side2_player1, n.side2_player2), sideOmbyttet(row, m));
+            if (res) {
+                changes.status = 'finished';
+                changes.winner_team = res.winner_team;
+                changes.set_scores = res.set_scores;
+                // Står allerede i Tournament Software — ikke på listen "Til TS"
+                changes.ts_tastet = 1;
+                afslut = ', finished_at = CURRENT_TIMESTAMP';
+            }
+        }
+
         if (Object.keys(changes).length === 0) { unchanged++; continue; }
 
         const cols = Object.keys(changes);
-        const setSql = cols.map(c => `${c} = ?`).join(', ');
+        const setSql = cols.map(c => `${c} = ?`).join(', ') + afslut;
         const vals = cols.map(c => changes[c]);
         // status='pending'-guard: hvis en bane lige har aktiveret kampen midt i sync,
         // rammer UPDATE'en 0 rækker → tæl som skipped i stedet for at overskrive.
@@ -600,24 +891,15 @@ async function syncTournamentCore(tournament, { skipClubs = false } = {}) {
         );
         let nextOrder = (maxRow?.max_order || 0) + 1;
         for (const c of autoAdd) {
-            await query(
-                `INSERT INTO tournament_matches
-                 (tournament_id, match_order, label, doubles, source_match_id,
-                  side1_player1, side1_player2, side2_player1, side2_player2)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-                [
-                    tournament.id, nextOrder++, c.label || null, c.doubles ? 1 : 0, c.sourceMatchId || null,
-                    clampName(c.side1Player1) || null, clampName(c.side1Player2) || null,
-                    clampName(c.side2Player1) || null, clampName(c.side2Player2) || null
-                ]
-            );
+            const r = nyKampRaekke(tournament.id, nextOrder++, c, c.sourceMatchId || null);
+            await query(r.sql, r.params);
             added++;
         }
     }
 
     // Klub-opsamling genbruger de allerede hentede kampe. Auto-opdateringer
     // (skipClubs) springer den helt over — klub-logoer ændrer sig ikke hvert
-    // 4. minut, og det sparer klubside-kald mod TS.
+    // 2. minut, og det sparer klubside-kald mod TS.
     if (!skipClubs) {
         await captureTournamentClubs(tournament.id, tournament.source_tournament_id, incoming);
     }
@@ -626,37 +908,129 @@ async function syncTournamentCore(tournament, { skipClubs = false } = {}) {
 }
 
 // Kør auto-sync for alle aktive turneringer med auto_sync slået til.
-// Kaldes af scheduleren hvert 4. minut — SKAL køres i tenant-kontekst
+// Kaldes af scheduleren hvert 2. minut — SKAL køres i tenant-kontekst
 // (runWithTenant) med dbLabel som matcher req.clubDbName-konventionen.
-async function runTournamentAutoSync(dbLabel) {
+async function runTournamentAutoSync(dbLabel, nu = new Date()) {
+    // Testturneringer slettes et døgn efter deres start (kampene følger med, CASCADE)
+    const tests = await query(
+        `SELECT id, source_tournament_id FROM tournaments WHERE source_tournament_id LIKE 'test-%'`);
+    for (const t of (Array.isArray(tests) ? tests : [])) {
+        if (testTurnering.udloebet(t.source_tournament_id, nu.getTime())) {
+            const kampe = await kampePaaBaner(t.id);
+            await query('DELETE FROM tournaments WHERE id = ?', [t.id]);
+            await rydBanerForSlettedeKampe(kampe, { clubDbName: dbLabel });
+            console.log(`  🗑 ${dbLabel}: testturnering ${t.id} slettet (et døgn gammel)`);
+        }
+    }
     const tournaments = await query(
         `SELECT id, source_tournament_id FROM tournaments
-         WHERE status = 'active' AND auto_sync = 1 AND source_tournament_id IS NOT NULL`
+         WHERE status = 'active' AND auto_sync = 1 AND source_tournament_id IS NOT NULL
+         ORDER BY id DESC`
     );
+    const { dato, time } = koebenhavnNu(nu);
+
+    // Demoen (nr. 91): højst DEMO_AUTO_SYNC_MAKS (de nyeste — fx efter en
+    // gendannet backup), og en turnering, ingen har set i et døgn, slås fra
+    const erDemo = demo.erDemoDb(dbLabel);
+    for (const [i, t] of tournaments.entries()) {
+        if (!erDemo) continue;
+        if (i >= demo.DEMO_AUTO_SYNC_MAKS || demoUset(t.id)) {
+            await query('UPDATE tournaments SET auto_sync = 0 WHERE id = ?', [t.id]);
+            console.log(`  ⏹ ${dbLabel}: demoens turnering ${t.id} — automatisk opdatering slået fra (${i >= demo.DEMO_AUTO_SYNC_MAKS ? 'over loftet' : 'ikke set i et døgn'})`);
+            t.fra = true;
+        }
+    }
 
     for (const t of tournaments) {
+        if (t.fra) continue;
         const key = tenantSyncKey(dbLabel, t.id);
         if (_syncingTournaments.has(key)) continue; // manuel opdatering i gang
+        const dageRaekker = await query(
+            `SELECT DISTINCT LEFT(planned_time, 10) AS d FROM tournament_matches
+             WHERE tournament_id = ? AND planned_time IS NOT NULL ORDER BY d`,
+            [t.id]
+        );
+        const dage = (Array.isArray(dageRaekker) ? dageRaekker : [])
+            .map(r => r && r.d).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d || ''));
+        const plan = autoPlan({ nu: nu.getTime(), dato, time, dage, tidligere: _autoSyncPlan.get(key),
+            test: testTurnering.erTest(t.source_tournament_id) });
+        const status = _autoSyncStatus.get(key);
+        if (!plan.koer) {
+            if (status || plan.pause !== 'venter') _autoSyncStatus.set(key, { ...(status || {}), pause: plan.pause, naeste: plan.naeste || null });
+            continue;
+        }
+        if (erDemo && demoSyncVent(t.id) > 0) continue; // lige hentet manuelt
+
         _syncingTournaments.add(key);
         try {
-            const res = await syncTournamentCore(t, { skipClubs: true });
+            const res = await syncTournamentCore(t, { skipClubs: true, idag: dato });
+            const naeste = plan.turneringsdag ? 0 : nu.getTime() + AUTO_UDEN_FOR_DAGE_MS;
+            _autoSyncPlan.set(key, { fejl: 0, naeste });
             _autoSyncStatus.set(key, {
                 at: Date.now(),
                 updated: res.updated,
                 added: res.added,
                 newCandidates: res.newCandidates.length,
-                error: null
+                error: null,
+                pause: plan.turneringsdag ? null : 'udenfor',
+                naeste: naeste || null
             });
             if (res.updated > 0 || res.added > 0 || res.newCandidates.length > 0) {
                 console.log(`  ↻ ${dbLabel}: turnering ${t.id} auto-opdateret — ${res.updated} opdateret, ${res.added} tilføjet, ${res.newCandidates.length} nye kandidater`);
             }
         } catch (e) {
-            _autoSyncStatus.set(key, { at: Date.now(), updated: 0, added: 0, newCandidates: 0, error: e.message || String(e) });
-            console.error(`❌ Auto-opdatering fejlede for turnering ${t.id} (${dbLabel}):`, e.message);
+            // Venter længere for hver fejl i træk (5, 10, 20, 30 min), så vi ikke
+            // bliver ved med at ramme TS, hvis den siger fra eller er nede
+            const fejl = ((_autoSyncPlan.get(key) || {}).fejl || 0) + 1;
+            const naeste = nu.getTime() + AUTO_FEJL_PAUSE_MIN[Math.min(fejl, AUTO_FEJL_PAUSE_MIN.length) - 1] * 60000;
+            _autoSyncPlan.set(key, { fejl, naeste });
+            _autoSyncStatus.set(key, { at: Date.now(), updated: 0, added: 0, newCandidates: 0, error: e.message || String(e), pause: 'fejl', naeste });
+            console.error(`❌ Auto-opdatering fejlede for turnering ${t.id} (${dbLabel}, fejl nr. ${fejl}):`, e.message);
         } finally {
             _syncingTournaments.delete(key);
         }
     }
+}
+
+// ---- Den automatiske opdaterings rytme ----
+//
+// Scheduleren kalder hvert 2. minut. På turneringens dage hentes der hver
+// gang (dagens kampe — resten genbruges, se fetchAndParseTournamentMatches),
+// andre dage højst hver halve time, aldrig om natten (22-7) og ikke når
+// turneringens sidste dag er ovre. Fejler TS, ventes der længere og længere.
+const AUTO_UDEN_FOR_DAGE_MS = 30 * 60 * 1000;
+const AUTO_FEJL_PAUSE_MIN = [5, 10, 20, 30];
+const AUTO_NAT_FRA = 22, AUTO_NAT_TIL = 7;
+const _autoSyncPlan = new Map(); // "tenant:id" -> { fejl, naeste }
+
+// Dato ("YYYY-MM-DD") og time (0-23) i Danmark
+function koebenhavnNu(nu = new Date()) {
+    const dato = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Copenhagen', year: 'numeric', month: '2-digit', day: '2-digit' }).format(nu);
+    const time = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Copenhagen', hour: '2-digit', hourCycle: 'h23' }).format(nu));
+    return { dato, time };
+}
+
+// Skal den automatiske opdatering køre nu? Ren funktion.
+// dage: turneringens datoer (fra TS' tidspunkter), tidligere: { fejl, naeste }.
+// → { koer: true, turneringsdag } eller { koer: false, pause: 'nat'|'slut'|'fejl'|'venter', naeste? }
+// test: en testturnering — den skåner ingen, så den holder ikke natpause.
+function autoPlan({ nu, dato, time, dage, tidligere, test = false }) {
+    if (!test && (time >= AUTO_NAT_FRA || time < AUTO_NAT_TIL)) return { koer: false, pause: 'nat' };
+    if (dage.length && dato > dage[dage.length - 1]) return { koer: false, pause: 'slut' };
+    if (tidligere && tidligere.naeste && nu < tidligere.naeste) {
+        return { koer: false, pause: tidligere.fejl ? 'fejl' : 'venter', naeste: tidligere.naeste };
+    }
+    return { koer: true, turneringsdag: dage.length === 0 || dage.includes(dato) };
+}
+
+// Swiss-rækker (draw med runde "?") hvor vi stadig har ventende kampe
+function travleSwissRaekker(rows) {
+    const travle = new Set();
+    for (const r of rows) {
+        if (r.status !== 'pending' || !r.source_match_id) continue;
+        if (rundeScopeOf(r.source_match_id).endsWith('#?')) travle.add(drawScopeOf(r.source_match_id));
+    }
+    return travle;
 }
 
 router.post('/:id/sync-import', authMiddleware, requirePage('tournament'), async (req, res, next) => {
@@ -664,6 +1038,10 @@ router.post('/:id/sync-import', authMiddleware, requirePage('tournament'), async
     const key = tenantSyncKey(req.clubDbName, id);
     if (_syncingTournaments.has(key)) {
         return res.status(409).json({ error: 'Opdatering kører allerede for denne turnering — vent til den er færdig.' });
+    }
+    const vent = demo.erDemo(req) ? demoSyncVent(id) : 0;
+    if (vent > 0) {
+        return res.status(429).json({ error: `Demoen henter højst hvert ${demo.DEMO_SYNC_PAUSE_MS / 60000}. minut fra tournamentsoftware — prøv igen om ${vent} sekunder.` });
     }
     _syncingTournaments.add(key);
     try {
@@ -694,7 +1072,7 @@ router.post('/:id/sync-import', authMiddleware, requirePage('tournament'), async
 });
 
 // PUT /api/tournaments/:id/auto-sync - Slå serverbaseret auto-opdatering til/fra (kræver auth)
-// Flaget gemmes i databasen, så schedulerens 4-minutters job kører uafhængigt
+// Flaget gemmes i databasen, så schedulerens 2-minutters job kører uafhængigt
 // af om admin-siden (eller browseren) er åben.
 router.put('/:id/auto-sync', authMiddleware, requirePage('tournament'), async (req, res, next) => {
     try {
@@ -709,15 +1087,24 @@ router.put('/:id/auto-sync', authMiddleware, requirePage('tournament'), async (r
         if (enabled && !tournament.source_tournament_id) {
             return res.status(400).json({ error: 'Denne turnering er ikke importeret fra Tournament Software.' });
         }
+        if (enabled && demo.erDemo(req)) {
+            const andre = await queryOne(
+                `SELECT COUNT(*) AS n FROM tournaments WHERE status = 'active' AND auto_sync = 1 AND id <> ?`, [id]);
+            if (andre && Number(andre.n) >= demo.DEMO_AUTO_SYNC_MAKS) {
+                return res.status(409).json({ error: `Demoen kan højst have ${demo.DEMO_AUTO_SYNC_MAKS} turneringer med automatisk opdatering. Slå den fra på en anden først.` });
+            }
+            _demoSidstSet.set(Number(id), Date.now());
+        }
 
         await query('UPDATE tournaments SET auto_sync = ? WHERE id = ?', [enabled ? 1 : 0, id]);
 
         // Kør første opdatering med det samme (fire-and-forget) så brugeren ikke
-        // skal vente op til 4 minutter på effekten. Tenant-konteksten følger med
+        // skal vente op til 2 minutter på effekten. Tenant-konteksten følger med
         // promise-kæden (AsyncLocalStorage).
         if (enabled) {
             const key = tenantSyncKey(req.clubDbName, tournament.id);
-            if (!_syncingTournaments.has(key)) {
+            // Demoen: ikke en hentning pr. til/fra-klik (nr. 91) — scheduleren tager den
+            if (!_syncingTournaments.has(key) && !(demo.erDemo(req) && demoSyncVent(tournament.id) > 0)) {
                 _syncingTournaments.add(key);
                 syncTournamentCore(tournament, { skipClubs: true })
                     .then(r => _autoSyncStatus.set(key, { at: Date.now(), updated: r.updated, added: r.added, newCandidates: r.newCandidates.length, error: null }))
@@ -727,6 +1114,29 @@ router.put('/:id/auto-sync', authMiddleware, requirePage('tournament'), async (r
         }
 
         res.json({ success: true, autoSync: enabled });
+    } catch (error) {
+        next(error);
+    }
+});
+
+// PUT /api/tournaments/:id/skjul - skjul (eller vis igen) flere kampe på én gang,
+// fx en hel række, der spilles i en anden hal kun i Tournament Software
+// (migration 059). Body: { ids: [kamp-id, ...], skjult: true|false }. Kun admin.
+// Kampe på en bane eller færdige kampe røres ikke ved skjul.
+router.put('/:id/skjul', authMiddleware, requirePage('tournament'), async (req, res, next) => {
+    try {
+        const ids = Array.isArray(req.body.ids)
+            ? [...new Set(req.body.ids.map(Number).filter(n => Number.isInteger(n) && n > 0))] : [];
+        if (!ids.length || ids.length > 1000) return res.status(400).json({ error: 'Ingen kampe valgt' });
+        const skjul = !!req.body.skjult;
+        const pladser = ids.map(() => '?').join(',');
+        const r = await query(
+            skjul
+                ? `UPDATE tournament_matches SET skjult = TRUE, naeste_bane = NULL, kaldt_op = NULL
+                    WHERE tournament_id = ? AND id IN (${pladser}) AND status = 'pending'`
+                : `UPDATE tournament_matches SET skjult = FALSE WHERE tournament_id = ? AND id IN (${pladser})`,
+            [req.params.id, ...ids]);
+        res.json({ success: true, antal: (r && r.affectedRows) || 0 });
     } catch (error) {
         next(error);
     }
@@ -742,13 +1152,38 @@ router.put('/:id/matches/:matchId', requireWriteAuthInClubMode, requirePage('tou
             label, doubles, matchOrder,
             side1Player1, side1Player2, side2Player1, side2Player2
         } = req.body;
+        // Kontrolcenterets felter (migration 059) — kun admin, aldrig en tablet
+        const enhed = turneringEnhed.erEnhed(req);
+        const naesteBane = enhed ? undefined : req.body.naesteBane;
+        const tsTastet = enhed ? undefined : req.body.tsTastet;
+        const kaldtOp = enhed ? undefined : req.body.kaldtOp;
+        const skjult = enhed ? undefined : req.body.skjult;
+        const stream = enhed ? undefined : req.body.stream;
+        if (naesteBane !== undefined && naesteBane !== null
+            && !(Number.isInteger(naesteBane) && naesteBane >= 1 && naesteBane <= 99)) {
+            return res.status(400).json({ error: 'Ugyldig bane' });
+        }
 
         const match = await queryOne(
-            'SELECT id, court_number, started_at FROM tournament_matches WHERE id = ? AND tournament_id = ?',
+            `SELECT id, court_number, status, started_at,
+                    side1_player1, side1_player2, side2_player1, side2_player2
+               FROM tournament_matches WHERE id = ? AND tournament_id = ?`,
             [matchId, id]
         );
         if (!match) {
             return res.status(404).json({ error: 'Kamp ikke fundet' });
+        }
+
+        // En tablet må kun ændre den kamp, der står 'active' på dens egen bane.
+        // En tablet, der stadig er bundet til en kamp, admin har byttet ud (eller
+        // tastet W.O.), skrev ellers den nye kamps resultat på den gamle. Svaret er
+        // 200 uden ændring — den uændrede tablet tager stille imod (nr. 105)
+        if (turneringEnhed.erEnhed(req)) {
+            const grund = await turneringEnhed.enhedMaaIkkeAendre(req, match, status);
+            if (grund) {
+                console.log(`Turneringskamp #${match.id}: enhedens ændring (${status || 'ingen status'}) ignoreret — ${grund}`);
+                return res.json({ success: true, uaendret: true });
+            }
         }
 
         const fields = [];
@@ -762,12 +1197,19 @@ router.put('/:id/matches/:matchId', requireWriteAuthInClubMode, requirePage('tou
                 && Number(courtNumber) !== Number(match.court_number)) {
                 const afvist = await baneTildeling.tjekOgRydBane(courtNumber, req);
                 if (afvist) return res.status(409).json(afvist);
+                // Står forrige kamps slutstilling stadig på banen, ryddes den, så
+                // den nye kamp starter fra 0-0 — som holdkampens tildeling (nr. 104)
+                const mangler = await baneTildeling.rydAfsluttetFoerTildeling(courtNumber, req, Number(matchId));
+                if (mangler) return res.status(409).json(mangler);
             }
-            // Frigør banen fra andre matches i samme turnering hvis den re-allokeres
+            // Frigør banen fra andre matches i samme turnering hvis den re-allokeres.
+            // started_at nulstilles: en kamp, der sættes på en bane igen, starter
+            // forfra — ellers genbrugte COALESCE nedenfor den gamle tid, og værnet
+            // mod en ældre stilling (resultatMelding.startetFoerTildeling) slog ikke til
             if (courtNumber !== null) {
                 await query(
                     `UPDATE tournament_matches
-                     SET court_number = NULL, status = 'pending'
+                     SET court_number = NULL, status = 'pending', started_at = NULL
                      WHERE tournament_id = ? AND court_number = ? AND id != ? AND status != 'finished'`,
                     [id, courtNumber, matchId]
                 );
@@ -780,13 +1222,27 @@ router.put('/:id/matches/:matchId', requireWriteAuthInClubMode, requirePage('tou
             if (status === 'active') {
                 // Starttid = tildelingen til banen (fallback). Ved afslutning
                 // erstattes den af banens rigtige starttid (foerste serv).
-                fields.push('started_at = COALESCE(started_at, CURRENT_TIMESTAMP)');
+                // En ny tildeling får altid en frisk tid — også en kamp, der står
+                // 'pending' med en gammel started_at fra før nr. 104 blev rettet.
+                // Kun når kampen allerede står 'active' på samme bane (admin gemmer
+                // bane-dialogen igen), beholdes tiden. Ellers satte en gammel tid
+                // værnet resultatMelding.startetFoerTildeling ud af spil.
+                const sammeTildeling = match.status === 'active'
+                    && (courtNumber === undefined || Number(courtNumber) === Number(match.court_number));
+                fields.push(sammeTildeling
+                    ? 'started_at = COALESCE(started_at, CURRENT_TIMESTAMP)'
+                    : 'started_at = CURRENT_TIMESTAMP');
             }
+            // Tilbage til afventer (tabletten eller admin frigiver kampen): næste
+            // tildeling får en frisk starttid (nr. 104)
+            if (status === 'pending') fields.push('started_at = NULL');
             // Naar en kamp markeres 'finished', stempler vi tidspunktet saa
             // admin-baneoversigtens "Seneste kamp" kan sortere paa tvaers af
             // match_history, tournament_matches og team_match_games — og saa
             // Kamphistorik kan vise varighed (finished_at - started_at).
-            if (status === 'finished') {
+            // En rettelse af en kamp, der allerede er færdig, flytter ikke dens
+            // tider — ellers blev varighed og rækkefølge forkerte (nr. 106)
+            if (status === 'finished' && match.status !== 'finished') {
                 fields.push('finished_at = CURRENT_TIMESTAMP');
                 const start = await banensStartTid(match.court_number, match.started_at);
                 if (start) { fields.push('started_at = ?'); values.push(start); }
@@ -801,13 +1257,70 @@ router.put('/:id/matches/:matchId', requireWriteAuthInClubMode, requirePage('tou
         if (side1Player2 !== undefined) { fields.push('side1_player2 = ?'); values.push(side1Player2 || null); }
         if (side2Player1 !== undefined) { fields.push('side2_player1 = ?'); values.push(side2Player1 || null); }
         if (side2Player2 !== undefined) { fields.push('side2_player2 = ?'); values.push(side2Player2 || null); }
+        if (tsTastet !== undefined) { fields.push('ts_tastet = ?'); values.push(tsTastet ? 1 : 0); }
+        if (kaldtOp !== undefined) fields.push(kaldtOp ? 'kaldt_op = CURRENT_TIMESTAMP' : 'kaldt_op = NULL');
+        if (stream !== undefined) { fields.push('stream = ?'); values.push(stream ? 1 : 0); }
+        // En skjult kamp afvikles ikke af appen: den står ikke i kø og er ikke kaldt op
+        if (skjult !== undefined) {
+            fields.push('skjult = ?'); values.push(skjult ? 1 : 0);
+            if (skjult) fields.push('naeste_bane = NULL', 'kaldt_op = NULL');
+        }
+
+        // Næste kamp i kø til en bane: kun en ventende kamp, og højst én pr. bane.
+        // Kommer kampen på en bane, eller bliver den færdig (fx W.O.), står den
+        // ikke længere i kø
+        if (naesteBane !== undefined) {
+            const venter = (status === undefined ? match.status : status) === 'pending'
+                && (courtNumber === undefined || courtNumber === null);
+            if (naesteBane !== null && !venter) {
+                return res.status(409).json({ error: 'Kun en kamp, der venter, kan sættes i kø til en bane.' });
+            }
+            fields.push('naeste_bane = ?'); values.push(naesteBane);
+        } else if ((courtNumber !== undefined && courtNumber !== null) || status === 'active' || status === 'finished') {
+            fields.push('naeste_bane = NULL');
+        }
 
         if (fields.length === 0) {
             return res.status(400).json({ error: 'Ingen felter at opdatere' });
         }
 
+        // Admins manuelle resultat fra Turnering-siden rydder banen (rydBane = banens
+        // nummer) — men kun, hvis kampen stadig står 'active' på netop den bane nu.
+        // Før ryddede admin selv banen bagefter ud fra sin egen kopi af listen, som
+        // kunne være forældet: så blev den kamp, der spilles der nu, ryddet (nr. 106)
+        const rydBane = req.body.rydBane;
+        const rydNu = status === 'finished' && rydBane !== undefined && rydBane !== null
+            && !turneringEnhed.erEnhed(req)
+            && match.status === 'active' && match.court_number != null
+            && Number(match.court_number) === Number(rydBane);
+
+        // Højst én kamp i kø pr. bane: en anden kamp i køen til banen må vente igen
+        if (naesteBane !== undefined && naesteBane !== null) {
+            await query('UPDATE tournament_matches SET naeste_bane = NULL WHERE naeste_bane = ? AND id != ?',
+                [naesteBane, matchId]);
+        }
+
         values.push(matchId);
         await query(`UPDATE tournament_matches SET ${fields.join(', ')} WHERE id = ?`, values);
+
+        if (rydNu) {
+            await rydBaneEfterResultat(match.court_number, req);
+            await saetNaesteKampPaa(match.court_number, req);
+        }
+        // I kø til en ledig bane: kampen kommer på med det samme
+        if (naesteBane !== undefined && naesteBane !== null) {
+            await saetNaesteKampPaa(naesteBane, req);
+            publishGameStateChange(req, naesteBane, 'assignment');
+        }
+        // Streamen slået fra, mens kampen spilles: det sendte slettes på YouTube,
+        // som når en delkamp stoppes — ingen halve kampe (migration 056)
+        if (stream === false && match.status === 'active' && match.court_number != null) {
+            try {
+                await query(`UPDATE court_streams SET yt_slet = 1
+                              WHERE court_number = ? AND yt_broadcast_id IS NOT NULL AND yt_delkamp = ?`,
+                    [match.court_number, -Number(matchId)]);
+            } catch (e) { /* livestream-tabellerne mangler */ }
+        }
 
         // Poke SSE-lyttere for beroerte baner — baade den kampen kom fra
         // (frigivelse/flytning) og den den lander paa
@@ -825,7 +1338,7 @@ router.put('/:id/matches/:matchId', requireWriteAuthInClubMode, requirePage('tou
             await baneTildeling.fjernPlannerTildeling(courtNumber);
         }
 
-        res.json({ success: true });
+        res.json({ success: true, ...(rydBane !== undefined && rydBane !== null ? { ryddet: rydNu } : {}) });
     } catch (error) {
         next(error);
     }
@@ -880,12 +1393,25 @@ router.delete('/:id/matches/:matchId', authMiddleware, requirePage('tournament')
     }
 });
 
-// DELETE /api/tournaments/:id - Slet turnering (kræver auth, cascade fjerner matches)
+// Turneringens kampe, der står (eller stod) på en bane — hentes før sletningen
+async function kampePaaBaner(tournamentId) {
+    const r = await query(
+        `SELECT court_number, status, side1_player1 AS p1, side1_player2 AS p2,
+                side2_player1 AS p3, side2_player2 AS p4
+           FROM tournament_matches WHERE tournament_id = ? AND court_number IS NOT NULL`,
+        [tournamentId]);
+    return Array.isArray(r) ? r : [];
+}
+
+// DELETE /api/tournaments/:id - Slet turnering (kræver auth, cascade fjerner matches).
+// Banerne med turneringens kampe ryddes, så navnene ikke bliver stående
 router.delete('/:id', authMiddleware, requirePage('tournament'), async (req, res, next) => {
     try {
         const { id } = req.params;
+        const kampe = await kampePaaBaner(id);
         await query('DELETE FROM tournaments WHERE id = ?', [id]);
-        res.json({ success: true });
+        const ryddet = await rydBanerForSlettedeKampe(kampe, req);
+        res.json({ success: true, ryddet });
     } catch (error) {
         next(error);
     }
@@ -895,7 +1421,18 @@ module.exports = router;
 // Eksportér auto-sync-kørslen til scheduleren (routeren er en funktion,
 // så app.use(...) virker stadig — samme mønster som importTournament.js).
 module.exports.runTournamentAutoSync = runTournamentAutoSync;
+module.exports._demo = { sidstSet: _demoSidstSet, sidstHentet: _demoSidstHentet, demoSyncVent };
 // Rene hjælpere til unit-tests (tests/unit/pakke-k.test.js)
 module.exports.parSyncKampe = parSyncKampe;
 module.exports.rundeScopeOf = rundeScopeOf;
 module.exports.computeFillOnlyChanges = computeFillOnlyChanges;
+module.exports.navneForenelige = navneForenelige;
+module.exports.sideOmbyttet = sideOmbyttet;
+module.exports.tsResultat = tsResultat;
+module.exports.nyKampRaekke = nyKampRaekke;
+module.exports.syncTournamentCore = syncTournamentCore;
+module.exports._spillesteder = { rensSpillesteder, laesSpillesteder };
+module.exports.autoPlan = autoPlan;
+module.exports.koebenhavnNu = koebenhavnNu;
+module.exports.travleSwissRaekker = travleSwissRaekker;
+module.exports._program = { programKamp, cache: _programCache };

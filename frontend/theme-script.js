@@ -61,6 +61,16 @@ const THEME_PRESETS = {
         colorBgDark: '#111827',
         colorBgContainer: '#1f2937',
         colorBgCard: '#374151'
+    },
+    marine: {
+        // Marineblå og hvid (fx Hillerød, logo #00056b på hvid). Sidebaggrunden er næsten
+        // sort-blå, så de blå flader og de hvide 3 %-kort på forsiden kan skelnes
+        name: 'Marine',
+        colorPrimary: '#3b4ee0',
+        colorAccent: '#ffffff',
+        colorBgDark: '#00021c',
+        colorBgContainer: '#0a1280',
+        colorBgCard: '#000114'
     }
 };
 

@@ -6,7 +6,7 @@ const path = require('path');
 require('dotenv').config();
 
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
-const { startMidnightReset, startExpirationCheck, startInactivityCheck, startTournamentAutoSync, startHoldkampWatch, startHoldkampAutoAfslut, startPlannerVindueLuk, startUgentligBackup, startSkaermLogOprydning, startUrPauser } = require('./scheduler');
+const { startMidnightReset, startExpirationCheck, startInactivityCheck, startTournamentAutoSync, startHoldkampWatch, startHoldkampAutoAfslut, startPlannerVindueLuk, startUgentligBackup, startSkaermLogOprydning, startSlettetOprydning, startUrPauser, startYoutubeVagt, startYoutubeSynlighed } = require('./scheduler');
 const opstart = require('./config/opstart');
 
 const app = express();
@@ -33,6 +33,11 @@ app.use(express.urlencoded({ extended: true }));
 
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 app.use(express.static(path.join(__dirname, '..', 'frontend')));
+
+// Offentlig helbredsadresse til overvågning udefra (nr. 53): 200/503 uden
+// detaljer, 5 s cache. Før klub-opslaget, så den virker på alle subdomæner og
+// ikke koster et opslag i master-databasen pr. kald.
+app.get('/api/health', require('./config/offentligHelbred').rute);
 
 // Tenant middleware kører på alle requests og sætter req.accessMode
 app.use(require('./middleware/tenant'));
@@ -83,9 +88,12 @@ app.get('/t/:token', async (req, res, next) => {
     try {
         const { query, queryOne } = require('./config/database');
         const { adgangslinkSession } = require('./middleware/adgangslinkSession');
+        const { matchSessionFrisk } = require('./routes/matchSessionTokens');
 
+        // En udløbet QR-session (nr. 16) giver ikke en ny session
         const deviceToken = await queryOne(
-            'SELECT id, name, destination, locked, token_type, consumed_at, show_qr_on_tv FROM device_tokens WHERE token = ? AND is_active = 1',
+            `SELECT id, name, destination, locked, token_type, consumed_at, show_qr_on_tv FROM device_tokens
+              WHERE token = ? AND is_active = 1 AND (token_type <> 'match_session' OR ${matchSessionFrisk()})`,
             [req.params.token]
         );
 
@@ -129,6 +137,8 @@ app.use('/api/game-states', require('./routes/gameStates'));
 app.use('/api/match-history', require('./routes/matchHistory'));
 app.use('/api/sponsors', require('./routes/sponsors'));
 app.use('/api/team-matches', require('./routes/teamMatches'));
+// Livescore til badmintonplayer.dk for holdkampe (opsætning + afsendelse)
+app.use('/api/bp-livescore', require('./routes/bpLivescore'));
 app.use('/api/tournaments', require('./routes/tournaments'));
 app.use('/api/import', require('./routes/importHoldkamp'));
 app.use('/api/import/tournament', require('./routes/importTournament'));
@@ -182,6 +192,11 @@ async function startOp() {
             const m = await runMigrationsForAllDatabases();
             if (m.medFejl) console.error(`✗ ${m.medFejl} database(r) har migrationer, der fejlede — se Serverens helbred i super-admin`);
 
+            // Kan de krypterede hemmeligheder læses med den nuværende JWT_SECRET?
+            // (nr. 21c) Logger og viser det i super-admin; vælter aldrig opstarten.
+            await require('./config/noeglekontrol').kontroller()
+                .catch(e => console.error('✗ Kontrollen af krypteringsnøglen fejlede:', e.message));
+
             // Jobbene startes kun én gang, også hvis et forsøg mere bliver nødvendigt
             if (!jobStartet) {
                 jobStartet = true;
@@ -194,7 +209,10 @@ async function startOp() {
                 startPlannerVindueLuk();
                 startUgentligBackup();
                 startSkaermLogOprydning();
+                startSlettetOprydning();
                 startUrPauser();
+                startYoutubeVagt();
+                startYoutubeSynlighed();
             }
 
             opstart.nuKlar();
@@ -216,27 +234,22 @@ const server = app.listen(PORT, '0.0.0.0', () => {
     startOp();
 });
 
-const gracefulShutdown = async (signal) => {
-    console.log(`${signal} signal received: starting graceful shutdown`);
-    server.close(async () => {
-        console.log('✓ HTTP server closed');
+// Nedlukning ved deploy/genstart (nr. 54, config/nedlukning.js): de åbne
+// live-strømme lukkes aktivt, så processen er ude på få sekunder i stedet for
+// at vente på Dockers SIGKILL efter 10 s
+const gracefulShutdown = require('./config/nedlukning').lavNedlukning({
+    server,
+    oprydning: [
         // Dagens YouTube-forbrug gemmes ellers først et par sekunder efter sidste kald
-        await require('./config/youtubeKvote').gem().catch(() => {});
-        try {
-            const { closeAll } = require('./config/tenantPools');
-            await closeAll();
-            console.log('✓ Database pools lukket');
-        } catch (error) {
-            console.error('✗ Fejl ved lukning af database pools:', error);
+        () => require('./config/youtubeKvote').gem(),
+        async () => {
+            await require('./config/tenantPools').closeAll();
+            await require('./config/masterDatabase').pool.end();
+            await require('./config/footballDatabase').pool.end();
+            console.log('✓ Database-puljerne er lukket');
         }
-        console.log('✓ Graceful shutdown complete');
-        process.exit(0);
-    });
-    setTimeout(() => {
-        console.error('✗ Graceful shutdown timeout, forcing exit');
-        process.exit(1);
-    }, 10000);
-};
+    ]
+});
 
 process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
 process.on('SIGINT',  () => gracefulShutdown('SIGINT'));

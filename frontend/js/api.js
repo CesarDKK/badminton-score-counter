@@ -417,10 +417,12 @@ class BadmintonAPI {
      * Kun én tæller ad gangen pr. bane: livstegn ('ping') eller "Overtag tællingen"
      * ('overtag'). Svar: { ejer, ledig, taeller: {navn, sekSidenLyd, aktiv} | null, overtagetFraDig }
      */
-    async taeller(courtId, taellerId, taellerNavn, handling = 'ping') {
+    async taeller(courtId, taellerId, taellerNavn, handling = 'ping', batteri = null) {
+        const body = { taellerId, taellerNavn, handling };
+        if (batteri) body.batteri = batteri;
         return this.request(`/game-states/${courtId}/taeller`, {
             method: 'POST',
-            body: JSON.stringify({ taellerId, taellerNavn, handling }),
+            body: JSON.stringify(body),
             timeout: 8000
         }, 1);
     }
@@ -513,7 +515,7 @@ class BadmintonAPI {
      * @returns {Promise<Array>} - Array of match objects
      */
     async getAllMatchHistory(limit = 30, offset = 0) {
-        return this.request(`/match-history/all?limit=${limit}&offset=${offset}`, { requiresAuth: false });
+        return this.request(`/match-history/all?limit=${limit}&offset=${offset}`);
     }
 
     /**
@@ -775,7 +777,8 @@ class BadmintonAPI {
      * @returns {Promise<Array>} - Array of player objects
      */
     async getPlayers() {
-        return this.request('/player-info', { requiresAuth: false });
+        // Kræver admin (nr. 13) — sender admin-tokenet
+        return this.request('/player-info');
     }
 
     /**
@@ -784,7 +787,16 @@ class BadmintonAPI {
      * @returns {Promise<object>} - Player object
      */
     async getPlayer(playerId) {
-        return this.request(`/player-info/${playerId}`, { requiresAuth: false });
+        return this.request(`/player-info/${playerId}`);
+    }
+
+    /**
+     * Navneforslag (højst 10) til admins spillerfelter — kræver admin (nr. 13)
+     * @param {string} q - det skrevne
+     * @returns {Promise<Array>}
+     */
+    async searchPlayers(q) {
+        return this.request(`/player-info/search?q=${encodeURIComponent(q)}`, {}, 1);
     }
 
     /**
@@ -854,6 +866,34 @@ class BadmintonAPI {
         return this.request('/team-matches/active');
     }
 
+    /** Livescore til badmintonplayer.dk for en holdkamp (admin) */
+    async getBpLivescore(teamMatchId) {
+        return this.request(`/bp-livescore/${teamMatchId}`);
+    }
+
+    /** Slå livescore til ({ til: true, kode }) eller fra ({ til: false }) — henter holdkampen hos badmintonplayer */
+    async setBpLivescore(teamMatchId, body) {
+        return this.request(`/bp-livescore/${teamMatchId}`, {
+            method: 'PUT',
+            body: JSON.stringify(body),
+            timeout: 25000
+        }, 1);
+    }
+
+    /** Hvad "Overfør resultater" vil skrive som kladde på badmintonplayer.dk */
+    async getBpKladde(teamMatchId) {
+        return this.request(`/bp-livescore/${teamMatchId}/kladde`, { timeout: 25000 }, 1);
+    }
+
+    /** Gem de valgte delkampes resultater som kladde på badmintonplayer.dk (forsøges kun én gang) */
+    async gemBpKladde(teamMatchId, gameIds) {
+        return this.request(`/bp-livescore/${teamMatchId}/kladde`, {
+            method: 'POST',
+            body: JSON.stringify({ gameIds }),
+            timeout: 60000
+        }, 1);
+    }
+
     /** Get ALL active team matches with games */
     async getActiveTeamMatches() {
         return this.request('/team-matches/active-all');
@@ -873,7 +913,7 @@ class BadmintonAPI {
 
     /** Get all finished team matches with games */
     async getTeamMatchHistory() {
-        return this.request('/team-matches/history');
+        return this.request('/team-matches/history?limit=200');
     }
 
     /** Create a new team match */
@@ -928,16 +968,31 @@ class BadmintonAPI {
         return this.request('/tournaments/active');
     }
 
+    /** Programmet til telefonerne: aktive turneringers kampe + spillernes klub (oversigtens faner) */
+    async getTurneringsprogram() {
+        return this.request('/tournaments/program', { timeout: 15000 }, 2);
+    }
+
+    /**
+     * Turneringskampen, der spilles på banen, i samme form som
+     * getActiveTournaments() (en liste med højst én turnering med én kamp).
+     * Tabletten bruger den i stedet for at hente alle turneringens kampe.
+     */
+    async getTournamentForCourt(courtNumber) {
+        const svar = await this.request(`/tournaments/court/${encodeURIComponent(courtNumber)}`);
+        return svar && svar.tournament ? [svar.tournament] : [];
+    }
+
     /** Get tournament history (finished) */
     async getTournamentHistory() {
-        return this.request('/tournaments/history');
+        return this.request('/tournaments/history?limit=200');
     }
 
     /** Importér en turnering med alle kampe i ét kald — alt eller intet (nr. 75/81). */
-    async importTournament(name, sourceTournamentId, matches) {
+    async importTournament(name, sourceTournamentId, matches, sourceLocations = null) {
         return this.request('/tournaments/import', {
             method: 'POST',
-            body: JSON.stringify({ name, sourceTournamentId, matches }),
+            body: JSON.stringify({ name, sourceTournamentId, matches, sourceLocations }),
             timeout: 60000 // mange kampe i én transaktion
         });
     }
@@ -982,6 +1037,14 @@ class BadmintonAPI {
         return this.request(`/tournaments/${tournamentId}/matches/${matchId}`, {
             method: 'PUT',
             body: JSON.stringify(updates)
+        });
+    }
+
+    /** Skjul (eller vis igen) kampe, der ikke afvikles af appen (fx i en anden hal) */
+    async skjulTurneringskampe(tournamentId, ids, skjult) {
+        return this.request(`/tournaments/${tournamentId}/skjul`, {
+            method: 'PUT',
+            body: JSON.stringify({ ids, skjult: !!skjult })
         });
     }
 
@@ -1036,6 +1099,14 @@ class BadmintonAPI {
         });
     }
 
+    /** Preview af en testturnering (laves af serveren, se backend/config/testTurnering.js) */
+    async previewTestTournament(startOmMin, stor) {
+        return this.request('/import/tournament/preview', {
+            method: 'POST',
+            body: JSON.stringify({ test: { startOmMin, stor: !!stor } })
+        });
+    }
+
     // ==================== Club Admin Auth ====================
 
     async loginAsClubAdmin(username, password) {
@@ -1081,6 +1152,11 @@ class BadmintonAPI {
 
     async getScreens() {
         return this.request('/screens');
+    }
+
+    // Klubbens tablets' batteri (kun faste bane-adgangslinks) — baneoversigten og Adgangslinks
+    async getTabletBatterier() {
+        return this.request('/screens/batterier', { timeout: 8000 }, 1);
     }
 
     async getScreenEvents(dage = 30) {
@@ -1164,6 +1240,22 @@ class BadmintonAPI {
         return this.request(`/livestream/kamera/${encodeURIComponent(tokenId)}`, {
             method: 'PUT',
             body: JSON.stringify({ bane })
+        });
+    }
+
+    // Hvilket af TV-PC'ens kameraer der sender (by-id-link) — null: PC'en vælger selv
+    async setLivestreamPcKamera(tokenId, enhed) {
+        return this.request(`/livestream/kamera/${encodeURIComponent(tokenId)}`, {
+            method: 'PUT',
+            body: JSON.stringify({ enhed })
+        });
+    }
+
+    // Netværkskameraet ved TV-PC'en: { vaert, bruger, kode? } — null: USB-kameraet igen
+    async setLivestreamNetKamera(tokenId, net) {
+        return this.request(`/livestream/kamera/${encodeURIComponent(tokenId)}`, {
+            method: 'PUT',
+            body: JSON.stringify({ net })
         });
     }
 

@@ -13,6 +13,7 @@ const PAGE_OPTIONS = [
     { key: 'settings',   label: 'Indstillinger' },
     { key: 'sponsors',   label: 'Sponsorer' },
     { key: 'devicetokens', label: 'Adgangslinks' },
+    { key: 'livestream', label: 'Livestream' },
     { key: 'planner',    label: 'Badmintonplanner' }
 ];
 
@@ -141,6 +142,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // Serverens helbred (Hetzner)
     document.getElementById('helbredPeriode').addEventListener('change', loadHelbred);
     document.getElementById('helbredOpdaterBtn').addEventListener('click', loadHelbred);
+    document.getElementById('helbredDiskKopierBtn').addEventListener('click', kopierDiskforbrug);
     document.getElementById('helbredGemBtn').addEventListener('click', gemHetzner);
     document.getElementById('helbredFjernBtn').addEventListener('click', fjernHetzner);
     document.getElementById('helbredVaelgBtn').addEventListener('click', vaelgHetznerServer);
@@ -1988,6 +1990,8 @@ function renderHelbred(d) {
     }
     renderHelbredGrafer();
     renderHelbredTabel();
+    renderHelbredDisk(d.lokal && d.lokal.diskforbrug);
+    renderHelbredOpdatering(d.lokal && d.lokal.serveropdatering);
 
     const disk = d.lokal && d.lokal.disk;
     const dele = [];
@@ -2078,12 +2082,24 @@ function renderHelbredFliser(d) {
         fliser.push(shFlise('Fuld backup', 'Ukendt',
             'Ingen status fra backup-tjenesten endnu — den skriver efter sin næste kørsel (kræver den nye docker-compose)'));
     }
+    // Databasens forbindelser (nr. 55): åbne i alt mod MySQL's loft, og puljerne
+    const db = l.database;
+    if (db && db.maks) {
+        fliser.push(shFlise('Databaseforbindelser', `${shTal(db.aabne)} åbne`,
+            `af højst ${shTal(db.maks)} (${shTal(db.andel * 100)} %)<br>${shTal(db.klubPuljer)} ${db.klubPuljer === 1 ? 'klubpulje' : 'klubpuljer'} (op til ${shTal(db.puljeStoerrelse)} hver) + master og football`,
+            db.andel, db.niveau || '', escapeHtml(db.besked || '')));
+    }
     // Backend-processen: hvornår den startede, om opstarten lykkedes første gang,
     // og databaser, hvor en migration fejlede (så mangler de kolonner/tabeller)
     const be = l.backend;
     if (be) {
         const m = be.migrationer || { medFejl: 0, databaser: [], antal: 0 };
         const info = [`startet ${escapeHtml(formatDate(be.startet))}`];
+        // Den deployede version (nr. 54, 110): commit og tidspunkt for seneste
+        // deploy (deploy.sh). Backenden kan være startet før — den genstartes kun,
+        // når dens image er ændret
+        const v = l.version;
+        if (v) info.push(`version ${escapeHtml(v.sha)}${v.deployet ? ` · deployet ${escapeHtml(formatDate(v.deployet))}` : ''}`);
         if (be.klarEfterSek !== null) info.push(`klar efter ${shTal(be.klarEfterSek)} s${be.forsoeg > 1 ? ` (${be.forsoeg} forsøg — databasen var længe om at svare)` : ''}`);
         if (!be.klar) info.push(`Opstarten er ikke færdig (${be.forsoeg} forsøg)${be.fejl ? `: ${escapeHtml(be.fejl)}` : ''} — ingen baggrundsjob kører endnu`);
         if (m.medFejl) {
@@ -2094,6 +2110,20 @@ function renderHelbredFliser(d) {
         const niveau = !be.klar ? 'kritisk' : m.medFejl ? 'kritisk' : '';
         fliser.push(shFlise('Backend', `kørt i ${shVarighed(be.koertSek)}`, info.join('<br>'), null, niveau,
             !be.klar ? 'Opstarten er ikke færdig' : `${m.medFejl} ${m.medFejl === 1 ? 'database' : 'databaser'} med migrationsfejl`));
+    }
+    // Krypteringsnøglen (nr. 21c): kan de gemte hemmeligheder læses med den
+    // nuværende JWT_SECRET? Kun vist, når der er noget at sige.
+    const nk = l.noegler;
+    if (nk && nk.tjekket && (nk.ulaeselige.length || nk.fejl.length)) {
+        const info = nk.ulaeselige.map(h => escapeHtml(h));
+        if (nk.ulaeselige.length) {
+            info.push('JWT_SECRET i .env er sandsynligvis skiftet. Læg den gamle .env på plads og genstart, eller indtast/forbind dem igen.');
+        }
+        info.push(...nk.fejl.map(f => `Kunne ikke tjekkes: ${escapeHtml(f)}`));
+        fliser.push(shFlise('Krypteringsnøgle',
+            nk.ulaeselige.length ? `${shTal(nk.ulaeselige.length)} ulæselig${nk.ulaeselige.length === 1 ? '' : 'e'}` : 'Ikke tjekket helt',
+            info.join('<br>'), null, nk.ulaeselige.length ? 'kritisk' : 'advarsel',
+            nk.ulaeselige.length ? 'Gemte hemmeligheder kan ikke læses' : 'Kontrollen kunne ikke læse alt'));
     }
     if (s || l.oppetidSek) {
         const navn = s ? `${escapeHtml(s.navn)} <small>${escapeHtml(s.type)}</small>` : 'Serveren';
@@ -2270,6 +2300,146 @@ function renderHelbredTabel() {
     }));
     document.getElementById('helbredTabelIndhold').innerHTML =
         `<table class="sh-tabel"><thead><tr><th>Måling</th><th>Seneste</th><th>Gennemsnit</th><th>Højeste</th></tr></thead><tbody>${raekker.join('')}</tbody></table>`;
+}
+
+// Hvad fylder disken? deploy.sh måler det efter hvert deploy (scripts/diskforbrug.sh)
+// — kun tal; navne og forklaringer står her. null = målingen fejlede.
+function diskPoster(df) {
+    const dk = df.docker || {}, my = df.mysql || {}, bu = df.backup || {}, sy = df.system || {};
+    const databasen = my.total != null && my.binlogs != null ? Math.max(0, my.total - my.binlogs) : my.total;
+    const binlogNote = my.binlogDage != null
+        ? `MySQL's ændringslog — slettes efter ${shTal(my.binlogDage)} ${my.binlogDage === 1 ? 'dag' : 'dage'}`
+        : my.binlogs === 0 ? 'MySQL\'s ændringslog — slået fra' : 'MySQL\'s ændringslog';
+    const data = [
+        { navn: 'Databasen (MySQL)', bytes: databasen, note: 'alle klubbers databaser' },
+        { navn: 'Binlogs', bytes: my.binlogs, note: binlogNote },
+        { navn: 'Fuld backup: databasedumps', bytes: bu.db, note: bu.antal != null ? `${shTal(bu.antal)} gemt` : '' },
+        { navn: 'Fuld backup: billedarkiver', bytes: bu.billeder, note: 'et arkiv af alle billeder pr. backup' },
+        { navn: 'Uploadede billeder', bytes: df.uploads, note: 'logoer og sponsorbilleder' },
+        { navn: 'Klubbernes backups og TV-fejllogs', bytes: df.klubBackups, note: '' },
+        { navn: 'Statistikkens cache', bytes: df.statistik, note: '' }
+    ];
+    const top = [
+        { navn: 'Docker-images', bytes: dk.images, fri: dk.imagesFri, note: 'programmerne (backend, MySQL, nginx …)' },
+        { navn: 'Dockers byggecache', bytes: dk.cache, fri: dk.cacheFri, note: 'rester fra byggerierne ved deploy' },
+        { navn: 'Containernes egne filer', bytes: dk.containere, note: 'skrevet inde i containerne, uden for data' },
+        { navn: 'Appens data (volumes)', bytes: dk.volumes, note: 'fordelt herunder', under: data },
+        { navn: 'Systemets log (journald)', bytes: sy.journal, note: '' },
+        { navn: 'Pakkecache (apt)', bytes: sy.apt, note: '' }
+    ];
+    const brugt = df.disk && df.disk.brugt;
+    if (brugt != null) {
+        const kendt = top.reduce((s, p) => s + (p.bytes || 0), 0);
+        top.push({ navn: 'Resten: Linux og programmer', bytes: Math.max(0, brugt - kendt), note: 'beregnet — det brugte minus posterne ovenfor (ca.)' });
+    }
+    const stoerst = (a, b) => (b.bytes || 0) - (a.bytes || 0);
+    data.sort(stoerst);
+    return top.sort(stoerst);
+}
+
+function renderHelbredDisk(df) {
+    const boks = document.getElementById('helbredDisk');
+    boks.style.display = df ? '' : 'none';
+    if (!df) return;
+    const disk = df.disk || {};
+    document.getElementById('helbredDiskResume').textContent = 'Hvad fylder disken?'
+        + (disk.brugt != null && disk.total ? ` — ${shBytes(disk.brugt)} brugt af ${shBytes(disk.total)}` : '')
+        + (df.tid ? ` · målt ved deploy ${formatDate(df.tid)}` : '');
+    const helhed = disk.brugt || 0;
+    const raekke = (p, under) => {
+        const bar = helhed && p.bytes != null
+            ? `<div class="sh-bar sh-disk-bar" role="presentation"><div class="sh-bar-fyld" style="width:${Math.min(100, p.bytes / helhed * 100).toFixed(1)}%"></div></div>` : '';
+        const note = p.bytes == null ? 'kunne ikke måles' : p.note;
+        return `<tr${under ? ' class="sh-disk-under"' : ''}><td>${escapeHtml(p.navn)}${note ? `<small>${escapeHtml(note)}</small>` : ''}</td>`
+            + `<td>${shBytes(p.bytes)}${bar}</td><td>${p.fri ? shBytes(p.fri) : ''}</td></tr>`;
+    };
+    const raekker = diskPoster(df).flatMap(p => [raekke(p, false), ...(p.under || []).map(u => raekke(u, true))]);
+    document.getElementById('helbredDiskIndhold').innerHTML =
+        `<table class="sh-tabel sh-disk-tabel"><thead><tr><th>Hvad</th><th>Fylder</th><th>Kan frigøres</th></tr></thead><tbody>${raekker.join('')}</tbody></table>`;
+}
+
+// Som tekst, så tallene kan sendes videre uden at skrive dem af
+function diskforbrugTekst(df) {
+    const disk = df.disk || {};
+    const linjer = [`Diskforbrug${df.tid ? ` målt ${formatDate(df.tid)}` : ''}: ${shBytes(disk.brugt)} brugt af ${shBytes(disk.total)} (${shBytes(disk.ledig)} fri)`];
+    const linje = (p, ind) => `${ind}${p.navn}: ${shBytes(p.bytes)}${p.fri ? ` (kan frigøres: ${shBytes(p.fri)})` : ''}`
+        + `${p.bytes == null ? ' — kunne ikke måles' : p.note ? ` — ${p.note}` : ''}`;
+    diskPoster(df).forEach(p => {
+        linjer.push(linje(p, '- '));
+        (p.under || []).forEach(u => linjer.push(linje(u, '    - ')));
+    });
+    return linjer.join('\n');
+}
+
+// Seneste serveropdatering: ./opdater-server.sh skriver opsummeringen i
+// deploy-info/ til sidst (også når et trin fejlede). Over 60 dage gammel,
+// fejlet eller genstart mangler → mærke i overskriften, så det ses foldet.
+const OPDATERING_GAMMEL_DAGE = 60;
+const GENSTART_TEKST = {
+    nej: 'genstart ikke nødvendig',
+    noedvendig: 'genstart nødvendig',
+    udfoert: 'genstartet bagefter',
+    udskudt: 'genstart mangler'
+};
+
+function serveropdateringMaerker(o, nu = Date.now()) {
+    const maerker = [];
+    if (!o.ok) maerker.push({ niveau: 'kritisk', tekst: 'Stoppede med en fejl' });
+    if (o.genstart === 'udskudt' || o.genstart === 'noedvendig') maerker.push({ niveau: 'advarsel', tekst: 'Genstart mangler' });
+    const t = Date.parse(o.start || '');
+    if (Number.isFinite(t) && nu - t > OPDATERING_GAMMEL_DAGE * 86400000) {
+        maerker.push({ niveau: 'advarsel', tekst: `Over ${OPDATERING_GAMMEL_DAGE} dage siden` });
+    }
+    return maerker;
+}
+
+function renderHelbredOpdatering(o) {
+    const resume = document.getElementById('helbredOpdateringResume');
+    const indhold = document.getElementById('helbredOpdateringIndhold');
+    if (!o) {
+        resume.textContent = 'Seneste serveropdatering — ikke kørt endnu';
+        indhold.innerHTML = '<p class="sh-opdatering-linje"><small>Opdatér Linux, Docker og base-images ved at køre '
+            + '<code>./opdater-server.sh</code> på serveren (i appens mappe). Opsummeringen kommer så her.</small></p>';
+        return;
+    }
+    const t = Date.parse(o.start || '');
+    const dage = Number.isFinite(t) ? Math.floor((Date.now() - t) / 86400000) : null;
+    const siden = dage == null ? '' : dage === 0 ? ' (i dag)' : dage === 1 ? ' (i går)' : ` (for ${dage} dage siden)`;
+    resume.innerHTML = `Seneste serveropdatering — ${o.start ? escapeHtml(formatDate(o.start)) : 'ukendt tidspunkt'}${siden}`
+        + serveropdateringMaerker(o).map(m => ` <span class="sh-maerke sh-maerke--${m.niveau} sh-opdatering-maerke">${ikonAdvarsel()} ${escapeHtml(m.tekst)}</span>`).join('');
+
+    const dele = [o.ok ? '✓ Gik godt' : `Stoppede under "${o.fase || 'ukendt trin'}"`];
+    if (o.opdateret != null) {
+        dele.push(`${shTal(o.opdateret)} pakker opdateret` + (o.nye ? `, ${shTal(o.nye)} nye` : '') + (o.fjernet ? `, ${shTal(o.fjernet)} fjernet` : ''));
+    }
+    if (o.genstart) dele.push(GENSTART_TEKST[o.genstart]);
+    const genstartHjaelp = o.genstart === 'udskudt' || o.genstart === 'noedvendig'
+        ? '<p class="sh-opdatering-linje"><small>Genstart serveren, når der ikke er kampe: <code>reboot</code> — appen starter selv igen efter 1-2 minutter.</small></p>' : '';
+    indhold.innerHTML = `<p class="sh-opdatering-linje"><strong>${escapeHtml(dele.join(' · '))}</strong></p>${genstartHjaelp}`
+        + (o.tekst ? '<pre class="sh-opdatering-tekst"></pre><button type="button" class="btn-secondary sh-disk-kopier" id="helbredOpdateringKopierBtn">Kopiér som tekst</button>' : '');
+    if (o.tekst) {
+        // Ren tekst — aldrig HTML
+        indhold.querySelector('.sh-opdatering-tekst').textContent = o.tekst;
+        document.getElementById('helbredOpdateringKopierBtn').addEventListener('click', async () => {
+            try {
+                await navigator.clipboard.writeText(o.tekst);
+                notify('Opsummeringen er kopieret', 'success');
+            } catch {
+                notify('Kunne ikke kopiere — tag et skærmbillede i stedet', 'error');
+            }
+        });
+    }
+}
+
+async function kopierDiskforbrug() {
+    const df = helbredData && helbredData.lokal && helbredData.lokal.diskforbrug;
+    if (!df) return;
+    try {
+        await navigator.clipboard.writeText(diskforbrugTekst(df));
+        notify('Diskforbruget er kopieret', 'success');
+    } catch {
+        notify('Kunne ikke kopiere — tag et skærmbillede i stedet', 'error');
+    }
 }
 
 async function gemHetzner() {

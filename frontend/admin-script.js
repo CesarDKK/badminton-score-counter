@@ -1,5 +1,74 @@
 ﻿// Admin JavaScript
 const api = window.BadmintonAPI;
+
+// ── Pollerne: pause i en skjult fane og "Ingen forbindelse" (nr. 49) ──
+// Én fælles mekanisme for alle admins pollere (baneoversigt, holdkamp, kø,
+// turnering, skærmstatus, livestream):
+//  - synligInterval(fn, ms) er setInterval, der springer over, mens fanen er
+//    skjult, og kalder fn med det samme, når fanen ses igen. stopInterval stopper.
+//  - Forbindelse: api.request pakkes ind her (kun på admin-siden; api.js er
+//    urørt). Efter 2 fejlede kald i træk — netværk, timeout eller 5xx, og api.js
+//    har allerede prøvet hvert kald 3 gange — vises "Ingen forbindelse — viser
+//    tal fra kl. HH:MM" øverst. Det første vellykkede svar fjerner den.
+//    401/403 (login udløbet) håndteres som før af api.js og tæller ikke; andre
+//    4xx betyder, at serveren svarer.
+const synligeIntervaller = new Map();   // interval-id → fn
+function synligInterval(fn, ms) {
+    const id = setInterval(() => { if (!document.hidden) fn(); }, ms);
+    synligeIntervaller.set(id, fn);
+    return id;
+}
+function stopInterval(id) {
+    if (!id) return;
+    clearInterval(id);
+    synligeIntervaller.delete(id);
+}
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    for (const fn of new Set(synligeIntervaller.values())) {
+        try { fn(); } catch (e) { console.error('Opdatering ved synlig fane fejlede:', e); }
+    }
+});
+
+const Forbindelse = (() => {
+    const GRAENSE = 2;
+    let fejlITraek = 0;
+    let sidstOk = null;
+    const kl = (d) => d.toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' });
+    function maerke() { return document.getElementById('forbindelseMaerke'); }
+    function ok() {
+        fejlITraek = 0;
+        sidstOk = new Date();
+        const el = maerke();
+        if (el && !el.hidden) el.hidden = true;
+    }
+    function fejl(err) {
+        const status = err && err.status;
+        if (status === 401 || status === 403) return;   // login — som før
+        if (status && status < 500) { ok(); return; }   // serveren svarede
+        if (++fejlITraek < GRAENSE) return;
+        const el = maerke();
+        if (!el) return;
+        el.textContent = sidstOk
+            ? `Ingen forbindelse — viser tal fra kl. ${kl(sidstOk)}`
+            : 'Ingen forbindelse — prøver igen …';
+        el.hidden = false;
+    }
+    return { ok, fejl, GRAENSE };
+})();
+{
+    const _request = api.request.bind(api);
+    api.request = async function (...args) {
+        try {
+            const svar = await _request(...args);
+            Forbindelse.ok();
+            return svar;
+        } catch (err) {
+            Forbindelse.fejl(err);
+            throw err;
+        }
+    };
+}
 let refreshInterval = null;
 let liveUpdatesHandle = null; // SSE-forbindelse til live game-state opdateringer
 let _overviewCourtCount = null; // cachet courtCount til baneoversigten (nulstilles ved 'settings'-event)
@@ -101,6 +170,7 @@ function setupEventListeners() {
     document.getElementById('tsImportUrl').addEventListener('keypress', e => {
         if (e.key === 'Enter') handleTournamentImportPreview();
     });
+    document.getElementById('testTurneringBtn').addEventListener('click', handleTestTurneringPreview);
 
     // badmintonplayer.dk import
     document.getElementById('bpImportBtn').addEventListener('click', bpImport);
@@ -114,6 +184,9 @@ function setupEventListeners() {
     document.getElementById('matchSearchInput').addEventListener('input', handleMatchSearch);
     document.getElementById('courtFilterSelect').addEventListener('change', handleCourtFilter);
     document.getElementById('deleteAllMatchHistoryBtn').addEventListener('click', deleteAllMatchHistory);
+    // Eksport til Excel — én knap pr. historik-fane (nr. 48)
+    document.querySelectorAll('[data-eksport]').forEach(knap =>
+        knap.addEventListener('click', () => eksporterHistorik(knap.dataset.eksport, knap)));
 
     // Edit Court Modal
     const modal = document.getElementById('editCourtModal');
@@ -135,6 +208,7 @@ function setupEventListeners() {
     document.getElementById('resetCourt').addEventListener('click', resetCourtConfirm);
     document.getElementById('editDoublesMode').addEventListener('change', toggleEditDoublesMode);
     document.getElementById('editTournamentMatchSelect').addEventListener('change', onEditTournamentMatchChange);
+    document.getElementById('editTournamentMatchSearch').addEventListener('input', visTurneringsValg);
 
     // Setup autocomplete for player name fields
     setupPlayerNameAutocomplete('editPlayer1Name');
@@ -237,7 +311,7 @@ async function showDashboard() {
             await showMatchHistory();
         } else if (hash === '#device-tokens' && canAccess('devicetokens')) {
             showDeviceTokens();
-        } else if (hash === '#livestream' && canAccess('devicetokens')) {
+        } else if (hash === '#livestream' && canAccess('livestream')) {
             showLivestream();
         }
     } catch (error) {
@@ -248,10 +322,10 @@ async function showDashboard() {
 
 function startAutoRefresh() {
     // Kaldes igen ved retur til baneoversigten — start ikke to pollere
-    if (refreshInterval) clearInterval(refreshInterval);
+    stopInterval(refreshInterval);
     loadCourtOverview();
     // Reduced from 1000ms to 2500ms to decrease server load (saves 60% API calls)
-    refreshInterval = setInterval(loadCourtOverview, 2500);
+    refreshInterval = synligInterval(loadCourtOverview, 2500);
 
     // SSE-poke: opdater med det samme naar en bane aendrer sig i stedet for
     // at vente paa naeste poll. Pollingen beholdes uaendret som sikkerhedsnet.
@@ -261,6 +335,7 @@ function startAutoRefresh() {
                 // 'settings'-config-event: courtCount kan være ændret — nulstil cachen
                 if (event && event.type === 'config' && event.scope === 'settings') {
                     _overviewCourtCount = null;
+                    turneringBaneAntal = null;
                 }
                 scheduleOverviewRefresh();
             }
@@ -276,7 +351,7 @@ function startAutoRefresh() {
 // Saml hurtige events til een opdatering (fx naar flere baner gemmer samtidig)
 let _overviewRefreshTimer = null;
 function scheduleOverviewRefresh() {
-    if (_overviewRefreshTimer) return;
+    if (_overviewRefreshTimer || document.hidden) return;   // skjult fane: hentes, når den ses igen
     _overviewRefreshTimer = setTimeout(() => {
         _overviewRefreshTimer = null;
         loadCourtOverview();
@@ -285,7 +360,7 @@ function scheduleOverviewRefresh() {
 
 function stopAutoRefresh() {
     if (refreshInterval) {
-        clearInterval(refreshInterval);
+        stopInterval(refreshInterval);
         refreshInterval = null;
     }
     if (timerUpdateInterval) {
@@ -332,6 +407,9 @@ async function loadCourtOverview() {
         const courtCount = _overviewCourtCount;
         const courtOverview = document.getElementById('courtOverview');
 
+        // Tablets' batteri hvert 30. sekund (ikke i hvert 2,5 s-tick) — venter ikke
+        if (Date.now() - _batterierHentet > BATTERI_HENT_MS) hentTabletBatterier();
+
         // Ét batch-kald til alle baner i stedet for ét getGameState pr. bane
         // (før: N+1 sekventielle requests hver 2,5 sek — 8 baner = 8 kald/tick).
         const allStates = await api.getAllGameStates();
@@ -354,9 +432,69 @@ async function loadCourtOverview() {
     }
 }
 
+// ── Tablets' batteri (klubbens egne tablets, dvs. faste bane-adgangslinks) ──
+// Tælleren sender batteriet med sit livstegn hvert 10. sekund, mens skærmen er
+// tændt; serveren holder det i hukommelsen (backend/taeller/batteri.js).
+// Private telefoner (QR-koden) er der aldrig.
+const BATTERI_HENT_MS = 30000;
+const BATTERI_GAMMEL_SEK = 120;          // ældre = skærmen slukket / ingen forbindelse
+const BATTERI_SKJUL_SEK = 2 * 3600;      // baneoversigten viser ikke en tablet, der har været væk i timevis
+let _tabletBatterier = [];
+let _batterierHentet = 0;
+
+async function hentTabletBatterier() {
+    _batterierHentet = Date.now();
+    try {
+        const liste = await api.getTabletBatterier();
+        _tabletBatterier = (liste || []).map(b => ({ ...b, hentet: Date.now() }));
+    } catch { /* batteriet er en bonus — behold det sidste */ }
+    return _tabletBatterier;
+}
+
+// Sekunder siden tabletten sidst meldte sig, regnet frem til nu
+function batteriAlder(b) {
+    return (b.sekunderSiden || 0) + Math.round((Date.now() - (b.hentet || Date.now())) / 1000);
+}
+
+function batteriTekst(b) {
+    const alder = batteriAlder(b);
+    return `${escapeHtml(b.enhed || 'Tablet')}: ${b.procent} %${b.lader ? ', lader' : ''}`
+        + (alder > BATTERI_GAMMEL_SEK ? ` — sidst set for ${skaermVarighed(alder)} siden` : '');
+}
+
+// Mærket: grøn når den lader, gul under 20 %, rød under 10 %; dæmpet når tallet er gammelt
+function batteriMaerke(b) {
+    const alder = batteriAlder(b);
+    const type = b.lader ? 'vundet' : b.procent <= 10 ? 'fare' : b.procent <= 20 ? 'afventer' : 'neutral';
+    const gammel = alder > BATTERI_GAMMEL_SEK;
+    return `<span class="maerke maerke--${type} batteri-maerke${gammel ? ' batteri-maerke--gammel' : ''}" title="${batteriTekst(b)}">`
+        + `${Ikon(b.lader ? 'lyn' : 'batteri')} ${b.procent} %${gammel ? ` · ${skaermVarighed(alder)}` : ''}</span>`;
+}
+
+// Baneoversigten: den tablet på banen, der senest har meldt sig
+function baneBatteriHtml(courtNumber) {
+    const b = _tabletBatterier
+        .filter(x => x.bane === courtNumber && batteriAlder(x) <= BATTERI_SKJUL_SEK)
+        .sort((x, y) => batteriAlder(x) - batteriAlder(y))[0];
+    return b ? batteriMaerke(b) : '';
+}
+
+// Adgangslinks: alle tablets, der bruger linket
+function renderTabletBatterier(liste) {
+    if (!liste.length) return '';
+    return liste.map(b => {
+        const alder = batteriAlder(b);
+        const hvornaar = alder > BATTERI_GAMMEL_SEK ? `sidst set for ${skaermVarighed(alder)} siden` : 'lige nu';
+        return `
+        <div class="tekst-daempet tekst-lille luft-over-4">${batteriMaerke(b)}
+            ${escapeHtml(b.enhed || 'Tablet')}${b.bane ? ` på bane ${b.bane}` : ''}${b.lader ? ' · lader' : ''} · ${hvornaar}</div>`;
+    }).join('');
+}
+
 function createCourtCard(courtNumber, state) {
     const card = document.createElement('div');
     card.className = 'court-card';
+    const batteriHtml = baneBatteriHtml(courtNumber);
 
     try {
         if (!state || !state.isActive) {
@@ -368,7 +506,7 @@ function createCourtCard(courtNumber, state) {
             card.innerHTML = `
                 <div class="court-header">
                     <h3>Bane ${courtNumber}</h3>
-                    <span class="court-status inactive">Inaktiv</span>
+                    <span class="court-header__hoejre">${batteriHtml}<span class="court-status inactive">Inaktiv</span></span>
                 </div>
                 <div class="court-empty">
                     Ingen aktiv kamp
@@ -400,9 +538,9 @@ function createCourtCard(courtNumber, state) {
         card.innerHTML = `
             <div class="court-header">
                 <h3>Bane ${courtNumber}${isDoubles ? ' <span style="font-size: 0.7em; color: var(--color-accent);">(Double)</span>' : ''}</h3>
-                <span class="court-status ${isActive ? 'active' : 'inactive'}">
+                <span class="court-header__hoejre">${batteriHtml}<span class="court-status ${isActive ? 'active' : 'inactive'}">
                     ${isActive ? 'Aktiv' : 'Inaktiv'}
-                </span>
+                </span></span>
             </div>
             <div class="court-match">
                 <div class="court-players">
@@ -440,7 +578,7 @@ function createCourtCard(courtNumber, state) {
         card.innerHTML = `
             <div class="court-header">
                 <h3>Bane ${courtNumber}</h3>
-                <span class="court-status inactive">Inaktiv</span>
+                <span class="court-header__hoejre">${batteriHtml}<span class="court-status inactive">Inaktiv</span></span>
             </div>
             <div class="court-empty">
                 Kunne ikke indlæse data
@@ -595,6 +733,453 @@ async function openEditModal(courtNumber) {
     }
 }
 
+// ---- Turneringskampe: tidspunkt, søgning og spillere i gang ----
+
+const UGEDAG_KORT = ['sø', 'ma', 'ti', 'on', 'to', 'fr', 'lø'];
+
+// TS' planlagte tidspunkt ("2026-11-21 09:30") som "lø 09:30"; '' uden tidspunkt
+function turneringTid(planned) {
+    const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2})$/.exec(planned || '');
+    if (!m) return '';
+    const dag = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getDay();
+    return `${UGEDAG_KORT[dag]} ${m[4]}`;
+}
+
+// Rækken: label uden runde ("U11 D HS — Runde 2" → "U11 D HS")
+function turneringRaekke(label) {
+    return String(label || '').split(' — ')[0].trim();
+}
+
+function turneringSide(m, side) {
+    const a = m[`side${side}_player1`], b = m[`side${side}_player2`];
+    return m.doubles ? `${a || '?'}${b ? ' & ' + b : ''}` : (a || '?');
+}
+
+// Navn uden seed-mærke ("Anna [3/4]" → "anna"), til sammenligning
+const turneringNavn = (s) => String(s || '').replace(/\s*\[[^\]]*\]\s*$/, '').trim().toLowerCase();
+
+// Rækken uden pulje ("U15 B DS - Pulje 4 — Runde 1" og "U15 B DS — Kvartfinale" → "U15 B DS")
+function turneringRaekkeUdenPulje(label) {
+    return turneringRaekke(label).replace(/\s*[-–]\s*pulje\b.*$/i, '').trim();
+}
+
+// Søgetekst: små bogstaver, uden accenter, ø/æ som o/ae ("Østergaard" findes med "oster")
+function forslagNorm(s) {
+    return String(s || '').toLowerCase().replace(/ø/g, 'o').replace(/æ/g, 'ae')
+        .normalize('NFD').replace(/[̀-ͯ]/g, '');
+}
+
+// Turneringens spillere ud fra kampene: navnet som det står i kampene (så klub og
+// logo følger med) og de rækker, spilleren er med i
+function turneringSpillere(tournamentId) {
+    const t = sidsteTurneringer.find(x => x.id === tournamentId);
+    const spillere = new Map();
+    for (const m of (t && t.matches) || []) {
+        const raekke = turneringRaekkeUdenPulje(m.label);
+        for (const felt of ['side1_player1', 'side1_player2', 'side2_player1', 'side2_player2']) {
+            const navn = String(m[felt] || '').trim();
+            const noegle = turneringNavn(navn);
+            if (!noegle || noegle === '?') continue;
+            let s = spillere.get(noegle);
+            if (!s) { s = { navn, raekker: new Map() }; spillere.set(noegle, s); }
+            if (raekke) s.raekker.set(raekke.toLowerCase(), raekke);
+        }
+    }
+    return [...spillere.values()];
+}
+
+// Forslag til navnefelterne i "Tilføj kamp" og "Rediger": turneringens spillere,
+// søgbare på navn og klub. Spillere fra kampens egen række (labelfeltet) står først;
+// med tomt felt vises kun dem — så en kvartfinale kan udfyldes med to tryk.
+function turneringSpillerForslag(tournamentId, term, labelInputId) {
+    const labelEl = document.getElementById(labelInputId);
+    const raekke = turneringRaekkeUdenPulje(labelEl ? labelEl.value : '').toLowerCase();
+    const ord = forslagNorm(term).split(/\s+/).filter(Boolean);
+    const klubAf = (navn) => (window.LogoMatch && _adminClubByName[LogoMatch.normalizeName(navn)]) || '';
+    const fund = [];
+    for (const s of turneringSpillere(tournamentId)) {
+        // "U15 B HS — Kvartfinale" og "U15 B HS kvartfinale" hører begge til "U15 B HS"
+        const iRaekke = !!raekke && [...s.raekker.keys()].some(k => raekke === k || raekke.startsWith(k + ' '));
+        if (!ord.length && !iRaekke) continue;
+        const klub = klubAf(s.navn);
+        let starter = false;
+        if (ord.length) {
+            if (!ord.every(o => forslagNorm(`${s.navn} ${klub}`).includes(o))) continue;
+            starter = forslagNorm(s.navn).split(/\s+/).some(w => w.startsWith(ord[0]));
+        }
+        fund.push({ s, klub, iRaekke, starter });
+    }
+    fund.sort((a, b) => (b.iRaekke - a.iRaekke) || (b.starter - a.starter) ||
+        a.s.navn.localeCompare(b.s.navn, 'da'));
+    return fund.slice(0, ord.length ? 12 : 40).map(({ s, klub }) => {
+        const logo = window.LogoMatch && LogoMatch.resolvePlayerLogo
+            ? LogoMatch.resolvePlayerLogo(s.navn, {
+                playerLogos: _adminPlayerLogos, clubByName: _adminClubByName, logos: _adminLogoCache
+              })
+            : null;
+        return {
+            name: s.navn,
+            info: [klub, [...s.raekker.values()].join(', ')].filter(Boolean).join(' · '),
+            logoUrl: logo ? logo.url : null
+        };
+    });
+}
+
+// Spillere i en igangværende turneringskamp → banen ("anna" → 3)
+function spillereIGang(tournaments) {
+    const iGang = new Map();
+    for (const t of (tournaments || [])) {
+        for (const m of (t.matches || [])) {
+            if (m.status !== 'active' || m.court_number == null) continue;
+            for (const n of [m.side1_player1, m.side1_player2, m.side2_player1, m.side2_player2]) {
+                if (n) iGang.set(turneringNavn(n), m.court_number);
+            }
+        }
+    }
+    return iGang;
+}
+
+// "Anna (bane 3)" for kampens spillere, der lige nu spiller på en anden bane
+function travleSpillere(m, iGang, egenBane = null) {
+    const ud = [];
+    for (const n of [m.side1_player1, m.side1_player2, m.side2_player1, m.side2_player2]) {
+        const bane = n ? iGang.get(turneringNavn(n)) : undefined;
+        if (bane != null && bane !== egenBane) ud.push(`${n} (bane ${bane})`);
+    }
+    return ud;
+}
+
+// ---- Tildel bane direkte fra turneringen (kontrolcenteret, admin-turnering.js) ----
+let turneringBaneAntal = null;              // klubbens antal baner (nulstilles ved 'settings')
+let turneringOptagneBaner = new Map();      // bane → { match } (turneringskamp) eller { spilles: true }
+
+// Baner med en turneringskamp i gang, eller hvor der tælles på tabletten lige nu
+function optagneBaner(tournaments, gameStates) {
+    const optaget = new Map();
+    for (const t of (tournaments || [])) {
+        for (const m of (t.matches || [])) {
+            if (m.status === 'active' && m.court_number != null) optaget.set(Number(m.court_number), { match: m });
+        }
+    }
+    for (const c of (gameStates || [])) {
+        const spilles = c && c.isActive && !c.matchCompleted && (c.player1?.score > 0 || c.player2?.score > 0
+            || c.player1?.games > 0 || c.player2?.games > 0 || c.timerSeconds > 0);
+        if (spilles && !optaget.has(Number(c.courtId))) optaget.set(Number(c.courtId), { spilles: true });
+    }
+    return optaget;
+}
+
+// Samme vej som bane-dialogen: tildel kampen (serveren afviser, hvis der
+// spilles på banen), og skriv navnene på banen, så baneoversigten viser dem
+// med det samme — tabletten henter selv kampen.
+async function tildelTurneringskampBane(tournamentId, matchId, bane) {
+    const t = sidsteTurneringer.find(x => x.id === tournamentId);
+    const m = t && (t.matches || []).find(x => x.id === matchId);
+    if (!m || !bane) return;
+
+    const advarsler = [];
+    const paaBanen = turneringOptagneBaner.get(bane);
+    if (paaBanen && paaBanen.match && paaBanen.match.id !== m.id) {
+        const a = paaBanen.match;
+        // Tabletten skifter selv til den nye kamp (også single/double), når der
+        // ikke er talt på den gamle — ingen genindlæsning (nr. 105)
+        advarsler.push(`Bane ${bane} har allerede kampen ${turneringSide(a, 1)} vs ${turneringSide(a, 2)}. Den kommer tilbage på listen som ventende.`);
+    }
+    const travle = travleSpillere(m, spillereIGang(sidsteTurneringer), bane);
+    if (travle.length) advarsler.push(`Spiller lige nu: ${travle.join(', ')}.`);
+    if (advarsler.length) {
+        const ok = await BadmintonUtils.confirmDialog(`Sæt kampen på bane ${bane}?`, advarsler.join('\n\n'),
+            { okText: 'Sæt på bane' });
+        if (!ok) return;
+    }
+
+    try {
+        const svar = await medBaneBekraeftelse((force) => api.updateTournamentMatch(tournamentId, matchId, {
+            courtNumber: bane,
+            status: 'active',
+            ...(force ? { force: true } : {})
+        }));
+        if (svar === BANE_ANNULLERET) return;
+    } catch (error) {
+        console.error('Failed to assign tournament match from list:', error);
+        showMessage('Fejl', baneAfvistTekst(error) || 'Kampen kunne ikke sættes på banen. Prøv igen.');
+        return;
+    }
+
+    try {
+        await api.updateCourt(bane, { isActive: true, isDoubles: !!m.doubles });
+        await api.updateGameState(bane, {
+            player1: { name: m.side1_player1 || 'Spiller 1', name2: m.side1_player2 || 'Makker 1' },
+            player2: { name: m.side2_player1 || 'Spiller 2', name2: m.side2_player2 || 'Makker 2' }
+        }, true);
+    } catch (error) {
+        // Kampen ER tildelt — tabletten henter den selv; kun baneoversigten venter lidt
+        console.error('Names to court after assignment failed:', error);
+    }
+    await loadActiveTournaments();
+}
+
+// ---- Manuelt resultat for en turneringskamp (baner uden tæller) ----
+// kamp-id → hvor formularen er åben: 'turnering' (Turnering-siden) eller
+// 'historik' (Kamphistorik → Turnering). Kun ét sted ad gangen, så felternes
+// id'er aldrig findes to gange i siden.
+const turneringResultatAaben = new Map();
+const turneringResultatKladde = new Map();     // kamp-id → { saet: [[a,b] x3], vinder, wo, foerTid } — overlever genoptegningen
+
+const turneringHold = (a, b) => [a, b].filter(Boolean).join(' / ');
+const AFSLUTTET_FOER_TID = ' (afsluttet før tid)';
+
+// Eksisterende resultat som udgangspunkt (Ret resultat)
+function turneringResultatFraKamp(m) {
+    const wo = m.set_scores === 'W.O.';
+    const foerTid = !wo && String(m.set_scores || '').endsWith(AFSLUTTET_FOER_TID);
+    const tal = wo ? [] : orientHistorySetScoreNumbers(m.set_scores, turneringHold(m.side1_player1, m.side1_player2));
+    const saet = [0, 1, 2].map(i => (tal[i] ? tal[i].split('-') : ['', '']));
+    return { saet, vinder: m.winner_team === 1 || m.winner_team === 2 ? m.winner_team : null, wo, foerTid };
+}
+
+function laesTurneringResultat(id) {
+    const form = document.querySelector(`[data-turnering-resultat="${id}"]`);
+    const vaerdi = el => (document.getElementById(el)?.value || '').trim();
+    const vinder = document.querySelector(`input[name="trVinder_${id}"]:checked`);
+    return {
+        saet: [1, 2, 3].map(s => [vaerdi(`trS${s}a_${id}`), vaerdi(`trS${s}b_${id}`)]),
+        vinder: vinder ? Number(vinder.value) : null,
+        wo: form?.dataset.wo === 'true',
+        foerTid: form?.dataset.foerTid === 'true'
+    };
+}
+
+function toggleTurneringResultat(id, hvor = 'turnering') {
+    if (turneringResultatAaben.get(id) === hvor) {
+        turneringResultatAaben.delete(id);
+        turneringResultatKladde.delete(id);
+    } else {
+        turneringResultatAaben.set(id, hvor);
+    }
+    if (hvor === 'historik') visTurneringHistorik();
+    else renderTournaments(sidsteTurneringer);
+}
+
+// Kampen fra den liste, formularen er tegnet fra: Turnering-siden eller
+// historikken (også afsluttede turneringer). Før blev Turnering-sidens liste
+// altid spurgt først — men den fryser, når admin forlader siden, så "Ret
+// resultat" i historikken kunne se en færdig kamp som stadig på banen og
+// rydde den kamp, der spilles der nu (nr. 106)
+function findTurneringskamp(tournamentId, matchId, hvor = 'turnering') {
+    const liste = hvor === 'historik' ? sidsteTurneringHistorik : sidsteTurneringer;
+    const t = (liste || []).find(x => x.id === tournamentId);
+    return (t && (t.matches || []).find(x => x.id === matchId)) || null;
+}
+
+function renderTurneringResultatForm(tournamentId, m, hvor = 'turnering') {
+    const k = turneringResultatKladde.get(m.id) || turneringResultatFraKamp(m);
+    const side = n => escapeHtml(n === 1 ? turneringSide(m, 1) : turneringSide(m, 2));
+    const felt = (s, i) => `<input id="trS${s}${i ? 'b' : 'a'}_${m.id}" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2"
+        placeholder="–" value="${escapeHtml(k.saet[s - 1][i] || '')}" class="saet-felt saet-felt--${i + 1}"
+        oninput="this.value=this.value.replace(/[^0-9]/g,''); turneringResultatVinder(${m.id})">`;
+    const paaBane = m.status === 'active' && m.court_number != null
+        ? `<div class="formular-boks__note">Kampen står på bane ${m.court_number}. Når resultatet gemmes, ryddes banen.</div>` : '';
+    return `
+        <div data-turnering-resultat="${m.id}" data-wo="${k.wo}" data-foer-tid="${!!k.foerTid}" class="formular-boks formular-boks--advarsel">
+            <div class="formular-boks__titel">${m.status === 'finished' ? 'Ret resultat' : 'Indtast resultat'}</div>
+            <div class="formular-boks__afsnit">
+                <div class="formular-boks__etiket">Sætscore (${side(1)} – ${side(2)})</div>
+                <div class="saet-felter">
+                    ${[1, 2, 3].map(s => `
+                    <div class="saet-kolonne">
+                        <span class="tekst-daempet tekst-lille">Sæt ${s}${s === 3 ? ' *' : ''}</span>
+                        <div class="saet-par">${felt(s, 0)}<span class="tekst-daempet" style="font-size:1.2em;">–</span>${felt(s, 1)}</div>
+                    </div>`).join('')}
+                </div>
+                <div class="formular-boks__note">* Sæt 3 kun hvis nødvendigt. "Før tid": kampen blev stoppet (fx skade) — kun sidste sæt må være uafsluttet, og vinderen er den, du vælger.</div>
+            </div>
+            <div class="formular-boks__afsnit">
+                <div class="formular-boks__etiket">Vinder</div>
+                <div class="formular-boks__knapper">
+                    <label class="vinder-valg vinder-valg--1"><input type="radio" name="trVinder_${m.id}" value="1" ${k.vinder === 1 ? 'checked' : ''}> ${side(1)}</label>
+                    <label class="vinder-valg vinder-valg--2"><input type="radio" name="trVinder_${m.id}" value="2" ${k.vinder === 2 ? 'checked' : ''}> ${side(2)}</label>
+                    <button id="trWO_${m.id}" onclick="toggleTurneringWO(${m.id})" class="btn-secondary btn-sm${k.wo ? ' er-valgt' : ''}">W.O.</button>
+                    <button id="trFoerTid_${m.id}" onclick="toggleTurneringFoerTid(${m.id})" class="btn-secondary btn-sm${k.foerTid ? ' er-valgt' : ''}">Før tid</button>
+                </div>
+            </div>
+            ${paaBane}
+            <div class="formular-boks__knapper">
+                <button onclick="gemTurneringResultat(${tournamentId}, ${m.id})" class="btn-primary btn-sm">Gem resultat</button>
+                <button onclick="toggleTurneringResultat(${m.id}, '${hvor}')" class="btn-secondary btn-sm">Annuller</button>
+            </div>
+        </div>`;
+}
+
+function toggleTurneringWO(id) {
+    const form = document.querySelector(`[data-turnering-resultat="${id}"]`);
+    if (!form) return;
+    const wo = form.dataset.wo !== 'true';
+    form.dataset.wo = String(wo);
+    document.getElementById(`trWO_${id}`)?.classList.toggle('er-valgt', wo);
+    if (wo) {
+        form.dataset.foerTid = 'false';
+        document.getElementById(`trFoerTid_${id}`)?.classList.remove('er-valgt');
+    }
+}
+
+// "Før tid": kampen blev stoppet (skade, opgivet) — sidste sæt må være
+// uafsluttet, og vinderen vælges frit (nr. 48). Udelukker W.O.
+function toggleTurneringFoerTid(id) {
+    const form = document.querySelector(`[data-turnering-resultat="${id}"]`);
+    if (!form) return;
+    const til = form.dataset.foerTid !== 'true';
+    form.dataset.foerTid = String(til);
+    document.getElementById(`trFoerTid_${id}`)?.classList.toggle('er-valgt', til);
+    if (til) {
+        form.dataset.wo = 'false';
+        document.getElementById(`trWO_${id}`)?.classList.remove('er-valgt');
+    }
+}
+
+// Sættenes vinder: den højeste score (pointreglerne er forskellige fra række
+// til række, 15 eller 21, så her tælles kun hvem der fik flest i sættet)
+function turneringSaetVinder([a, b]) {
+    if (a === '' || b === '') return null;
+    const x = Number(a), y = Number(b);
+    return x > y ? 1 : y > x ? 2 : null;
+}
+
+function turneringResultatVinder(id) {
+    const { saet } = laesTurneringResultat(id);
+    let v1 = 0, v2 = 0;
+    for (const s of saet) { const w = turneringSaetVinder(s); if (w === 1) v1++; else if (w === 2) v2++; }
+    const vinder = v1 >= 2 ? 1 : v2 >= 2 ? 2 : null;
+    if (vinder) {
+        const radio = document.querySelector(`input[name="trVinder_${id}"][value="${vinder}"]`);
+        if (radio) radio.checked = true;
+    }
+}
+
+async function gemTurneringResultat(tournamentId, matchId) {
+    const hvor = turneringResultatAaben.get(matchId) || 'turnering';
+    const m = findTurneringskamp(tournamentId, matchId, hvor);
+    if (!m) return;
+    const { saet, vinder, wo, foerTid } = laesTurneringResultat(matchId);
+    if (!vinder) { showMessage('Mangler vinder', 'Vælg hvem der vandt kampen.'); return; }
+
+    let setScores = 'W.O.';
+    if (!wo) {
+        const udfyldt = saet.filter(([a, b]) => a !== '' && b !== '');
+        if (saet.some(([a, b]) => (a === '') !== (b === ''))) {
+            showMessage('Mangler score', 'Udfyld begge felter i hvert sæt, der er spillet.'); return;
+        }
+        // Sættene skal stå i rækkefølge (et tomt sæt 2 før et udfyldt sæt 3 giver ikke mening)
+        const sidsteUdfyldte = saet.reduce((n, [a], i) => (a !== '' ? i + 1 : n), 0);
+        if (udfyldt.length !== sidsteUdfyldte) { showMessage('Mangler sætscore', 'Udfyld sættene i rækkefølge.'); return; }
+        if (foerTid && !udfyldt.length) { showMessage('Mangler sætscore', 'Udfyld mindst det sæt, kampen blev stoppet i.'); return; }
+        if (!foerTid && udfyldt.length < 2) { showMessage('Mangler sætscore', 'Udfyld sæt 1 og 2 — eller vælg W.O. eller "Før tid".'); return; }
+        // Badmintonreglerne (js/taeller-regler.js, samme som tavlen): lovlige sæt
+        // (15/21 eller 21/30 — rækken kan spille begge, men alle sæt efter den
+        // samme), ikke flere sæt end kampen varer, og vinderen passer
+        const tjek = TaellerRegler.tjekResultat(udfyldt, { foerTid });
+        if (!tjek.ok) { showMessage('Ugyldig score', tjek.fejl); return; }
+        if (!foerTid && tjek.vinder !== vinder) {
+            showMessage('Vinderen passer ikke', 'Den valgte vinder har ikke vundet kampen efter sætscoren. Ret vinderen eller sætscoren.'); return;
+        }
+        const s1 = turneringHold(m.side1_player1, m.side1_player2) || 'Side 1';
+        const s2 = turneringHold(m.side2_player1, m.side2_player2) || 'Side 2';
+        setScores = udfyldt.map(([a, b]) => `${s1} ${Number(a)}-${Number(b)} ${s2}`).join(', ')
+            + (foerTid ? AFSLUTTET_FOER_TID : '');
+    }
+
+    // Fra historikken rettes kun resultatet: ingen status og ingen bane (nr. 106).
+    // Fra Turnering-siden: står kampen på en bane, ryddes den — admin bekræfter
+    // først, og serveren rydder kun, hvis kampen stadig står på netop den bane,
+    // når kaldet lander (før: et separat "Ryd banen" ud fra admins kopi)
+    const fraHistorik = hvor === 'historik';
+    const bane = !fraHistorik && m.status === 'active' && m.court_number != null ? Number(m.court_number) : null;
+    if (bane) {
+        const ok = await BadmintonUtils.confirmDialog(`Gem resultat og ryd bane ${bane}?`,
+            `Kampen står på bane ${bane}. Tælles der på banen lige nu, går den stilling tabt.`,
+            { danger: true, okText: 'Gem og ryd banen' });
+        if (!ok) return;
+    }
+
+    try {
+        await api.updateTournamentMatch(tournamentId, matchId, {
+            ...(!fraHistorik && m.status !== 'finished' ? { status: 'finished' } : {}),
+            ...(bane ? { rydBane: bane } : {}),
+            winnerTeam: vinder,
+            setScores
+        });
+    } catch (error) {
+        console.error('Failed to save tournament result:', error);
+        showMessage('Fejl', 'Resultatet kunne ikke gemmes. Prøv igen.');
+        return;
+    }
+    turneringResultatAaben.delete(matchId);
+    turneringResultatKladde.delete(matchId);
+    await loadActiveTournaments();
+    if (hvor === 'historik') await loadTournamentMatchHistory();
+}
+
+// Søgningen skal stå samlet i række, spillere eller turnering ("u11 c hs",
+// "anna berg"). Hvert ord for sig var for løst: "c" fandt alle med et c i navnet.
+function turneringMatcher(soegning, tekst) {
+    const s = String(soegning || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    return !s || tekst.toLowerCase().replace(/\s+/g, ' ').includes(s);
+}
+
+let editTurneringsValg = { items: [], flereTurneringer: false, iGang: new Map() };
+
+// Tegn listen over ventende kampe i bane-dialogen, filtreret på søgefeltet og
+// grupperet efter TS' tidspunkt. Det valgte bevares, hvis det stadig er med.
+function visTurneringsValg() {
+    const select = document.getElementById('editTournamentMatchSelect');
+    if (!select) return;
+    const soegning = document.getElementById('editTournamentMatchSearch')?.value || '';
+    const valgt = select.value;
+    const { items, flereTurneringer, iGang } = editTurneringsValg;
+
+    select.innerHTML = '<option value="">-- Manuel (skriv navne nedenfor) --</option>';
+    let gruppe = null, gruppeNavn = null, vist = 0;
+    for (const { tournament, match } of items) {
+        const side1 = turneringSide(match, 1), side2 = turneringSide(match, 2);
+        const soegetekst = `${match.label || ''} ${side1} ${side2} ${tournament.name}`;
+        // Den valgte kamp bliver stående, selv om søgningen ændres — ellers
+        // forsvandt valget, mens navnene stod udfyldt nedenfor
+        if (!turneringMatcher(soegning, soegetekst) && `${tournament.id}:${match.id}` !== valgt) continue;
+
+        const tid = turneringTid(match.planned_time) || 'Uden tidspunkt';
+        if (tid !== gruppeNavn) {
+            gruppeNavn = tid;
+            gruppe = document.createElement('optgroup');
+            gruppe.label = tid;
+            select.appendChild(gruppe);
+        }
+        const travle = travleSpillere(match, iGang, currentEditingCourt);
+        const opt = document.createElement('option');
+        opt.value = `${tournament.id}:${match.id}`;
+        opt.textContent = `${travle.length ? '⚠ ' : ''}${flereTurneringer ? tournament.name + ': ' : ''}`
+            + `${match.label ? match.label + ' — ' : ''}${side1} vs ${side2}`
+            + (travle.length ? `  (spiller nu: ${travle.join(', ')})` : '');
+        opt.dataset.match = JSON.stringify({
+            id: match.id,
+            doubles: !!match.doubles,
+            side1_player1: match.side1_player1 || '',
+            side1_player2: match.side1_player2 || '',
+            side2_player1: match.side2_player1 || '',
+            side2_player2: match.side2_player2 || ''
+        });
+        if (opt.value === valgt) opt.selected = true;
+        gruppe.appendChild(opt);
+        vist++;
+    }
+
+    const antal = document.getElementById('editTournamentMatchCount');
+    if (antal) {
+        antal.textContent = soegning.trim()
+            ? `${vist} af ${items.length} ventende kampe`
+            : `${items.length} ventende kampe`;
+    }
+}
+
 async function populateEditTournamentDropdown() {
     const wrap = document.getElementById('editTournamentMatchWrap');
     const select = document.getElementById('editTournamentMatchSelect');
@@ -602,7 +1187,8 @@ async function populateEditTournamentDropdown() {
 
     try {
         const tournaments = await api.getActiveTournaments();
-        // Saml alle pending matches på tværs af aktive turneringer
+        // Saml alle pending matches på tværs af aktive turneringer (serveren
+        // sorterer efter TS' planlagte tidspunkt)
         const items = [];
         for (const t of (tournaments || [])) {
             for (const m of (t.matches || [])) {
@@ -611,6 +1197,16 @@ async function populateEditTournamentDropdown() {
                 }
             }
         }
+        editTurneringsValg = {
+            items,
+            flereTurneringer: (tournaments || []).length > 1,
+            iGang: spillereIGang(tournaments)
+        };
+
+        const soeg = document.getElementById('editTournamentMatchSearch');
+        if (soeg) soeg.value = '';
+        const advarsel = document.getElementById('editTournamentMatchWarn');
+        if (advarsel) advarsel.style.display = 'none';
 
         if (items.length === 0) {
             wrap.style.display = 'none';
@@ -618,29 +1214,7 @@ async function populateEditTournamentDropdown() {
             return;
         }
 
-        select.innerHTML = '<option value="">-- Manuel (skriv navne nedenfor) --</option>';
-        for (const { tournament, match } of items) {
-            const side1 = match.doubles
-                ? `${match.side1_player1 || '?'}${match.side1_player2 ? ' & ' + match.side1_player2 : ''}`
-                : (match.side1_player1 || '?');
-            const side2 = match.doubles
-                ? `${match.side2_player1 || '?'}${match.side2_player2 ? ' & ' + match.side2_player2 : ''}`
-                : (match.side2_player1 || '?');
-            const labelPrefix = match.label ? `${match.label} — ` : '';
-            const numPrefix = match.match_order != null ? `#${match.match_order}  ` : '';
-            const opt = document.createElement('option');
-            opt.value = `${tournament.id}:${match.id}`;
-            opt.textContent = `${numPrefix}${tournament.name}: ${labelPrefix}${side1} vs ${side2}`;
-            opt.dataset.match = JSON.stringify({
-                id: match.id,
-                doubles: !!match.doubles,
-                side1_player1: match.side1_player1 || '',
-                side1_player2: match.side1_player2 || '',
-                side2_player1: match.side2_player1 || '',
-                side2_player2: match.side2_player2 || ''
-            });
-            select.appendChild(opt);
-        }
+        visTurneringsValg();
         wrap.style.display = 'block';
     } catch (error) {
         console.error('Failed to populate tournament dropdown:', error);
@@ -707,6 +1281,15 @@ async function saveCourtChanges() {
 function onEditTournamentMatchChange() {
     const sel = document.getElementById('editTournamentMatchSelect');
     const value = sel?.value || '';
+
+    // Advarsel, hvis en af kampens spillere lige nu spiller på en anden bane
+    const advarsel = document.getElementById('editTournamentMatchWarn');
+    if (advarsel) {
+        const item = editTurneringsValg.items.find(x => `${x.tournament.id}:${x.match.id}` === value);
+        const travle = item ? travleSpillere(item.match, editTurneringsValg.iGang, currentEditingCourt) : [];
+        advarsel.textContent = travle.length ? `⚠ Spiller lige nu: ${travle.join(', ')}` : '';
+        advarsel.style.display = travle.length ? 'block' : 'none';
+    }
     if (!value) return;
 
     // Værdien er "tournamentId:matchId" og option text indeholder allerede spillerne.
@@ -770,7 +1353,7 @@ async function performSaveCourtChanges(isActive) {
                 if (svar === BANE_ANNULLERET) return;
             } catch (e) {
                 console.error('Failed to assign tournament match:', e);
-                showMessage('Fejl', 'Turneringskampen kunne ikke tildeles banen, så intet er gemt. Prøv igen.');
+                showMessage('Fejl', baneAfvistTekst(e) || 'Turneringskampen kunne ikke tildeles banen, så intet er gemt. Prøv igen.');
                 return;
             }
         }
@@ -883,6 +1466,11 @@ async function loadActiveHistoryTab() {
     }
 }
 
+// Turneringerne i historik-fanen (aktive + afsluttede) — "Ret resultat" slår op her
+let sidsteTurneringHistorik = [];
+// Turneringer, hvis kampliste er foldet ud (overlever genoptegningen)
+const turneringHistorikUdfoldet = new Set();
+
 async function loadTournamentMatchHistory() {
     const container = document.getElementById('tournamentMatchHistoryContainer');
     if (!container) return;
@@ -894,9 +1482,27 @@ async function loadTournamentMatchHistory() {
             api.getActiveTournaments(),
             api.getTournamentHistory()
         ]);
-        const combined = [...(active || []), ...(history || [])];
+        sidsteTurneringHistorik = [...(active || []), ...(history || [])];
+        visTurneringHistorik();
+    } catch (error) {
+        console.error('Failed to load tournament history:', error);
+        container.innerHTML = '<p class="tekst-fare">Kunne ikke indlæse turneringshistorik.</p>';
+    }
+}
+
+function toggleTurneringHistorikGruppe(id) {
+    if (turneringHistorikUdfoldet.has(id)) turneringHistorikUdfoldet.delete(id);
+    else turneringHistorikUdfoldet.add(id);
+    visTurneringHistorik();
+}
+
+function visTurneringHistorik() {
+    const container = document.getElementById('tournamentMatchHistoryContainer');
+    if (!container) return;
+    captureTournamentDrafts();
+    try {
         // Kun turneringer der har mindst én afsluttet kamp
-        const tournaments = combined.filter(t => (t.matches || []).some(m => m.status === 'finished'));
+        const tournaments = sidsteTurneringHistorik.filter(t => (t.matches || []).some(m => m.status === 'finished'));
 
         if (tournaments.length === 0) {
             container.innerHTML = '<p class="tom-tekst">Ingen afsluttede turneringskampe endnu.</p>';
@@ -905,7 +1511,10 @@ async function loadTournamentMatchHistory() {
 
         const cards = tournaments.map(t => {
             // I historik-visning viser vi KUN færdige kampe (pending/active er irrelevant her)
-            const finishedMatches = (t.matches || []).filter(m => m.status === 'finished');
+            // Senest færdige øverst — under et stævne er det de nye resultater, man leder efter
+            const faerdigTid = m => (m.finished_at ? new Date(m.finished_at).getTime() : 0) || 0;
+            const finishedMatches = (t.matches || []).filter(m => m.status === 'finished')
+                .sort((a, b) => faerdigTid(b) - faerdigTid(a));
             const playedCount = finishedMatches.length;
             const totalCount = (t.matches || []).length;
             const date = new Date(t.created_at).toLocaleDateString('da-DK', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -929,7 +1538,8 @@ async function loadTournamentMatchHistory() {
                 const side1Key = m.doubles && m.side1_player2
                     ? `${m.side1_player1 || ''} / ${m.side1_player2}`
                     : (m.side1_player1 || '');
-                const scoreNums = orientHistorySetScoreNumbers(m.set_scores, side1Key).join(' · ');
+                const foerTid = String(m.set_scores || '').endsWith(AFSLUTTET_FOER_TID) ? ' · før tid' : '';
+                const scoreNums = m.set_scores === 'W.O.' ? 'W.O.' : orientHistorySetScoreNumbers(m.set_scores, side1Key).join(' · ') + foerTid;
                 const scores = scoreNums ? `<span class="tekst-daempet tekst-lille luft-venstre">${scoreNums}</span>` : '';
                 const resultHtml = `<span class="resultat" style="color:${winnerColor};">✓ ${escapeHtml(winnerLabel)}</span>${scores}`;
                 const varighed = varighedFra(m.started_at, m.finished_at);
@@ -939,16 +1549,24 @@ async function loadTournamentMatchHistory() {
                     ? `<span class="maerke maerke--kategori">${escapeHtml(m.label)}</span>`
                     : `<span class="maerke maerke--neutral">#${m.match_order}</span>`;
 
+                // Ret resultatet (nr. 48) — også i en afsluttet turnering. TS-synken
+                // rører aldrig en afsluttet kamp, så rettelsen bliver stående.
+                const aaben = turneringResultatAaben.get(m.id) === 'historik';
+                const retBtn = `<button onclick="toggleTurneringResultat(${m.id}, 'historik')" class="btn-secondary btn-sm historik-raekke__knap${aaben ? ' er-valgt' : ''}">Ret resultat</button>`;
                 return `<div class="historik-raekke" style="border-left-color:${winnerColor};">
                     ${labelBadge}
                     <span class="kamp-raekke__navne tekst-mindre">${escapeHtml(side1)} <span class="tekst-daempet">vs</span> ${escapeHtml(side2)}</span>
                     ${resultHtml}
                     ${varighedHtml}
-                </div>`;
+                    ${retBtn}
+                </div>
+                ${aaben ? renderTurneringResultatForm(t.id, m, 'historik') : ''}`;
             }).join('');
 
+            // Aktive turneringer er foldet ud fra start; ellers som brugeren satte dem
+            const udfoldet = turneringHistorikUdfoldet.has(t.id) !== (t.status === 'active');
             return `<div class="historik-gruppe">
-                <div class="historik-gruppe__hoved" onclick="this.nextElementSibling.style.display = this.nextElementSibling.style.display === 'none' ? 'block' : 'none'">
+                <div class="historik-gruppe__hoved" onclick="toggleTurneringHistorikGruppe(${t.id})">
                     <div class="historik-gruppe__titel-linje">
                         <span class="historik-gruppe__titel">${escapeHtml(t.name)}${statusBadge}</span>
                         <span class="tekst-daempet tekst-mindre">${playedCount}/${totalCount} kampe spillet</span>
@@ -956,7 +1574,7 @@ async function loadTournamentMatchHistory() {
                     </div>
                     <span class="tekst-daempet tekst-mindre">▼ Se kampe</span>
                 </div>
-                <div class="historik-gruppe__indhold" style="display:none;">
+                <div class="historik-gruppe__indhold" style="display:${udfoldet ? 'block' : 'none'};">
                     ${matchRows}
                 </div>
             </div>`;
@@ -966,8 +1584,8 @@ async function loadTournamentMatchHistory() {
             <h3 class="historik-overskrift">${Ikon('pokal')} Turneringer (${tournaments.length})</h3>
             ${cards}`;
     } catch (error) {
-        console.error('Failed to load tournament history:', error);
-        container.innerHTML = '<p class="tekst-fare">Kunne ikke indlæse turneringshistorik.</p>';
+        console.error('Failed to render tournament history:', error);
+        container.innerHTML = '<p class="tekst-fare">Kunne ikke vise turneringshistorik.</p>';
     }
 }
 
@@ -1037,6 +1655,8 @@ async function loadTeamMatchHistory() {
                     <span class="tekst-daempet tekst-mindre">▼ Se delkampe</span>
                 </div>
                 <div class="historik-gruppe__indhold" style="display:none;">
+                    ${Number(tm.bp_kladde) ? `<div class="raekke luft-under-6"><span class="fyld tekst-daempet tekst-mindre">Hentet fra badmintonplayer.dk med livescore-kode</span>
+                        <button onclick="visBpKladde(${tm.id})" class="btn-secondary btn-sm">Overfør resultater til badmintonplayer.dk</button></div>` : ''}
                     ${gameRows}
                 </div>
             </div>`;
@@ -1151,7 +1771,7 @@ async function showHoldkamp() {
     bpStartWatcherRefresh();
     // Poll every 3 seconds for live scores
     if (!holdkampRefreshTimer) {
-        holdkampRefreshTimer = setInterval(loadActiveHoldkamp, 3000);
+        holdkampRefreshTimer = synligInterval(loadActiveHoldkamp, 3000);
     }
 }
 
@@ -1159,14 +1779,14 @@ async function showHoldkamp() {
 // holdkamp at vise — køen med ventende kampe kører videre for sig.
 function stopHoldkampPoll() {
     if (holdkampRefreshTimer) {
-        clearInterval(holdkampRefreshTimer);
+        stopInterval(holdkampRefreshTimer);
         holdkampRefreshTimer = null;
     }
 }
 
 function startHoldkampPoll() {
     if (!holdkampRefreshTimer) {
-        holdkampRefreshTimer = setInterval(loadActiveHoldkamp, 3000);
+        holdkampRefreshTimer = synligInterval(loadActiveHoldkamp, 3000);
     }
 }
 
@@ -1209,9 +1829,12 @@ async function loadActiveHoldkamp() {
 
         container.style.display = 'block';
 
+        // Livescore til badmintonplayer.dk: status pr. holdkamp (højst hvert 15. sek.)
+        await hentBpLivescoreStatus(teamMatches);
+
         // Polling may have been stopped when there was no active match; restart it.
         if (!holdkampRefreshTimer) {
-            holdkampRefreshTimer = setInterval(loadActiveHoldkamp, 3000);
+            holdkampRefreshTimer = synligInterval(loadActiveHoldkamp, 3000);
         }
 
         // Don't re-render while an edit form is open eller mens en bane-dropdown
@@ -1461,6 +2084,7 @@ function renderActiveHoldkampBlock(teamMatch, allGameStates = [], courtCount = 5
                 </div>
             </div>
             ${renderHoldkampRegelBlok(teamMatch)}
+            ${renderBpLivescoreBlok(teamMatch)}
             ${renderHoldkampAabenStatus(teamMatch, allGameStates)}
             <div>${gamesHtml}</div>
         </div>
@@ -1471,6 +2095,8 @@ function onHoldkampFormatChange() {
     const format = document.getElementById('holdkampFormat').value;
     const container = document.getElementById('holdkampGamesInputContainer');
     const playerInputs = document.getElementById('holdkampPlayerInputs');
+    // U9-formatet er altid ungdom; de andre spilles også af seniorer (admin vælger)
+    if (format === 'u9_3spillere') document.getElementById('holdkampUngdom').checked = true;
 
     if (!format || !HOLDKAMP_FORMATS[format]) {
         playerInputs.style.display = 'none';
@@ -1556,6 +2182,7 @@ function rydHoldkampForm() {
     document.getElementById('holdkampTeam1Name').value = '';
     document.getElementById('holdkampTeam2Name').value = '';
     document.getElementById('holdkampFormat').value = '';
+    document.getElementById('holdkampUngdom').checked = false;
     ['holdkampTeam1Logo', 'holdkampTeam2Logo'].forEach(id => {
         const sel = document.getElementById(id);
         if (sel) sel.value = '';
@@ -1625,7 +2252,8 @@ async function opretHoldkampFraForm() {
         const t2LogoSel = document.getElementById('holdkampTeam2Logo');
         const team1LogoId = t1LogoSel && t1LogoSel.value ? parseInt(t1LogoSel.value, 10) : autoHoldkampLogoId(team1Name);
         const team2LogoId = t2LogoSel && t2LogoSel.value ? parseInt(t2LogoSel.value, 10) : autoHoldkampLogoId(team2Name);
-        const res = await api.createTeamMatch({ format, team1Name, team2Name, games, team1LogoId, team2LogoId });
+        const ungdom = document.getElementById('holdkampUngdom').checked;
+        const res = await api.createTeamMatch({ format, team1Name, team2Name, games, team1LogoId, team2LogoId, ungdom });
 
         // Oprettet: formularen tømmes, og siden ruller op til den nye holdkamp,
         // der markeres et øjeblik — ellers ligner det, at intet skete
@@ -1679,6 +2307,58 @@ async function medBaneBekraeftelse(kald) {
     }
 }
 
+// Serverens forklaring, når banen ikke kan tages, fordi forrige kamps resultat
+// ikke er meldt ind (nr. 104) — ellers null, og kalderen viser sin egen tekst
+function baneAfvistTekst(error) {
+    return error && error.status === 409 && error.body?.code === 'bane_resultat_mangler' && error.body.error
+        ? error.body.error : null;
+}
+
+// Banens tilstand for en delkamp, der netop er sat på banen: navnene og en ny
+// kamp fra 0-0 — og intet andet. Før blev hele den læste tilstand sendt med
+// tilbage (inkl. forrige kamps sidebytte og golden set) uden versionstjek, så en
+// tablet, der var gået i gang imellem læsning og gemning, fik sine point
+// overskrevet. Nu medsendes versionen fra læsningen (409 i stedet) — nr. 89.
+function delkampPaaBaneKrop(game, teamMatch, currentState) {
+    const krop = {
+        player1: {
+            name: game.team1_player1 || `${teamMatch.team1_name} spiller`,
+            name2: game.team1_player2 || '',
+            score: 0, games: 0
+        },
+        player2: {
+            name: game.team2_player1 || `${teamMatch.team2_name} spiller`,
+            name2: game.team2_player2 || '',
+            score: 0, games: 0
+        },
+        isActive: true,
+        isDoubles: DOUBLES_CATEGORIES.includes(game.category),
+        setsToWin: HoldkampFormater.saetForSejr(game.category),
+        matchStartTime: null,
+        matchEndTime: null,
+        matchCompleted: false,
+        timerSeconds: 0,
+        servingPlayer: null,
+        initialServer: null,
+        servingTeam: null,
+        servingPlayerOnTeam: null,
+        setScoresHistory: [],
+        restBreakActive: false,
+        restBreakSecondsLeft: 0,
+        restBreakTitle: '',
+        restBreakTaken: false,
+        decidingGameSwitched: false,
+        sidesManuallySwitched: false,
+        sidesSwapped: false,
+        team1RightCourt: 1,
+        team2RightCourt: 1,
+        betweenSets: false,
+        expectedVersion: (currentState && typeof currentState.version === 'number') ? currentState.version : 0
+    };
+    if (currentState && currentState.gameMode) krop.gameMode = currentState.gameMode;
+    return krop;
+}
+
 async function assignCourtToGame(teamMatchId, gameId) {
     const select = document.getElementById(`courtSelect_${gameId}`);
     const courtNumber = parseInt(select?.value);
@@ -1700,42 +2380,16 @@ async function assignCourtToGame(teamMatchId, gameId) {
         const teamMatch = (teamMatches || []).find(tm => tm.id === teamMatchId);
         const game = teamMatch?.games?.find(g => g.id === gameId);
         if (game) {
-            const isDoubles = DOUBLES_CATEGORIES.includes(game.category);
             const currentState = await api.getGameState(courtNumber);
-            await api.updateGameState(courtNumber, {
-                ...(currentState || {}),
-                player1: {
-                    name: game.team1_player1 || `${teamMatch.team1_name} spiller`,
-                    name2: game.team1_player2 || '',
-                    score: 0, games: 0
-                },
-                player2: {
-                    name: game.team2_player1 || `${teamMatch.team2_name} spiller`,
-                    name2: game.team2_player2 || '',
-                    score: 0, games: 0
-                },
-                isActive: true,
-                isDoubles,
-                matchStartTime: null,
-                matchEndTime: null,
-                matchCompleted: false,
-                timerSeconds: 0,
-                servingPlayer: null,
-                initialServer: null,
-                servingTeam: null,
-                servingPlayerOnTeam: null,
-                setScoresHistory: [],
-                restBreakActive: false,
-                restBreakSecondsLeft: 0,
-                restBreakTitle: '',
-                restBreakTaken: false,
-                decidingGameSwitched: false,
-                team1RightCourt: 1,
-                team2RightCourt: 1,
-                betweenSets: false,
-                gameMode: currentState?.gameMode || '21',
-                isActive: true
-            });
+            try {
+                await api.updateGameState(courtNumber, delkampPaaBaneKrop(game, teamMatch, currentState));
+            } catch (e) {
+                // 409: tabletten har skrevet på banen siden læsningen (typisk fordi
+                // den allerede har hentet delkampen og er gået i gang) — så er
+                // banen dens, og den nye kamp må ikke nulstilles oven i pointene (nr. 89)
+                if (e.status !== 409) throw e;
+                console.warn('Banen er ændret siden læsningen — delkampens navne skrives ikke');
+            }
         }
 
         await loadActiveHoldkamp();
@@ -1846,6 +2500,11 @@ async function saveManualResult(teamMatchId, gameId, gameMode = '21') {
             showMessage('Mangler score', 'Udfyld scoren i golden set.');
             return;
         }
+        const tjek = TaellerRegler.tjekResultat([[t1, t2]], { gameMode, setsToWin: 1 });
+        if (!tjek.ok) { showMessage('Ugyldig score', tjek.fejl); return; }
+        if (tjek.vinder !== winnerTeam) {
+            showMessage('Vinderen passer ikke', 'Den valgte vinder har ikke vundet golden set. Ret vinderen eller scoren.'); return;
+        }
         setScores = `${t1}-${t2}`;
     } else {
         const sets = [1, 2, 3].map(s => {
@@ -1859,21 +2518,12 @@ async function saveManualResult(teamMatchId, gameId, gameMode = '21') {
             return;
         }
 
-        const winTarget = gameMode === '15' ? 15 : 21;
-        const cap = gameMode === '15' ? 21 : 30;
-        function getSetWinner(score) {
-            const [a, b] = score.split('-').map(Number);
-            if (Math.max(a, b) >= cap) return a > b ? 1 : 2;
-            if (Math.max(a, b) >= winTarget && Math.abs(a - b) >= 2) return a > b ? 1 : 2;
-            return null;
-        }
-        const w1 = getSetWinner(sets[0]);
-        const w2 = getSetWinner(sets[1]);
-        if ((w1 === 1 && w2 === 2) || (w1 === 2 && w2 === 1)) {
-            if (!sets[2]) {
-                showMessage('Mangler sætscore', 'Sæt 3 er påkrævet når sætstillingen er 1-1.');
-                return;
-            }
+        // Badmintonreglerne for holdkampens spilletype (js/taeller-regler.js):
+        // lovlige sæt, sæt 3 kun ved 1-1, og vinderen passer
+        const tjek = TaellerRegler.tjekResultat(sets.filter(Boolean).map(s => s.split('-')), { gameMode });
+        if (!tjek.ok) { showMessage('Ugyldig score', tjek.fejl); return; }
+        if (tjek.vinder !== winnerTeam) {
+            showMessage('Vinderen passer ikke', 'Den valgte vinder har ikke vundet kampen efter sætscoren. Ret vinderen eller sætscoren.'); return;
         }
 
         setScores = sets.filter(Boolean).join(' ');
@@ -1990,6 +2640,202 @@ function renderHoldkampAabenStatus(tm, allGameStates = []) {
     return regelBoks('240,165,0',
         `<div class="tekst-advarsel fed luft-under-4">Holdkampen afsluttes først, når alle delkampe har et resultat</div>` +
         mangler.map(m => `<div>• ${escapeHtml(m)}</div>`).join(''));
+}
+
+// ===== Livescore til badmintonplayer.dk =====
+// Stillingen fra tabletten sendes til badmintonplayer.dk's livescore for en
+// holdkamp hentet derfra (routes/bpLivescore.js). Status hentes højst hvert
+// 15. sekund — holdkamp-kortet tegnes hvert 3. sekund.
+const bpLivescoreStatus = new Map();   // holdkamp-id → svar fra GET /bp-livescore/:id
+let bpLivescoreHentet = 0;
+let bpLivescoreFormAaben = null;       // holdkamp-id med åben kodeformular
+
+async function hentBpLivescoreStatus(teamMatches, tving = false) {
+    if (!tving && Date.now() - bpLivescoreHentet < 15000) return;
+    bpLivescoreHentet = Date.now();
+    await Promise.all(teamMatches.map(async tm => {
+        try { bpLivescoreStatus.set(tm.id, await api.getBpLivescore(tm.id)); } catch (e) { /* vises bare ikke */ }
+    }));
+}
+
+function renderBpLivescoreBlok(tm) {
+    const s = bpLivescoreStatus.get(tm.id);
+    if (!s || !s.kanBruges) return '';
+    const titel = `<div class="fed luft-under-4">Livescore på badmintonplayer.dk</div>`;
+
+    if (bpLivescoreFormAaben === tm.id) {
+        return regelBoks('74,144,226', titel +
+            `<div class="luft-under-6">Hjemmeklubben åbner for livescore på badmintonplayer.dk under klubnavn → "Indberet resultat" → "Åben for Live Score" og får en kode. Skriv koden her (står der ingen kode, så lad feltet være tomt).</div>
+             <div class="raekke">
+                <input id="bpKode_${tm.id}" type="text" autocomplete="off" maxlength="64" placeholder="Livescore-kode" class="admin-input admin-input--sm" style="width:auto;">
+                <button onclick="gemBpLivescore(${tm.id})" class="btn-primary btn-sm">Send livescore</button>
+                <button onclick="lukBpLivescore()" class="btn-secondary btn-sm">Annuller</button>
+             </div>`);
+    }
+
+    // Kun med en gemt kode — den giver lov til at gemme kladden
+    const overfoer = s.kodeSat
+        ? `<button onclick="visBpKladde(${tm.id})" class="btn-secondary btn-sm">Overfør resultater</button>` : '';
+
+    if (!s.til) {
+        return regelBoks('128,128,128', titel +
+            `<div class="raekke"><span class="fyld">Stillingen fra banerne sendes ikke til badmintonplayer.dk (kamp ${escapeHtml(String(s.kampnr))}).</span>
+             ${overfoer}
+             <button onclick="aabnBpLivescore(${tm.id})" class="btn-secondary btn-sm">Send livescore</button></div>`);
+    }
+
+    const kl = s.sidstSendt ? new Date(s.sidstSendt).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' }) : null;
+    const fejl = s.status && s.status !== 'ok';
+    const linjer = [
+        fejl ? `<div class="tekst-advarsel">${escapeHtml(s.status)}</div>`
+             : `<div>Stillingen sendes, mens der spilles${kl ? ` · sidst sendt kl. ${kl}` : ''}.</div>`,
+        s.ukoblede && s.ukoblede.length
+            ? `<div class="tekst-advarsel">${s.koblede} af ${s.delkampe} delkampe er fundet på badmintonplayer.dk — de øvrige sendes ikke.</div>`
+            : ''
+    ].join('');
+    return regelBoks(fejl ? '240,165,0' : '69,209,126', titel +
+        `<div class="raekke"><div class="fyld">${linjer}</div>
+         ${overfoer}
+         <button onclick="stopBpLivescore(${tm.id})" class="btn-secondary btn-sm">Stop livescore</button></div>`);
+}
+
+// ----- Overfør resultater som kladde (routes/bpLivescore.js, config/bpResultat.js) -----
+// Viser først, hvad der vil blive skrevet for hver delkamp, og gemmer kun de
+// afkrydsede. Hjemmeklubben godkender og indsender selv på badmintonplayer.dk.
+
+function bpKladdeListe(svar, medValg) {
+    const tal = {};
+    const saet = (s) => (s || []).map(([a, b]) => `${a}-${b}`).join(' ');
+    const raekker = svar.linjer.map(l => {
+        tal[l.kategori] = (tal[l.kategori] || 0) + 1;
+        const navn = HoldkampFormater.kategoriNavn(l.kategori, tal[l.kategori]);
+        const spillere = `${escapeHtml(l.hold1 || '?')} <span class="tekst-daempet">vs</span> ${escapeHtml(l.hold2 || '?')}`;
+        let hoejre;
+        if (l.handling === 'skriv') {
+            const valg = medValg ? `<input type="checkbox" class="bp-kladde-valg" value="${l.gameId}" checked aria-label="Overfør ${escapeHtml(navn)}"> ` : '';
+            const efter = l.bekraeftet === true ? ' ✓' : l.bekraeftet === false ? ' <span class="tekst-advarsel">(kunne ikke ses bagefter)</span>' : '';
+            hoejre = `<label class="nowrap fed">${valg}${escapeHtml(saet(l.saet))}${efter}</label>`;
+        } else if (l.handling === 'findes') {
+            hoejre = `<span class="tekst-daempet">${escapeHtml(saet(l.saet))} — står der allerede</span>`;
+        } else {
+            hoejre = `<span class="tekst-daempet">Springes over: ${escapeHtml(l.grund || '')}</span>`;
+        }
+        return `<div class="historik-raekke">
+            <span class="maerke maerke--kategori">${escapeHtml(navn)}</span>
+            <span class="kamp-raekke__navne tekst-mindre">${spillere}</span>
+            <span class="tekst-mindre">${hoejre}</span></div>`;
+    }).join('');
+    return `<div class="rulle-liste">${raekker}</div>`;
+}
+
+// Samme opbygning som de andre lister i besked-dialogen (venstrestillet, mindre tekst)
+const bpKladdeKrop = (...dele) => `<div class="tekst-venstre" style="font-size:0.62em;">${dele.join('')}</div>`;
+
+async function visBpKladde(id) {
+    showMessage('Overfør resultater', 'Henter holdkampen fra badmintonplayer.dk …', []);
+    let svar;
+    try {
+        svar = await api.getBpKladde(id);
+    } catch (e) {
+        showMessage('Overfør resultater', e.message || 'Kunne ikke hente holdkampen fra badmintonplayer.dk');
+        return;
+    }
+    const n = svar.linjer.filter(l => l.handling === 'skriv').length;
+    const hoved = `<div class="tekst-sekundaer luft-under-12">Kamp ${escapeHtml(String(svar.kampnr))} på badmintonplayer.dk. Hjemmeholdet står først, som på badmintonplayer.</div>`;
+    if (svar.spaerret || !n) {
+        const grund = svar.spaerret || 'Der er ingen færdigspillede delkampe at overføre lige nu.';
+        showMessage('Overfør resultater', '', undefined, {
+            bodyHtml: bpKladdeKrop(`<div class="tekst-advarsel fed luft-under-12">${escapeHtml(grund)}</div>`, hoved, bpKladdeListe(svar, false))
+        });
+        return;
+    }
+    showMessage('Overfør resultater', '', [
+        { text: 'Gem som kladde', style: 'primary', callback: () => {
+            const valgte = [...document.querySelectorAll('#messageText .bp-kladde-valg:checked')].map(x => Number(x.value));
+            gemBpKladde(id, valgte);
+        } },
+        { text: 'Annuller', style: 'secondary', callback: null }
+    ], {
+        bodyHtml: bpKladdeKrop(hoved,
+            `<div class="luft-under-12">De afkrydsede delkampe gemmes som <b>kladde</b>. Bagefter åbner hjemmeklubben "Indberet resultat" på badmintonplayer.dk, tjekker tallene og indsender. Delkampe, der allerede har et resultat dér, røres ikke.</div>`,
+            bpKladdeListe(svar, true))
+    });
+}
+
+async function gemBpKladde(id, gameIds) {
+    if (!gameIds.length) {
+        showMessage('Overfør resultater', 'Ingen delkampe var valgt — intet er gemt.');
+        return;
+    }
+    showMessage('Overfør resultater', 'Gemmer kladden på badmintonplayer.dk …', []);
+    try {
+        const svar = await api.gemBpKladde(id, gameIds);
+        const usikker = svar.bekraeftet == null
+            ? '<div class="tekst-advarsel luft-under-12">Kampen kunne ikke hentes igen bagefter — tjek selv på badmintonplayer.dk.</div>'
+            : svar.bekraeftet < svar.skrevet
+                ? `<div class="tekst-advarsel luft-under-12">Kun ${svar.bekraeftet} af ${svar.skrevet} kunne ses på badmintonplayer.dk bagefter — tjek dem under "Indberet resultat".</div>`
+                : '';
+        showMessage('Kladden er gemt', '', undefined, {
+            bodyHtml: bpKladdeKrop(
+                `<div class="luft-under-12">${svar.skrevet} ${svar.skrevet === 1 ? 'delkamp er' : 'delkampe er'} gemt som kladde på badmintonplayer.dk (kamp ${escapeHtml(String(svar.kampnr))}). Hjemmeklubben skal nu åbne "Indberet resultat", tjekke tallene og indsende.</div>`,
+                usikker, bpKladdeListe(svar, false))
+        });
+    } catch (e) {
+        showMessage('Overfør resultater', e.message || 'Kladden blev ikke gemt');
+    }
+}
+
+async function aabnBpLivescore(id) {
+    bpLivescoreFormAaben = id;
+    // Tegn formularen først — mens holdkampEditOpen er sat, tegnes kortet ikke igen
+    holdkampEditOpen = false;
+    await tegnHoldkampeIgen();
+    holdkampEditOpen = true;
+    const felt = document.getElementById(`bpKode_${id}`);
+    if (felt) felt.focus();
+}
+
+function lukBpLivescore() {
+    bpLivescoreFormAaben = null;
+    holdkampEditOpen = false;
+    tegnHoldkampeIgen();
+}
+
+async function gemBpLivescore(id) {
+    const felt = document.getElementById(`bpKode_${id}`);
+    const kode = felt ? felt.value.trim() : '';
+    try {
+        const s = await api.setBpLivescore(id, { til: true, kode });
+        bpLivescoreStatus.set(id, s);
+        bpLivescoreFormAaben = null;
+        holdkampEditOpen = false;
+        tegnHoldkampeIgen();
+        if (s.ukoblede && s.ukoblede.length) {
+            showMessage('Livescore', `${s.koblede} af ${s.delkampe} delkampe blev fundet på badmintonplayer.dk. De øvrige sendes ikke — tjek at spillernes navne er de samme som på holdsedlen.`);
+        }
+    } catch (e) {
+        showMessage('Livescore', e.message || 'Livescore kunne ikke slås til');
+    }
+}
+
+function stopBpLivescore(id) {
+    showMessage('Stop livescore?', 'Stillingen fra banerne sendes ikke længere til badmintonplayer.dk for denne holdkamp. Det, der allerede er sendt, bliver stående.', [
+        { text: 'Stop livescore', style: 'danger', callback: async () => {
+            try {
+                bpLivescoreStatus.set(id, await api.setBpLivescore(id, { til: false }));
+                tegnHoldkampeIgen();
+            } catch (e) {
+                showMessage('Livescore', e.message || 'Livescore kunne ikke stoppes');
+            }
+        } },
+        { text: 'Fortsæt', style: 'secondary', callback: null }
+    ]);
+}
+
+// Tegn holdkamp-kortene igen med det samme (uden at vente på næste opdatering)
+function tegnHoldkampeIgen() {
+    bpLivescoreHentet = Date.now();   // status er lige hentet/sat — ingen ny hentning
+    return loadActiveHoldkamp();
 }
 
 // ===== Genbrugelig logo-vælger modal =====
@@ -2535,9 +3381,203 @@ function createMatchCard(match, index) {
     }
 
     card.appendChild(mainInfo);
+
+    // Ret / slet netop denne kamp (nr. 48). Uden for mainInfo, så et tryk ikke
+    // også folder sætdetaljerne ud.
+    if (match.id != null) {
+        const handlinger = document.createElement('div');
+        handlinger.className = 'knap-raekke historik-handlinger';
+        handlinger.innerHTML = `
+            <button type="button" class="btn-secondary btn-sm" data-handling="ret">${historikRetId === match.id ? 'Luk' : 'Ret resultat'}</button>
+            <button type="button" class="btn-danger btn-sm knap-raekke__fare" data-handling="slet">Slet</button>`;
+        handlinger.querySelector('[data-handling="ret"]').addEventListener('click', () => toggleHistorikRet(match.id));
+        handlinger.querySelector('[data-handling="slet"]').addEventListener('click', () => sletHistorikKamp(match.id));
+        card.appendChild(handlinger);
+        if (historikRetId === match.id) {
+            const form = document.createElement('div');
+            form.innerHTML = renderHistorikRetForm(match);
+            card.appendChild(form.firstElementChild);
+        }
+    }
+
     card.appendChild(details);
 
     return card;
+}
+
+// ---- Ret eller slet én kamp i kamphistorikken (nr. 48) ----
+// Reglerne (15/21, 2 vundne sæt, kun sidste sæt afbrudt, walkover) håndhæves
+// af serveren med tællerens egen validering (config/kampResultat.js); her
+// vises bare, hvad serveren siger.
+let historikRetId = null;   // id på kampen, hvis formular er åben (kun én ad gangen)
+
+function toggleHistorikRet(id) {
+    historikRetId = historikRetId === id ? null : id;
+    displayFilteredMatches();
+}
+
+// 21-format, hvis et sæt gik over 21 eller blev vundet ved 21 med mere end 2 i forspring
+function gaetPointformat(saet) {
+    for (const [a, b] of saet) {
+        const hoj = Math.max(a, b), lav = Math.min(a, b);
+        if (hoj > 21 || (hoj === 21 && lav <= 19)) return '21';
+    }
+    return '15';
+}
+
+function renderHistorikRetForm(match) {
+    const wo = match.games_won === 'W.O.';
+    // Sættene set fra vinderen (side 1 i formularen = den nuværende vinder)
+    const tal = wo ? [] : orientHistorySetScoreNumbers(match.set_scores, match.winner_name)
+        .map(t => t.split('-').map(Number));
+    const format = gaetPointformat(tal);
+    const felt = (s, i) => `<input id="hrS${s}${i ? 'b' : 'a'}" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2"
+        placeholder="–" value="${tal[s - 1] ? tal[s - 1][i] : ''}" class="saet-felt saet-felt--${i + 1}"
+        oninput="this.value=this.value.replace(/[^0-9]/g,'')">`;
+    return `
+        <div class="formular-boks formular-boks--advarsel" data-historik-ret="${match.id}" data-wo="${wo}">
+            <div class="formular-boks__titel">Ret resultat</div>
+            <div class="formular-boks__gitter">
+                <label class="formular-felt"><span class="formular-boks__etiket">Side 1</span>
+                    <input id="hrNavn1" type="text" maxlength="100" value="${escapeHtml(match.winner_name || '')}"></label>
+                <label class="formular-felt"><span class="formular-boks__etiket">Side 2</span>
+                    <input id="hrNavn2" type="text" maxlength="100" value="${escapeHtml(match.loser_name || '')}"></label>
+            </div>
+            <div class="formular-boks__afsnit">
+                <div class="formular-boks__etiket">Sæt til</div>
+                <select id="hrFormat">
+                    <option value="15"${format === '15' ? ' selected' : ''}>15 point</option>
+                    <option value="21"${format === '21' ? ' selected' : ''}>21 point</option>
+                </select>
+            </div>
+            <div class="formular-boks__afsnit">
+                <div class="formular-boks__etiket">Sætscore (side 1 – side 2)</div>
+                <div class="saet-felter">
+                    ${[1, 2, 3].map(s => `
+                    <div class="saet-kolonne">
+                        <span class="tekst-daempet tekst-lille">Sæt ${s}</span>
+                        <div class="saet-par">${felt(s, 0)}<span class="tekst-daempet">–</span>${felt(s, 1)}</div>
+                    </div>`).join('')}
+                </div>
+                <div class="formular-boks__note">Kun sidste sæt må være uafsluttet — så gemmes kampen som "afsluttet før tid", og vinderen er den, du vælger.</div>
+            </div>
+            <div class="formular-boks__afsnit">
+                <div class="formular-boks__etiket">Vinder</div>
+                <div class="formular-boks__knapper">
+                    <label class="vinder-valg vinder-valg--1"><input type="radio" name="hrVinder" value="1" checked> Side 1</label>
+                    <label class="vinder-valg vinder-valg--2"><input type="radio" name="hrVinder" value="2"> Side 2</label>
+                    <button type="button" id="hrWO" onclick="toggleHistorikWO()" class="btn-secondary btn-sm${wo ? ' er-valgt' : ''}">W.O.</button>
+                </div>
+            </div>
+            <div id="hrFejl" class="tekst-fare tekst-lille" role="alert"></div>
+            <div class="formular-boks__knapper">
+                <button type="button" onclick="gemHistorikRet(${match.id})" class="btn-primary btn-sm">Gem resultat</button>
+                <button type="button" onclick="toggleHistorikRet(${match.id})" class="btn-secondary btn-sm">Annuller</button>
+            </div>
+        </div>`;
+}
+
+function toggleHistorikWO() {
+    const form = document.querySelector('[data-historik-ret]');
+    if (!form) return;
+    const wo = form.dataset.wo !== 'true';
+    form.dataset.wo = String(wo);
+    document.getElementById('hrWO')?.classList.toggle('er-valgt', wo);
+}
+
+async function gemHistorikRet(id) {
+    const form = document.querySelector(`[data-historik-ret="${id}"]`);
+    if (!form) return;
+    const fejl = document.getElementById('hrFejl');
+    const vis = (t) => { fejl.textContent = t; };
+    const v = (el) => (document.getElementById(el)?.value || '').trim();
+    const walkover = form.dataset.wo === 'true';
+    const saet = [1, 2, 3].map(s => [v(`hrS${s}a`), v(`hrS${s}b`)]);
+    if (!walkover && saet.some(([a, b]) => (a === '') !== (b === ''))) return vis('Udfyld begge felter i hvert sæt, der er spillet.');
+    const sidste = saet.reduce((n, [a], i) => (a !== '' ? i + 1 : n), 0);
+    const udfyldt = saet.slice(0, sidste);
+    if (!walkover && udfyldt.some(([a]) => a === '')) return vis('Udfyld sættene i rækkefølge.');
+    const body = {
+        side1: v('hrNavn1'), side2: v('hrNavn2'), gameMode: v('hrFormat'),
+        winner: Number(form.querySelector('input[name="hrVinder"]:checked')?.value),
+        walkover,
+        sets: walkover ? [] : udfyldt.map(([a, b]) => [Number(a), Number(b)])
+    };
+    try {
+        const svar = await api.request(`/match-history/${id}`, { method: 'PUT', body: JSON.stringify(body) });
+        const i = allMatchesData.findIndex(m => m.id === id);
+        if (i >= 0 && svar && svar.match) allMatchesData[i] = svar.match;
+        historikRetId = null;
+        displayFilteredMatches();
+    } catch (error) {
+        if (error.status === 422 || error.status === 400) return vis(error.message);
+        if (error.status === 404) { historikRetId = null; await loadAllMatches(); return showMessage('Findes ikke', 'Kampen er slettet i mellemtiden.'); }
+        console.error('Rettelse af kamp fejlede:', error);
+        vis('Resultatet kunne ikke gemmes. Prøv igen.');
+    }
+}
+
+async function sletHistorikKamp(id) {
+    const m = allMatchesData.find(x => x.id === id);
+    if (!m) return;
+    const dato = formatHistoryDate(m.match_date);
+    const ok = await BadmintonUtils.confirmDialog('Slet kampen?',
+        `${m.winner_name} – ${m.loser_name} (${dato}) slettes fra kamphistorikken og statistikken. Det kan ikke fortrydes.`,
+        { danger: true, okText: 'Slet kampen' });
+    if (!ok) return;
+    try {
+        await api.request(`/match-history/${id}`, { method: 'DELETE' });
+    } catch (error) {
+        if (error.status !== 404) {
+            console.error('Sletning af kamp fejlede:', error);
+            return showMessage('Fejl', 'Kampen kunne ikke slettes. Prøv igen.');
+        }
+    }
+    allMatchesData = allMatchesData.filter(x => x.id !== id);
+    if (historikRetId === id) historikRetId = null;
+    displayFilteredMatches();
+}
+
+// ---- Eksport til Excel (nr. 48) ----
+// Serveren bygger CSV'en (UTF-8 med BOM, semikolon, dansk dato) med samme
+// adgangskrav som historikken; her hentes den med login og gemmes som fil.
+const EKSPORT_STIER = {
+    single: '/match-history/export.csv',
+    team: '/team-matches/export.csv',
+    tournament: '/tournaments/export.csv'
+};
+
+async function eksporterHistorik(type, knap) {
+    const sti = EKSPORT_STIER[type];
+    if (!sti) return;
+    const tekst = knap.textContent;
+    knap.disabled = true;
+    knap.textContent = 'Henter …';
+    try {
+        const svar = await fetch(API_BASE_URL + sti, { headers: api.token ? { Authorization: `Bearer ${api.token}` } : {} });
+        if (!svar.ok) {
+            const b = await svar.json().catch(() => ({}));
+            if (svar.status === 401 && b.sessionExpired) return api.sessionUdloebet();
+            if (svar.status === 401 && b.sessionEnded) return api.afslutSession(b.error);
+            return showMessage('Eksport', b.error || 'Eksporten kunne ikke hentes. Prøv igen.');
+        }
+        const blob = await svar.blob();
+        const navn = ((svar.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/) || [])[1] || 'kamphistorik.csv';
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = navn;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (error) {
+        console.error('Eksport fejlede:', error);
+        showMessage('Eksport', 'Eksporten kunne ikke hentes. Tjek forbindelsen og prøv igen.');
+    } finally {
+        knap.disabled = false;
+        knap.textContent = tekst;
+    }
 }
 
 function showMoreMatches() {
@@ -2560,6 +3600,7 @@ const hideMessage = window.BadmintonUtils.hideMessage;
 //             formatPlayerNames laver). Tomt -> ingen orientering, kun raw scores.
 function orientHistorySetScoreNumbers(rawSetScores, side1Key) {
     if (!rawSetScores) return [];
+    rawSetScores = String(rawSetScores).replace(/ \(afsluttet før tid\)$/, '');
 
     // Del et holdnavn op i medlemmer — court-siden gemmer doubles med " & ",
     // visningerne bygger side1Key med " / "; begge separatorer accepteres
@@ -2748,13 +3789,18 @@ window.addEventListener('pagehide', function() {
 });
 
 // ===== Player Name Autocomplete Functionality =====
+// Forslag under et navnefelt. Uden lokalKilde: klubbens spillerdatabase (søges på
+// serveren). Med lokalKilde (turneringens felter): turneringens egne spillere først,
+// med klub og logo, og klubbens database bagefter. Fri indtastning virker altid.
 
 let autocompleteTimeout = null;
 let activeAutocompleteField = null;
 
-function setupPlayerNameAutocomplete(inputId) {
+function setupPlayerNameAutocomplete(inputId, lokalKilde = null) {
     const input = document.getElementById(inputId);
     if (!input) return;
+    input.setAttribute('autocomplete', 'off');
+    if (lokalKilde) input.parentNode.classList.add('har-forslag');
 
     // Create autocomplete container
     const autocompleteContainer = document.createElement('div');
@@ -2765,6 +3811,12 @@ function setupPlayerNameAutocomplete(inputId) {
     // Insert after input field
     input.parentNode.insertBefore(autocompleteContainer, input.nextSibling);
 
+    const visLokale = () => {
+        const lokale = lokalKilde(input.value.trim());
+        showAutocompleteResults(lokale, inputId);
+        return lokale;
+    };
+
     // Add input event listener
     input.addEventListener('input', function(e) {
         const searchTerm = e.target.value.trim();
@@ -2772,53 +3824,77 @@ function setupPlayerNameAutocomplete(inputId) {
         // Clear previous timeout
         if (autocompleteTimeout) {
             clearTimeout(autocompleteTimeout);
+            autocompleteTimeout = null;
         }
+
+        // Turneringens spillere vises med det samme
+        const lokale = lokalKilde ? visLokale() : [];
 
         // Hide dropdown if search term is empty
         if (searchTerm.length === 0) {
-            hideAutocomplete(inputId);
+            if (!lokalKilde) hideAutocomplete(inputId);
             return;
         }
 
         // Debounce search - wait 300ms after user stops typing
         autocompleteTimeout = setTimeout(async () => {
             try {
-                await searchPlayers(searchTerm, inputId);
+                await searchPlayers(searchTerm, inputId, lokale);
             } catch (error) {
                 console.error('Autocomplete search failed:', error);
-                hideAutocomplete(inputId);
+                if (!lokale.length) hideAutocomplete(inputId);
             } finally {
                 autocompleteTimeout = null;
             }
         }, 300);
     });
 
-    // Handle focus
+    // Piletaster, Enter og Escape i listen
+    input.addEventListener('keydown', function(e) {
+        if (autocompleteContainer.style.display === 'none') return;
+        const items = [...autocompleteContainer.querySelectorAll('.autocomplete-item')];
+        if (!items.length) return;
+        let i = items.findIndex(el => el.classList.contains('autocomplete-item--aktiv'));
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            i = e.key === 'ArrowDown' ? Math.min(items.length - 1, i + 1) : Math.max(0, i - 1);
+            items.forEach((el, n) => el.classList.toggle('autocomplete-item--aktiv', n === i));
+            items[i].scrollIntoView({ block: 'nearest' });
+        } else if (e.key === 'Enter' && i >= 0) {
+            e.preventDefault();
+            selectPlayer(items[i].dataset.navn, inputId);
+        } else if (e.key === 'Escape') {
+            hideAutocomplete(inputId);
+        }
+    });
+
+    // Handle focus — turneringsfelter viser rækkens spillere straks
     input.addEventListener('focus', function() {
         activeAutocompleteField = inputId;
+        if (lokalKilde) visLokale();
     });
 
     // Handle blur with delay to allow clicking on dropdown
+    // (også når man er gået direkte til et andet navnefelt — så lukker den gamle liste)
     input.addEventListener('blur', function() {
         setTimeout(() => {
-            if (activeAutocompleteField === inputId) {
+            if (document.activeElement !== input) {
                 hideAutocomplete(inputId);
             }
         }, 200);
     });
 }
 
-async function searchPlayers(searchTerm, inputId) {
+async function searchPlayers(searchTerm, inputId, lokale = []) {
     try {
-        const response = await fetch(`/api/player-info/search?q=${encodeURIComponent(searchTerm)}`);
-
-        if (!response.ok) {
-            console.error('Failed to search players:', response.statusText);
-            return;
-        }
-
-        const players = await response.json();
-        showAutocompleteResults(players, inputId);
+        // Med admin-tokenet: søgningen kræver admin (nr. 13)
+        const players = await api.searchPlayers(searchTerm);
+        // Svaret kom for sent: der er skrevet videre, eller feltet er forladt
+        const input = document.getElementById(inputId);
+        if (!input || input.value.trim() !== searchTerm || document.activeElement !== input) return;
+        const set = new Set(lokale.map(p => turneringNavn(p.name)));
+        const ekstra = (players || []).filter(p => p && p.name && !set.has(turneringNavn(p.name)));
+        showAutocompleteResults(lokale.concat(ekstra).slice(0, Math.max(10, lokale.length)), inputId);
     } catch (error) {
         console.error('Error searching players:', error);
     }
@@ -2836,19 +3912,31 @@ function showAutocompleteResults(players, inputId) {
         return;
     }
 
+    // Logo-kolonnen kun hvis mindst ét forslag har et logo
+    const logoKolonne = players.some(p => p.logoUrl);
+
     // Create dropdown items
     players.forEach(player => {
         const item = document.createElement('div');
         item.className = 'autocomplete-item';
+        item.dataset.navn = player.name;
 
         // Display name with club and age group info
-        const infoText = [player.club, player.age_group, player.gender]
-            .filter(x => x)
-            .join(' • ');
+        const infoText = player.info != null
+            ? player.info
+            : [player.club, player.age_group, player.gender].filter(x => x).join(' • ');
+
+        const logo = !logoKolonne ? ''
+            : player.logoUrl
+                ? `<img class="autocomplete-logo" src="${escapeHtml(player.logoUrl)}" alt="" onerror="this.style.visibility='hidden'">`
+                : '<span class="autocomplete-logo"></span>';
 
         item.innerHTML = `
-            <div class="autocomplete-name">${escapeHtml(player.name)}</div>
-            <div class="autocomplete-info">${escapeHtml(infoText)}</div>
+            ${logo}
+            <div class="autocomplete-tekst">
+                <div class="autocomplete-name">${escapeHtml(player.name)}</div>
+                ${infoText ? `<div class="autocomplete-info">${escapeHtml(infoText)}</div>` : ''}
+            </div>
         `;
 
         item.addEventListener('mousedown', function(e) {
@@ -2931,11 +4019,11 @@ let skaermStatusInterval = null;
 let skaermStatusTik = 0;
 
 function startSkaermStatusRefresh() {
-    if (skaermStatusInterval) clearInterval(skaermStatusInterval);
-    skaermStatusInterval = setInterval(async () => {
+    stopInterval(skaermStatusInterval);
+    skaermStatusInterval = synligInterval(async () => {
         // Stop af sig selv, når siden er skiftet væk fra Adgangslinks
         if (document.getElementById('deviceTokensSection').style.display === 'none') {
-            clearInterval(skaermStatusInterval);
+            stopInterval(skaermStatusInterval);
             skaermStatusInterval = null;
             return;
         }
@@ -2965,10 +4053,10 @@ async function showLivestream() {
     else if (ytSvar === 'afbrudt') livestreamYoutubeBesked('Afbrudt hos Google — intet er ændret', true);
     else if (ytSvar === 'fejl') livestreamYoutubeBesked(svar.get('besked') || 'Kanalen kunne ikke forbindes', true);
     // Statussen hvert 10. sekund — stopper af sig selv, når siden er skiftet væk
-    if (livestreamInterval) clearInterval(livestreamInterval);
-    livestreamInterval = setInterval(() => {
+    stopInterval(livestreamInterval);
+    livestreamInterval = synligInterval(() => {
         if (document.getElementById('livestreamSection').style.display === 'none') {
-            clearInterval(livestreamInterval);
+            stopInterval(livestreamInterval);
             livestreamInterval = null;
             return;
         }
@@ -3057,19 +4145,24 @@ async function refreshLivestreamStatus() {
     if (!_livestream) return;
     try { _livestream = await api.getLivestream(); } catch { return; }
     // En bane, der har fået eller mistet sit kamera (TV-PC'en satte det selv på),
-    // tegnes forfra: den klappes ud eller sammen. Ellers kun kortets kant.
-    document.querySelectorAll('.ls-bane').forEach(el => {
+    // flytter mellem kortene og listen "Uden kamera" — siden tegnes forfra (ugemte
+    // felter og åbne afsnit bevares). Ellers kun kortets kant.
+    const flyttet = [...document.querySelectorAll('.ls-bane')].some(el => {
         const b = _livestream.baner.find(x => x.bane === Number(el.dataset.bane));
-        if (!b) return;
+        if (!b) return false;
         const tom = livestreamBaneTom(b);
         // Et kort med ugemte ændringer klappes ikke sammen — ændringerne ville gå tabt
-        const ugemte = lsUgemteAendringer(el);
-        if (el.classList.contains('ls-bane--tom') !== tom && !(tom && ugemte.size)) {
-            const aaben = !!el.querySelector('.ls-kamera[open]');
-            el.outerHTML = livestreamBaneHtml(b, aaben);
-            const nyt = document.querySelector(`.ls-bane[data-bane="${b.bane}"]`);
-            lsGenskabAendringer(nyt, ugemte);
-        } else el.dataset.tilstand = livestreamTilstand(b.bane);
+        return el.classList.contains('ls-bane--tom') !== tom && !(tom && lsUgemteAendringer(el).size);
+    });
+    if (flyttet) { renderLivestream(); return; }
+    document.querySelectorAll('.ls-bane:not(.ls-bane--tom)').forEach(el => {
+        el.dataset.tilstand = livestreamTilstand(Number(el.dataset.bane));
+    });
+    // PC'ens USB-kameraer (valget tegnes ikke om, mens admin er ved at vælge)
+    document.querySelectorAll('.ls-usb').forEach(el => {
+        if (el.contains(document.activeElement)) return;
+        const pc = _livestream.kameraer.find(k => k.bane === Number(el.dataset.bane));
+        if (pc) el.innerHTML = livestreamUsbHtml(pc);
     });
     // Kun statusserne — felterne, admin er i gang med at udfylde, må ikke ryddes
     document.querySelectorAll('.ls-status').forEach(el => {
@@ -3084,6 +4177,58 @@ async function refreshLivestreamStatus() {
         const b = _livestream.baner.find(x => x.bane === Number(el.dataset.bane));
         if (b) el.innerHTML = livestreamStartHtml(b);
     });
+    // … og kameravisningen på TV'et (lukker af sig selv efter 5 minutter)
+    document.querySelectorAll('.ls-visning').forEach(el => {
+        el.innerHTML = livestreamVisningHtml(Number(el.dataset.bane));
+    });
+    // … og netværkskameraerne, TV-PC'en har fundet (felterne røres ikke)
+    document.querySelectorAll('.ls-net-fundet').forEach(el => {
+        const pc = _livestream.kameraer.find(k => k.bane === Number(el.dataset.bane));
+        if (pc) el.innerHTML = livestreamNetFundetHtml(pc);
+    });
+}
+
+// ── Kameravisning på TV'et: banens kamera i fuld skærm på TV'et ved kameraet ──
+// (backend: POST /api/livestream/kamera/:tokenId/visning, TV: js/kamera-visning.js)
+
+// Samme grunde som serveren (ls.visningSpaerret) — knappen er grå, og grunden står ved den
+function livestreamVisningSpaerret(s) {
+    if (!s || !s.online) return 'TV-PC\'en har ikke meldt sig det seneste minut — er den tændt?';
+    if (!s.kamera) return s.netKamera ? 'Netværkskameraet svarer ikke' : 'TV-PC\'en finder intet USB-kamera';
+    // Browseren kan ikke åbne et netværkskamera (RTSP) — samme grund som serveren
+    if (s.netKamera) return 'Et netværkskamera kan ikke vises på TV\'et — stil det op med kameraets egen side i en browser (kameraets IP-adresse)';
+    if (!s.kanVise) return 'Kræver en nyere Badminton TV-version på PC\'en (den opdaterer selv)';
+    if (s.sender) return 'Kameraet sender lige nu — det kan vises på TV\'et, når udsendelsen er slut';
+    if (s.skalSende || s.grund === 'kamera-visning') return 'Banen skal sendes nu — kameraet kan vises på TV\'et, når udsendelsen er slut';
+    return null;
+}
+
+function livestreamVisningHtml(bane) {
+    const pc = (_livestream?.kameraer || []).find(k => k.bane === bane);
+    // Et netværkskamera stilles op med kameraets egen side — knappen ville altid være grå
+    if (!pc || pc.net) return '';
+    if (pc.visning) {
+        const til = new Date(pc.visning.til).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' });
+        return `<span class="maerke maerke--igang">Kameraet vises på TV'et</span>
+            <span class="tekst-mindre tekst-daempet">ved ${escapeHtml(pc.navn)} til kl. ${til} — stil kameraet, mens du ser billedet. Starter en kamp, der skal sendes, lukker visningen af sig selv</span>
+            <button class="btn-secondary btn-sm" onclick="livestreamKameraVisning(${Number(pc.tokenId)}, false, ${Number(bane)})">Luk kameravisningen</button>`;
+    }
+    const spaerret = livestreamVisningSpaerret(pc.status);
+    return `<button class="btn-secondary btn-sm" onclick="livestreamKameraVisning(${Number(pc.tokenId)}, true, ${Number(bane)})"${spaerret ? ' disabled' : ''}>Vis kamera på TV'et</button>
+        <span class="tekst-mindre tekst-daempet">${spaerret ? escapeHtml(spaerret)
+            : `Kameraets billede i 5 minutter på TV'et ved ${escapeHtml(pc.navn)}, med hjælpelinjer og scoreboardets plads — til at stille kameraet op`}</span>`;
+}
+
+async function livestreamKameraVisning(tokenId, vis, bane) {
+    try {
+        await api.request(`/livestream/kamera/${encodeURIComponent(tokenId)}/visning`, {
+            method: 'POST', body: JSON.stringify({ vis })
+        });
+        livestreamBesked(bane, '');
+    } catch (e) {
+        livestreamBesked(bane, e.message, true);
+    }
+    await refreshLivestreamStatus();
 }
 
 const LS_GRUND = {
@@ -3094,8 +4239,11 @@ const LS_GRUND = {
     'mangler-noegle': 'Mangler stream-nøgle',
     'badmintonplanner': 'Badmintonplanner-kamp — sendes ikke',
     'youtube-fejl': 'Venter på YouTube — se fejlen ved banen',
-    'stille': 'Kampen er ikke rørt i 30 minutter — sendes ikke',
+    'stille': 'Sender ikke: kampen står stille — ingen har talt på kampen i 30 minutter. Tæl et point for at sende igen, eller afslut/nulstil banen',
     'holdkamp-stoppet': 'Holdkampen er stoppet for i dag — sendes ikke af sig selv',
+    'holdkamp-ungdom': 'Klar — ungdomsholdkamp, sendes ikke af sig selv (kan startes på tabletten)',
+    'holdkamp-sprunget-over': 'Klar — delkampen er stoppet på tabletten, den næste delkamp sendes af sig selv',
+    'kamera-visning': 'Starter — kameravisningen på TV\'et lukkes, så udsendelsen kan få kameraet',
     'ingen-bane': 'Banen findes ikke'
 };
 
@@ -3120,18 +4268,35 @@ function livestreamPcStatusHtml(pc, bane) {
     if (!s || !s.online) {
         return `<span class="maerke maerke--neutral">Ikke meldt</span> <span class="tekst-daempet">${escapeHtml(pc.navn)} har ikke spurgt serveren det seneste minut — slukket, eller ældre Badminton TV uden livestream</span>`;
     }
+    // Netværkskameraet: PC'en har ikke fået det endnu (ældre Badminton TV), eller det svarer ikke
+    if (!s.kamera && pc.net) {
+        if (!s.netKamera) return `<span class="maerke maerke--afventer">Netværkskamera</span> <span class="tekst-daempet">${escapeHtml(pc.navn)} bruger ikke netværkskameraet endnu — kræver en nyere Badminton TV-version på PC'en (den opdaterer selv)</span>`;
+        return s.fejl
+            ? `<span class="maerke maerke--fare">Netværkskamera</span> ${escapeHtml(s.fejl)}`
+            : `<span class="maerke maerke--afventer">Netværkskamera</span> <span class="tekst-daempet">${escapeHtml(pc.navn)} forbinder til ${escapeHtml(pc.net.vaert)} …</span>`;
+    }
     if (!s.kamera) return `<span class="maerke maerke--afventer">Intet kamera</span> <span class="tekst-daempet">${escapeHtml(pc.navn)} finder intet USB-kamera</span>`;
     if (s.fejl) return `<span class="maerke maerke--fare">Fejl</span> ${escapeHtml(s.fejl)}${livestreamFejlDetaljer(s, bane)}`;
-    // Kameraets formater som værktøjstip på navnet (nye Badminton TV-versioner)
+    // Kameraets formater som værktøjstip på navnet (nye Badminton TV-versioner).
+    // Valget af PC'ens kamera står i kortets Kamera-række, ikke her
     const kamera = `<span${s.kameraFormater ? ` title="Kameraet kan: ${escapeHtml(s.kameraFormater)}"` : ''}>${escapeHtml(s.kamera)}</span>`;
     if (s.sender) {
         const siden = s.senderSiden ? new Date(s.senderSiden).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' }) : '';
         const b = _livestream.baner.find(x => x.bane === bane);
-        return `<span class="maerke maerke--igang">● Sender</span> <span class="tekst-daempet">siden kl. ${siden} · ${kamera}${livestreamFormatTekst(s.format)}${s.koder === 'x264' ? ' · kodes af processoren (uden grafikkortets hjælp)' : ''}${b && b.lyd ? (s.mikrofon ? ' · med lyd' : ' · uden lyd (ingen mikrofon i kameraet)') : ''}</span>`;
+        // Det, kameraet leverer, og noden ("fra kameraet MJPEG 1920×1080, video0 ·
+        // interface 00"): et infrarødt Windows Hello-kamera har samme navn som billedet
+        const fra = s.kameraInput || s.kameraNode
+            ? ` (fra kameraet ${escapeHtml([s.kameraInput && s.kameraInput.replace('x', '×'), s.kameraNode].filter(Boolean).join(', '))})`
+            : '';
+        // Prøvebillederne kunne ikke skille PC'ens kameraer ad (for mørkt i hallen):
+        // valgt efter navn, formater og interface — prøven tages igen før næste start
+        const uafgjort = s.kameraValg === 'uafgjort' ? ' · kameraet valgt uden prøvebillede (for mørkt) — tjek billedet' : '';
+        return `<span class="maerke maerke--igang">● Sender</span> <span class="tekst-daempet">siden kl. ${siden} · ${kamera}${fra}${uafgjort}${livestreamFormatTekst(s.format, s.billedhastighed)}${s.koder === 'x264' ? ' · kodes af processoren (uden grafikkortets hjælp)' : ''}${b && b.lyd ? (s.mikrofon ? ' · med lyd' : s.netKamera ? ' · uden lyd (netværkskamera)' : ' · uden lyd (ingen mikrofon i kameraet)') : ''}</span>`;
     }
     // "Klar — venter på en kamp" → mærket "Klar" + resten; andre grunde i gult
     const [hoved, rest] = (LS_GRUND[s.grund] || 'Klar').split(' — ');
-    return `<span class="maerke ${hoved === 'Klar' ? 'maerke--neutral' : 'maerke--afventer'}">${escapeHtml(hoved)}</span> <span class="tekst-daempet">${rest ? `${escapeHtml(rest)} · ` : ''}${kamera}</span>`;
+    const uafgjortKlar = s.kameraValg === 'uafgjort' ? ' · kameraet valgt uden prøvebillede (for mørkt) — tages igen før start' : '';
+    return `<span class="maerke ${hoved === 'Klar' ? 'maerke--neutral' : 'maerke--afventer'}">${escapeHtml(hoved)}</span> <span class="tekst-daempet">${rest ? `${escapeHtml(rest)} · ` : ''}${kamera}${uafgjortKlar}</span>`;
 }
 
 // Banekortets tilstand (farven på kortets venstre kant): ingen, afventer, fejl, klar, sender
@@ -3167,14 +4332,25 @@ function visLivestreamFejl(bane) {
 
 // " · 1280×720, 30 billeder/s" — og hvorfor, hvis kameraet ikke kan det valgte.
 // format: det PC'en melder (nye Badminton TV-versioner), fx "1280x720@30"
-function livestreamFormatTekst(format) {
+function livestreamFormatTekst(format, faktisk = null) {
     const m = /^(\d+)x(\d+)@(\d+)$/.exec(format || '');
     if (!m) return '';
     const i = _livestream.indstillinger;
     const [h, fps] = [Number(m[2]), Number(m[3])];
     const mangler = [h < i.oploesning ? `${i.oploesning}p` : '', fps < i.billeder ? `${i.billeder} billeder/s` : '']
         .filter(Boolean).join(' eller ');
-    return ` · ${m[1]}×${h}, ${fps} billeder/s${mangler ? ` (kameraet kan ikke ${mangler})` : ''}`;
+    return ` · ${m[1]}×${h}, ${fps} billeder/s${mangler ? ` (kameraet kan ikke ${mangler})` : ''}${livestreamFaktiskTekst(fps, faktisk)}`;
+}
+
+// De billeder i sekundet, kameraet faktisk leverer (de seneste ca. 10 sekunder).
+// Under 90 % af det bedte hakker billedet — typisk et kamera, der selv sænker
+// billedhastigheden i svagt lys (nye Badminton TV-versioner slår det fra)
+function livestreamFaktiskTekst(bedt, faktisk) {
+    if (typeof faktisk !== 'number') return '';
+    const tal = faktisk.toLocaleString('da-DK', { maximumFractionDigits: 1 });
+    return faktisk < bedt * 0.9
+        ? ` · <span class="tekst-advarsel">kameraet leverer kun ${tal} billeder/s — billedet hakker</span>`
+        : ` · faktisk ${tal} billeder/s`;
 }
 
 // Kvaliteten i Mbit/s for opløsning og billeder — samme tabel som TV-PC'en
@@ -3206,9 +4382,14 @@ function livestreamValg(felt, vaerdi) {
 // Fælles for alle baner: billede, overlay, tid efter kampen og klubbens logo
 function livestreamIndstillingerHtml() {
     const i = _livestream.indstillinger;
+    const navn = (felt, v) => (LS_VALG[felt].find(([x]) => String(x) === String(v)) || [, ''])[1];
+    const resume = [`${i.oploesning}p`, `${i.billeder} billeder/s`, `${navn('kvalitet', i.kvalitet).toLowerCase()} kvalitet`,
+        `scoreboard ${navn('placering', i.placering).toLowerCase()}`].join(' · ');
     return `
-        <div class="ls-faelles">
-            <h3 class="ls-overskrift">Billede og scoreboard <span class="tekst-mindre tekst-daempet">— fælles for alle baner</span></h3>
+        <details class="ls-faelles" data-husk="faelles">
+            <summary><span class="ls-overskrift">Billede, scoreboard og logo</span>
+                <span class="tekst-mindre tekst-daempet">${escapeHtml(resume)}</span>
+                <span class="maerke maerke--afventer ls-ugemt" hidden>Ikke gemt</span></summary>
             <div class="ls-faelles-felter">
                 <label><span class="felt-etiket">Opløsning</span>${livestreamValg('oploesning', i.oploesning)}</label>
                 <label><span class="felt-etiket">Billeder i sekundet</span>${livestreamValg('billeder', i.billeder)}</label>
@@ -3221,10 +4402,9 @@ function livestreamIndstillingerHtml() {
             ${livestreamKlubLogoHtml()}
             <div class="ls-faelles-gem">
                 <button class="btn-primary btn-sm" onclick="gemLivestreamIndstillinger()">Gem fælles indstillinger</button>
-                <span class="maerke maerke--afventer ls-ugemt" hidden>Ikke gemt</span>
                 <span class="ls-besked tekst-mindre" id="lsFaellesBesked" hidden></span>
             </div>
-        </div>`;
+        </details>`;
 }
 
 // ---- YouTube-kanalen (kun når serveren har YouTube-API'et) ----
@@ -3240,8 +4420,9 @@ function livestreamYoutubeHtml() {
     const besked = '<span class="ls-besked tekst-mindre" id="lsYoutubeBesked" hidden></span>';
     if (!y.forbundet) {
         return `
-        <div class="ls-faelles ls-youtube">
-            <h3 class="ls-overskrift">YouTube-kanal</h3>
+        <details class="ls-faelles ls-youtube" data-husk="youtube" open>
+            <summary><span class="ls-overskrift">YouTube-kanal</span>
+                <span class="maerke maerke--neutral">Ikke forbundet</span></summary>
             <p class="tekst-mindre ls-hjaelp">Forbind klubbens YouTube-kanal, så opretter Badmintonapp selv en ny udsendelse, hver gang en bane
                 begynder at sende — ingen skal ind i YouTube Studio først. Stream-nøglerne til banerne oprettes også af sig selv.</p>
             <div class="ls-faelles-gem">
@@ -3254,17 +4435,22 @@ function livestreamYoutubeHtml() {
                 Hvad Badmintonapp bruger adgangen til, står i
                 <a href="https://badmintonapp.dk/privatliv.html" target="_blank" rel="noopener">privatlivspolitikken</a>.</p>
             ${besked}
-        </div>`;
+        </details>`;
     }
     const i = _livestream.indstillinger;
+    const synlighed = (LS_SYNLIGHED.find(([v]) => v === i.ytSynlighed) || [, ''])[1];
     const status = y.fejl
-        ? `<span class="maerke maerke--fare">Virker ikke</span> <span class="tekst-mindre">${escapeHtml(y.fejl)}</span>
-           <button class="btn-primary btn-sm" onclick="forbindLivestreamYoutube()">Forbind igen</button>`
-        : `<span class="maerke maerke--vundet">✓ Forbundet</span> <strong>${escapeHtml(y.kanal || 'YouTube-kanal')}</strong>`;
+        ? `<span class="maerke maerke--fare">Virker ikke</span>`
+        : `<span class="maerke maerke--vundet">✓ Forbundet</span> <strong>${escapeHtml(y.kanal || 'YouTube-kanal')}</strong>
+           <span class="tekst-mindre tekst-daempet">· ${escapeHtml(synlighed.toLowerCase())}${i.ytBoern ? ' · lavet til børn' : ''}</span>`;
+    // En fejl skal ses: afsnittet står åbent, til kanalen virker igen
     return `
-        <div class="ls-faelles ls-youtube">
-            <h3 class="ls-overskrift">YouTube-kanal</h3>
-            <div class="ls-youtube-raekke">${status}
+        <details class="ls-faelles ls-youtube" data-husk="youtube"${y.fejl ? ' open' : ''}>
+            <summary><span class="ls-overskrift">YouTube-kanal</span> ${status}</summary>
+            <div class="ls-youtube-raekke">${y.fejl
+                ? `<span class="tekst-mindre">${escapeHtml(y.fejl)}</span>
+                   <button class="btn-primary btn-sm" onclick="forbindLivestreamYoutube()">Forbind igen</button>`
+                : ''}
                 <button class="btn-danger btn-sm" onclick="fjernLivestreamYoutube()">Fjern forbindelsen</button></div>
             <div class="ls-faelles-felter">
                 <label><span class="felt-etiket">Hvem kan se udsendelserne</span>
@@ -3277,11 +4463,12 @@ function livestreamYoutubeHtml() {
                 pr. kamp startet på tabletten og pr. "Send hele dagen". Den går live af sig selv og afsluttes, når banen holder op; videoen
                 bliver liggende på kanalen. YouTube kræver, at udsendelser for børn markeres "Lavet til børn" — så er chat og kommentarer
                 slået fra. Ændringer gælder de næste udsendelser.</p>
+            <p class="tekst-mindre ls-hjaelp">Udsendelser bliver automatisk "kun med linket" efter 60 dage.</p>
             <p class="tekst-mindre ls-hjaelp">Klubbens live-side viser de baner, der sender, med videoen og stillingen — link til den fra
                 klubbens hjemmeside: <a href="/live" target="_blank" rel="noopener">${escapeHtml(location.host)}/live</a>
                 ${i.ytSynlighed === 'private' ? '<span class="tekst-daempet">(private udsendelser vises ikke på siden)</span>' : ''}</p>
             ${besked}
-        </div>`;
+        </details>`;
 }
 
 // Ved banen: nøglen fra YouTube, udsendelsen lige nu og en fejl hos YouTube
@@ -3292,6 +4479,14 @@ function livestreamYtBaneHtml(b) {
         : '<span class="tekst-mindre tekst-daempet">Nøglen oprettes på YouTube, første gang banen sender</span>'];
     if (b.yt.udsendelse) {
         dele.push(`<a class="btn-secondary btn-sm" href="https://www.youtube.com/watch?v=${encodeURIComponent(b.yt.udsendelse)}" target="_blank" rel="noopener">Se udsendelsen på YouTube</a>`);
+        // Udsendelsen står åben, men PC'en er tavs: YouTube lukker den ikke selv
+        // (et kort udfald bliver i samme video) — serveren lukker efter 10 minutter
+        if (b.yt.afsluttesOmSek != null) {
+            const tavs = b.yt.pcTavsSek == null ? 'PC\'en har ikke meldt sig siden serveren startede'
+                : `PC'en har ikke meldt sig i ${Math.max(1, Math.round(b.yt.pcTavsSek / 60))} min`;
+            const om = b.yt.afsluttesOmSek <= 30 ? 'om lidt' : `om ${Math.max(1, Math.round(b.yt.afsluttesOmSek / 60))} min`;
+            dele.push(`<span class="maerke maerke--afventer">PC'en tavs</span> <span class="tekst-mindre">${tavs} — udsendelsen afsluttes ${om}, hvis den ikke kommer tilbage (et kort udfald bliver i samme video)</span>`);
+        }
     }
     if (b.yt.fejl) dele.push(`<span class="maerke maerke--fare">YouTube</span> <span class="tekst-mindre">${escapeHtml(b.yt.fejl)} — prøver igen om lidt</span>`);
     return dele.join(' ');
@@ -3340,6 +4535,7 @@ async function gemLivestreamYoutube() {
         return;
     }
     Object.assign(_livestream.indstillinger, data);
+    renderLivestream();   // afsnittets overskrift viser synligheden
     livestreamYoutubeBesked('Gemt — gælder de næste udsendelser');
     setTimeout(() => livestreamYoutubeBesked(''), 4000);
 }
@@ -3457,10 +4653,23 @@ function livestreamHoldkampHtml(b) {
     const delkamp = d && d.min !== null && d.min >= 45
         ? ` · ${escapeHtml(d.navne)}${d.bane ? ` på bane ${d.bane}` : ''} har stået som i gang i ${varighed(d.min)}`
         : '';
+    // Ungdomsholdkamp (migration 054): sendes aldrig af sig selv — "Stop for i
+    // dag" giver ingen mening, men den kan startes på tabletten eller hele dagen
+    if (h.ungdom) {
+        return `<div class="ls-holdkamp"><span class="maerke maerke--neutral">Ungdom</span>
+            <span class="tekst-mindre tekst-daempet">Holdkampen ${hold} er en ungdomsholdkamp og sendes ikke af sig selv
+            (Badminton Danmark og DIF anbefaler ikke livestream af spillere under 18). En kamp kan stadig startes på tabletten</span></div>`;
+    }
     if (h.stoppet) {
         return `<div class="ls-holdkamp"><span class="maerke maerke--neutral">Stoppet for i dag</span>
             <span class="tekst-mindre tekst-daempet">Holdkampen ${hold} sendes ikke af sig selv før i morgen</span>
             <button class="btn-secondary btn-sm" onclick="stopLivestreamHoldkamp(${b.bane}, false)">Send holdkampen igen</button></div>`;
+    }
+    // Tablettens "Stop for denne kamp" (migration 055): kun delkampen på banen
+    if (h.sprunget) {
+        return `<div class="ls-holdkamp"><span class="maerke maerke--neutral">Kampen stoppet</span>
+            <span class="tekst-mindre tekst-daempet">Delkampen på banen i ${hold} er stoppet på tabletten. Den næste delkamp sendes igen af sig selv</span>
+            <button class="btn-danger btn-sm" onclick="stopLivestreamHoldkamp(${b.bane}, true)">Stop for i dag</button></div>`;
     }
     if (h.sendes) {
         return `<div class="ls-holdkamp"><span class="maerke maerke--igang">Holdkamp</span>
@@ -3495,7 +4704,8 @@ async function stopLivestreamHoldkamp(bane, stop) {
     const b = _livestream && _livestream.baner.find(x => x.bane === bane);
     const hold = b && b.holdkamp ? b.holdkamp.hold : '';
     if (stop && !await BadmintonUtils.confirmDialog('Stop udsendelsen for i dag',
-        `Stop udsendelsen af ${hold ? `holdkampen ${hold}` : 'holdkampen'} på bane ${bane}? Den sendes ikke af sig selv igen før i morgen.`,
+        `Stop udsendelsen af ${hold ? `holdkampen ${hold}` : 'holdkampen'} på bane ${bane}? Den sendes ikke af sig selv igen før i morgen. ` +
+        'Er en delkamp i gang, slettes det, der er sendt af den, på YouTube.',
         { danger: true, okText: 'Stop for i dag' })) return;
     try {
         await api.request(`/livestream/baner/${bane}/holdkamp-stop`, { method: stop ? 'POST' : 'DELETE' });
@@ -3518,7 +4728,8 @@ async function startLivestreamHeleDagen(bane) {
 
 async function stopLivestreamBane(bane) {
     if (!await BadmintonUtils.confirmDialog('Stop udsendelsen',
-        `Stop udsendelsen fra bane ${bane}? Seerne på YouTube ser den slutte med det samme.`,
+        `Stop udsendelsen fra bane ${bane}? Seerne på YouTube ser den slutte med det samme. ` +
+        'En kamp startet på tabletten, som ikke er afgjort, slettes på YouTube.',
         { danger: true, okText: 'Stop' })) return;
     try {
         await api.request(`/livestream/baner/${bane}/hele-dagen`, { method: 'DELETE' });
@@ -3533,31 +4744,60 @@ function renderLivestream(gemt = null) {
     const boks = document.getElementById('livestreamBox');
     if (!boks || !_livestream) return;
     const baner = _livestream.baner.filter(b => b.bane <= _livestreamBaner);
-    const til = baner.filter(b => b.enabled).length;
-    // Foldede kamera-bokse forbliver åbne, når siden tegnes igen efter "Gem"
-    const aabne = new Set([...boks.querySelectorAll('.ls-kamera[open]')].map(d => d.closest('.ls-bane').dataset.bane));
+    const medKamera = baner.filter(b => !livestreamBaneTom(b));
+    const tomme = baner.filter(livestreamBaneTom);
+    const til = medKamera.filter(b => b.enabled).length;
+    // Foldede afsnit står, som admin efterlod dem, når siden tegnes igen efter "Gem"
+    const aabne = lsAabneAfsnit(boks);
     // … og det, der er ændret uden at blive gemt, står der stadig bagefter
     const ugemte = lsUgemteAendringer(boks, gemt === null ? null : String(gemt));
-    const raekker = baner.map(b => livestreamBaneHtml(b, aabne.has(String(b.bane)))).join('');
     const yt = livestreamYoutubeVirker();
 
     const efter = _livestream.indstillinger.efterMin;
+    // Rækkefølgen efter brug: banerne (kampdagen) øverst, det fælles (sættes én gang) nederst
     boks.innerHTML = `
-        <p class="tekst-mindre tekst-daempet ls-intro">
-            Et USB-kamera i TV-PC'en sender banen til YouTube. Holdkampe sendes af sig selv — uden afbrydelser, fra første delkamp
+        <details class="ls-intro" data-husk="intro">
+            <summary class="tekst-mindre tekst-daempet">Et kamera ved TV-PC'en sender banen til YouTube. Sådan virker det</summary>
+            <p class="tekst-mindre tekst-daempet ls-hjaelp">
+            Kameraet er et USB-kamera i TV-PC'en eller et netværkskamera (AXIS) på hallens net. Holdkampe sendes af sig selv — uden afbrydelser, fra første delkamp
             sættes på banen, til ${efter ? `${efter} ${efter === 1 ? 'minut' : 'minutter'} efter` : 'lige når'} den sidste delkamp er afgjort.
             Andre kampe startes på tabletten (Indstillinger → Start livestream) — én kamp ad gangen — eller her med "Send hele dagen".
             Badmintonplanner-kampe sendes ikke. ${yt
                 ? 'Udsendelserne og stream-nøglerne oprettes af sig selv på klubbens YouTube-kanal.'
                 : 'Stream-nøglen finder du i YouTube Studio → Gå live → Stream. Én nøgle pr. bane.'}
-        </p>
+            </p>
+        </details>
+        <div class="ls-afsnit-top">
+            <h3 class="ls-afsnit">Baner</h3>
+            <span class="tekst-mindre tekst-daempet">${medKamera.length
+                ? `${til} af ${medKamera.length} ${medKamera.length === 1 ? 'bane' : 'baner'} med kamera slået til`
+                : 'Ingen baner har et kamera endnu — vælg TV-PC\'en ved banen herunder'}</span>
+        </div>
+        ${medKamera.length ? `<div class="ls-baner">${medKamera.map(livestreamBaneHtml).join('')}</div>` : ''}
+        ${tomme.length ? `
+        <div class="ls-tomme">
+            <span class="felt-etiket">${medKamera.length ? 'Uden kamera' : 'Vælg TV-PC'}</span>
+            <div class="ls-tomme-liste">${tomme.map(livestreamBaneHtml).join('')}</div>
+        </div>` : ''}
+        <h3 class="ls-afsnit">Fælles for alle baner</h3>
         ${livestreamYoutubeHtml()}
-        ${livestreamIndstillingerHtml()}
-        <p class="tekst-mindre ls-intro">${til ? `${til} ${til === 1 ? 'bane' : 'baner'} slået til` : 'Ingen baner slået til endnu'}</p>
-        <div class="ls-baner">${raekker}</div>`;
+        ${livestreamIndstillingerHtml()}`;
+    lsGenskabAabne(boks, aabne);
     lsGenskabAendringer(boks, ugemte);
     lsMarkerUgemte();
     boks.oninput = boks.onchange = lsMarkerUgemte;
+}
+
+// Foldede afsnit (details[data-husk]): åben/lukket som admin efterlod dem —
+// også de lukkede, så et afsnit, der står åbent som standard, kan lukkes
+function lsAabneAfsnit(rod) {
+    return new Map([...rod.querySelectorAll('details[data-husk]')].map(d => [d.dataset.husk, d.open]));
+}
+
+function lsGenskabAabne(rod, aabne) {
+    rod.querySelectorAll('details[data-husk]').forEach(d => {
+        if (aabne.has(d.dataset.husk)) d.open = aabne.get(d.dataset.husk);
+    });
 }
 
 function livestreamKameraValg(bane) {
@@ -3568,81 +4808,218 @@ function livestreamKameraValg(bane) {
     </select>`;
 }
 
-// En bane uden kamera, der ikke er slået til og ikke har en egen nøgle, har
-// intet at indstille — den står som én linje, til der vælges et kamera
-function livestreamBaneTom(b) {
-    return !_livestream.kameraer.some(k => k.bane === b.bane) && !b.enabled && !b.noegle;
+// Hvilket af TV-PC'ens kameraer der sender. Nogle webcams (Windows Hello, fx
+// Lenovo 500 FHD) er to kameraer med samme navn: billedet og et infrarødt.
+// PC'en vælger selv billedet (prøvebillede i farver); valget her er kun, hvis
+// den en dag tager fejl. Det står i statuslinjen, hvor kameraets navn står:
+// navnet er selv et lille valg, når PC'en har meldt sine kameraer (eller et er
+// valgt) — ellers ren tekst (navn: kameraets navn som HTML, med værktøjstip)
+function livestreamPcKameraValg(pc, navn) {
+    const s = pc.status || {};
+    const liste = s.kameraer || [];
+    // Med et netværkskamera bruges USB-kameraerne ikke — intet valg
+    if (pc.net || (!liste.length && !pc.enhed)) return navn;
+    const tekst = (k) => [k.navn, k.node && `${k.node}${k.interface ? ` · interface ${k.interface}` : ''}`,
+        k.format && k.format.replace('x', '×'),
+        k.billede === 'graa' ? 'gråt billede (infrarødt)' : k.billede === 'farve' ? 'billede i farver'
+            : k.billede === 'moerk' ? 'for mørkt til prøvebillede' : '']
+        .filter(Boolean).join(' · ');
+    const kendt = liste.some(k => k.id === pc.enhed);
+    // Det automatiske valg viser det kamera, PC'en selv har valgt
+    const auto = s.kamera ? `${s.kamera} · automatisk` : 'Automatisk (anbefalet)';
+    return `<select class="admin-input admin-input--sm ls-kamera-valg" aria-label="Kamera på PC'en til bane ${pc.bane}"${s.kameraFormater ? ` title="Kameraet kan: ${escapeHtml(s.kameraFormater)}"` : ''} onchange="saetLivestreamPcKamera(${pc.bane}, ${Number(pc.tokenId)}, this.value)">
+            <option value="">${escapeHtml(auto)}</option>
+            ${liste.map(k => `<option value="${escapeHtml(k.id)}"${k.id === pc.enhed ? ' selected' : ''}>${escapeHtml(tekst(k))}</option>`).join('')}
+            ${pc.enhed && !kendt ? `<option value="${escapeHtml(pc.enhed)}" selected>${escapeHtml(pc.enhed)} (ikke fundet på PC'en)</option>` : ''}
+        </select>`;
 }
 
-// Ét kort pr. bane: top (navn + status), felterne, nøglen, og en bund med
-// kameraets indstillinger og "Send hele dagen". Kanten farves efter tilstanden.
-function livestreamBaneHtml(b, kameraAaben = false) {
+async function saetLivestreamPcKamera(bane, tokenId, enhed) {
+    try {
+        await api.setLivestreamPcKamera(tokenId, enhed || null);
+    } catch (e) {
+        livestreamBesked(bane, e.message, true);
+        return;
+    }
+    await loadLivestream();
+    livestreamBesked(bane, enhed ? 'Kameraet er valgt — PC\'en skifter inden for få sekunder' : 'PC\'en vælger selv kameraet igen');
+    setTimeout(() => livestreamBesked(bane, ''), 5000);
+}
+
+// En bane uden kamera har intet at indstille — den står som én linje under
+// "Uden kamera", til der vælges en TV-PC. Også når den var slået til eller har
+// en egen nøgle: før blev kortet stående åbent, når kameraet blev fjernet igen
+// (slået til og nøglen beholdes — vælges kameraet igen, er banen som før)
+function livestreamBaneTom(b) {
+    return !_livestream.kameraer.some(k => k.bane === b.bane);
+}
+
+// Ét kort pr. bane med kamera: top (navn + status + udsendelsen), tre rækker —
+// Kamera, Billede, YouTube — og en bund med "slået til" og "Gem". Kanten farves
+// efter tilstanden.
+function livestreamBaneHtml(b) {
     if (livestreamBaneTom(b)) {
         return `
         <div class="ls-bane ls-bane--tom" data-bane="${b.bane}" data-tilstand="ingen">
-            <div class="ls-bane-top">
-                <strong class="ls-bane-navn">Bane ${b.bane}</strong>
-                <span class="ls-status" data-bane="${b.bane}">${livestreamStatusHtml(b.bane)}</span>
-                <span class="ls-tom-valg">${livestreamKameraValg(b.bane)}</span>
-            </div>
+            <strong class="ls-bane-navn">Bane ${b.bane}</strong>
+            <span class="ls-tom-valg">${livestreamKameraValg(b.bane)}</span>
             <div class="ls-besked tekst-mindre" hidden></div>
         </div>`;
     }
+    const pc = _livestream.kameraer.find(k => k.bane === b.bane);
     const mangler = livestreamMangler(b), laast = !!mangler && !b.enabled;
-    // Med YouTube-kanalen forbundet er en indtastet nøgle kun reserve
-    const yt = livestreamYoutubeVirker();
+    const net = livestreamKildeNet(pc);
     return `
         <div class="ls-bane" data-bane="${b.bane}" data-tilstand="${livestreamTilstand(b.bane)}">
             <div class="ls-bane-top">
                 <strong class="ls-bane-navn">Bane ${b.bane}</strong>
                 <span class="ls-status" data-bane="${b.bane}">${livestreamStatusHtml(b.bane)}</span>
             </div>
-            <div class="ls-felter">
-                <label><span class="felt-etiket">Kamera (TV-PC)</span>${livestreamKameraValg(b.bane)}</label>
-                <label><span class="felt-etiket">${yt ? 'Egen stream-nøgle (reserve)' : 'Stream-nøgle'}</span>
-                    <input type="password" class="admin-input admin-input--sm ls-noegle" autocomplete="off" spellcheck="false"
-                        oninput="livestreamNoegleIndtastet(this)"
-                        placeholder="${b.noegle ? 'Indsæt for at skifte nøgle' : yt ? 'Kun hvis YouTube-kanalen ikke virker' : 'Indsæt nøglen fra YouTube Studio'}"></label>
+            <div class="ls-start" data-bane="${b.bane}">${livestreamStartHtml(b)}</div>
+            <div class="ls-raekker">
+                <div class="ls-raekke">
+                    <span class="ls-raekke-navn">Kamera</span>
+                    <div class="ls-raekke-indhold">
+                        <div class="ls-kamera-linje">
+                            <label><span class="felt-etiket">TV-PC</span>${livestreamKameraValg(b.bane)}</label>
+                            <label><span class="felt-etiket">Kameraet</span>
+                                <select class="admin-input admin-input--sm ls-kilde" aria-label="USB- eller netværkskamera på bane ${b.bane}" onchange="livestreamKilde(${b.bane}, this.value)">
+                                    <option value="usb"${net ? '' : ' selected'}>USB-kamera i PC'en</option>
+                                    <option value="net"${net ? ' selected' : ''}>Netværkskamera (AXIS)</option>
+                                </select></label>
+                            <span class="ls-usb" data-bane="${b.bane}"${net ? ' hidden' : ''}>${livestreamUsbHtml(pc)}</span>
+                        </div>
+                        ${livestreamNetHtml(b.bane, net)}
+                        <div class="ls-visning" data-bane="${b.bane}">${livestreamVisningHtml(b.bane)}</div>
+                    </div>
+                </div>
+                <div class="ls-raekke">
+                    <span class="ls-raekke-navn">Billede</span>
+                    <details class="ls-kamera ls-raekke-indhold" data-husk="billede-${b.bane}">
+                        <summary class="tekst-mindre">${livestreamKameraResume(b)}</summary>
+                        <div class="ls-kamera-felter">
+                            <label class="ls-flueben"><input type="checkbox" class="ls-overlay"${b.overlay ? ' checked' : ''}> Navne og stilling i billedet</label>
+                            <label class="ls-flueben"><input type="checkbox" class="ls-vend"${b.vend ? ' checked' : ''}> Vend billedet 180°</label>
+                            <label class="ls-flueben"><input type="checkbox" class="ls-spejl"${b.spejl ? ' checked' : ''}> Spejlvend</label>
+                            <label class="ls-flueben"><input type="checkbox" class="ls-autofokus"${b.autofokus ? ' checked' : ''}> Autofokus</label>
+                            <label class="ls-flueben"><input type="checkbox" class="ls-lyd"${b.lyd ? ' checked' : ''} onchange="livestreamLydAendret(this)"> Lyd fra kameraets mikrofon</label>
+                            <label><span class="felt-etiket">Logo i hjørnet</span>
+                                <select class="admin-input admin-input--sm ls-logo-valg">
+                                    <option value="ingen"${b.logo === 'ingen' ? ' selected' : ''}>Intet logo</option>
+                                    <option value="sponsor"${b.logo === 'sponsor' ? ' selected' : ''}>Banens sponsor</option>
+                                    <option value="klub"${b.logo === 'klub' ? ' selected' : ''}>Klubbens logo${livestreamHarKlubLogo() ? '' : ' (klubben har intet logo)'}</option>
+                                </select></label>
+                        </div>
+                        <div class="advarsel-boks tekst-mindre ls-lyd-advarsel"${b.lyd ? '' : ' hidden'}>
+                            <strong>Pas på med musik i hallen.</strong> Spilles der musik (opvarmning, højttalere, en telefon), kan YouTube
+                            slå lyden fra eller blokere streamen på grund af ophavsretten til musikken. Slå kun lyden til, når der ikke spilles musik.
+                        </div>
+                        <p class="tekst-mindre tekst-daempet ls-hjaelp">Autofokus er fra som standard: det "pumper", når spillerne løber, så fast fokus på lang afstand er
+                            normalt skarpest. "Banens sponsor" er bane-bannerne fra Sponsorer — de skifter som på TV'et. Lyd virker kun med et USB-kamera.</p>
+                    </details>
+                </div>
+                <div class="ls-raekke">
+                    <span class="ls-raekke-navn">YouTube</span>
+                    <div class="ls-raekke-indhold">${livestreamNoegleHtml(b)}</div>
+                </div>
+            </div>
+            <div class="ls-bane-bund">
                 <label class="ls-flueben ls-til-felt${laast ? ' ls-flueben--laast' : ''}"><input type="checkbox" class="ls-til"${b.enabled ? ' checked' : ''}${laast ? ' disabled' : ''}> Livestream slået til
                     <small class="ls-mangler"${laast ? '' : ' hidden'}>${escapeHtml(mangler)}</small></label>
-                <label class="ls-flueben"><input type="checkbox" class="ls-overlay"${b.overlay ? ' checked' : ''}> Navne og stilling i billedet</label>
-                <span class="raekke"><span class="maerke maerke--afventer ls-ugemt" hidden>Ikke gemt</span>
+                <span class="ls-besked tekst-mindre" hidden></span>
+                <span class="raekke ls-gem"><span class="maerke maerke--afventer ls-ugemt" hidden>Ikke gemt</span>
                     <button class="btn-primary btn-sm" onclick="gemLivestream(${b.bane})">Gem bane ${b.bane}</button></span>
             </div>
-            <div class="ls-noegle-status ls-yt" data-bane="${b.bane}">${livestreamYtBaneHtml(b)}</div>
-            <div class="ls-noegle-status">
-                ${b.noegle
-                    ? `<span class="maerke maerke--vundet">✓ ${yt ? 'Egen nøgle gemt' : 'Nøgle gemt'}</span>
-                       <span class="tekst-mindre tekst-daempet">slutter på <code>${escapeHtml(b.noegle.replace(/^…/, ''))}</code>${yt ? ' — bruges, hvis YouTube-kanalen ikke virker' : ''}</span>
-                       <button class="btn-danger btn-sm" onclick="fjernLivestreamNoegle(${b.bane})">Fjern nøglen</button>`
-                    : yt ? '' : `<span class="maerke maerke--afventer">Ingen nøgle</span>`}
-            </div>
-            <div class="ls-besked tekst-mindre" hidden></div>
-            <div class="ls-bund">
-            <details class="ls-kamera"${kameraAaben ? ' open' : ''}>
-                <summary class="tekst-mindre">Kameraet på banen${livestreamKameraResume(b)}</summary>
-                <div class="ls-kamera-felter">
-                    <label class="ls-flueben"><input type="checkbox" class="ls-vend"${b.vend ? ' checked' : ''}> Vend billedet 180°</label>
-                    <label class="ls-flueben"><input type="checkbox" class="ls-spejl"${b.spejl ? ' checked' : ''}> Spejlvend</label>
-                    <label class="ls-flueben"><input type="checkbox" class="ls-autofokus"${b.autofokus ? ' checked' : ''}> Autofokus</label>
-                    <label class="ls-flueben"><input type="checkbox" class="ls-lyd"${b.lyd ? ' checked' : ''} onchange="livestreamLydAendret(this)"> Lyd fra kameraets mikrofon</label>
-                    <label><span class="felt-etiket">Logo i hjørnet</span>
-                        <select class="admin-input admin-input--sm ls-logo-valg">
-                            <option value="ingen"${b.logo === 'ingen' ? ' selected' : ''}>Intet logo</option>
-                            <option value="sponsor"${b.logo === 'sponsor' ? ' selected' : ''}>Banens sponsor</option>
-                            <option value="klub"${b.logo === 'klub' ? ' selected' : ''}>Klubbens logo${livestreamHarKlubLogo() ? '' : ' (klubben har intet logo)'}</option>
-                        </select></label>
-                </div>
-                <div class="advarsel-boks tekst-mindre ls-lyd-advarsel"${b.lyd ? '' : ' hidden'}>
-                    <strong>Pas på med musik i hallen.</strong> Spilles der musik (opvarmning, højttalere, en telefon), kan YouTube
-                    slå lyden fra eller blokere streamen på grund af ophavsretten til musikken. Slå kun lyden til, når der ikke spilles musik.
-                </div>
-                <p class="tekst-mindre tekst-daempet ls-hjaelp">Autofokus er fra som standard: det "pumper", når spillerne løber, så fast fokus på lang afstand er
-                    normalt skarpest. "Banens sponsor" er bane-bannerne fra Sponsorer — de skifter som på TV'et. Gem med "Gem bane ${b.bane}" ovenfor.</p>
-            </details>
-            <div class="ls-start" data-bane="${b.bane}">${livestreamStartHtml(b)}</div>
-            </div>
         </div>`;
+}
+
+// YouTube-rækken: nøglen fra kanalen (og udsendelsen lige nu) — eller den
+// indtastede nøgle. Med kanalen forbundet er en indtastet nøgle kun reserve og
+// gemt væk under en fold
+function livestreamNoegleHtml(b) {
+    const yt = livestreamYoutubeVirker();
+    const felt = `<input type="password" class="admin-input admin-input--sm ls-noegle" autocomplete="off" spellcheck="false"
+                aria-label="Stream-nøgle til bane ${b.bane}" oninput="livestreamNoegleIndtastet(this)"
+                placeholder="${b.noegle ? 'Indsæt for at skifte nøgle' : yt ? 'Kun hvis YouTube-kanalen ikke virker' : 'Indsæt nøglen fra YouTube Studio'}">`;
+    const gemt = b.noegle
+        ? `<span class="maerke maerke--vundet">✓ ${yt ? 'Egen nøgle gemt' : 'Nøgle gemt'}</span>
+           <span class="tekst-mindre tekst-daempet">slutter på <code>${escapeHtml(b.noegle.replace(/^…/, ''))}</code>${yt ? ' — bruges, hvis YouTube-kanalen ikke virker' : ''}</span>
+           <button class="btn-danger btn-sm" onclick="fjernLivestreamNoegle(${b.bane})">Fjern nøglen</button>`
+        : yt ? '' : '<span class="maerke maerke--afventer">Ingen nøgle</span>';
+    if (!yt) {
+        return `<div class="ls-noegle-status">${gemt}</div>
+            <label class="ls-noegle-felt"><span class="felt-etiket">Stream-nøgle</span>${felt}</label>`;
+    }
+    return `<div class="ls-noegle-status ls-yt" data-bane="${b.bane}">${livestreamYtBaneHtml(b)}</div>
+        <details class="ls-reserve" data-husk="reserve-${b.bane}"${b.noegle ? ' open' : ''}>
+            <summary class="tekst-mindre tekst-daempet">Egen stream-nøgle (reserve)</summary>
+            ${gemt ? `<div class="ls-noegle-status">${gemt}</div>` : ''}
+            <label class="ls-noegle-felt">${felt}</label>
+        </details>`;
+}
+
+// PC'ens USB-kamera: valget, når PC'en har meldt sine kameraer — ellers navnet
+function livestreamUsbHtml(pc) {
+    const s = pc.status || {};
+    if (!pc.net && ((s.kameraer || []).length || pc.enhed)) return livestreamPcKameraValg({ ...pc, net: null }, '');
+    const tekst = !s.online ? 'PC\'en har ikke meldt sig'
+        : s.kamera && !s.netKamera ? s.kamera
+        : 'PC\'en finder intet USB-kamera';
+    return `<span class="tekst-mindre tekst-daempet">${escapeHtml(tekst)}</span>`;
+}
+
+// Kameraet ved banen: USB-kameraet i PC'en eller et netværkskamera. Admin kan
+// vælge netværkskamera, før det er gemt — valget huskes, til siden genindlæses
+const _lsNetValgt = new Set();
+
+function livestreamKildeNet(pc) {
+    return !!(pc && (pc.net || _lsNetValgt.has(pc.bane)));
+}
+
+async function livestreamKilde(bane, valg) {
+    const el = document.querySelector(`.ls-bane[data-bane="${bane}"]`);
+    const pc = _livestream.kameraer.find(k => k.bane === bane);
+    if (!el || !pc) return;
+    // Tilbage til USB med et gemt netværkskamera: det slettes (efter et ja)
+    if (valg === 'usb' && pc.net) {
+        if (!await fjernNetKamera(bane, Number(pc.tokenId))) el.querySelector('.ls-kilde').value = 'net';
+        return;
+    }
+    if (valg === 'net') _lsNetValgt.add(bane); else _lsNetValgt.delete(bane);
+    el.querySelector('.ls-net').hidden = valg !== 'net';
+    el.querySelector('.ls-usb').hidden = valg === 'net';
+    if (valg === 'net') el.querySelector('.ls-net-vaert').focus();
+}
+
+// ── Netværkskamera (AXIS eller et andet RTSP-kamera) ved banens TV-PC ──
+// (backend: PUT /api/livestream/kamera/:tokenId { net }, migration 060; PC'en:
+// kiosk stream). Hører til TV-PC'en (adgangslinket), ikke banen — derfor sin egen
+// "Gem". Koden vises aldrig igen, kun at der er en.
+function livestreamNetHtml(bane, vis) {
+    const pc = (_livestream?.kameraer || []).find(k => k.bane === bane);
+    if (!pc) return '';
+    const n = pc.net || { vaert: '', bruger: '', kode: false };
+    const id = Number(pc.tokenId);
+    return `
+                <div class="ls-net"${vis ? '' : ' hidden'}>
+                    <div class="ls-kamera-felter">
+                        <label><span class="felt-etiket">IP-adresse</span>
+                            <input type="text" class="admin-input admin-input--sm ls-net-vaert" value="${escapeHtml(n.vaert)}"
+                                placeholder="fx 192.168.1.50" spellcheck="false" autocomplete="off"></label>
+                        <label><span class="felt-etiket">Brugernavn</span>
+                            <input type="text" class="admin-input admin-input--sm ls-net-bruger" value="${escapeHtml(n.bruger)}"
+                                spellcheck="false" autocomplete="off"></label>
+                        <label><span class="felt-etiket">Adgangskode</span>
+                            <input type="password" class="admin-input admin-input--sm ls-net-kode" autocomplete="new-password"
+                                placeholder="${n.kode ? 'Gemt — skriv for at skifte' : ''}"></label>
+                        <button class="btn-secondary btn-sm" onclick="gemNetKamera(${Number(bane)}, ${id})">${pc.net ? 'Gem ændringen' : 'Gem netværkskameraet'}</button>
+                    </div>
+                    <div class="ls-net-fundet tekst-mindre" data-bane="${Number(bane)}">${livestreamNetFundetHtml(pc)}</div>
+                    <p class="tekst-mindre tekst-daempet ls-hjaelp">Alle AXIS-kameraer: skriv kun kameraets IP-adresse — modellen er ligegyldig.
+                        Andre mærker: skriv kameraets fulde RTSP-adresse (rtsp://…, se kameraets vejledning) og brugernavn/adgangskode i felterne.
+                        Opret gerne en bruger med rollen "Viewer" på kameraet, så koden her kun kan se billedet.
+                        Kameraet skal være på samme netværk som TV-PC'en (helst på kabel). Stil billedet op på kameraets egen side i en browser.</p>
+                </div>`;
 }
 
 // Har klubben et logo til streamen (uploadet eller fra logo-databasen)?
@@ -3651,11 +5028,64 @@ function livestreamHarKlubLogo() {
     return !!(k.upload || (k.database && k.database.url));
 }
 
-// Det, der er slået til for kameraet, i overskriften på den foldede boks
+// Billedet på banen i én linje — overskriften på den foldede Billede-række
 function livestreamKameraResume(b) {
-    const dele = [b.vend && 'vendt 180°', b.spejl && 'spejlvendt', b.autofokus && 'autofokus', b.lyd && 'med lyd',
-        b.logo === 'sponsor' && 'sponsor-logo', b.logo === 'klub' && livestreamHarKlubLogo() && 'klublogo'].filter(Boolean);
-    return dele.length ? ` <span class="tekst-daempet">· ${dele.join(' · ')}</span>` : '';
+    const logo = b.logo === 'sponsor' ? 'sponsor-logo' : b.logo === 'klub' && livestreamHarKlubLogo() ? 'klublogo' : 'intet logo';
+    return [b.overlay ? 'Navne og stilling i billedet' : 'Uden navne og stilling', logo, b.vend && 'vendt 180°',
+        b.spejl && 'spejlvendt', b.autofokus && 'autofokus', b.lyd && 'med lyd'].filter(Boolean).join(' · ');
+}
+
+// De AXIS-kameraer, TV-PC'en har fundet på sit netværk — et klik sætter IP-adressen ind
+function livestreamNetFundetHtml(pc) {
+    const fundet = (pc.status && pc.status.online && pc.status.netKameraer) || [];
+    if (!fundet.length) return '';
+    return `Fundet på netværket ved ${escapeHtml(pc.navn)}: ` + fundet.map(k =>
+        `<button type="button" class="btn-secondary btn-sm" onclick="brugNetKamera(${Number(pc.bane)}, '${escapeHtml(k.vaert)}')"
+            title="Sæt IP-adressen ind">${escapeHtml(k.navn)} · ${escapeHtml(k.vaert)}</button>`).join(' ');
+}
+
+function brugNetKamera(bane, vaert) {
+    const el = document.querySelector(`.ls-bane[data-bane="${bane}"]`);
+    if (!el || !/^\d{1,3}(\.\d{1,3}){3}$/.test(vaert)) return;
+    el.querySelector('.ls-net-vaert').value = vaert;
+    el.querySelector('.ls-net-bruger').focus();
+}
+
+async function gemNetKamera(bane, tokenId) {
+    const el = document.querySelector(`.ls-bane[data-bane="${bane}"]`);
+    if (!el) return;
+    const kode = el.querySelector('.ls-net-kode').value;
+    const net = { vaert: el.querySelector('.ls-net-vaert').value.trim(), bruger: el.querySelector('.ls-net-bruger').value.trim() };
+    // Tom kode: behold den gemte (feltet er altid tomt, når siden tegnes)
+    if (kode) net.kode = kode;
+    // Intet brugernavn: heller ingen kode
+    if (!net.bruger) net.kode = '';
+    try {
+        await api.setLivestreamNetKamera(tokenId, net);
+    } catch (e) {
+        livestreamBesked(bane, e.message, true);
+        return;
+    }
+    await loadLivestream();
+    livestreamBesked(bane, 'Netværkskameraet er gemt — TV-PC\'en forbinder inden for få sekunder');
+    setTimeout(() => livestreamBesked(bane, ''), 6000);
+}
+
+async function fjernNetKamera(bane, tokenId) {
+    if (!await BadmintonUtils.confirmDialog('Brug USB-kameraet igen',
+        `Fjern netværkskameraet fra TV-PC'en ved bane ${bane}? Adresse, brugernavn og adgangskode slettes, og PC'en bruger sit USB-kamera igen.`,
+        { okText: 'Fjern netværkskameraet' })) return false;
+    try {
+        await api.setLivestreamNetKamera(tokenId, null);
+    } catch (e) {
+        livestreamBesked(bane, e.message, true);
+        return false;
+    }
+    _lsNetValgt.delete(bane);
+    await loadLivestream();
+    livestreamBesked(bane, 'Netværkskameraet er fjernet — PC\'en bruger USB-kameraet igen');
+    setTimeout(() => livestreamBesked(bane, ''), 5000);
+    return true;
 }
 
 function livestreamBesked(bane, tekst, fejl = false) {
@@ -3913,8 +5343,46 @@ async function fortrydSkaermOpdatering(klientId) {
     refreshSkaermStatus();
 }
 
-// Mens en PC er ved at opdatere, følges den uden at siden skal genindlæses
+// "Hent fejllog": TV-PC'en samler sin log (det samme som "Hent fejllog" fra
+// USB-nøglen) og sender den til serveren. Den spørger hvert 2. minut
+// (backend/screens/pcFejllog.js, kiosk: /usr/lib/badminton-tv/fejllog).
+async function bestilSkaermFejllog(klientId) {
+    try {
+        await api.request(`/screens/${encodeURIComponent(klientId)}/fejllog`, { method: 'POST' });
+    } catch (e) {
+        BadmintonUtils.showMessage('Kunne ikke bede PC\'en om fejlloggen', e.message);
+    }
+    refreshSkaermStatus();
+}
+
+// Zip'en hentes med admins login (Authorization), så den kan ikke være et
+// almindeligt link — den hentes som blob og gemmes med serverens filnavn
+async function downloadSkaermFejllog(klientId) {
+    try {
+        const svar = await fetch(`/api/screens/${encodeURIComponent(klientId)}/fejllog`, {
+            headers: api.token ? { Authorization: `Bearer ${api.token}` } : {},
+            cache: 'no-store'
+        });
+        if (!svar.ok) {
+            const fejl = await svar.json().catch(() => ({}));
+            throw new Error(fejl.error || `HTTP ${svar.status}`);
+        }
+        const navn = /filename="([^"]+)"/.exec(svar.headers.get('Content-Disposition') || '')?.[1] || 'fejllog.zip';
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(await svar.blob());
+        a.download = navn;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    } catch (e) {
+        BadmintonUtils.showMessage('Fejlloggen kunne ikke hentes', e.message);
+    }
+}
+
+// Mens en PC er ved at opdatere eller samle sin fejllog, følges den uden at siden skal genindlæses
 const SKAERM_OPDATERING_IGANG = new Set(['bestilt', 'i-gang', 'venter', 'genstarter']);
+const SKAERM_FEJLLOG_IGANG = new Set(['bestilt', 'samler']);
 let _skaermOpdateringTimer = null;
 
 // Nyeste udgivne Badminton TV-version (samme opslag som Indstillinger → TV-skærme;
@@ -3951,15 +5419,19 @@ function tvVersionNyere(a, b) {
 async function refreshSkaermStatus() {
     let skaerme;
     const nyeste = hentNyesteTvVersion();
+    const batterier = hentTabletBatterier();
     try { skaerme = await api.getScreens(); } catch { return; } // status er en bonus — lad listen stå
     const nyesteVersion = await nyeste;
+    const tablets = await batterier;
     const bokse = document.querySelectorAll('.dt-skaerme');
     bokse.forEach(el => {
         const id = Number(el.dataset.tokenId);
-        el.innerHTML = renderSkaerme(skaerme.filter(s => s.tokenId === id), nyesteVersion);
+        el.innerHTML = renderSkaerme(skaerme.filter(s => s.tokenId === id), nyesteVersion)
+            + renderTabletBatterier(tablets.filter(b => b.tokenId === id));
     });
     clearTimeout(_skaermOpdateringTimer);
-    if (bokse.length && skaerme.some(s => s.opdatering && SKAERM_OPDATERING_IGANG.has(s.opdatering.status))) {
+    if (bokse.length && skaerme.some(s => (s.opdatering && SKAERM_OPDATERING_IGANG.has(s.opdatering.status))
+            || (s.fejllog && SKAERM_FEJLLOG_IGANG.has(s.fejllog.status)))) {
         _skaermOpdateringTimer = setTimeout(refreshSkaermStatus, 15000);
     }
 }
@@ -4107,6 +5579,38 @@ function skaermOpdateringHtml(s, kl, paaNyeste) {
     return { linje, knap };
 }
 
+// "Hent fejllog" for en TV-PC: knappen (kun når PC'en har spurgt de seneste
+// minutter — den kører og har en version, der kan det), hvordan det går, og
+// den seneste log (højst 7 dage), der kan hentes
+function skaermFejllogHtml(s, kl) {
+    const f = s.fejllog;
+    if (!f) return { linje: '', knap: '' };
+    const tid = f.tid ? ` (kl. ${kl(f.tid)})` : '';
+    const tekst = f.tekst ? ` — ${escapeHtml(f.tekst)}` : '';
+    const linjer = [];
+    if (f.status === 'bestilt') {
+        linjer.push(`<div class="tekst-daempet" style="font-size:0.9em;margin-top:2px;">Bedt om fejlloggen${tid} — PC'en spørger hvert 2. minut</div>`);
+    } else if (f.status === 'samler') {
+        linjer.push(`<div class="tekst-daempet" style="font-size:0.9em;margin-top:2px;">Samler og sender fejlloggen${tid} — det tager et par minutter</div>`);
+    } else if (f.status === 'fejl') {
+        linjer.push(`<div style="color:var(--color-danger);font-size:0.9em;margin-top:2px;">Fejlloggen kom ikke${tid}${tekst}</div>`);
+    }
+    if (f.fil) {
+        const dato = new Date(f.fil.tid).toLocaleString('da-DK', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+        const kb = Math.max(1, Math.round(f.fil.stoerrelse / 1024));
+        const opstarter = f.fil.opstarter ? `, ${f.fil.opstarter} opstarter` : '';
+        linjer.push(`<div class="tekst-daempet" style="font-size:0.9em;margin-top:2px;">Fejllog fra ${escapeHtml(dato)} (${kb} KB${opstarter}) —
+            <a href="#" onclick="downloadSkaermFejllog(this.dataset.klient);return false;" data-klient="${escapeHtml(s.klientId)}"
+                style="color:inherit;">Download</a></div>`);
+    }
+    const knap = f.kan && !SKAERM_FEJLLOG_IGANG.has(f.status)
+        ? `<button type="button" class="btn-secondary btn-sm ingen-krymp"
+            onclick="bestilSkaermFejllog(this.dataset.klient)" data-klient="${escapeHtml(s.klientId)}"
+            title="PC'en samler sin log (som &quot;Hent fejllog&quot; fra USB-nøglen) og sender den hertil inden for et par minutter. Skærmen mærker det ikke.">Hent fejllog</button>`
+        : '';
+    return { linje: linjer.join(''), knap };
+}
+
 // Den automatiske opdatering gik galt (nr. 99): PC'en melder det i sin rapport
 // (opd-fejl: hentningen fejlede, opd-tilbage: en ny version startede ikke
 // rigtigt, så den forrige kører igen). Den seneste fra de sidste 7 dage vises
@@ -4129,7 +5633,11 @@ function skaermOpdateringFejlHtml(noegle, paaNyeste) {
 function renderSkaerme(skaerme, nyesteVersion) {
     if (!skaerme.length) return '';
     const kl = (ms) => new Date(ms).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' });
-    const linjer = skaerme.map(s => {
+    // Fast rækkefølge efter navn (tv2 før tv10) — serverens rækkefølge følger
+    // livstegnene, så skærmene byttede plads hen ad vejen. Uden navn: klient-id.
+    const linjer = [...skaerme].sort((a, b) =>
+        (a.navn || a.klientId || '').localeCompare(b.navn || b.klientId || '', 'da', { numeric: true })
+    ).map(s => {
         const farve = s.sekunderSiden < 60 ? 'var(--color-win)'
             : s.sekunderSiden < 300 ? 'var(--color-warning, #ffb02e)' : 'var(--color-danger)';
         const status = s.sekunderSiden < 60 ? 'Kører'
@@ -4157,6 +5665,7 @@ function renderSkaerme(skaerme, nyesteVersion) {
                 : paaNyeste ? ' (nyeste)' : ` <span class="tekst-advarsel">(${escapeHtml(nyesteVersion)} er udgivet)</span>`);
         const opd = skaermOpdateringHtml(s, kl, paaNyeste);
         const opdFejl = skaermOpdateringFejlHtml(noegle, paaNyeste);
+        const fejllog = skaermFejllogHtml(s, kl);
         return `
             <div style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid rgba(255,255,255,0.06);">
                 <span style="width:9px;height:9px;border-radius:50%;background:${farve};margin-top:6px;flex-shrink:0;"></span>
@@ -4168,8 +5677,10 @@ function renderSkaerme(skaerme, nyesteVersion) {
                     ${haendelser ? `<div style="color:var(--color-warning, #ffb02e);font-size:0.9em;margin-top:2px;">${Ikon('advarsel')} ${haendelser}</div>` : ''}
                     ${opd.linje}
                     ${opdFejl}
+                    ${fejllog.linje}
                 </div>
                 ${opd.knap}
+                ${fejllog.knap}
                 ${s.sekunderSiden >= 60 ? `<button type="button" class="btn-secondary btn-sm ingen-krymp" onclick="fjernSkaerm('${escapeHtml(s.klientId)}')"
                     title="Fjern skærmen fra listen. Tænder den igen, kommer den tilbage af sig selv.">Fjern</button>` : ''}
             </div>`;
@@ -4861,17 +6372,17 @@ async function bpStopWatcher(id) {
 function bpStartWatcherRefresh() {
     bpStopWatcherRefresh();
     bpLoadWatchers();
-    bpWatcherTimer = setInterval(() => {
+    bpWatcherTimer = synligInterval(() => {
         bpLoadWatchers();
         const logBoks = document.getElementById('bpVagtLogBoks');
         if (logBoks && logBoks.open) bpLoadVagtLog();
     }, 60000);
-    bpWatcherTick = setInterval(bpTikNedtaelling, 1000);
+    bpWatcherTick = synligInterval(bpTikNedtaelling, 1000);
 }
 
 function bpStopWatcherRefresh() {
-    if (bpWatcherTimer) { clearInterval(bpWatcherTimer); bpWatcherTimer = null; }
-    if (bpWatcherTick) { clearInterval(bpWatcherTick); bpWatcherTick = null; }
+    if (bpWatcherTimer) { stopInterval(bpWatcherTimer); bpWatcherTimer = null; }
+    if (bpWatcherTick) { stopInterval(bpWatcherTick); bpWatcherTick = null; }
 }
 
 function bpStatus(msg, type) {
@@ -4923,8 +6434,14 @@ function bpRenderPreview(data) {
 
     preview.innerHTML = `
         <div style="background:rgba(255,255,255,0.03);border:1px solid var(--color-primary);border-radius:10px;padding:20px;">
-            <h4 style="color:var(--text-primary, #eaeaea);margin-bottom:6px;">Gennemse og ret inden oprettelse</h4>
-            <div style="color:var(--text-muted, rgba(255, 255, 255, 0.62));font-size:0.88em;margin-bottom:15px;">Format: ${escapeHtml(HOLDKAMP_FORMATS[data.format]?.name || 'ukendt — oprettes med kampene som de står på holdsedlen')}</div>
+            <div class="admin-panel-head bp-gennemse-head">
+                <div>
+                    <h4 style="color:var(--text-primary, #eaeaea);margin-bottom:6px;">Gennemse og ret inden oprettelse</h4>
+                    <div style="color:var(--text-muted, rgba(255, 255, 255, 0.62));font-size:0.88em;">Format: ${escapeHtml(HOLDKAMP_FORMATS[data.format]?.name || 'ukendt — oprettes med kampene som de står på holdsedlen')}</div>
+                </div>
+                <!-- Samme knap i toppen, så man ikke skal rulle forbi alle delkampe -->
+                <button onclick="bpCreate()" type="button" class="btn-primary bp-opret-knap nowrap">Opret Holdkamp</button>
+            </div>
             <div class="gitter-2 luft-under-18">
                 <div>
                     <label class="tekst-daempet tekst-mindre">Hold 1</label>
@@ -4935,8 +6452,13 @@ function bpRenderPreview(data) {
                     <input id="bp_team2" value="${escapeHtml(team2Name)}" class="admin-input admin-input--hold2 luft-over-4">
                 </div>
             </div>
+            <label class="toggle-label">
+                <input type="checkbox" id="bp_ungdom" ${data.ungdom ? 'checked' : ''}>
+                <span class="toggle-text">Ungdomsholdkamp (spillere under 18)${data.aldersgruppe ? ` — rækken er ${escapeHtml(data.aldersgruppe)} på badmintonplayer.dk` : ''}</span>
+            </label>
+            <div class="toggle-hint luft-under-18">Sendes ikke automatisk på livestream — Badminton Danmark og DIF anbefaler ikke livestream af børn og unge. Kampen kan stadig startes med vilje fra tabletten.</div>
             ${gameRows}
-            <button onclick="bpCreate()" id="bpCreateBtn" class="btn-primary btn-lg btn-block luft-over-8">
+            <button onclick="bpCreate()" id="bpCreateBtn" type="button" class="btn-primary btn-lg btn-block luft-over-8 bp-opret-knap">
                 Opret Holdkamp
             </button>
         </div>`;
@@ -4978,12 +6500,13 @@ async function bpCreate() {
         };
     });
 
-    const btn = document.getElementById('bpCreateBtn');
+    const knapper = document.querySelectorAll('#bpImportPreview .bp-opret-knap');
     bpOpretter = true;
-    if (btn) { btn.disabled = true; btn.textContent = 'Opretter …'; }
+    knapper.forEach(k => { k.disabled = true; k.textContent = 'Opretter …'; });
     try {
         const sourceMatchId = preview.dataset.kilde || undefined;
-        await api.createTeamMatch({ format, team1Name, team2Name, games: gamesData, sourceMatchId });
+        const ungdom = !!document.getElementById('bp_ungdom')?.checked;
+        await api.createTeamMatch({ format, team1Name, team2Name, games: gamesData, sourceMatchId, ungdom });
         // Reset import section
         document.getElementById('bpImportUrl').value = '';
         preview.style.display = 'none';
@@ -4998,7 +6521,7 @@ async function bpCreate() {
         }
     } finally {
         bpOpretter = false;
-        if (btn) { btn.disabled = false; btn.textContent = 'Opret Holdkamp'; }
+        knapper.forEach(k => { k.disabled = false; k.textContent = 'Opret Holdkamp'; });
     }
 }
 
@@ -5016,23 +6539,32 @@ async function showTournament() {
     history.replaceState(null, '', '#tournament');
     await loadActiveTournaments();
     if (!tournamentRefreshTimer) {
-        tournamentRefreshTimer = setInterval(loadActiveTournaments, 3000);
+        tournamentRefreshTimer = synligInterval(loadActiveTournaments, 3000);
     }
 }
 
 function stopTournamentRefresh() {
+    kcFuld(false);                  // kontrolcenterets fulde bredde gælder kun Turnering-siden
     if (tournamentRefreshTimer) {
-        clearInterval(tournamentRefreshTimer);
+        stopInterval(tournamentRefreshTimer);
         tournamentRefreshTimer = null;
     }
 }
 
 async function loadActiveTournaments() {
     try {
-        const [tournaments, activeTeamMatch] = await Promise.all([
+        const [tournaments, activeTeamMatch, gameStates] = await Promise.all([
             api.getActiveTournaments(),
-            api.getActiveTeamMatch()
+            api.getActiveTeamMatch(),
+            api.getAllGameStates().catch(() => [])
         ]);
+        if (turneringBaneAntal == null) {
+            try { turneringBaneAntal = (await api.getSettings()).courtCount || 0; } catch (e) { /* prøv igen næste gang */ }
+        }
+        turneringOptagneBaner = optagneBaner(tournaments, gameStates);
+        // Kontrolcenterets banetavle (admin-turnering.js)
+        kcGameStates = gameStates || [];
+        if (tournaments && tournaments.length) await kcHentKamera();
 
         const createForm = document.getElementById('createTournamentForm');
         const tsImportForm = document.getElementById('tsImportForm');
@@ -5050,19 +6582,24 @@ async function loadActiveTournaments() {
 
         // Skjul blocker hvis tilstanden er normal igen
         renderTournamentBlocker(null);
-        if (createForm) {
-            createForm.style.display = activeTeamMatch ? 'none' : 'block';
-        }
-        if (tsImportForm) {
-            tsImportForm.style.display = activeTeamMatch ? 'none' : 'block';
-        }
+        // Med en turnering i gang fylder kontrolcenteret skærmen — "Opret" og
+        // "Importér" vises kun, når admin beder om dem (⋯ i kontrolcenteret)
+        const visOpret = !activeTeamMatch && (!(tournaments && tournaments.length) || kcOpretAaben);
+        if (createForm) createForm.style.display = visOpret ? 'block' : 'none';
+        if (tsImportForm) tsImportForm.style.display = visOpret ? 'block' : 'none';
 
         // Spring re-render over hvis brugeren skriver i et input i turnerings-sektionen.
         // Vigtigt: tjek KUN for input/textarea — ellers blokerer et fokuseret button
         // (efter klik på "Tilføj kamp" eller "Slet") også re-render.
         const active = document.activeElement;
+        // Undtagen søgefeltet over kamplisten — det genskabes med fokus og markør.
+        // Valglister (banevælgeren og filtrene "Alle rækker"/"Ikke færdige") må heller
+        // ikke genskabes, mens de er åbne — så lukker de efter 2-3 sek. Filtrene slipper
+        // selv fokus, når man har valgt, så opdateringen går i gang igen.
         if (container && active && container.contains(active) &&
-            (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
+            (((active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') &&
+              !active.classList.contains('turnering-filter__soeg')) ||
+             active.tagName === 'SELECT')) {
             return;
         }
 
@@ -5173,9 +6710,9 @@ async function handleSyncTournament(tournamentId, tournamentName) {
 }
 
 // ==================== AUTO-OPDATERING FRA TOURNAMENT SOFTWARE ====================
-// Flueben pr. turnering ("Auto-opdater hvert 4. minut", default FRA). Flaget
+// Flueben pr. turnering ("Auto-opdater hvert 2. minut", default FRA). Flaget
 // gemmes i databasen, og selve opdateringen kører i BACKENDens scheduler hvert
-// 4. minut — den fortsætter altså selv om admin-siden/browseren lukkes.
+// 2. minut — den fortsætter altså selv om admin-siden/browseren lukkes.
 // Nye TS-kampe tilføjes aldrig automatisk; statuslinjen viser når der ligger
 // nogle, og de bekræftes via den manuelle Opdater-knap som hidtil.
 
@@ -5196,15 +6733,22 @@ function autoSyncStatusHtml(t) {
     if (!t.auto_sync) return '';
     const s = t.autoSyncStatus;
     if (!s) return `<div class="status-linje">Auto-opdatering aktiv — venter på første kørsel…</div>`;
-    const time = new Date(s.at).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' });
+    const kl = (ms) => new Date(ms).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' });
+    // Pauser (serveren skåner Tournament Software) — "Opdater"-knappen virker altid
+    if (s.pause === 'nat') return `<div class="status-linje">Auto-opdatering holder pause om natten (kl. 22–7)</div>`;
+    if (s.pause === 'slut') return `<div class="status-linje">Turneringens dage er ovre — auto-opdatering holder pause</div>`;
+    if (!s.at) return `<div class="status-linje">Auto-opdatering aktiv — venter på første kørsel…</div>`;
+    const time = kl(s.at);
     if (s.error) {
-        return `<div class="status-linje status-linje--fejl">Auto-opdatering fejlede kl. ${time} — prøver igen om lidt</div>`;
+        const igen = s.naeste ? `prøver igen kl. ${kl(s.naeste)}` : 'prøver igen om lidt';
+        return `<div class="status-linje status-linje--fejl">Auto-opdatering fejlede kl. ${time} — ${igen}</div>`;
     }
     const added = s.added > 0 ? ` · ${s.added} nye kampe tilføjet` : '';
     const candidates = s.newCandidates > 0
         ? ` · <span class="tekst-advarsel fed">${s.newCandidates} kampe i ny kategori — tryk Opdater for at tilføje</span>`
         : '';
-    return `<div class="status-linje">Auto-opdateret kl. ${time}${added}${candidates}</div>`;
+    const udenfor = s.pause === 'udenfor' && s.naeste ? ` · ikke en turneringsdag, næste kl. ${kl(s.naeste)}` : '';
+    return `<div class="status-linje">Auto-opdateret kl. ${time}${added}${candidates}${udenfor}</div>`;
 }
 
 // Holder kandidaterne for det åbne bekræftelses-modal så "Tilføj valgte" kan finde dem.
@@ -5252,6 +6796,10 @@ async function addSelectedNewCandidates(tournamentId) {
             label: m.label,
             doubles: !!m.doubles,
             sourceMatchId: m.sourceMatchId || null,
+            plannedAt: m.plannedAt || '',
+            tsStatus: m.tsStatus || '',
+            tsWinner: m.tsWinner || null,
+            tsSets: m.tsSets || [],
             side1Player1: m.side1Player1, side1Player2: m.side1Player2,
             side2Player1: m.side2Player1, side2Player2: m.side2Player2
         }));
@@ -5267,6 +6815,10 @@ async function addSelectedNewCandidates(tournamentId) {
 }
 
 function captureTournamentDrafts() {
+    document.querySelectorAll('[data-turnering-resultat]').forEach(form => {
+        const id = Number(form.getAttribute('data-turnering-resultat'));
+        if (turneringResultatAaben.has(id)) turneringResultatKladde.set(id, laesTurneringResultat(id));
+    });
     document.querySelectorAll('[data-tournament-edit]').forEach(form => {
         const id = Number(form.getAttribute('data-tournament-edit'));
         if (!editingTournamentMatchIds.has(id)) return;
@@ -5311,11 +6863,27 @@ function renderTournaments(tournaments) {
     if (!container) return;
 
     if (!tournaments || tournaments.length === 0) {
+        kcFuld(false);
         container.innerHTML = '<p class="tom-tekst">Ingen aktive turneringer. Opret en ovenfor for at komme i gang.</p>';
         return;
     }
 
-    container.innerHTML = tournaments.map(t => renderTournamentBlock(t)).join('');
+    // Søgefeltet over kamplisten må gerne have fokus under genoptegningen —
+    // fokus og markøren sættes tilbage bagefter
+    const fokus = document.activeElement;
+    const fokusId = fokus && fokus.classList && fokus.classList.contains('turnering-filter__soeg') ? fokus.id : null;
+    const markoer = fokusId ? [fokus.selectionStart, fokus.selectionEnd] : null;
+
+    // Kontrolcenteret (admin-turnering.js): tegnes kun om, når noget er ændret,
+    // og ikke mens en menu er åben — så er der heller intet at binde igen
+    const iGang = spillereIGang(tournaments);
+    kcFuld(true);
+    if (!kcTegn(container, tournaments, iGang)) return;
+
+    if (fokusId) {
+        const el = document.getElementById(fokusId);
+        if (el) { el.focus(); try { el.setSelectionRange(markoer[0], markoer[1]); } catch (e) { /* type=search */ } }
+    }
 
     // DOM-elementer er lige genskabt — gamle autocomplete-listeners er bundet til
     // forsvundne nodes. Nulstil cachen så bind sker på de NYE input-elementer.
@@ -5356,7 +6924,8 @@ function renderTournaments(tournaments) {
         ['side1p1', 'side1p2', 'side2p1', 'side2p2'].forEach(slot => {
             const inputId = `t${t.id}_${slot}`;
             if (!tournamentAutocompleteSetupIds.has(inputId)) {
-                setupPlayerNameAutocomplete(inputId);
+                setupPlayerNameAutocomplete(inputId,
+                    (term) => turneringSpillerForslag(t.id, term, `t${t.id}_label`));
                 tournamentAutocompleteSetupIds.add(inputId);
             }
         });
@@ -5383,7 +6952,8 @@ function renderTournaments(tournaments) {
             ['s1p1', 's1p2', 's2p1', 's2p2'].forEach(slot => {
                 const inputId = `te_${m.id}_${slot}`;
                 if (!tournamentAutocompleteSetupIds.has(inputId)) {
-                    setupPlayerNameAutocomplete(inputId);
+                    setupPlayerNameAutocomplete(inputId,
+                        (term) => turneringSpillerForslag(t.id, term, `te_${m.id}_label`));
                     tournamentAutocompleteSetupIds.add(inputId);
                 }
             });
@@ -5407,143 +6977,6 @@ function renderTournaments(tournaments) {
             toggleTournamentDoublesUI(t.id);
         }
     });
-}
-
-function renderTournamentBlock(t) {
-    const matches = t.matches || [];
-    const matchesHtml = matches.length === 0
-        ? '<p class="tom-tekst luft-under-8">Ingen kampe endnu — tilføj nedenfor.</p>'
-        : matches.map(m => renderTournamentMatchRow(t.id, m)).join('');
-
-    return `
-        <div class="turnering-kort" data-tournament-id="${t.id}">
-            <div class="turnering-kort__hoved">
-                <h3 class="turnering-kort__navn">${escapeHtml(t.name)}</h3>
-                <div class="raekke">
-                    ${t.source_tournament_id ? `<label class="afkrydsning tekst-mindre">
-                        <input type="checkbox" id="t${t.id}_autoSync" ${t.auto_sync ? 'checked' : ''} class="afkrydsning-boks">
-                        Auto-opdater hvert 4. minut
-                    </label>
-                    <button id="t${t.id}_syncBtn" class="btn-primary btn-sm">↻ Opdater fra Tournament Software</button>` : ''}
-                    <button id="t${t.id}_finishBtn" class="btn-secondary btn-sm">Afslut turnering</button>
-                    <button id="t${t.id}_deleteBtn" class="btn-danger btn-sm">Slet</button>
-                    ${autoSyncStatusHtml(t)}
-                </div>
-            </div>
-
-            <div class="luft-under-18">
-                ${matchesHtml}
-            </div>
-
-            <div data-tournament-add-form="${t.id}" class="tilfoej-boks">
-                <h4 class="tilfoej-boks__titel">Tilføj kamp</h4>
-
-                <div class="gitter-felt-tjek">
-                    <input type="text" id="t${t.id}_label" placeholder="Label (valgfri) – fx 'U13 HS pulje A'" class="admin-input admin-input--sm">
-                    <label class="afkrydsning">
-                        <input type="checkbox" id="t${t.id}_doubles" class="afkrydsning-boks">
-                        Double
-                    </label>
-                </div>
-
-                <div class="gitter-2 luft-under-10">
-                    <div>
-                        <label class="felt-etiket">Side 1 – spiller 1</label>
-                        <input type="text" id="t${t.id}_side1p1" placeholder="Spillernavn" class="admin-input admin-input--sm">
-                    </div>
-                    <div>
-                        <label class="felt-etiket">Side 2 – spiller 1</label>
-                        <input type="text" id="t${t.id}_side2p1" placeholder="Spillernavn" class="admin-input admin-input--sm">
-                    </div>
-                    <div id="t${t.id}_side1p2_wrap" style="display:none;">
-                        <label class="felt-etiket">Side 1 – makker</label>
-                        <input type="text" id="t${t.id}_side1p2" placeholder="Makker" class="admin-input admin-input--sm">
-                    </div>
-                    <div id="t${t.id}_side2p2_wrap" style="display:none;">
-                        <label class="felt-etiket">Side 2 – makker</label>
-                        <input type="text" id="t${t.id}_side2p2" placeholder="Makker" class="admin-input admin-input--sm">
-                    </div>
-                </div>
-
-                <button id="t${t.id}_addBtn" class="btn-primary btn-block">+ Tilføj Kamp</button>
-            </div>
-        </div>
-    `;
-}
-
-function renderTournamentMatchRow(tournamentId, m) {
-    // Hvis denne kamp er i edit-mode, render formularen i stedet for view-rækken
-    if (editingTournamentMatchIds.has(m.id)) {
-        return renderTournamentMatchEditForm(tournamentId, m);
-    }
-
-    const side1 = m.doubles
-        ? `${m.side1_player1 || '?'}${m.side1_player2 ? ' & ' + m.side1_player2 : ''}`
-        : (m.side1_player1 || '?');
-    const side2 = m.doubles
-        ? `${m.side2_player1 || '?'}${m.side2_player2 ? ' & ' + m.side2_player2 : ''}`
-        : (m.side2_player1 || '?');
-
-    // Navne med mærke-knap til at sætte spillerens klub-logo (gemmes pr. navn)
-    const side1Html = m.doubles
-        ? `${escapeHtml(m.side1_player1 || '?')}${tPlayerLogoBtn(m.side1_player1)}${m.side1_player2 ? ' &amp; ' + escapeHtml(m.side1_player2) + tPlayerLogoBtn(m.side1_player2) : ''}`
-        : `${escapeHtml(m.side1_player1 || '?')}${tPlayerLogoBtn(m.side1_player1)}`;
-    const side2Html = m.doubles
-        ? `${escapeHtml(m.side2_player1 || '?')}${tPlayerLogoBtn(m.side2_player1)}${m.side2_player2 ? ' &amp; ' + escapeHtml(m.side2_player2) + tPlayerLogoBtn(m.side2_player2) : ''}`
-        : `${escapeHtml(m.side2_player1 || '?')}${tPlayerLogoBtn(m.side2_player1)}`;
-
-    let statusBadge = '';
-    let courtInfo = '';
-    if (m.status === 'pending') {
-        statusBadge = '<span class="maerke maerke--afventer">Afventer</span>';
-    } else if (m.status === 'active') {
-        statusBadge = `<span class="maerke maerke--igang">I gang – Bane ${m.court_number ?? '?'}</span>`;
-    } else if (m.status === 'finished') {
-        const winnerLabel = m.winner_team === 1 ? side1 : (m.winner_team === 2 ? side2 : '?');
-        statusBadge = `<span class="maerke maerke--vundet">✓ ${escapeHtml(winnerLabel)} vandt</span>`;
-        if (m.set_scores) {
-            // Orienter sættene til side1 (venstre i "side1 vs side2"-rækken ovenfor).
-            // Raw-strengen har navnene som de stod på banen pr sæt — efter sideskift
-            // i 2./3. sæt flipper de rundt og man kan ikke se hvem der fik hvad.
-            const side1Key = m.doubles && m.side1_player2
-                ? `${m.side1_player1 || ''} / ${m.side1_player2}`
-                : (m.side1_player1 || '');
-            const nums = m.set_scores === 'W.O.' ? [] : orientHistorySetScoreNumbers(m.set_scores, side1Key);
-            const scoreText = nums.length ? nums.join(' · ') : m.set_scores;
-            courtInfo = `<div class="tekst-daempet tekst-lille">${escapeHtml(scoreText)}</div>`;
-        }
-    }
-
-    const labelHtml = m.label
-        ? `<span class="tekst-daempet tekst-mindre luft-hoejre">${escapeHtml(m.label)}</span>`
-        : '';
-
-    // Rediger tillades for pending + active (sync-loop pusher navne videre til banen),
-    // men ikke for finished — der ville editet kun forvirre.
-    const canEdit = m.status !== 'finished';
-    const canDelete = m.status !== 'active';
-    const editBtn = canEdit
-        ? `<button onclick="startEditTournamentMatch(${tournamentId}, ${m.id})" class="btn-secondary btn-sm">Rediger</button>`
-        : '';
-    const deleteBtn = canDelete
-        ? `<button onclick="confirmDeleteTournamentMatch(${tournamentId}, ${m.id})" class="btn-danger btn-sm">Slet</button>`
-        : '';
-
-    return `
-        <div class="kamp-linje">
-            <div class="kamp-linje__info">
-                <div class="tekst-primaer">
-                    ${labelHtml}<strong>${side1Html}</strong> <span class="tekst-daempet">vs</span> <strong>${side2Html}</strong>
-                </div>
-                ${courtInfo}
-            </div>
-            <div class="raekke">
-                ${statusBadge}
-                ${editBtn}
-                ${deleteBtn}
-            </div>
-        </div>
-    `;
 }
 
 function renderTournamentMatchEditForm(tournamentId, m) {
@@ -5618,6 +7051,7 @@ async function addTournamentMatchFromForm(tournamentId) {
             label, doubles, side1Player1, side1Player2, side2Player1, side2Player2
         });
         tournamentDraftState.delete(String(tournamentId));
+        kcEfterTilfoej(tournamentId);        // kontrolcenterets dialog lukker
         await loadActiveTournaments();
     } catch (err) {
         showMessage('Fejl', 'Kunne ikke tilføje kamp: ' + (err.message || err));
@@ -5788,6 +7222,27 @@ async function handleTournamentImportPreview() {
     }
 }
 
+// Testturnering: samme preview og import som en TS-turnering, men kampene laves
+// af serveren (backend/config/testTurnering.js) — ingen URL
+async function handleTestTurneringPreview() {
+    const btn = document.getElementById('testTurneringBtn');
+    const startOmMin = Number(document.getElementById('testTurneringStart').value);
+    const stor = document.getElementById('testTurneringStoerrelse').value === 'stor';
+    document.getElementById('tsImportPreview').style.display = 'none';
+    btn.disabled = true;
+    try {
+        const data = await api.previewTestTournament(startOmMin, stor);
+        tsImportData = data;
+        tsImportStatus(`✓ Testturnering med ${data.matchCount} kampe — vælg spillested(er) og opret den nedenfor`, 'success');
+        renderTournamentImportPreview(data);
+    } catch (err) {
+        tsImportStatus('Fejl: ' + (err.message || err), 'error');
+        tsImportData = null;
+    } finally {
+        btn.disabled = false;
+    }
+}
+
 function renderTournamentImportPreview(data) {
     const preview = document.getElementById('tsImportPreview');
     if (!preview) return;
@@ -5797,6 +7252,9 @@ function renderTournamentImportPreview(data) {
     // Kategorien vises som badge på hver række så den stadig er synlig uden gruppering.
     const allCategories = new Set();
     data.matches.forEach(m => { if (m.category) allCategories.add(m.category); });
+    // Spillesteder — kun når turneringen spilles flere steder. Der startes uden
+    // valgt sted, så man ikke ved et uheld importerer alle stedernes kampe.
+    const steder = Array.isArray(data.locations) && data.locations.length > 1 ? data.locations : [];
 
     const rows = data.matches.map((m, idx) => {
         const side1 = m.doubles
@@ -5815,12 +7273,24 @@ function renderTournamentImportPreview(data) {
         const roundBadge = m.round
             ? `<span class="tekst-daempet tekst-lille nowrap">${escapeHtml(m.round)}</span>`
             : '';
-        return `<label data-category="${escapeHtml(m.category || '')}" data-day="${escapeHtml(m.day || '')}" class="ts-import-row vaelg-raekke">
-            <input type="checkbox" class="ts-import-check afkrydsning-boks" data-idx="${idx}" checked>
+        const tidBadge = m.plannedTime
+            ? `<span class="tekst-daempet tekst-lille nowrap">kl. ${escapeHtml(m.plannedTime)}</span>`
+            : '';
+        // TS' status: aflyste kampe importeres ikke, spillede/walkover kommer ind som færdige
+        const tsTekst = { aflyst: 'Aflyst — importeres ikke', walkover: 'Walkover', spillet: 'Spillet' }[m.tsStatus] || '';
+        const tsBadge = tsTekst ? `<span class="maerke maerke--neutral">${tsTekst}</span>` : '';
+        const stedBadge = steder.length && m.location
+            ? `<span class="tekst-daempet tekst-lille nowrap">${escapeHtml(m.location)}</span>`
+            : '';
+        return `<label data-category="${escapeHtml(m.category || '')}" data-day="${escapeHtml(m.day || '')}" data-location="${escapeHtml(m.location || '')}" class="ts-import-row vaelg-raekke">
+            <input type="checkbox" class="ts-import-check afkrydsning-boks" data-idx="${idx}" ${m.tsStatus === 'aflyst' ? 'disabled' : 'checked'}>
             ${numBadge}
             ${dayBadge}
+            ${tidBadge}
+            ${stedBadge}
             ${catBadge}
             ${roundBadge}
+            ${tsBadge}
             <span class="kamp-raekke__navne tekst-mindre">${escapeHtml(side1)} <span class="tekst-daempet">vs</span> ${escapeHtml(side2)}</span>
         </label>`;
     }).join('');
@@ -5837,6 +7307,18 @@ function renderTournamentImportPreview(data) {
                         <span class="tekst-primaer">${escapeHtml(d.label)} <span class="tekst-daempet">(${count})</span></span>
                     </label>`;
                 }).join('')}
+            </div>
+        </div>`
+        : '';
+
+    const stedFilterHtml = steder.length
+        ? `<div class="tilfoej-boks luft-under-12">
+            <div class="felt-overskrift">Vælg spillested — kun kampene herfra importeres og opdateres:</div>
+            <div class="raekke raekke--bred">
+                ${steder.map(s => `<label class="afkrydsning">
+                        <input type="checkbox" class="ts-location-check afkrydsning-boks" data-location="${escapeHtml(s.name)}">
+                        <span class="tekst-primaer">${escapeHtml(s.name)} <span class="tekst-daempet">(${s.count})</span></span>
+                    </label>`).join('')}
             </div>
         </div>`
         : '';
@@ -5858,6 +7340,7 @@ function renderTournamentImportPreview(data) {
             Kampene importeres i denne rækkefølge — den næste til afvikling ligger øverst.
         </p>
 
+        ${stedFilterHtml}
         ${dayFilterHtml}
 
         <div class="raekke luft-under-12">
@@ -5884,8 +7367,14 @@ function renderTournamentImportPreview(data) {
     preview.querySelectorAll('.ts-import-check').forEach(cb => {
         cb.addEventListener('change', updateTsSelectedCount);
     });
+    // "Vælg alle" og kategori-knappen rører kun de synlige rækker — ellers kom
+    // de fravalgte dages/spillesteders kampe med igen
+    const synlig = (r) => r.style.display !== 'none';
     document.getElementById('tsCheckAllBtn').addEventListener('click', () => {
-        preview.querySelectorAll('.ts-import-check').forEach(cb => cb.checked = true);
+        preview.querySelectorAll('.ts-import-row').forEach(r => {
+            const cb = r.querySelector('.ts-import-check');
+            if (cb && !cb.disabled && synlig(r)) cb.checked = true;
+        });
         updateTsSelectedCount();
     });
     document.getElementById('tsUncheckAllBtn').addEventListener('click', () => {
@@ -5895,38 +7384,52 @@ function renderTournamentImportPreview(data) {
     document.getElementById('tsToggleCategoryBtn').addEventListener('click', () => {
         const cat = document.getElementById('tsCategoryFilter').value;
         if (!cat) return;
-        const rows = preview.querySelectorAll(`.ts-import-row[data-category="${cat.replace(/"/g, '\\"')}"]`);
+        const rows = Array.from(preview.querySelectorAll(`.ts-import-row[data-category="${cat.replace(/"/g, '\\"')}"]`)).filter(synlig);
         if (rows.length === 0) return;
         // Toggle: hvis nogen er valgte i kategorien, fravælg alle; ellers vælg alle
         const anyChecked = Array.from(rows).some(r => r.querySelector('.ts-import-check').checked);
-        rows.forEach(r => { r.querySelector('.ts-import-check').checked = !anyChecked; });
+        rows.forEach(r => { const cb = r.querySelector('.ts-import-check'); if (!cb.disabled) cb.checked = !anyChecked; });
         updateTsSelectedCount();
     });
-    // Dag-filter: når brugeren toggler en dag, skjul/vis rækker for den dag og
-    // check/uncheck deres checkboxes (importen respekterer per-række-checkboxes)
-    preview.querySelectorAll('.ts-day-check').forEach(dayCb => {
-        dayCb.addEventListener('change', () => {
-            const day = dayCb.getAttribute('data-day');
-            const rows = preview.querySelectorAll(`.ts-import-row[data-day="${day.replace(/"/g, '\\"')}"]`);
-            rows.forEach(r => {
-                r.style.display = dayCb.checked ? 'flex' : 'none';
-                const cb = r.querySelector('.ts-import-check');
-                if (cb) cb.checked = dayCb.checked;
-            });
-            updateTsSelectedCount();
+    // Dag- og spillested-filter: en række vises, når både dens dag og dens
+    // spillested er valgt. Rækker, der skjules, fravælges, og rækker, der
+    // kommer frem, vælges (importen respekterer per-række-checkboxes). Kun de
+    // rækker, hvis synlighed skifter, røres — et enkelt fravalg bevares.
+    const valgte = (sel, attr) => new Set(Array.from(preview.querySelectorAll(sel))
+        .filter(cb => cb.checked).map(cb => cb.getAttribute(attr)));
+    const anvendFiltre = () => {
+        const harDage = preview.querySelector('.ts-day-check');
+        const harSteder = preview.querySelector('.ts-location-check');
+        const dage = valgte('.ts-day-check', 'data-day');
+        const steder = valgte('.ts-location-check', 'data-location');
+        preview.querySelectorAll('.ts-import-row').forEach(r => {
+            const vis = (!harDage || dage.has(r.getAttribute('data-day')))
+                && (!harSteder || steder.has(r.getAttribute('data-location')));
+            if (vis === synlig(r)) return;
+            r.style.display = vis ? 'flex' : 'none';
+            const cb = r.querySelector('.ts-import-check');
+            if (cb && !cb.disabled) cb.checked = vis;
         });
+        updateTsSelectedCount();
+    };
+    preview.querySelectorAll('.ts-day-check, .ts-location-check').forEach(cb => {
+        cb.addEventListener('change', anvendFiltre);
     });
 
     document.getElementById('tsConfirmImportBtn').addEventListener('click', confirmTournamentImport);
-    updateTsSelectedCount();
+    anvendFiltre();
 }
 
 function updateTsSelectedCount() {
-    const checks = document.querySelectorAll('#tsImportPreview .ts-import-check');
-    const total = checks.length;
-    const checked = Array.from(checks).filter(cb => cb.checked).length;
+    const rows = Array.from(document.querySelectorAll('#tsImportPreview .ts-import-row'))
+        .filter(r => r.style.display !== 'none');
+    const total = rows.length;
+    const checked = rows.filter(r => r.querySelector('.ts-import-check')?.checked).length;
     const el = document.getElementById('tsSelectedCount');
-    if (el) el.textContent = `${checked} af ${total} kampe valgt`;
+    if (!el) return;
+    el.textContent = document.querySelector('#tsImportPreview .ts-location-check') && total === 0
+        ? 'Vælg et spillested'
+        : `${checked} af ${total} kampe valgt`;
 }
 
 async function confirmTournamentImport() {
@@ -5945,6 +7448,17 @@ async function confirmTournamentImport() {
         .map(cb => parseInt(cb.getAttribute('data-idx'), 10))
         .sort((a, b) => a - b);
 
+    // Valgte spillesteder (kun når turneringen har flere) — gemmes på
+    // turneringen, så "Opdater" heller ikke henter de andre steders kampe.
+    // Alle valgt = intet filter (null).
+    const stedChecks = Array.from(document.querySelectorAll('#tsImportPreview .ts-location-check'));
+    const valgteSteder = stedChecks.filter(cb => cb.checked).map(cb => cb.getAttribute('data-location'));
+    if (stedChecks.length && valgteSteder.length === 0) {
+        tsImportStatus('Vælg mindst ét spillested.', 'error');
+        return;
+    }
+    const sourceLocations = stedChecks.length && valgteSteder.length < stedChecks.length ? valgteSteder : null;
+
     if (selectedIdxs.length === 0) {
         tsImportStatus('Vælg mindst én kamp at importere.', 'error');
         return;
@@ -5959,6 +7473,11 @@ async function confirmTournamentImport() {
             label,
             doubles: !!m.doubles,
             sourceMatchId: m.sourceMatchId || null,
+            // TS' tidspunkt og status (walkover/spillet gemmes som færdig, aflyst springes over)
+            plannedAt: m.plannedAt || '',
+            tsStatus: m.tsStatus || '',
+            tsWinner: m.tsWinner || null,
+            tsSets: m.tsSets || [],
             side1Player1: m.side1Player1,
             side1Player2: m.side1Player2,
             side2Player1: m.side2Player1,
@@ -5972,7 +7491,7 @@ async function confirmTournamentImport() {
 
     try {
         // Turnering og kampe oprettes i ét kald — fejler det, er intet oprettet
-        const created = await api.importTournament(name, tsImportData.tournamentId || null, matches);
+        const created = await api.importTournament(name, tsImportData.tournamentId || null, matches, sourceLocations);
         const bulkResult = created;
 
         // Kampene er oprettet. Er turneringen TS-importeret, henter serveren nu

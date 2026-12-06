@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const { klubAdminAfvist } = require('./klubAdminSession');
+const { superAdminAfvist, MAA_SKIFTE } = require('./superAdminAuth');
 
 // Admin-auth til beskyttede endpoints (backup, indstillinger, sponsorer, sletning m.m.).
 //
@@ -8,7 +9,8 @@ const { klubAdminAfvist } = require('./klubAdminSession');
 // eller et token udstedt til klub A kalde admin-endpoints hos klub B.
 //
 // Accepteres:
-//   - super_admin: altid (styrer alle klubber)
+//   - super_admin: altid (styrer alle klubber) — så længe admin'en findes og
+//                  adgangskoden er den samme, og ikke med et must-change-token (nr. 18)
 //   - club_admin:  kun på den klub tokenet er udstedt til, og kun så længe
 //                  admin'en findes og adgangskoden er den samme (klubAdminSession.js)
 //   - { admin: true } (simpelt admin-login): kun uden for club-mode — i club-mode
@@ -49,6 +51,11 @@ async function authMiddleware(req, res, next) {
         // Slettet admin eller skiftet adgangskode: sessionen gælder ikke længere
         if (decoded.role === 'club_admin') {
             const afvist = await klubAdminAfvist(decoded);
+            if (afvist) return res.status(401).json({ error: afvist, sessionEnded: true });
+        }
+        if (decoded.role === 'super_admin') {
+            if (decoded.mustChange) return res.status(403).json(MAA_SKIFTE);
+            const afvist = await superAdminAfvist(decoded);
             if (afvist) return res.status(401).json({ error: afvist, sessionEnded: true });
         }
 
@@ -112,6 +119,34 @@ async function adgangslinkAfvist(decoded) {
     };
 }
 
+// Urets adgang (via: 'ur', routes/urTaeller.js /kobl) gælder kun urets egne
+// kald: /api/ur/* og "overtag tælleren" på banen. Før var den en fuld
+// QR-session, som også kunne ændre/rydde stillingen direkte (PUT/DELETE
+// /api/game-states/:bane), skrive kamphistorik og melde planner-resultater —
+// og "logget ud efter 15 minutter" gjaldt kun i /api/ur/* (nr. 15).
+function urKaldTilladt(req) {
+    const sti = String(req.originalUrl || req.url || '').split('?')[0];
+    return sti.startsWith('/api/ur/') || /^\/api\/game-states\/\d+\/taeller\/?$/.test(sti);
+}
+
+// TV- og oversigt-links kan kun læse (nr. 14A). Et skærm-link er ethvert
+// adgangslink, der ikke er en banes tablet (court/N) — tv/N, tv, tv-v3,
+// oversigt og hvad en gammel backup måtte have. Før kunne linket (det står i
+// adresselinjen på et TV i hallen) også tælle, rydde baner, starte holdkampe og
+// ændre indstillinger med direkte kald. Det må stadig: læse alt (GET), melde
+// sig (/api/screens/*: hjerteslag; PC'ens rapport, opdatering og fejllog),
+// spørge om livestream (/api/livestream/pc) og hente sit redigerede link
+// (/api/device-tokens/mit/skift, js/adgangslink-vagt.js). Tablets og
+// QR-sessioner (court/N) er uændrede.
+const erSkaermLink = (d) => !!d && d.role === 'device' && !/^court\/\d+$/.test(d.destination || '');
+function skaermKaldTilladt(req) {
+    const metode = String(req.method || 'GET').toUpperCase();
+    if (metode === 'GET' || metode === 'HEAD' || metode === 'OPTIONS') return true;
+    const sti = String(req.originalUrl || req.url || '').split('?')[0];
+    return sti.startsWith('/api/screens/') || /^\/api\/livestream\/pc\/?$/.test(sti) ||
+        /^\/api\/device-tokens\/mit\/skift\/?$/.test(sti);
+}
+
 // Håndhæv gyldigt token på skrive-operationer — men KUN i club-mode.
 //
 // I club-mode er API'et offentligt på internettet (klub.badmintonapp.dk), så en
@@ -153,6 +188,12 @@ async function requireWriteAuthInClubMode(req, res, next) {
     if (decoded.role !== 'super_admin' && decoded.clubSubdomain !== req.clubSubdomain) {
         return res.status(403).json({ error: 'Adgangslink hører til en anden klub', authRequired: true });
     }
+    if (decoded.via === 'ur' && !urKaldTilladt(req)) {
+        return res.status(403).json({ error: 'Urets adgang gælder kun tælling fra uret' });
+    }
+    if (erSkaermLink(decoded) && !skaermKaldTilladt(req)) {
+        return res.status(403).json({ error: 'Skærmens adgangslink kan kun læse' });
+    }
 
     // Tilbagekaldt, slettet eller (QR) afsluttet adgangslink — og for klub-admins:
     // slettet bruger eller skiftet adgangskode
@@ -161,6 +202,11 @@ async function requireWriteAuthInClubMode(req, res, next) {
         if (afvist) return res.status(401).json(afvist);
         if (decoded.role === 'club_admin') {
             const fejl = await klubAdminAfvist(decoded);
+            if (fejl) return res.status(401).json({ error: fejl, authRequired: true, sessionEnded: true });
+        }
+        if (decoded.role === 'super_admin') {
+            if (decoded.mustChange) return res.status(403).json(MAA_SKIFTE);
+            const fejl = await superAdminAfvist(decoded);
             if (fejl) return res.status(401).json({ error: fejl, authRequired: true, sessionEnded: true });
         }
     } catch (err) {
@@ -176,6 +222,9 @@ module.exports = {
     generateToken,
     requireWriteAuthInClubMode,
     adgangslinkAfvist,
+    urKaldTilladt,
+    skaermKaldTilladt,
+    erSkaermLink,
     _saetAdgangslinkOpslag,
     sessionGyldigFra
 };

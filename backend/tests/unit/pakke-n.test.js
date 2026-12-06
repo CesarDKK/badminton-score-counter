@@ -82,8 +82,22 @@ test('43: "Gem" på én bane tegner kun dens felter forfra — de andres ugemte 
     assert.match(adminFunktion('gemLivestreamIndstillinger'), /await loadLivestream\('faelles'\);/);
     // Statussen hvert 10. s klapper ikke et kort med ugemte ændringer sammen
     const refresh = adminFunktion('refreshLivestreamStatus');
-    assert.match(refresh, /!\(tom && ugemte\.size\)/);
-    assert.match(refresh, /lsGenskabAendringer\(nyt, ugemte\)/);
+    assert.match(refresh, /!\(tom && lsUgemteAendringer\(el\)\.size\)/);
+    // En bane, der får/mister kameraet, flytter mellem kortene og "Uden kamera":
+    // siden tegnes forfra, og renderLivestream sætter de ugemte felter ind igen
+    assert.match(refresh, /if \(flyttet\) \{ renderLivestream\(\); return; \}/);
+});
+
+test('livestream-siden: en bane uden kamera klappes sammen — også når den er slået til eller har en nøgle', () => {
+    // Jesper 2026-12-03: kamera sat på bane 1 og fjernet igen → kortet stod åbent
+    const _livestream = { kameraer: [{ tokenId: 1, bane: 2 }] };
+    const tom = new Function('_livestream', `${adminFunktion('livestreamBaneTom')}; return livestreamBaneTom;`)(_livestream);
+    assert.equal(tom({ bane: 1, enabled: true, noegle: '…abcd' }), true);
+    assert.equal(tom({ bane: 1, enabled: false, noegle: null }), true);
+    assert.equal(tom({ bane: 2, enabled: false, noegle: null }), false);
+    // Siden: banerne med kamera øverst, de andre i "Uden kamera", det fælles nederst
+    const render = adminFunktion('renderLivestream');
+    assert.ok(render.indexOf('ls-baner') < render.indexOf('ls-tomme') && render.indexOf('ls-tomme') < render.indexOf('livestreamYoutubeHtml()'));
 });
 
 test('43: lsUgemteAendringer/lsGenskabAendringer husker ændrede felter pr. kort', () => {
@@ -141,7 +155,7 @@ test('43: ingen tekniske ord i det, admin læser (ffmpeg, overlay, CPU)', () => 
     assert.doesNotMatch(synlig, />[^<]*\bOverlay\b/);
     assert.doesNotMatch(synlig, /og overlay/);
     assert.doesNotMatch(synlig, /CPU'en/);
-    assert.match(adminScript, /Billede og scoreboard/);
+    assert.match(adminScript, /Billede, scoreboard og logo/);
     assert.match(adminScript, /Kodningens sidste linjer:/);
 });
 
@@ -270,7 +284,7 @@ test('45: afsluttet holdkamp frigiver kilden; migration 045; ruten og køen brug
     const tm = laes('backend/routes/teamMatches.js');
     assert.match(tm, /UPDATE team_matches SET status = 'finished', aktiv_kilde_id = NULL WHERE id = \?/);
     assert.doesNotMatch(tm, /SET status = 'finished' WHERE/);
-    assert.match(tm, /opretHoldkamp\(\{ format, team1Name, team2Name, games, team1LogoId, team2LogoId, sourceMatchId \}\)/);
+    assert.match(tm, /opretHoldkamp\(\{ format, team1Name, team2Name, games, team1LogoId, team2LogoId, sourceMatchId(, ungdom)? \}\)/);
     assert.match(tm, /code: error\.code, teamMatchId: error\.teamMatchId/);
 
     const sql = laes('backend/migrations/045_genaktiver_link_og_holdkamp_kilde.sql');
@@ -291,11 +305,14 @@ test('45: "Opret Holdkamp" fra importen kan ikke trykkes to gange og sender kild
     const f = adminFunktion('bpCreate');
     assert.match(f, /if \(bpOpretter\) return;/);
     assert.ok(f.indexOf('bpOpretter = true') < f.indexOf('api.createTeamMatch'), 'spærret før kaldet');
-    assert.match(f, /btn\.disabled = true/);
+    // Knappen findes både i toppen og i bunden af gennemsynet — begge slås fra
+    assert.match(f, /const knapper = document\.querySelectorAll\('#bpImportPreview \.bp-opret-knap'\);/);
+    assert.match(f, /knapper\.forEach\(k => \{ k\.disabled = true;/);
     assert.match(f, /finally \{\s+bpOpretter = false;/);
-    assert.match(f, /games: gamesData, sourceMatchId \}/);
+    assert.match(f, /games: gamesData, sourceMatchId(, ungdom)? \}/);
     assert.match(adminScript, /preview\.dataset\.kilde\s+= data\.sourceMatchId \|\| '';/);
-    assert.match(adminScript, /onclick="bpCreate\(\)" id="bpCreateBtn"/);
+    assert.match(adminScript, /onclick="bpCreate\(\)" id="bpCreateBtn" type="button" class="[^"]*bp-opret-knap/);
+    assert.equal((adminScript.match(/onclick="bpCreate\(\)"[^>]*bp-opret-knap/g) || []).length, 2, 'en knap i toppen og en i bunden');
 });
 
 test('45: "Rediger kamp" i turneringen beholder det tastede, når listen tegnes forfra', () => {
@@ -389,7 +406,8 @@ test('47: klubbens egen gendannelse afviser en anden klubs backup; super-admin k
     const r = sa.slice(sa.indexOf("router.post('/clubs/:id/restore'"));
     assert.match(r, /if \(fra && req\.query\.andenKlub !== '1'\)/);
     assert.ok(r.indexOf('backupFraAndenKlub') < r.indexOf("'foer-gendannelse'"));
-    assert.match(sa, /clubName: club\.name, clubDbName: club\.db_name \}\);/);
+    // Pakke Q (nr. 57) har tilføjet clubCreatedAt efter clubDbName
+    assert.match(sa, /clubName: club\.name, clubDbName: club\.db_name,\s+clubCreatedAt: club\.created_at\s+\}\);/);
     assert.match(laes('backend/config/autoBackup.js'), /clubDbName: club\.db_name/);
 
     const sas = laes('frontend/super-admin-script.js');

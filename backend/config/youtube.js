@@ -200,9 +200,12 @@ async function opretStream(token, titel) {
 
 // En ny udsendelse, der går live af sig selv, når billedet kommer, koblet til
 // banens stream. Serveren afslutter den, når banen holder op med at sende
-// (afslut); YouTube afslutter den selv ca. et minut efter, at billedet er væk
-// (PC'en slukket) — en kort pause, mens PC'en genstarter streamen, lukker den
-// ikke. Returnerer id'et.
+// (afslut) — og vagten (routes/livestream.js ytVagt), når PC'en har været tavs
+// i 10 minutter. YouTube lukker den IKKE selv (enableAutoStop: false): før
+// gjorde den det ca. et minut efter, at billedet var væk, så hver genstart af
+// streamen (kameraet, net-vagten, en genstart af PC'en) gav en ny video —
+// holdkampen i Lyngby 2026-11-14 blev til fem. Nu bliver et kort udfald i
+// samme video (seerne ser "offline" imens). Returnerer id'et.
 async function opretUdsendelse(token, { titel, beskrivelse, synlighed, boern, streamId }) {
     const b = await api('liveBroadcasts', { part: 'snippet,status,contentDetails' }, { token, method: 'POST', body: {
         snippet: { title: titel, description: beskrivelse, scheduledStartTime: new Date().toISOString() },
@@ -210,7 +213,7 @@ async function opretUdsendelse(token, { titel, beskrivelse, synlighed, boern, st
         // enableEmbed sættes ikke: YouTube svarer invalidEmbedSetting på kanaler, der
         // ikke må indlejre livestreams — kanalens egen standard gælder
         contentDetails: {
-            enableAutoStart: true, enableAutoStop: true, enableDvr: true,
+            enableAutoStart: true, enableAutoStop: false, enableDvr: true,
             recordFromStart: true, latencyPreference: 'normal', monitorStream: { enableMonitorStream: false }
         }
     } });
@@ -251,7 +254,70 @@ async function afslut(token, id) {
     return status || 'findes-ikke';
 }
 
+// Udsendelsen skal væk: en kamp blev stoppet, mens den blev spillet, og en
+// halv kamp skal ikke ligge på kanalen (routes/livestream.js ytStyr, yt_slet).
+// En, der er live, afsluttes først; så slettes den (en afsluttet udsendelse
+// er en video med samme id). Kan YouTube ikke slette selve udsendelsen, slettes
+// videoen. Returnerer 'slettet' eller 'findes-ikke'. 101–151 enheder.
+async function slet(token, id) {
+    const status = await udsendelsesStatus(token, id);
+    if (!status) return 'findes-ikke';
+    if (status === 'live' || status === 'testing' || status === 'liveStarting') {
+        await api('liveBroadcasts/transition', { broadcastStatus: 'complete', id, part: 'status' }, { token, method: 'POST' })
+            .catch((e) => { if (!(e instanceof YoutubeFejl)) throw e; });   // slettes alligevel herunder
+    }
+    try {
+        await api('liveBroadcasts', { id }, { token, method: 'DELETE' });
+    } catch (e) {
+        if (!(e instanceof YoutubeFejl)) throw e;
+        if (e.status === 404) return 'findes-ikke';
+        await api('videos', { id }, { token, method: 'DELETE' });
+    }
+    return 'slettet';
+}
+
+// ---- Synligheden efter 60 dage (nr. 12C, routes/livestream.js ytSynlighedJob) ----
+
+// Én side (højst 50) af kanalens afsluttede udsendelser: { items: [{ id,
+// titel, beskrivelse, start }], naeste } — naeste er sidens pageToken eller null.
+// broadcastStatus er selv et filter på den forbundne kanal (mine må ikke
+// sendes med). 1 enhed pr. side.
+async function afsluttedeUdsendelser(token, side = null) {
+    const params = { part: 'snippet', broadcastStatus: 'completed', broadcastType: 'all', maxResults: '50' };
+    if (side) params.pageToken = side;
+    const r = await api('liveBroadcasts', params, { token });
+    return {
+        items: ((r && r.items) || []).map(b => ({
+            id: b.id,
+            titel: (b.snippet && b.snippet.title) || '',
+            beskrivelse: (b.snippet && b.snippet.description) || '',
+            start: (b.snippet && (b.snippet.actualStartTime || b.snippet.scheduledStartTime || b.snippet.publishedAt)) || null
+        })),
+        naeste: (r && r.nextPageToken) || null
+    };
+}
+
+// Videoernes status (højst 50 id'er): Map id -> status-objektet. En video,
+// der ikke findes (slettet i Studio), er ikke med. 1 enhed.
+async function videoStatus(token, ids) {
+    const r = await api('videos', { part: 'status', id: ids.join(','), maxResults: '50' }, { token });
+    return new Map(((r && r.items) || []).map(v => [v.id, v.status || {}]));
+}
+
+// Ny synlighed på en video (en afsluttet udsendelse er en video med samme
+// id). videos.update sletter de status-felter, der ikke sendes med, så de
+// skrivbare sendes videre, som de er — kun privacyStatus ændres. publishAt
+// gælder kun private videoer, der aldrig er udgivet, og sendes ikke.
+// 50 enheder.
+const VIDEO_STATUS_FELTER = ['embeddable', 'license', 'publicStatsViewable', 'selfDeclaredMadeForKids', 'containsSyntheticMedia'];
+async function saetSynlighed(token, id, status, privacyStatus) {
+    const ny = { privacyStatus };
+    for (const f of VIDEO_STATUS_FELTER) if (status && status[f] !== undefined) ny[f] = status[f];
+    await api('videos', { part: 'status' }, { token, method: 'PUT', body: { id, status: ny } });
+}
+
 module.exports = {
     SCOPE, YoutubeFejl, konfigureret, klient, brugKlient, tjekKlient, tilbageAdresse, loginAdresse, byttKode, adgangsToken, glemAdgang,
-    tilbagekald, kanal, opretStream, opretUdsendelse, udsendelsesStatus, gaaLive, afslut
+    tilbagekald, kanal, opretStream, opretUdsendelse, udsendelsesStatus, gaaLive, afslut, slet,
+    afsluttedeUdsendelser, videoStatus, saetSynlighed
 };

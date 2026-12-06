@@ -86,9 +86,30 @@ function minTaeller(t) {
     return !!t && t.kort === TAELLER_ID.slice(0, 8);
 }
 
+// Batteriet til admin (Chrome/Android og tablet-appen; iPad/Firefox har ikke
+// navigator.getBattery). Kun fra klubbens egne tablets (fast adgangslink til en
+// bane) — en privat telefon via QR-koden sender det ikke, og serveren ville
+// alligevel smide det væk (taeller/batteri.js).
+function erKlubbensTablet() {
+    const p = getDeviceTokenPayload();
+    return !!p && p.role === 'device' && p.tokenType !== 'match_session'
+        && /^court\/\d+$/.test(p.destination || '');
+}
+let _batteriMaaler = null;
+function batteriNu() {
+    if (!erKlubbensTablet()) return null;
+    if (!_batteriMaaler && typeof navigator.getBattery === 'function') {
+        _batteriMaaler = 'venter';
+        navigator.getBattery().then(b => { _batteriMaaler = b; }).catch(() => { _batteriMaaler = 'ingen'; });
+    }
+    const b = _batteriMaaler;
+    if (!b || typeof b.level !== 'number') return null;
+    return { niveau: b.level, lader: !!b.charging };
+}
+
 async function taellerPing(handling = 'ping') {
     try {
-        const svar = await api.taeller(courtId, TAELLER_ID, TAELLER_NAVN, handling);
+        const svar = await api.taeller(courtId, TAELLER_ID, TAELLER_NAVN, handling, batteriNu());
         taellerStatus(svar);
         return svar;
     } catch (e) {
@@ -348,6 +369,8 @@ let gameState = {
     // Beskytter swap'et mod at blive overskrevet af sync-loopet mens en holdkamp/
     // turneringskamp er tildelt. Ephemeral — nulstilles ved ny tildeling/clearCourt/reset.
     sidesManuallySwitched: false,
+    // Sidernes orientering uafhængigt af navnene (taeller-regler.js, nr. 28)
+    sidesSwapped: false,
     setScoresHistory: [],
     restBreakTaken: false,
     restBreakActive: false,
@@ -388,6 +411,7 @@ let gameState = {
 let saveTimeout = null;
 let isSaving = false;
 let pendingSave = false;
+let _fortsaetSpoerges = false;   // "Fortsæt kampen?" står fremme (rest af nr. 4, se haandterTomBane)
 // Tidspunkt for seneste egen gemning — bruges til at ignorere SSE-events
 // udløst af vores egne skrivninger (se handleCourtEvent)
 let lastOwnSaveAt = 0;
@@ -398,7 +422,8 @@ document.addEventListener('DOMContentLoaded', async function() {
     const courtNameDisplay = document.getElementById('courtNameDisplay');
     if (courtNameDisplay) courtNameDisplay.textContent = 'Bane ' + courtId;
 
-    await initializeApp();
+    // false: ugyldig bane, siden er på vej til landing
+    if (await initializeApp() === false) return;
     await loadGameState();
     updateDisplay();
     setupEventListeners();
@@ -632,7 +657,9 @@ async function opdaterUrKnap() {
 function sendUrLink() {
     if (!urKode) return;
     closeSettingsMenu();
-    const link = `${location.origin}/ur.html?k=${urKode}`;
+    // b: banen — en død kode fra linket må kun falde tilbage til urets gemte
+    // kobling, når den er til samme bane (ur-script.js, nr. 70)
+    const link = `${location.origin}/ur.html?k=${urKode}&b=${courtId}`;
     showMessage(
         'Tæl fra dit Apple Watch',
         'Beskeder åbner med et link til uret. Skriv dig selv som modtager, og tryk send.\n\n' +
@@ -675,13 +702,37 @@ async function opdaterLivestreamKnap() {
     // startet (så det kan stoppes)
     btn.style.display = l && l.kan && !l.planner && (l.kameraKlar || l.start) ? 'block' : 'none';
     if (!l) return;
-    btn.classList.toggle('menu-item--live', !!(l.start || l.holdkamp));
-    btn.textContent =
-        l.start === 'hele-dagen' ? '● Livestream kører hele dagen'
-        : l.start === 'valgt' ? '● Stop livestream'
+    const k = livestreamKnapTekst(l);
+    btn.classList.toggle('menu-item--live', k.live);
+    btn.textContent = k.tekst;
+}
+
+// Knappens tekst, og om den viser "live" (●). Med klubbens YouTube-kanal
+// forbundet (l.youtube) kun, når YouTube selv viser udsendelsen (nr. 40) —
+// før det "starter". Uden kanal (egen nøgle) som før: startet = live.
+function livestreamKnapTekst(l) {
+    const sendes = l.start === 'hele-dagen' || l.start === 'valgt' || (!l.start && l.holdkamp);
+    const starter = !!sendes && l.youtube === 'starter';
+    const live = !!(l.start || l.holdkamp) && !starter;
+    const tekst =
+        l.start === 'hele-dagen' ? (starter ? 'Livestream starter (hele dagen) …' : '● Livestream kører hele dagen')
+        : l.start === 'valgt' ? (starter ? 'Livestream starter … — stop' : '● Stop livestream')
         : l.start === 'klar' ? 'Livestream venter på kampen — fortryd'
-        : l.holdkamp ? '● Livestream: holdkampen sendes'
+        : l.holdkamp ? (starter ? 'Livestream: holdkampen starter …' : '● Livestream: holdkampen sendes — stop')
+        : l.sprunget ? 'Livestream: kampen sendes ikke — send alligevel'
         : 'Start livestream';
+    return { tekst, live };
+}
+
+// Bekræftelsen før "Start livestream" (nr. 12B): videoen bliver liggende på
+// klubbens kanal — spillerne skal vide det. synlighed: klubbens indstilling i
+// admin (kun når kanalen er forbundet; ellers ved tabletten det ikke og siger
+// "offentlig", det mest vidtgående).
+function livestreamBekraeftTekst(l) {
+    const hvor = l && l.synlighed === 'unlisted' ? 'lægges på klubbens YouTube-kanal (kun med linket)'
+        : l && l.synlighed === 'private' ? 'lægges på klubbens YouTube-kanal (privat)'
+        : 'er offentlig på klubbens YouTube-kanal';
+    return `Udsendelsen ${hvor} og bliver liggende. Spillerne skal være indforstået.`;
 }
 
 async function livestreamKnap() {
@@ -691,17 +742,60 @@ async function livestreamKnap() {
         showMessage('Livestream', 'Banen sendes hele dagen, også mellem kampene. Det er startet i admin under Livestream, og stoppes også der.');
         return;
     }
+    // Holdkampen sendes af sig selv: tabletten kan springe delkampen på banen
+    // over (migration 055) — den næste delkamp sendes igen af sig selv
     if (l.holdkamp && !l.start) {
-        showMessage('Livestream', `Holdkampe sendes af sig selv og stopper ${livestreamStopTekst(l, 'delkampen')}.`);
+        closeSettingsMenu();
+        showMessage('Stop livestream for denne kamp?',
+            `Holdkampe sendes af sig selv og stopper ${livestreamStopTekst(l, 'delkampen')}.\n\n` +
+            'Stopper du nu, sendes denne kamp ikke, og det, der er sendt af den, slettes på YouTube. ' +
+            'Den næste delkamp, der sættes på banen, sendes igen af sig selv.', [
+            { text: 'Stop for denne kamp', style: 'danger', callback: () => livestreamSpringOver(true) },
+            { text: 'Fortsæt livestream', style: 'secondary', callback: null }
+        ], { spaerMs: 800 });
+        return;
+    }
+    if (l.sprunget && !l.start) {
+        closeSettingsMenu();
+        showMessage('Send kampen alligevel?', livestreamBekraeftTekst(l), [
+            { text: 'Send kampen', style: 'primary', callback: () => livestreamSpringOver(false) },
+            { text: 'Fortryd', style: 'secondary', callback: null }
+        ], { spaerMs: 800 });
         return;
     }
     closeSettingsMenu();
-    const handling = l.start ? 'stop' : 'start';
+    // En kamp, der sendes: det sendte slettes på YouTube, hvis kampen ikke er
+    // afgjort (migration 056) — derfor spørges der først
+    if (l.start === 'valgt') {
+        showMessage('Stop livestream?', 'Kampen sendes ikke længere, og det, der er sendt af den, slettes på YouTube — medmindre kampen er afgjort.', [
+            { text: 'Stop livestream', style: 'danger', callback: () => livestreamSkift('stop', l) },
+            { text: 'Fortsæt livestream', style: 'secondary', callback: null }
+        ], { spaerMs: 800 });
+        return;
+    }
+    if (l.start) {
+        await livestreamSkift('stop', l);
+        return;
+    }
+    // Hver gang, ingen "husk mit valg". Knapperne er spærret et øjeblik, så et
+    // dobbelttryk på menuknappen ikke også rammer "Start livestream" (som nr. 22)
+    showMessage('Start livestream?', livestreamBekraeftTekst(l), [
+        { text: 'Start livestream', style: 'primary', callback: () => livestreamSkift('start', l) },
+        { text: 'Fortryd', style: 'secondary', callback: null }
+    ], { spaerMs: 800 });
+}
+
+let _livestreamIgang = false;   // ét kald ad gangen — et dobbelttryk starter ikke to gange
+async function livestreamSkift(handling, l) {
+    if (_livestreamIgang) return;
+    _livestreamIgang = true;
     try {
         livestream = await api.request(`/livestream/bane/${courtId}/${handling}`, { method: 'POST' });
     } catch (e) {
         showMessage('Livestream', e.message || 'Kunne ikke nå serveren — prøv igen');
         return;
+    } finally {
+        _livestreamIgang = false;
     }
     if (handling === 'start') {
         showMessage('Livestream startet', 'Kampen på banen sendes — eller den næste, hvis den sættes på inden 5 minutter. ' +
@@ -709,6 +803,24 @@ async function livestreamKnap() {
     } else {
         showMessage('Livestream stoppet', l.start === 'klar' ? 'Den næste kamp sendes ikke.' : 'Kampen sendes ikke længere.');
     }
+}
+
+// "Stop for denne kamp" (over = true) eller "Send kampen alligevel" under en holdkamp
+async function livestreamSpringOver(over) {
+    if (_livestreamIgang) return;
+    _livestreamIgang = true;
+    try {
+        livestream = await api.request(`/livestream/bane/${courtId}/spring-over`, { method: over ? 'POST' : 'DELETE' });
+    } catch (e) {
+        showMessage('Livestream', e.message || 'Kunne ikke nå serveren — prøv igen');
+        return;
+    } finally {
+        _livestreamIgang = false;
+    }
+    opdaterLivestreamKnap();
+    showMessage(over ? 'Livestream stoppet' : 'Livestream startet', over
+        ? 'Denne kamp sendes ikke, og det sendte slettes på YouTube. Den næste delkamp på banen sendes igen af sig selv.'
+        : `Kampen sendes igen og stopper ${livestreamStopTekst(livestream, 'delkampen')}.`);
 }
 
 function swapPlayers(team) {
@@ -758,7 +870,7 @@ function addPoint(player) {
     }
 
     if (haendelser.includes('kamp')) kampVundet(vinder);
-    else if (haendelser.includes('saet')) saetVundet(vinder);
+    else if (haendelser.includes('saet')) saetVundet();
 
     updateDisplay();
     flashPointFeedback(player);
@@ -844,6 +956,13 @@ function kampVundet(vinder) {
     const loserNames = formatPlayerNames(loser.name, loser.name2);
     // Fang FOR saveMatchResult, fordi den synkront nuller de globale assigned-vars.
     const isReportedMatch = !!(assignedHoldkampGameId || assignedTournamentMatchId);
+    // "Fortryd sidste point" i 7 sek. efter matchbolden: kampens binding skal
+    // kunne sættes tilbage, så det nye resultat meldes ind på samme kamp
+    _fortrydBinding = {
+        gameId: assignedHoldkampGameId, teamMatch: activeTeamMatch,
+        matchId: assignedTournamentMatchId, tournament: activeTournament
+    };
+    _kampSlutInfo = kampSlutInfo();
 
     // Gem øjeblikkeligt (afbryd debounced timer) så oversigt ser matchCompleted=true
     // inden brugeren evt. klikker "Ny Kamp" og nulstiller tilstanden.
@@ -851,34 +970,33 @@ function kampVundet(vinder) {
     const kampGemt = performSave();
 
     // Save match result to database — først når kampslut er gemt (er
-    // tællingen overtaget, må denne enhed ikke melde resultatet ind)
-    saveMatchResult(winnerNames, loserNames, winner.games, loser.games, winnerKey, kampGemt);
+    // tællingen overtaget, må denne enhed ikke melde resultatet ind).
+    // Fortryd venter på den, så tablettens egen indmelding aldrig lander efter,
+    // at serveren har genåbnet kampen
+    _kampSlutIndmelding = saveMatchResult(winnerNames, loserNames, winner.games, loser.games, winnerKey, kampGemt)
+        .catch(e => console.error('Indmelding af resultatet fejlede:', e));
 
     showMatchWonMessage(isReportedMatch);
 }
 
-// Et sæt er vundet, men ikke kampen: reglerne har sat sætpausen (2 min), her
-// tælles den ned i baggrunden og vises på "Fortsæt". Næste sæt begynder, når
-// den slutter (naesteSaet)
-function saetVundet(vinder) {
-    const winner = vinder === 1 ? gameState.player1 : gameState.player2;
-    const winnerNames = formatPlayerNames(winner.name, winner.name2);
-    startRestBreak(TaellerRegler.PAUSE_SAET.sek, TaellerRegler.PAUSE_SAET.titel, naesteSaet, false);
-    showMessage(
-        'Sæt Vundet!',
-        `${winnerNames} vinder dette sæt!`,
-        [
-            {
-                text: 'Fortsæt',
-                // Er pausen udløbet imens, er sættet allerede nulstillet
-                callback: () => { if (gameState.restBreakActive) showRestBreakOverlay(); },
-                style: 'primary'
-            },
-            // En forkert sætbold opdages her — før skulle man først springe
-            // pausen over (næste sæt begyndte, siderne byttedes) for at nå Fortryd
-            { text: 'Fortryd sidste point', callback: () => undoLastAction(), style: 'secondary' }
-        ]
-    );
+// Et sæt er vundet, men ikke kampen: reglerne har sat sætpausen (2 min), og
+// nedtællingen vises med det samme. Før kom en "Sæt Vundet!"-dialog med
+// Fortsæt/Fortryd først — det samme valg som pausen selv har (Jesper
+// 2026-12-02). Hvem der vandt sættet står i pausen (pauseSaetTekst). Næste sæt
+// begynder, når pausen slutter (naesteSaet)
+function saetVundet() {
+    startRestBreak(TaellerRegler.PAUSE_SAET.sek, TaellerRegler.PAUSE_SAET.titel, naesteSaet, true);
+}
+
+// "Mikkel Hansen vinder 1. sæt 15-11" i sætpausen — tom i pausen ved 11 (8).
+// Pointene står stadig på det afsluttede sæt, til næste sæt begynder
+function pauseSaetTekst() {
+    if (!erSaetAfgjort()) return '';
+    const a = gameState.player1, b = gameState.player2;
+    const v = (a.score || 0) > (b.score || 0) ? a : b;
+    const t = v === a ? b : a;
+    const nr = (a.games || 0) + (b.games || 0);
+    return `${formatPlayerNames(v.name, v.name2)} vinder ${nr}. sæt ${v.score || 0}-${t.score || 0}`;
 }
 
 // Efter sætpausen: nyt sæt, siderne byttes (TaellerRegler.nytSaet)
@@ -917,7 +1035,6 @@ function foelgServerEfterPause(s) {
     gameState.restBreakCallback = null;
     const overlay = document.getElementById('restBreakOverlay');
     if (overlay) overlay.style.display = 'none';
-    if (document.getElementById('messageTitle')?.textContent === 'Sæt Vundet!') hideMessage();
     applyLoadedState(s);
     updateDisplay();
 }
@@ -965,9 +1082,14 @@ function switchSides() {
 // og fra den 3-sekunders hold-knap der vises efter holdkamp/turneringskamp.
 async function performClearCourtNow() {
     releaseWakeLock(); // banen ryddes — ingen aktiv kamp at holde skærmen vågen for
+    // En afgjort kamp frigives IKKE her (nr. 71): serverens "Ryd banen" (DELETE)
+    // melder resultatet ind, hvis delkampen/turneringskampen stadig står som i
+    // gang, og frigiver selv resten. Satte tabletten den til "afventer" først,
+    // var der intet at melde ind, og resultatet var væk
+    const kampAfgjort = !!gameState.matchCompleted;
     // Release holdkamp game back to pending if assigned
     if (assignedHoldkampGameId && activeTeamMatch) {
-        try {
+        if (!kampAfgjort) try {
             await api.updateTeamMatchGame(activeTeamMatch.id, assignedHoldkampGameId, {
                 status: 'pending',
                 courtNumber: null
@@ -981,7 +1103,7 @@ async function performClearCourtNow() {
 
     // Release tournament match back to pending if assigned
     if (assignedTournamentMatchId && activeTournament) {
-        try {
+        if (!kampAfgjort) try {
             await api.updateTournamentMatch(activeTournament.id, assignedTournamentMatchId, {
                 status: 'pending',
                 courtNumber: null
@@ -1050,42 +1172,92 @@ function clearCourt() {
     );
 }
 
-async function initializeApp() {
+// Indstillingerne (turneringstilstand, standard-spilletype, antal baner) skal
+// kendes, før tælleren tager beslutninger ud fra dem (nr. 73). Før blev de
+// hentet én gang; fejlede kaldet (wifi-hik ved opstart), kørte tabletten resten
+// af dagen uden turneringstilstand — "Ryd Banen" og "Skift til Double" var
+// synlige på en officiel bane. Nu: de seneste hentede gemmes på tabletten og
+// bruges straks, hvis serveren ikke svarer; uden dem ventes der som på banen.
+// Der hentes igen i baggrunden, til serveren svarer.
+const INDSTILLINGER_NOEGLE = 'btTaellerIndstillinger';
+const HENT_INDSTILLINGER_IGEN_MS = 3000;
+
+function gemteIndstillinger() {
     try {
-        // Verify court is valid
+        const v = JSON.parse(localStorage.getItem(INDSTILLINGER_NOEGLE) || 'null');
+        return v && typeof v === 'object' ? v : null;
+    } catch (e) { return null; }
+}
+
+function anvendIndstillinger(settings, { fraServeren }) {
+    // Store default game mode for use when no game state exists yet
+    gameState._defaultGameMode = settings.defaultGameMode || '15';
+
+    // Ugyldig bane — kun på serverens svar (antallet kan være sænket siden sidst)
+    if (fraServeren && (courtId < 1 || courtId > settings.courtCount)) {
+        // Send til landing uden blokerende alert, og stop resten af initialiseringen
+        window.location.href = 'landing.html';
+        return false;
+    }
+
+    // Show/hide elements based on tournament mode settings
+    isTournamentMode = settings.showResetButton === false;
+    // Hide "Ryd Banen", "Skift til Double" (updateDisplay styrer den bagefter —
+    // modul-variablen bruges dér) og "Skift til 15/21" i turneringstilstand.
+    // Vises igen, hvis en gemt kopi sagde turnering, og serveren siger andet
+    for (const id of ['clearCourtBtn', 'doublesToggle', 'gameModeToggle']) {
+        const el = document.getElementById(id);
+        if (el) el.style.display = isTournamentMode ? 'none' : '';
+    }
+    console.log('Court V3 ready, tournament mode:', isTournamentMode, fraServeren ? '' : '(gemte indstillinger)');
+    return true;
+}
+
+async function initializeApp() {
+    let fejlet = false;
+    let brugtGemte = false;
+    for (;;) {
+        try {
+            const settings = await api.getSettings();
+            try { localStorage.setItem(INDSTILLINGER_NOEGLE, JSON.stringify(settings)); } catch (e) { /* privat tilstand */ }
+            if (fejlet && !brugtGemte) hideMessage();
+            const ok = anvendIndstillinger(settings, { fraServeren: true });
+            if (ok && brugtGemte) updateDisplay();
+            return ok;
+        } catch (error) {
+            console.error('Failed to load settings:', error);
+            // Et afslag fra serveren ændrer sig ikke ved at vente
+            const afslag = error && error.status >= 400 && error.status < 500;
+            if (!brugtGemte) {
+                const gemte = gemteIndstillinger();
+                if (gemte || afslag) {
+                    // Tæl videre på de seneste kendte indstillinger, hent de nye i baggrunden
+                    brugtGemte = true;
+                    if (fejlet) hideMessage();
+                    const ok = anvendIndstillinger(gemte || {}, { fraServeren: false });
+                    if (!afslag) setTimeout(hentIndstillingerIgen, HENT_INDSTILLINGER_IGEN_MS);
+                    return ok;
+                }
+                if (!fejlet) {
+                    fejlet = true;
+                    showMessage('Henter banen …',
+                        'Der er ingen forbindelse til serveren lige nu.\nBanen hentes, så snart den svarer — du behøver ikke gøre noget.', []);
+                }
+            }
+            await new Promise(resolve => setTimeout(resolve, HENT_INDSTILLINGER_IGEN_MS));
+        }
+    }
+}
+
+// Baggrundshentning efter at de gemte indstillinger er taget i brug
+async function hentIndstillingerIgen() {
+    try {
         const settings = await api.getSettings();
-        const courtCount = settings.courtCount;
-        // Store default game mode for use when no game state exists yet
-        gameState._defaultGameMode = settings.defaultGameMode || '15';
-
-        if (courtId < 1 || courtId > courtCount) {
-            // Ugyldig bane — send til landing uden blokerende alert, og stop
-            // resten af initialiseringen (kørte før videre på en ugyldig bane).
-            window.location.href = 'landing.html';
-            return;
-        }
-
-        // Show/hide elements based on tournament mode settings
-        isTournamentMode = settings.showResetButton === false;
-
-        if (isTournamentMode) {
-            // Hide "Ryd Banen" button in settings menu
-            const clearBtn = document.getElementById('clearCourtBtn');
-            if (clearBtn) clearBtn.style.display = 'none';
-
-            // Hide "Skift til Double" button (updateDisplay may override — modul-variablen bruges dér)
-            const doublesToggle = document.getElementById('doublesToggle');
-            if (doublesToggle) doublesToggle.style.display = 'none';
-
-            // Hide "Skift til 15/21" button
-            const gameModeToggle = document.getElementById('gameModeToggle');
-            if (gameModeToggle) gameModeToggle.style.display = 'none';
-
-        }
-
-        console.log('Court V3 ready, tournament mode:', isTournamentMode);
+        try { localStorage.setItem(INDSTILLINGER_NOEGLE, JSON.stringify(settings)); } catch (e) { /* privat tilstand */ }
+        if (anvendIndstillinger(settings, { fraServeren: true })) updateDisplay();
     } catch (error) {
-        console.error('Failed to initialize Court V3:', error);
+        if (error && error.status >= 400 && error.status < 500) return;
+        setTimeout(hentIndstillingerIgen, HENT_INDSTILLINGER_IGEN_MS);
     }
 }
 
@@ -1158,9 +1330,18 @@ function applyLoadedState(loaded) {
     gameState.restBreakSecondsLeft = loaded.restBreakSecondsLeft || 0;
     gameState.restBreakTitle = loaded.restBreakTitle || '';
     gameState.restBreakTaken = loaded.restBreakTaken || false;
-    gameState.restBreakStartedAt = loaded.restBreakStartedAt || null;
+    // Serverens restBreakStartedAt er serverens ur; tabletten regner med sit
+    // eget (_restBreakSecondsRemaining), så starten flyttes over på tablettens
+    // ur ud fra de sekunder, serveren siger er tilbage (nr. 30)
+    gameState.restBreakStartedAt = loaded.restBreakActive
+        ? Date.now() - Math.max(0, (loaded.restBreakDuration || 60) - (loaded.restBreakSecondsLeft || 0)) * 1000
+        : null;
     gameState.restBreakDuration = loaded.restBreakDuration || 60;
     gameState.sidesManuallySwitched = loaded.sidesManuallySwitched || false;
+    gameState.sidesSwapped = !!loaded.sidesSwapped;
+    // Golden set gemmes på serveren (nr. 30): en genindlæst tablet tæller ét sæt
+    // med det samme — før først, når holdkamp-synken nåede at binde delkampen
+    gameState.setsToWin = loaded.setsToWin === 1 ? 1 : 2;
 
     // Load serving state
     gameState.servingPlayer = loaded.servingPlayer || null;
@@ -1805,6 +1986,8 @@ function buildSavePayload() {
         restBreakStartedAt: gameState.restBreakStartedAt,
         restBreakDuration: gameState.restBreakDuration,
         sidesManuallySwitched: gameState.sidesManuallySwitched,
+        sidesSwapped: !!gameState.sidesSwapped,
+        setsToWin: gameState.setsToWin === 1 ? 1 : 2,
         servingPlayer: gameState.servingPlayer,
         initialServer: gameState.initialServer,
         servingTeam: gameState.servingTeam,
@@ -1821,6 +2004,14 @@ function buildSavePayload() {
 
 async function performSave() {
     if (serMed) { pendingSave = false; return; }
+    // "Fortsæt kampen?" står fremme: banen er tom på serveren, og intet gemmes,
+    // før der er svaret (Fortsæt gemmer selv hele kampen)
+    if (_fortsaetSpoerges) {
+        if (fortsaetDialogVises()) { pendingSave = false; return; }
+        // En anden meddelelse har taget dialogens plads: gem igen, og få
+        // spørgsmålet frem på ny (409 → handleSaveConflict → haandterTomBane)
+        _fortsaetSpoerges = false;
+    }
     if (isSaving) {
         // Already saving, will retry
         pendingSave = true;
@@ -1888,8 +2079,8 @@ async function performSave() {
 // Genindlæs siden så auth-guard kører og fornyer/omdirigerer. Reload-guard på
 // 30s forhindrer en løkke hvis tilstanden ikke retter sig ved genindlæsning.
 function handleAuthExpired(body) {
-    // QR-tælleren: sessionen er afsluttet (banen ryddet, tildelt en holdkamp/
-    // turneringskamp eller frigivet). En genindlæsning hjælper ikke — man skal
+    // QR-tælleren: sessionen er afsluttet (banen ryddet, tildelt en turneringskamp,
+    // af admin/en tablet tildelt en delkamp, eller frigivet). En genindlæsning hjælper ikke — man skal
     // scanne QR-koden på TV'et igen.
     if (isMatchSessionToken()) {
         showQrSessionExpired();
@@ -1918,6 +2109,21 @@ function handleAuthExpired(body) {
 // slettet — banen er nulstillet (admin: Ryd bane) — og vores gemning droppes.
 // Ellers adopteres serverens version + navne og gemningen prøves igen:
 // tælleren er autoritativ for point/serve under spil, admin for navne.
+// navneEfterKonflikt: serverens navne lagt til rette efter tablettens sider.
+// Spillerobjekterne byttes ved sideskift (reglernes skiftSider), og
+// sidesSwapped følger med. Står serveren med en anden orientering end
+// tabletten (tabletten har byttet side, men gemningen er ikke nået frem),
+// byttes serverens navne om, før de bruges.
+function navneEfterKonflikt(lokal, server) {
+    if (!server || !server.player1 || !server.player2) return null;
+    const byttet = !!server.sidesSwapped !== !!lokal.sidesSwapped;
+    const [s1, s2] = byttet ? [server.player2, server.player1] : [server.player1, server.player2];
+    return {
+        player1: { name: s1.name || lokal.player1.name, name2: s1.name2 || lokal.player1.name2 },
+        player2: { name: s2.name || lokal.player2.name, name2: s2.name2 || lokal.player2.name2 }
+    };
+}
+
 async function handleSaveConflict(conflict) {
     if (conflict && conflict.state && serverErVidereEfterPause(conflict.state)) {
         // Ikke gem igen — vores gemning ville overskrive den andens point
@@ -1928,7 +2134,7 @@ async function handleSaveConflict(conflict) {
         console.warn('Save-konflikt: banen er nulstillet af en anden enhed');
         try {
             const fresh = await api.getGameState(courtId);
-            await adoptServerReset(fresh);
+            await haandterTomBane(fresh);
         } catch (e) {
             console.error('Kunne ikke hente frisk tilstand efter reset-konflikt:', e);
             gameState.version = 0;
@@ -1940,23 +2146,108 @@ async function handleSaveConflict(conflict) {
     console.warn('Save-konflikt: adopterer serverversion', conflict.version, 'og prøver igen');
     gameState.version = conflict.version || server.version || 0;
 
-    // Navne adopteres kun når de ikke styres af en holdkamp/turnering og
-    // siderne ikke er byttet lokalt — samme regler som periodic sync
-    const sidesSwitched = gameState.sidesManuallySwitched ||
-        gameState.player1.games > 0 || gameState.player2.games > 0;
-    if (!assignedHoldkampGameId && !assignedTournamentMatchId && !sidesSwitched) {
-        if (server.player1) {
-            gameState.player1.name = server.player1.name || gameState.player1.name;
-            gameState.player1.name2 = server.player1.name2 || gameState.player1.name2;
-        }
-        if (server.player2) {
-            gameState.player2.name = server.player2.name || gameState.player2.name;
-            gameState.player2.name2 = server.player2.name2 || gameState.player2.name2;
-        }
+    // Navne adopteres kun når de ikke styres af en holdkamp/turnering — samme
+    // regel som periodic sync. Før blev de heller ikke adopteret, når siderne
+    // var byttet (dvs. fra andet sæt): så skrev genforsøget tablettens gamle
+    // navne oven i admins navnerettelse (nr. 89). Nu vendes serverens navne
+    // efter dens egen side-orientering, før de adopteres.
+    const navne = !assignedHoldkampGameId && !assignedTournamentMatchId
+        ? navneEfterKonflikt(gameState, server) : null;
+    if (navne) {
+        Object.assign(gameState.player1, navne.player1);
+        Object.assign(gameState.player2, navne.player2);
         updateDisplay();
     }
 
     pendingSave = true; // finally-blokken i performSave genkører gemningen
+}
+
+// ---- Rest af nr. 4: en kamp, serveren har frigivet efter inaktivitet ----
+// Scheduleren frigiver en bane, hvor kampen har stået stille i 20 minutter
+// (tablet uden net, ur under opvarmning, lang skadespause), men gemmer den først
+// (frigivne_kampe). Kommer tabletten tilbage med kampen i gang, spørges der,
+// i stedet for at begynde forfra eller skrive kampen tilbage uden at spørge.
+// (_fortsaetSpoerges er erklæret ved isSaving/pendingSave)
+
+// Er den frigivne kamp tablettens egen? Talt af den selv, eller samme spillere
+// (sorteret: siderne kan være byttet)
+function erFrigivetKampHer(lokal, frigivet) {
+    if (!frigivet || !lokal || !lokal.matchStartTime || lokal.matchCompleted) return false;
+    if (frigivet.taeller && typeof TAELLER_ID === 'string' && frigivet.taeller.kort === TAELLER_ID.slice(0, 8)) return true;
+    const navne = (a, b) => [a.name, a.name2, b.name, b.name2].map(n => n || '').sort().join('|');
+    return !!(frigivet.player1 && frigivet.player2) &&
+        navne(frigivet.player1, frigivet.player2) === navne(lokal.player1, lokal.player2);
+}
+
+function fortsaetKampTekst(st) {
+    const hold = (p) => (st.isDoubles && p.name2 ? `${p.name} / ${p.name2}` : p.name);
+    const saet = (st.player1.games || st.player2.games) ? `\nSæt: ${st.player1.games}–${st.player2.games}` : '';
+    return `Banen blev frigivet, fordi der ikke var nogen aktivitet i lang tid. Kampen her på tabletten står:\n\n` +
+        `${hold(st.player1)}  ${st.player1.score} – ${st.player2.score}  ${hold(st.player2)}${saet}\n\n` +
+        `Vil I fortsætte kampen?`;
+}
+
+// Banen er tom på serveren, mens tabletten har en kamp. Returnerer true, når
+// der spørges (eller allerede spørges) — så venter kalderen på svaret.
+function fortsaetDialogVises() {
+    const overlay = document.getElementById('messageOverlay');
+    const titel = document.getElementById('messageTitle');
+    return !!(overlay && titel && overlay.style.display !== 'none' && titel.textContent === 'Fortsæt kampen?');
+}
+
+async function haandterTomBane(loaded) {
+    if (_fortsaetSpoerges && fortsaetDialogVises()) return true;
+    _fortsaetSpoerges = false;
+    if (!serMed && !isMatchSessionToken() && loaded && erFrigivetKampHer(gameState, loaded.frigivetKamp)) {
+        _fortsaetSpoerges = true;
+        if (saveTimeout) { clearTimeout(saveTimeout); saveTimeout = null; }
+        pendingSave = false;
+        showMessage('Fortsæt kampen?', fortsaetKampTekst(gameState), [
+            { text: 'Fortsæt kampen', style: 'primary', callback: () => fortsaetFrigivetKamp() },
+            { text: 'Ny kamp', style: 'secondary', callback: async () => {
+                _fortsaetSpoerges = false;
+                await adoptServerReset(await api.getGameState(courtId).catch(() => loaded));
+            } }
+        ], { spaerMs: 800 });
+        return true;
+    }
+    await adoptServerReset(loaded);
+    return false;
+}
+
+// "Fortsæt kampen": tablettens kamp gemmes igen som en ny række (version 0),
+// med den oprindelige starttid. Er en anden enhed gået i gang på banen
+// imellem (409), følges den — dens kamp overskrives ikke.
+async function fortsaetFrigivetKamp() {
+    // Som en almindelig gemning (isSaving): synken ser banen som tom, indtil
+    // svaret er her, og må ikke nulstille kampen imens (ownSaveRacing)
+    isSaving = true;
+    gameState.version = 0;
+    const payload = buildSavePayload();
+    payload.expectedVersion = 0;
+    payload.matchStartTime = new Date(gameState.matchStartTime).toISOString();
+    try {
+        const svar = await api.updateGameState(courtId, payload);
+        if (svar && typeof svar.version === 'number') gameState.version = svar.version;
+        lastOwnSaveAt = Date.now();
+        setSyncStatus(true);
+    } catch (e) {
+        if (e && (e.status === 409 || e.status === 423) && e.body && e.body.state) {
+            applyLoadedState(e.body.state);
+            updateDisplay();
+            showMessage('Banen er i brug', 'En anden enhed er gået i gang på banen i mellemtiden. Tabletten viser nu banens kamp.');
+        } else {
+            // Ingen forbindelse: den almindelige gemning prøver igen (som en ny
+            // række, version 0 — starttiden bliver så serverens nu)
+            console.error('Kunne ikke fortsætte kampen:', e);
+            setSyncStatus(false);
+            setTimeout(performSave, 5000);
+        }
+    } finally {
+        _fortsaetSpoerges = false;
+        isSaving = false;
+        if (pendingSave) setTimeout(performSave, 100);
+    }
 }
 
 // Banen er nulstillet på serveren (admin: Ryd bane / Nulstil) — adopter den
@@ -2013,6 +2304,21 @@ async function adoptServerReset(loaded) {
     if (tilknyttet) tilknyttet.style.display = 'none';
 
     updateDisplay();
+}
+
+// "Ny kamp" på QR-telefonen rydder banen (DELETE), og så udløber telefonens
+// adgang og et ur, der er koblet på samme bane (nr. 69). Før skete det uden at
+// spørge. Annuller viser kampslut-dialogen igen — ellers stod tavlen død
+function bekraeftNyKampQr(isReportedMatch) {
+    showMessage(
+        'Ny kamp?',
+        'Banen ryddes, og denne telefon og et Apple Watch, der tæller banen, logges ud.\n\n' +
+        'Scan QR-koden på TV\'et igen for at tælle næste kamp.',
+        [
+            { text: 'Ja, ryd banen', style: 'danger', callback: () => performClearCourtNow() },
+            { text: 'Annuller', style: 'secondary', callback: () => showMatchWonMessage(isReportedMatch) }
+        ]
+    );
 }
 
 // Ved indlæsning: hvis banen står med en afsluttet QR-kamp (ikke ryddet endnu),
@@ -2147,6 +2453,8 @@ async function startRestBreak(duration = 60, title = 'Pause 1 minut', callback =
     const titleElement = document.getElementById('restBreakTitle');
 
     titleElement.textContent = title;
+    const info = document.getElementById('restBreakInfo');
+    if (info) { info.textContent = pauseSaetTekst(); info.hidden = !info.textContent; }
 
     if (showOverlay) {
         overlay.style.display = 'flex';
@@ -2198,12 +2506,6 @@ async function endRestBreak() {
     await performSave();
 }
 
-function showRestBreakOverlay() {
-    // Show the rest break overlay (timer should already be running)
-    const overlay = document.getElementById('restBreakOverlay');
-    overlay.style.display = 'flex';
-}
-
 // Message overlay functions (replaces alert/confirm dialogs)
 // options.bodyHtml: hvis sat, indsaettes som innerHTML i stedet for text — bruges
 // af showMatchWonMessage for at rendere en struktureret saet-tabel.
@@ -2212,6 +2514,8 @@ function showMessage(title, text, buttons = [{ text: 'OK', callback: null, style
     const titleElement = document.getElementById('messageTitle');
     const textElement = document.getElementById('messageText');
     const buttonsContainer = document.getElementById('messageButtons');
+    // Kampslut-skærmen ligger over alt andet — en dialog skal kunne ses
+    skjulKampSlutSkaerm();
 
     titleElement.textContent = title;
     if (options.bodyHtml) {
@@ -2289,6 +2593,12 @@ function showMessage(title, text, buttons = [{ text: 'OK', callback: null, style
             };
         }
 
+        // options.spaerMs: knapperne virker først efter så længe (dobbelttryk-værn)
+        if (options.spaerMs > 0) {
+            btn.disabled = true;
+            setTimeout(() => { btn.disabled = false; }, options.spaerMs);
+        }
+
         buttonsContainer.appendChild(btn);
     });
 
@@ -2298,6 +2608,7 @@ function showMessage(title, text, buttons = [{ text: 'OK', callback: null, style
 function hideMessage() {
     const overlay = document.getElementById('messageOverlay');
     overlay.style.display = 'none';
+    skjulKampSlutSkaerm();
     _kampSlutVist = false;
 }
 
@@ -2320,6 +2631,217 @@ function escapeMessageHtml(s) {
 // en afsluttet kamp indlæses eller et resultat er tastet på en anden enhed.
 let _kampSlutVist = false;
 let _kampSlutRapporteret = false; // seneste kampslut-dialog var holdkamp/turnering
+
+// ===== Kampslut-skærmen for holdkamp- og turneringskampe =====
+// Før var det en dialog med en tabel og to tekstlinjer, og i double med lange
+// navne røg "Ryd banen (hold 3 sek.)" under skærmkanten (Lyngby-turneringen
+// 2026-11-28). Nu en hel skærm bygget som TV-tavlen: alle højder er faste
+// andele af skærmen, så handlingen altid kan ses. Står der en turneringskamp i
+// kø til banen (admin → Turnering), er handlingen "Start næste kamp". I 7 sek.
+// efter matchbolden kan sidste point fortrydes (Jesper 2026-12-01: muligheden
+// for at snyde skal forsvinde hurtigt) — serveren åbner så kampen igen.
+const FORTRYD_KAMPSLUT_MS = 7000;
+const AUTO_RYD_MS = 5 * 60 * 1000;     // backend/config/banerydning.js AUTO_RYD_EFTER_MIN
+let _fortrydBinding = null;            // kampens binding, som den var ved matchbolden
+let _kampSlutIndmelding = null;        // tablettens egen indmelding (saveMatchResult)
+let _kampSlutInfo = null;              // { raekke } til skærmens top
+let _kampSlutUr = null;                // sekund-uret (nedtællinger)
+let _kampSlutNaeste = null;            // næste kamp i kø til banen (server) eller null
+let _kampSlutNaesteHentet = 0;
+
+// Rækken/holdene til skærmens top — fanges ved matchbolden, før bindingen slippes
+function kampSlutInfo() {
+    if (assignedTournamentMatchId && activeTournament) {
+        const m = (activeTournament.matches || []).find(x => x.id === assignedTournamentMatchId);
+        return { raekke: (m && m.label) || '' };
+    }
+    if (assignedHoldkampGameId && activeTeamMatch) {
+        const g = (activeTeamMatch.games || []).find(x => x.id === assignedHoldkampGameId);
+        const kat = g && window.HoldkampFormater ? HoldkampFormater.kategoriNavn(g.category) : '';
+        return { raekke: [kat, `${activeTeamMatch.team1_name || ''} – ${activeTeamMatch.team2_name || ''}`].filter(Boolean).join(' · ') };
+    }
+    return { raekke: '' };
+}
+
+function mmss(ms) {
+    const s = Math.max(0, Math.ceil(ms / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+// Hold-knap: fyldet vokser i ms, tallet tæller ned (3-2-1); slip = forfra
+function bindHoldKnap(btn, ms, naar) {
+    const fyld = btn.querySelector('.ks-holdknap__fyld');
+    const ur = btn.querySelector('.ks-holdknap__ur');
+    let timer = null, tik = null;
+    const stop = () => {
+        clearTimeout(timer); clearInterval(tik); timer = tik = null;
+        btn.classList.remove('holder');
+        fyld.style.transition = 'width 150ms ease-out';
+        fyld.style.width = '0';
+        ur.textContent = String(Math.round(ms / 1000));
+    };
+    const start = (e) => {
+        if (e.cancelable) e.preventDefault();
+        stop();
+        btn.classList.add('holder');
+        fyld.style.transition = `width ${ms}ms linear`;
+        void fyld.offsetWidth;
+        fyld.style.width = '100%';
+        const t0 = Date.now();
+        tik = setInterval(() => { ur.textContent = String(Math.max(1, Math.ceil((ms - (Date.now() - t0)) / 1000))); }, 100);
+        timer = setTimeout(() => { stop(); naar(); }, ms);
+    };
+    btn.addEventListener('mousedown', start);
+    btn.addEventListener('touchstart', start, { passive: false });
+    for (const ev of ['mouseup', 'mouseleave', 'touchend', 'touchcancel']) btn.addEventListener(ev, stop);
+    btn.addEventListener('contextmenu', e => e.preventDefault());
+}
+
+function holdKnapHtml(tekst, klasse = '') {
+    return `<button type="button" class="ks-holdknap ${klasse}">
+        <span class="ks-holdknap__fyld"></span><span>${escapeMessageHtml(tekst)}</span>
+        <span class="ks-holdknap__ur" aria-hidden="true">3</span></button>`;
+}
+
+function kampSlutHandlingHtml(kanFortryde, fri = false) {
+    const n = fri ? null : _kampSlutNaeste;
+    const fortryd = kanFortryde
+        ? `<button type="button" class="ks-fortryd" data-ks="fortryd">Fortryd sidste point <span data-ks-fortryd-tid></span></button>` : '';
+    // Almindelig kamp: "Ny kamp" er et tryk som før — intet skal meldes ind, og
+    // serveren rydder ikke banen af sig selv
+    if (fri) {
+        return `<footer class="ks-handling">
+            <button type="button" class="ks-holdknap ks-holdknap--start ks-holdknap--ny" data-ks="ny">Ny kamp</button>
+            ${fortryd}
+        </footer>`;
+    }
+    if (n) {
+        const side = (s) => escapeMessageHtml((s || []).join(' / ') || '?');
+        return `<footer class="ks-handling ks-handling--naeste">
+            <div class="ks-naeste">
+                <div class="ks-naeste__top"><span class="ks-naeste__maerke">Næste kamp</span><span class="ks-naeste__raekke">${escapeMessageHtml(n.label || '')}</span></div>
+                <div class="ks-naeste__navne"><i></i><span>${side(n.side1)}</span><i>mod</i><span>${side(n.side2)}</span></div>
+            </div>
+            <div class="ks-handling__hoejre">
+                ${holdKnapHtml('Start næste kamp', 'ks-holdknap--start')}
+                <div class="ks-hint">Hold inde i 3 sek. · Starter automatisk om <b data-ks-auto></b></div>
+                ${fortryd}
+            </div>
+        </footer>`;
+    }
+    return `<footer class="ks-handling">
+        ${holdKnapHtml('Ryd banen')}
+        <div class="ks-hint">Hold knappen inde i 3 sek. · Ryddes automatisk om <b data-ks-auto></b></div>
+        ${fortryd}
+    </footer>`;
+}
+
+// Kan sidste point fortrydes? Kun en talt kamp (ikke et indtastet resultat) med
+// noget at fortryde, og kun i 7 sek. efter matchbolden. En almindelig kamp
+// meldes ikke ind nogen steder — dér kan der fortrydes som før, uden tidsgrænse
+function kampSlutKanFortryde(fri = false) {
+    const slut = Number(gameState.matchEndTime) || 0;
+    return !gameState.resultOutcome && !!(gameState.history && gameState.history.length)
+        && (fri || (!!slut && Date.now() - slut < FORTRYD_KAMPSLUT_MS));
+}
+
+function visKampSlutSkaerm(d) {
+    const el = document.getElementById('kampSlutSkaerm');
+    if (!el) return false;
+    const slut = Number(gameState.matchEndTime) || Date.now();
+    const varighed = gameState.matchStartTime && gameState.matchEndTime
+        ? formatDuration(Math.floor((gameState.matchEndTime - gameState.matchStartTime) / 1000)) : '';
+    const titel = d.outcome === 'walkover' ? 'WALKOVER' : d.outcome === 'ended_early' ? 'KAMP AFSLUTTET' : 'KAMP VUNDET';
+    const raekke = (_kampSlutInfo && _kampSlutInfo.raekke) || '';
+    const hold = (navne, vinder, celler, saet) => `
+        <div class="ks-hold${navne.length > 1 ? ' ks-hold--double' : ''} ${vinder ? 'ks-hold--vinder' : 'ks-hold--taber'}">
+            <div class="ks-hold__navne">${navne.map(n => `<div class="ks-navn">${escapeMessageHtml(n)}</div>`).join('')}</div>
+            ${vinder ? '<span class="ks-vinder">Vinder</span>' : ''}
+            <div class="ks-saet">${celler.map(c => `<span class="ks-boks ${c.vandt ? 'won' : 'lost'}">${c.tal}</span>`).join('')}</div>
+            <div class="ks-saettal">${saet}</div>
+        </div>`;
+    const cA = d.setCells.map(c => ({ tal: Number.isFinite(c.scoreA) ? c.scoreA : '', vandt: c.saetVinder === 1 }));
+    const cB = d.setCells.map(c => ({ tal: Number.isFinite(c.scoreB) ? c.scoreB : '', vandt: c.saetVinder === 2 }));
+    el.innerHTML = `
+        <header class="ks-top">
+            <div class="ks-bane">BANE <span>${courtId}</span></div>
+            <div class="ks-titel">${titel}</div>
+            <div class="ks-kamp">${raekke ? `<b>${escapeMessageHtml(raekke)}</b>` : ''}${raekke && varighed ? ' · ' : ''}${escapeMessageHtml(varighed)}</div>
+        </header>
+        <div class="ks-tavle">
+            ${hold(d.sideA, d.sideAWinsMatch, cA, d.sideAGames)}
+            ${hold(d.sideB, !d.sideAWinsMatch, cB, d.sideBGames)}
+        </div>
+        <div class="ks-gemt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>${d.fri ? 'Resultatet er gemt i kamphistorikken' : 'Resultatet er gemt og meldt ind'}</div>
+        <div data-ks-handling>${kampSlutHandlingHtml(kampSlutKanFortryde(d.fri), d.fri)}</div>`;
+    el.hidden = false;
+    el.dataset.naeste = !d.fri && _kampSlutNaeste ? String(_kampSlutNaeste.id) : '';
+    bindKampSlutHandling(el);
+
+    clearInterval(_kampSlutUr);
+    const opdater = () => {
+        if (el.hidden) { clearInterval(_kampSlutUr); _kampSlutUr = null; return; }
+        const auto = el.querySelector('[data-ks-auto]');
+        if (auto) auto.textContent = mmss(slut + AUTO_RYD_MS - Date.now());
+        const f = el.querySelector('[data-ks="fortryd"]');
+        if (f && !d.fri) {
+            const tilbage = slut + FORTRYD_KAMPSLUT_MS - Date.now();
+            if (tilbage <= 0 || !kampSlutKanFortryde()) f.remove();
+            else f.querySelector('[data-ks-fortryd-tid]').textContent = `(${Math.ceil(tilbage / 1000)})`;
+        }
+        // Næste kamp i kø: admin kan sætte den i kø, mens skærmen står
+        if (!d.fri && Date.now() - _kampSlutNaesteHentet > 5000) hentKampSlutNaeste(el);
+    };
+    opdater();
+    _kampSlutUr = setInterval(opdater, 250);
+    return true;
+}
+
+function bindKampSlutHandling(el) {
+    const knap = el.querySelector('.ks-holdknap:not([data-ks])');
+    if (knap) bindHoldKnap(knap, 3000, () => { hideMessage(); performClearCourtNow(); });
+    // Almindelig kamp: QR-telefonen spørger først (nr. 69), den faste tablet rydder direkte
+    const ny = el.querySelector('[data-ks="ny"]');
+    if (ny) ny.addEventListener('click', () => { hideMessage(); if (isMatchSessionToken()) bekraeftNyKampQr(false); else performClearCourtNow(); });
+    const f = el.querySelector('[data-ks="fortryd"]');
+    if (f) f.addEventListener('click', fortrydMatchbold);
+}
+
+async function hentKampSlutNaeste(el) {
+    _kampSlutNaesteHentet = Date.now();
+    let naeste = null;
+    try {
+        const svar = await api.request(`/tournaments/court/${encodeURIComponent(courtId)}`);
+        naeste = (svar && svar.naeste) || null;
+    } catch (e) { return; }   // prøv igen om 5 sek.
+    _kampSlutNaeste = naeste;
+    if (el.hidden || el.dataset.naeste === (naeste ? String(naeste.id) : '')) return;
+    el.dataset.naeste = naeste ? String(naeste.id) : '';
+    const h = el.querySelector('[data-ks-handling]');
+    if (h) { h.innerHTML = kampSlutHandlingHtml(!!el.querySelector('[data-ks="fortryd"]')); bindKampSlutHandling(el); }
+}
+
+// "Fortryd sidste point" efter matchbolden: kampens binding sættes tilbage,
+// og først når tablettens egen indmelding er færdig (ellers kunne den lande,
+// efter at serveren har åbnet kampen igen)
+async function fortrydMatchbold() {
+    hideMessage();
+    try { await _kampSlutIndmelding; } catch (e) { /* logget i forvejen */ }
+    const b = _fortrydBinding;
+    if (b && !assignedHoldkampGameId && !assignedTournamentMatchId) {
+        assignedHoldkampGameId = b.gameId; activeTeamMatch = b.teamMatch || activeTeamMatch;
+        assignedTournamentMatchId = b.matchId; activeTournament = b.tournament || activeTournament;
+    }
+    _fortrydBinding = null;
+    await undoLastAction();
+}
+
+function skjulKampSlutSkaerm() {
+    const el = document.getElementById('kampSlutSkaerm');
+    if (el && !el.hidden) { el.hidden = true; el.innerHTML = ''; }
+    clearInterval(_kampSlutUr); _kampSlutUr = null;
+}
+
 function showMatchWonMessage(isReportedMatch = false) {
     releaseWakeLock(); // kampen er afgjort — skærmen må gerne gå i dvale igen
     const history = gameState.setScoresHistory || [];
@@ -2350,7 +2872,10 @@ function showMatchWonMessage(isReportedMatch = false) {
         const parts = String(raw || '').split('-').map(s => parseInt(s.trim(), 10));
         let scoreA = parts[0];
         let scoreB = parts[1];
-        if (typeof set === 'object' && set.player1Name && set.player1Name !== sideAName) {
+        if (ensNavneISaet(set) && typeof history[0].byttet === 'boolean') {
+            // Ens navne (nr. 28): sættet ved selv, om siderne var byttet i forhold til 1. sæt
+            if (set.byttet !== history[0].byttet) { scoreA = parts[1]; scoreB = parts[0]; }
+        } else if (typeof set === 'object' && set.player1Name && set.player1Name !== sideAName) {
             // Positioner var byttet om i dette saet — flip score saa side A altid er side A.
             scoreA = parts[1];
             scoreB = parts[0];
@@ -2371,6 +2896,20 @@ function showMatchWonMessage(isReportedMatch = false) {
     if (gameState.resultWinner) {
         const vinder = gameState.resultWinner === 1 ? gameState.player1.name : gameState.player2.name;
         sideAWinsMatch = vinder === sideAName;
+    }
+
+    // Hele skærmen som TV-tavlen (se visKampSlutSkaerm): holdkamp, turnering og
+    // en almindelig kamp (Jesper 2026-12-01). Planner-banen beholder dialogen —
+    // resultatet står dér til næste runde og kan rettes
+    const navneAf = (n, makker) => (isDoubles && makker && !/^Makker [12]$/.test(makker) ? [n, makker] : [n]);
+    if ((isReportedMatch || !gameState.planner) && visKampSlutSkaerm({
+        outcome, setCells, sideAGames, sideBGames, sideAWinsMatch, fri: !isReportedMatch,
+        sideA: navneAf(sideAName, sideAPartner), sideB: navneAf(sideBName, sideBPartner)
+    })) {
+        document.getElementById('messageOverlay').style.display = 'none';
+        _kampSlutRapporteret = isReportedMatch;
+        _kampSlutVist = true;
+        return;
     }
 
     const WIN_GREEN = 'var(--color-win, #4CAF50)';
@@ -2446,7 +2985,10 @@ function showMatchWonMessage(isReportedMatch = false) {
         : gameState.planner
         ? [{ text: 'Ret resultat', callback: () => openResultForm(), style: 'secondary' },
            { text: 'Luk', callback: null, style: 'primary' }]
-        : [{ text: 'Ny kamp', callback: () => performClearCourtNow(), style: 'primary' },
+        : [{ text: 'Ny kamp', style: 'primary',
+             // QR-telefonen: banen ryddes, og telefonen og et koblet ur logges ud —
+             // spørg først (nr. 69). Den faste tablet rydder direkte som før
+             callback: () => (isMatchSessionToken() ? bekraeftNyKampQr(isReportedMatch) : performClearCourtNow()) },
            // Kun med noget at fortryde: efter en genindlæsning er historikken tom
            // (applyLoadedState), og knappen gav en død tavle (nr. 67)
            ...(outcome || !(gameState.history && gameState.history.length > 0) ? []
@@ -2538,7 +3080,9 @@ function openResultForm() {
         const raw = typeof set === 'string' ? set : set.score;
         const [a, b] = String(raw || '').split('-').map(x => parseInt(x, 10));
         if (!Number.isInteger(a) || !Number.isInteger(b)) continue;
-        const vendt = typeof set === 'object' && set.player1Name && set.player1Name !== gameState.player1.name;
+        const vendt = ensNavneISaet(set)
+            ? set.byttet !== !!gameState.sidesSwapped
+            : (typeof set === 'object' && set.player1Name && set.player1Name !== gameState.player1.name);
         saet.push(vendt ? [b, a] : [a, b]);
     }
     if (!gameState.matchCompleted && (gameState.player1.score > 0 || gameState.player2.score > 0)) {
@@ -2773,7 +3317,7 @@ async function saveMatchResult(winner, loser, winnerGames, loserGames, winnerKey
         // tildelingen op direkte her, så afslutningen altid registreres korrekt.
         if (!capturedTournamentMatchId && !capturedGameId) {
             try {
-                const tournaments = await api.getActiveTournaments();
+                const tournaments = await api.getTournamentForCourt(courtId);
                 for (const t of (tournaments || [])) {
                     const m = (t.matches || []).find(mm => mm.court_number === courtId && mm.status === 'active');
                     if (m) { capturedTournamentMatchId = m.id; capturedTournament = t; break; }
@@ -3018,9 +3562,9 @@ async function serverSyncTick(reason) {
             // !ownSaveRacing(): en GET besvaret før vores første point blev gemt,
             // ligner ellers en nulstilling, og pointet faldt tilbage til 0-0
             if (wasReset && gameState.matchStartTime && !ownSaveRacing()) {
-                // Court was reset from admin while we had an active match
-                console.log('Court was reset from admin, resetting local state');
-                await adoptServerReset(loaded);
+                // Banen er tom, mens vi har en kamp i gang: nulstillet fra admin,
+                // eller frigivet efter inaktivitet (så spørges "Fortsæt kampen?")
+                if (await haandterTomBane(loaded)) return;
                 if (isMatchSessionToken()) return;
             } else if (!ownSaveRacing() && (loaded.version || 0) !== gameState.version &&
                        serverErVidereEfterPause(loaded)) {
@@ -3140,7 +3684,9 @@ async function serverSyncTick(reason) {
         try {
             if (assignedHoldkampGameId) return;
             if (!assignedTournamentMatchId && !checkAssignments) return;
-            const tournaments = await api.getActiveTournaments();
+            // Kun banens egen kamp — hele turneringen (200-300 kampe) ved hvert
+            // point belastede hallens WiFi
+            const tournaments = await api.getTournamentForCourt(courtId);
             let myMatch = null;
             let parentTournament = null;
             for (const t of (tournaments || [])) {
@@ -3157,15 +3703,22 @@ async function serverSyncTick(reason) {
             if (myMatch && parentTournament) {
                 // Første gang vi ser tildelingen — populér gameState og lås id'erne fast
                 if (!assignedTournamentMatchId) {
+                    // Står en anden kamps afgjorte resultat stadig på tabletten ("Kamp vundet"),
+                    // bindes først efter "Ryd banen" — ellers kom kampens navne over resultatet
+                    if (gameState.matchCompleted && sideOrientering(...turneringSideNavne(myMatch)) === null) return;
                     assignedTournamentMatchId = myMatch.id;
                     activeTournament = parentTournament;
                     applyTournamentMatchToCourt(myMatch);
+                } else if (myMatch.id !== assignedTournamentMatchId && turneringskampKanSkiftes()) {
+                    bindOmTilTurneringskamp(myMatch, parentTournament);
                 } else {
                     // Allerede tildelt — opdatér state-referencen så reportTournamentResult
                     // har frisk data, og sync navne ind hvis admin har redigeret dem.
                     activeTournament = parentTournament;
                     const sidesHaveBeenSwitched = gameState.sidesManuallySwitched || gameState.player1.games > 0 || gameState.player2.games > 0;
-                    if (!sidesHaveBeenSwitched) {
+                    // Kun kampens egne navne — en anden kamp på banen (byttet, mens
+                    // der tælles) må ikke skrive sine navne over den igangværende
+                    if (!sidesHaveBeenSwitched && myMatch.id === assignedTournamentMatchId) {
                         const namesChanged =
                             (myMatch.side1_player1 && gameState.player1.name !== myMatch.side1_player1) ||
                             (myMatch.side1_player2 && gameState.player1.name2 !== myMatch.side1_player2) ||
@@ -3181,6 +3734,8 @@ async function serverSyncTick(reason) {
                         }
                     }
                 }
+            } else if (assignedTournamentMatchId && turneringskampKanSkiftes()) {
+                await slipTurneringskamp();
             }
         } catch (error) {
             console.error('Failed to sync tournament:', error);
@@ -3432,8 +3987,10 @@ function applyHoldkampGameToState(game) {
 
     // Genindlæst/genbundet midt i kampen: navnene står allerede (evt. efter
     // sideskift) — at skrive dem i oprindelig orientering satte navne og
-    // point på hver sin side
-    const fortsaetter = kampIGang() && sideOrientering(hold1, hold2) !== null;
+    // point på hver sin side. Også når kampen er afgjort (nr. 71): en 2-0 slutter
+    // med holdene byttet, og navnene tilbage på sættene gav det tabende hold
+    // sejren, når tabletten gemte og serveren meldte resultatet ind
+    const fortsaetter = kampStartet() && sideOrientering(hold1, hold2) !== null;
     if (!fortsaetter) {
         gameState.player1.name = hold1[0];
         gameState.player2.name = hold2[0];
@@ -3459,6 +4016,11 @@ function kampIGang() {
     return !!gameState.matchStartTime && !gameState.matchCompleted;
 }
 
+// Kampen er startet (i gang eller afgjort) — navnene på banen hører til den
+function kampStartet() {
+    return !!gameState.matchStartTime;
+}
+
 // Holdenes navne for en delkamp, med de pladsholdere applyHoldkampGameToState
 // bruger, når et navn mangler: [[hold1 spiller, makker], [hold2 spiller, makker]]
 function holdkampHoldNavne(game, tm) {
@@ -3473,6 +4035,13 @@ function holdkampHoldNavne(game, tm) {
 // Står hold 1 i player1 ('lige') eller i player2 ('byttet', efter sideskift)?
 // null hvis ingen af navnene genkendes. Ét genkendt navn er nok, så en rettet
 // stavefejl i et af de andre ikke vender det.
+// Et sæt med samme navn på begge sider ("Emil" mod "Emil"), som selv ved, om
+// siderne var byttet (taeller-regler.js gemmer byttet i hvert sæt, nr. 28)
+function ensNavneISaet(set) {
+    return !!set && typeof set === 'object' && !!set.player1Name &&
+        set.player1Name === set.player2Name && typeof set.byttet === 'boolean';
+}
+
 function sideOrientering(hold1, hold2, spillere = gameState) {
     const p1 = spillere.player1, p2 = spillere.player2;
     // Standardnavnene står på alle baner (name2 er 'Makker 1' i single) og
@@ -3663,8 +4232,8 @@ function turneringSideNavne(match) {
 function applyTournamentMatchToCourt(match) {
     const isDoubles = !!match.doubles;
     const [side1, side2] = turneringSideNavne(match);
-    // Genindlæst midt i kampen: behold navnene, hvor de står (se applyHoldkampGameToState)
-    const fortsaetter = kampIGang() && sideOrientering(side1, side2) !== null;
+    // Genindlæst midt i (eller efter) kampen: behold navnene, hvor de står (se applyHoldkampGameToState)
+    const fortsaetter = kampStartet() && sideOrientering(side1, side2) !== null;
     if (!fortsaetter) {
         gameState.player1.name = side1[0];
         gameState.player2.name = side2[0];
@@ -3682,6 +4251,44 @@ function applyTournamentMatchToCourt(match) {
     if (!fortsaetter) gameState.sidesManuallySwitched = false;
     updateDisplay();
     saveGameState();
+}
+
+// Admin har byttet banens kamp (eller taget den af), før der blev talt (rest af
+// nr. 105). Før fulgte tabletten kun navnene og blev ved den gamle kamp og dens
+// single/double, til den blev genindlæst. Kun når tabletten står helt i ro: ingen
+// kamp i gang, ingen pause, dialog eller gemning undervejs, og ikke "ser med"/QR.
+function turneringskampKanSkiftes() {
+    const p1 = gameState.player1, p2 = gameState.player2;
+    return !serMed && !isMatchSessionToken() && !kampStartet() && !gameState.matchCompleted &&
+        !p1.score && !p2.score && !p1.games && !p2.games &&
+        !(gameState.setScoresHistory || []).length && !gameState.restBreakActive &&
+        !_kampSlutVist && !_fortsaetSpoerges && !resultForm.open &&
+        !isSaving && !pendingSave && !saveTimeout;
+}
+
+// Ny kamp på banen: som en første tildeling, men fra en tom kamp, så intet fra
+// den gamle hænger ved (fx makkerens navn, når en double byttes til en single)
+function bindOmTilTurneringskamp(match, turnering) {
+    const [side1, side2] = turneringSideNavne(match);
+    assignedTournamentMatchId = match.id;
+    activeTournament = turnering;
+    nulstilKamp({ navne: { p1: side1[0], p1b: side1[1], p2: side2[0], p2b: side2[1] }, isDoubles: !!match.doubles });
+    applyTournamentMatchToCourt(match);
+}
+
+// Banen har ingen turneringskamp mere (W.O. og ryddet, eller taget af): glem
+// koblingen og vis banen, som serveren har den — en tom bane som efter "Nulstil"
+async function slipTurneringskamp() {
+    const loaded = await api.getGameState(courtId);
+    if (!assignedTournamentMatchId || !turneringskampKanSkiftes()) return;
+    const p1 = loaded.player1 || {}, p2 = loaded.player2 || {};
+    if (!loaded.matchStartTime && !p1.score && !p2.score && !p1.games && !p2.games) {
+        await adoptServerReset(loaded);
+    } else {
+        assignedTournamentMatchId = null;
+        activeTournament = null;
+        runServerSync('poll');
+    }
 }
 
 async function reportTournamentResult(winnerTeam, setScores, tournamentId, matchId) {

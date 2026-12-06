@@ -3,14 +3,16 @@ const router = express.Router();
 const { query, queryOne, transaktion } = require('../config/database');
 const { authMiddleware, requireWriteAuthInClubMode } = require('../middleware/auth');
 const { requirePage } = require('../middleware/pagePermission');
-const { ikkeQrSession } = require('../middleware/qrSession');
+const { erQrSession, baneFraDestination } = require('../middleware/qrSession');
 const { currentTenant } = require('../config/tenantPools');
 const { banensStartTid } = require('../config/matchTiming');
 const { publishGameStateChange, publishHoldkampChange } = require('../events/gameStateEvents');
 const { invalidateCourtTokens } = require('./matchSessionTokens');
-const { rydAfsluttetBane } = require('../config/banerydning');
+const { rydAfsluttetBane, rydBanerForSlettedeKampe } = require('../config/banerydning');
 const holdkampFormater = require('../config/holdkampFormater');
-const { banenErIGang, delkampAendringAfvist, sammeBane } = require('../config/delkampRegler');
+const { KLADDE_MULIG } = require('../config/bpResultat'); // kun om koden er sat — aldrig koden selv
+const { historikSide } = require('../config/historikSide');
+const { banenErIGang, delkampAendringAfvist, qrDelkampAfvist, sammeBane } = require('../config/delkampRegler');
 const baneTildeling = require('../config/baneTildeling');
 
 // Banens stilling (point, sæt, ur) — til "er banen i gang?" i banenErIGang
@@ -57,8 +59,16 @@ router.use((req, res, next) => {
  * (aktiv_kilde_id er unik, migration 045, og nulstilles, når holdkampen
  * afsluttes) — et dobbeltklik på "Opret Holdkamp" eller import + kø gav før to.
  * Findes den allerede, kastes 409 med .code = 'holdkamp_findes' og .teamMatchId.
+ *
+ * ungdom (migration 054): ungdomsholdkamp — sendes ikke af sig selv på
+ * livestream. Uden et valg: U9-formatet er altid ungdom, de andre formater
+ * spilles også af seniorer, så de er det ikke.
  */
 const KILDE_ID = /^[A-Za-z0-9_-]{1,40}$/;
+
+function erUngdom(ungdom, format) {
+    return typeof ungdom === 'boolean' ? ungdom : format === 'u9_3spillere';
+}
 
 function holdkampFindes(tm) {
     const err = new Error(`Holdkampen ${tm.team1_name} – ${tm.team2_name} er allerede oprettet fra samme kamp på badmintonplayer.dk.`);
@@ -68,7 +78,7 @@ function holdkampFindes(tm) {
     return err;
 }
 
-async function opretHoldkamp({ format, team1Name, team2Name, games, team1LogoId, team2LogoId, sourceMatchId = null }, efter = null) {
+async function opretHoldkamp({ format, team1Name, team2Name, games, team1LogoId, team2LogoId, sourceMatchId = null, ungdom }, efter = null) {
     const kilde = sourceMatchId === null || sourceMatchId === undefined || sourceMatchId === '' ? null : String(sourceMatchId);
     if (kilde !== null && !KILDE_ID.test(kilde)) {
         const err = new Error('Ugyldigt kamp-id');
@@ -93,9 +103,9 @@ async function opretHoldkamp({ format, team1Name, team2Name, games, team1LogoId,
             }
 
             const result = await tx.query(
-                `INSERT INTO team_matches (format, team1_name, team2_name, team1_logo_id, team2_logo_id, status, aktiv_kilde_id)
-                 VALUES (?, ?, ?, ?, ?, 'active', ?)`,
-                [format, team1Name, team2Name, team1LogoId || null, team2LogoId || null, kilde]
+                `INSERT INTO team_matches (format, team1_name, team2_name, team1_logo_id, team2_logo_id, status, aktiv_kilde_id, ungdom)
+                 VALUES (?, ?, ?, ?, ?, 'active', ?, ?)`,
+                [format, team1Name, team2Name, team1LogoId || null, team2LogoId || null, kilde, erUngdom(ungdom, format) ? 1 : 0]
             );
             const teamMatchId = result.insertId;
 
@@ -125,29 +135,58 @@ async function opretHoldkamp({ format, team1Name, team2Name, games, team1LogoId,
     }
 }
 
-// GET /api/team-matches/history - Get all finished team matches with games (public)
-router.get('/history', async (req, res, next) => {
+// GET /api/team-matches/export.csv - delkampene i alle afsluttede holdkampe som
+// CSV til Excel (nr. 48), én række pr. delkamp. Samme adgang som historikken;
+// hentes i bidder (config/historikEksport.js).
+router.get('/export.csv', authMiddleware, requirePage('history'), async (req, res, next) => {
+    const eksport = require('../config/historikEksport');
     try {
+        await eksport.skrivCsv(res, eksport.filnavn('holdkampe'), eksport.HOLD_HOVED,
+            (efter, antal) => query(
+                `SELECT g.id, g.category, g.court_number, g.status, g.winner_team, g.set_scores,
+                        g.team1_player1, g.team1_player2, g.team2_player1, g.team2_player2,
+                        g.started_at, g.finished_at, tm.team1_name, tm.team2_name, tm.created_at
+                 FROM team_match_games g JOIN team_matches tm ON tm.id = g.team_match_id
+                 WHERE tm.status = 'finished' ${efter === null ? '' : 'AND g.id < ?'}
+                 ORDER BY g.id DESC LIMIT ${Number(antal)}`,
+                efter === null ? [] : [efter]),
+            eksport.holdRaekke);
+    } catch (error) {
+        if (res.headersSent) { console.error('Eksport af holdkampe fejlede:', error.message); return res.destroy(); }
+        next(error);
+    }
+});
+
+// GET /api/team-matches/history - afsluttede holdkampe med delkampe, nyeste først.
+// Kun admin (siden Kamphistorik) og højst 200 pr. side (?limit=, ?offset=) —
+// nr. 88: før uden login og uden loft. Oversigt og TV bruger /active og /by-court.
+router.get('/history', authMiddleware, requirePage('history'), async (req, res, next) => {
+    try {
+        const { limit, offset } = historikSide(req.query);
         const teamMatches = await query(
-            `SELECT id, format, team1_name, team2_name, status, created_at
+            `SELECT id, format, team1_name, team2_name, status, created_at,
+                    ${KLADDE_MULIG} AS bp_kladde
              FROM team_matches WHERE status = 'finished'
-             ORDER BY created_at DESC`
+             ORDER BY created_at DESC
+             LIMIT ${limit} OFFSET ${offset}`
         );
 
-        const result = [];
-        for (const tm of teamMatches) {
-            const games = await query(
-                `SELECT id, game_number, category,
-                        team1_player1, team1_player2, team2_player1, team2_player2,
-                        court_number, status, winner_team, set_scores,
-                        started_at, finished_at
-                 FROM team_match_games
-                 WHERE team_match_id = ?
-                 ORDER BY game_number ASC`,
-                [tm.id]
-            );
-            result.push({ ...tm, games });
-        }
+        // Alle delkampe på siden i én forespørgsel
+        const ids = teamMatches.map(tm => tm.id);
+        const games = ids.length ? await query(
+            `SELECT id, team_match_id, game_number, category,
+                    team1_player1, team1_player2, team2_player1, team2_player2,
+                    court_number, status, winner_team, set_scores,
+                    started_at, finished_at
+             FROM team_match_games
+             WHERE team_match_id IN (${ids.map(() => '?').join(', ')})
+             ORDER BY team_match_id, game_number ASC`,
+            ids
+        ) : [];
+        const result = teamMatches.map(tm => ({
+            ...tm,
+            games: games.filter(g => g.team_match_id === tm.id).map(({ team_match_id, ...g }) => g)
+        }));
 
         res.json(result);
     } catch (error) {
@@ -248,7 +287,7 @@ router.get('/by-court/:courtId', async (req, res, next) => {
 // POST /api/team-matches - Create new team match (requires auth)
 router.post('/', authMiddleware, requirePage('holdkamp'), async (req, res, next) => {
     try {
-        const { format, team1Name, team2Name, games, team1LogoId, team2LogoId, sourceMatchId } = req.body;
+        const { format, team1Name, team2Name, games, team1LogoId, team2LogoId, sourceMatchId, ungdom } = req.body;
 
         if (!format || !team1Name || !team2Name || !games || !Array.isArray(games)) {
             return res.status(400).json({ error: 'Alle felter er påkrævet' });
@@ -259,7 +298,10 @@ router.post('/', authMiddleware, requirePage('holdkamp'), async (req, res, next)
             return res.status(400).json({ error: 'Ukendt holdkamp-format' });
         }
 
-        const teamMatchId = await opretHoldkamp({ format, team1Name, team2Name, games, team1LogoId, team2LogoId, sourceMatchId });
+        if (ungdom !== undefined && typeof ungdom !== 'boolean') {
+            return res.status(400).json({ error: 'Ugyldigt valg for ungdomsholdkamp' });
+        }
+        const teamMatchId = await opretHoldkamp({ format, team1Name, team2Name, games, team1LogoId, team2LogoId, sourceMatchId, ungdom });
         res.json({ success: true, id: teamMatchId });
     } catch (error) {
         if (error.status === 409) {
@@ -328,8 +370,9 @@ router.put('/:id/logos', authMiddleware, requirePage('holdkamp'), async (req, re
 
 // PUT /api/team-matches/:id/games/:gameId - Update a game (bruges fra court-siden;
 // i club-mode kræves device/club_admin-token ligesom game-states — åben var den
-// et hul hvor enhver kunne omskrive spillere og vindere i en igangværende holdkamp)
-router.put('/:id/games/:gameId', requireWriteAuthInClubMode, requirePage('holdkamp'), ikkeQrSession, async (req, res, next) => {
+// et hul hvor enhver kunne omskrive spillere og vindere i en igangværende holdkamp).
+// En QR-telefon må kun røre delkampe på sin egen bane (qrDelkampAfvist).
+router.put('/:id/games/:gameId', requireWriteAuthInClubMode, requirePage('holdkamp'), async (req, res, next) => {
     try {
         const { id, gameId } = req.params;
         const { courtNumber, status, winnerTeam, setScores, team1Player1, team1Player2, team2Player1, team2Player2 } = req.body;
@@ -342,6 +385,14 @@ router.put('/:id/games/:gameId', requireWriteAuthInClubMode, requirePage('holdka
 
         if (!game) {
             return res.status(404).json({ error: 'Delkamp ikke fundet' });
+        }
+
+        // QR-telefonen (scannet på banens TV): kun delkampe på sin egen bane
+        const qr = erQrSession(req.user);
+        const egenBane = qr ? baneFraDestination(req.user.destination) : null;
+        if (qr) {
+            const afvist = qrDelkampAfvist({ egenBane, delkamp: game, courtNumber });
+            if (afvist) return res.status(403).json({ error: afvist });
         }
 
         // En tablet (adgangslink) må ikke genåbne en færdig delkamp eller trække
@@ -441,10 +492,13 @@ router.put('/:id/games/:gameId', requireWriteAuthInClubMode, requirePage('holdka
         if (courtNumber !== undefined && courtNumber !== null) affectedCourts.add(courtNumber);
         for (const c of affectedCourts) publishGameStateChange(req, c, 'assignment');
 
-        // Officiel kamp tildelt en bane → ryd evt. guest QR-session, så TV'et
-        // ikke viser en "overtag kampen"-QR under en holdkamp
+        // Admin eller en tablet tildeler delkampen en bane → ryd evt. QR-session,
+        // så en telefon fra forrige kamp ikke tæller med. Tildeler QR-telefonen
+        // selv delkampen til sin bane, beholder den sin session — den skal tælle.
         if (courtNumber !== undefined && courtNumber !== null) {
-            try { await invalidateCourtTokens(courtNumber); } catch (e) { console.error('QR-token oprydning fejlede:', e); }
+            if (!qr) {
+                try { await invalidateCourtTokens(courtNumber); } catch (e) { console.error('QR-token oprydning fejlede:', e); }
+            }
             // Banen er nu en holdkampbane: en tidligere badmintonplanner-tildeling
             // må ikke få delkampens resultat meldt ind som sit (nr. 78)
             await baneTildeling.fjernPlannerTildeling(courtNumber);
@@ -564,12 +618,20 @@ router.delete('/', authMiddleware, requirePage('history'), async (req, res, next
     }
 });
 
-// DELETE /api/team-matches/:id - Delete team match (requires auth)
+// DELETE /api/team-matches/:id - Delete team match (requires auth).
+// Banerne med holdkampens delkampe ryddes, så navnene ikke bliver stående
 router.delete('/:id', authMiddleware, requirePage('holdkamp'), async (req, res, next) => {
     try {
         const { id } = req.params;
+        const kampe = await query(
+            `SELECT court_number, status, team1_player1 AS p1, team1_player2 AS p2,
+                    team2_player1 AS p3, team2_player2 AS p4
+               FROM team_match_games WHERE team_match_id = ? AND court_number IS NOT NULL`,
+            [id]);
         await query(`DELETE FROM team_matches WHERE id = ?`, [id]);
-        res.json({ success: true });
+        const ryddet = await rydBanerForSlettedeKampe(Array.isArray(kampe) ? kampe : [], req);
+        if (ryddet.length) publishHoldkampChange(req);
+        res.json({ success: true, ryddet });
     } catch (error) {
         next(error);
     }
@@ -577,6 +639,7 @@ router.delete('/:id', authMiddleware, requirePage('holdkamp'), async (req, res, 
 
 module.exports = router;
 module.exports.opretHoldkamp = opretHoldkamp;
+module.exports.erUngdom = erUngdom;
 
 // Bruges af scheduleren (automatisk lukning af faerdigspillede holdkampe)
 module.exports.autoAfslutHoldkampe = autoAfslutHoldkampe;

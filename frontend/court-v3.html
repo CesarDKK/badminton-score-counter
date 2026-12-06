@@ -12,8 +12,8 @@
     <link rel="manifest" href="/manifest.json">
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=3">
-    <link rel="stylesheet" href="styles.css?v=11">
-    <link rel="stylesheet" href="court-v3-styles.css?v=27">
+    <link rel="stylesheet" href="styles.css?v=12">
+    <link rel="stylesheet" href="court-v3-styles.css?v=31">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
 <body>
@@ -187,6 +187,8 @@
     <div id="restBreakOverlay" class="court-overlay">
         <div class="court-overlay-content">
             <h1 id="restBreakTitle" class="court-overlay-title">Pause</h1>
+            <!-- Sætpausen: hvem der vandt sættet (før en "Sæt Vundet!"-dialog) -->
+            <p id="restBreakInfo" class="court-overlay-info" hidden></p>
             <div id="restBreakTimer" class="court-overlay-countdown">60</div>
             <button id="skipRestBreak" class="btn-primary court-overlay-btn">Fortsæt kamp</button>
             <!-- Pointet til 11 (8) eller sætbolden var forkert: fortryd her, uden
@@ -246,6 +248,9 @@
             </div>
         </div>
     </div>
+    <!-- Kampslut efter holdkamp-/turneringskamp: hele skærmen som TV-tavlen (court-script-v3 visKampSlutSkaerm) -->
+    <div id="kampSlutSkaerm" class="kampslut" hidden></div>
+
     <!-- Message Overlay -->
     <div id="messageOverlay" class="court-overlay court-overlay--message">
         <div class="court-overlay-content">
@@ -257,14 +262,14 @@
         </div>
     </div>
 
-    <script src="js/api.js?v=42"></script>
+    <script src="js/api.js?v=51"></script>
     <script src="js/adgangslink-vagt.js?v=3"></script>
     <script src="js/auth-guard.js?v=4"></script>
-    <script src="js/live-updates.js?v=2"></script>
-    <script src="js/kamp-resultat.js?v=1"></script>
+    <script src="js/live-updates.js?v=3"></script>
+    <script src="js/kamp-resultat.js?v=2"></script>
     <script src="js/logo-match.js?v=2"></script>
     <script src="js/holdkamp-formater.js?v=1"></script>
-    <script src="js/taeller-regler.js?v=3"></script>
-    <script src="court-script-v3.js?v=65"></script>
+    <script src="js/taeller-regler.js?v=5"></script>
+    <script src="court-script-v3.js?v=77"></script>
 </body>
 </html>

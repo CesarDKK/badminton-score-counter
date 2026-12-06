@@ -263,6 +263,9 @@ const danskDato = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/C
 //     holdkamp fra i går sendes aldrig af sig selv, heller ikke hvis nogen
 //     tæller på dens bane i dag. (Sættes delkampene på banerne dagen før,
 //     sendes der derfor først fra den første, der startes eller afsluttes på dagen.)
+// Ungdomsholdkamp (team_matches.ungdom, migration 054): sendes ikke af sig selv
+const erUngdomsHoldkamp = (h) => !!h && Number(h.ungdom) > 0;
+
 function holdkampNu(h, nu = Date.now()) {
     if (!h) return { koerer: false, slut: null };
     if (Number(h.mangler) > 0) {
@@ -289,7 +292,7 @@ function holdkampNu(h, nu = Date.now()) {
 // Returnerer { send, grund, kilde } — kilde: hvis kamp der står i billedet
 // ('gs', 'sidste' eller null). vaelg: tablettens "klar" bliver til kampen på
 // banen; glem: den valgte kamp er forbi, så den næste ikke sendes.
-function beslutning({ opsaetning, gs, sidste, planner, holdkamp = null, senderNu = false,
+function beslutning({ opsaetning, gs, sidste, planner, holdkamp = null, turneringskamp = null, senderNu = false,
     efterMs = EFTER_MS, youtube = false, nu = Date.now() }) {
     if (!opsaetning || !opsaetning.enabled) return { send: false, grund: 'slaaet-fra' };
     if (!opsaetning.stream_key && !youtube) return { send: false, grund: 'mangler-noegle' };
@@ -307,26 +310,87 @@ function beslutning({ opsaetning, gs, sidste, planner, holdkamp = null, senderNu
     // Admin har trykket "Stop for i dag": holdkampen sendes ikke af sig selv —
     // men det, der er startet med en knap, sendes stadig
     const stoppet = hk.koerer && holdkampStoppet(opsaetning, nu);
-    if (hk.koerer && !stoppet) return { send: true, grund: 'holdkamp', kilde, ...glem };
+    // En ungdomsholdkamp sendes heller ikke af sig selv (migration 054: Badminton
+    // Danmark/DIF anbefaler ikke livestream af spillere under 18) — men kan
+    // startes med vilje som en almindelig kamp (tabletten, "Send hele dagen")
+    const ungdom = hk.koerer && erUngdomsHoldkamp(holdkamp);
+    // Tablettens "Stop for denne kamp" (migration 055): kun delkampen på banen —
+    // den næste delkamp sendes igen af sig selv
+    const sprunget = hk.koerer && delkampSprungetOver(opsaetning, holdkamp);
+    const hkGrund = stoppet ? 'holdkamp-stoppet' : ungdom ? 'holdkamp-ungdom'
+        : sprunget ? 'holdkamp-sprunget-over' : null;
+    // Holdkampe sendes af sig selv — én udsendelse pr. delkamp (Jesper
+    // 2026-11-21): mens delkampen spilles på banen og minutterne efter, den er
+    // afgjort (som enhver kamp herunder). Mellem delkampene sendes der ikke, så
+    // hver delkamp bliver sin egen video på YouTube. delkamp: team_match_games.id
+    // — ytStyr afslutter udsendelsen og opretter en ny, når den skifter.
+    if (hk.koerer && !hkGrund && k.tilstand === 'kamp') {
+        return { send: true, grund: 'holdkamp', kilde: 'gs', delkamp: holdkamp.delkamp ?? null };
+    }
+    // En turneringskamp, der skal streames (tournament_matches.stream, migration
+    // 059: begge spillere — og forældre til spillere under 18 — har sagt ja):
+    // mens den spilles, som en delkamp. Én video pr. kamp: delkamp er kampens id
+    // med minus foran, så den aldrig forveksles med en delkamps id (yt_delkamp)
+    if (turneringskamp && turneringskamp.id && k.tilstand === 'kamp' && !hk.koerer) {
+        return { send: true, grund: 'turneringskamp', kilde: 'gs', delkamp: -Number(turneringskamp.id) };
+    }
+    // Stoppet for denne kamp: heller ikke minutterne efter, den er afgjort
+    if (hkGrund === 'holdkamp-sprunget-over' && !s) return { send: false, grund: hkGrund };
     if (k.tilstand === 'kamp') {
         if (s && s.start === 'valgt') return { send: true, grund: 'valgt', kilde: 'gs' };
         if (s && s.start === 'klar') return { send: true, grund: 'valgt', kilde: 'gs', vaelg: true };
-        return { send: false, grund: stoppet ? 'holdkamp-stoppet' : 'ikke-startet' };
+        return { send: false, grund: hkGrund || 'ikke-startet' };
     }
-    // Holdkampens sidste delkamp er afgjort — måske på en anden bane
-    if (hk.slut !== null && senderNu && nu - hk.slut < efterMs) return { send: true, grund: 'afgjort', kilde, ...glem };
     if (k.tilstand === 'afgjort') {
         return senderNu && k.slut !== null && nu - k.slut < efterMs
             ? { send: true, grund: 'afgjort', kilde: k.ryddet ? 'sidste' : 'gs', ...glem }
-            : { send: false, grund: stoppet ? 'holdkamp-stoppet' : (k.ryddet ? 'ingen-kamp' : 'afsluttet'), ...glem };
+            : { send: false, grund: hkGrund || (k.ryddet ? 'ingen-kamp' : 'afsluttet'), ...glem };
     }
-    return { send: false, grund: stoppet ? 'holdkamp-stoppet' : k.tilstand, ...glem };
+    return { send: false, grund: hkGrund || k.tilstand, ...glem };
 }
 
 // "Stop for i dag" i admin (court_streams.holdkamp_stop_until, migration 042)
 function holdkampStoppet(o, nu = Date.now()) {
     const til = tid(o && o.holdkamp_stop_until);
     return til !== null && til > nu;
+}
+
+// Tablettens "Stop for denne kamp" (court_streams.holdkamp_spring_over,
+// migration 055): er delkampen på banen (holdkampPaaBane.delkamp) sprunget over?
+function delkampSprungetOver(o, h) {
+    const over = o && o.holdkamp_spring_over;
+    return over != null && !!h && h.delkamp != null && Number(over) === Number(h.delkamp);
+}
+
+// ---------- Én YouTube-udsendelse pr. delkamp (migration 056) ----------
+// court_streams.yt_delkamp: delkampen, banens åbne udsendelse blev oprettet
+// til. Skifter delkampen på banen, mens der sendes (den næste sættes på inden
+// for minutterne efter den forrige), afsluttes udsendelsen, og en ny oprettes
+// — to delkampe havner aldrig i samme video.
+function ytSkiftDelkamp(o, b) {
+    return !!(b && b.send && o && o.yt_broadcast_id) && b.delkamp != null && o.yt_delkamp != null
+        && Number(b.delkamp) !== Number(o.yt_delkamp);
+}
+
+// Stoppes en kamp, mens den spilles (tablettens "Stop for denne kamp" eller
+// "Stop livestream", admins "Stop for i dag"), slettes det, der er sendt til
+// YouTube — så ligger der ingen halve kampe (Jesper 2026-11-21). En afgjort kamp
+// er hel og bliver liggende. delkamp: den stoppede delkamp — udsendelsen slettes
+// kun, hvis den hører til den (null: banens kamp uden for en holdkamp).
+// Returnerer true, når court_streams.yt_slet skal sættes.
+function sletVedStop(o, { faerdig, delkamp = null }) {
+    if (!o || !o.yt_broadcast_id || faerdig) return false;
+    return delkamp == null || (o.yt_delkamp != null && Number(o.yt_delkamp) === Number(delkamp));
+}
+
+// Delkampens navn i titlen: "HD1", "DS2", "Single 3" — "Golden set" for golden set.
+// nr: nummeret blandt holdkampens delkampe i samme kategori
+function delkampNavn(kat, nr) {
+    const k = tekst(kat, 10);
+    if (!k) return null;
+    if (k === 'GS') return 'Golden set';
+    if (!nr) return k;
+    return k.length <= 2 ? `${k}${nr}` : `${k} ${nr}`;
 }
 
 // Til admin (Livestream): banens holdkamp, og hvorfor den sendes eller ikke.
@@ -341,8 +405,12 @@ function holdkampTilAdmin({ holdkamp, info, opsaetning, nu = Date.now() }) {
     const start = d ? tid(d.start) : null;
     return {
         hold: `${info.hold1 || 'Hold 1'} – ${info.hold2 || 'Hold 2'}`,
-        sendes: hk.koerer && !stoppet,
+        sendes: hk.koerer && !stoppet && !erUngdomsHoldkamp(holdkamp) && !delkampSprungetOver(opsaetning, holdkamp),
         stoppet,
+        // Ungdomsholdkamp: sendes aldrig af sig selv (migration 054)
+        ungdom: erUngdomsHoldkamp(holdkamp),
+        // Delkampen på banen er sprunget over på tabletten (migration 055)
+        sprunget: delkampSprungetOver(opsaetning, holdkamp),
         // 'stille' (ingen har talt i 30 min) eller 'ny-dag' — null: ikke forladt
         forladt: hk.forladt || null,
         delkamp: d ? {
@@ -357,21 +425,37 @@ function holdkampTilAdmin({ holdkamp, info, opsaetning, nu = Date.now() }) {
 // Til tabletten: kan banen sendes, og hvad er startet? kamera: et adgangslink
 // har kameraet på banen; pc: dets status (statusFor). kameraKlar: PC'en er
 // tændt og finder et USB-kamera — ellers skjuler tabletten knappen.
-// efterMin: hvor længe der sendes efter kampen (indstillingerne)
+// efterMin: hvor længe der sendes efter kampen (indstillingerne).
+// synlighed: udsendelsens synlighed på YouTube (indstillingerne) — kun når
+// klubbens kanal er forbundet; med en indtastet nøgle ved serveren det ikke
+// (null). Tablettens bekræftelse før "Start livestream" siger det (nr. 12B).
 function tabletStatus({ opsaetning, kamera, pc, holdkamp = null, planner = false, youtube = false,
-    efterMin = EFTER_MS / 60000, nu = Date.now() }) {
+    efterMin = EFTER_MS / 60000, ytSynlighed = null, nu = Date.now() }) {
     const kan = !!(opsaetning && opsaetning.enabled && (opsaetning.stream_key || youtube) && kamera);
     const s = kan ? startet(opsaetning, nu) : null;
     return {
         kan,
         start: s ? s.start : null,
         til: s && s.til ? new Date(s.til).toISOString() : null,
-        // "● Livestream: holdkampen sendes" på tabletten — ikke når admin har stoppet den for i dag
-        holdkamp: holdkampNu(holdkamp, nu).koerer && !holdkampStoppet(opsaetning, nu),
+        // "● Livestream: holdkampen sendes" på tabletten — ikke når admin har stoppet
+        // den for i dag, og aldrig for en ungdomsholdkamp (sendes ikke af sig selv)
+        holdkamp: holdkampNu(holdkamp, nu).koerer && !holdkampStoppet(opsaetning, nu) && !erUngdomsHoldkamp(holdkamp)
+            && !delkampSprungetOver(opsaetning, holdkamp),
+        // Holdkampen ville sende, men tabletten har sprunget delkampen over
+        // ("Stop for denne kamp") — knappen tilbyder "Send kampen alligevel"
+        sprunget: holdkampNu(holdkamp, nu).koerer && !holdkampStoppet(opsaetning, nu) && !erUngdomsHoldkamp(holdkamp)
+            && delkampSprungetOver(opsaetning, holdkamp),
         planner: !!planner,
         sender: !!(pc && pc.online && pc.sender),
         kameraKlar: !!(pc && pc.online && pc.kamera),
-        efterMin
+        efterMin,
+        synlighed: youtube && SYNLIGHEDER.includes(ytSynlighed) ? ytSynlighed : null,
+        // YouTubes egen status (nr. 40): 'live', når YouTube viste udsendelsen ved
+        // seneste tjek, ellers 'starter' (ingen udsendelse endnu, eller den er ikke
+        // gået live). null uden forbundet kanal — så ved tabletten kun, at der sendes
+        youtube: youtube
+            ? (opsaetning && opsaetning.yt_broadcast_id && opsaetning.yt_status === 'live' ? 'live' : 'starter')
+            : null
     };
 }
 
@@ -518,6 +602,89 @@ function overlayLinjer(rk, double) {
 
 const status = new Map();   // tenant -> Map(tokenId -> status)
 const TABT_MS = 60 * 1000;  // ingen forespørgsel i et minut: PC'en er væk
+// Vagten over udsendelserne: en PC, der har været tavs så længe, får sin
+// YouTube-udsendelse afsluttet af serveren (se ytVagtGrund)
+const YT_PC_TAVS_MS = 10 * 60 * 1000;
+// … og en udsendelse lukkes senest efter så længe, også med PC'en i live: YouTube
+// gemmer kun udsendelser under 12 timer som video
+const YT_MAKS_MS = 11 * 60 * 60 * 1000;
+
+// Skal vagten (scheduler, hvert minut) afslutte banens udsendelse? YouTube
+// lukker ikke længere udsendelser selv (config/youtube.js opretUdsendelse,
+// enableAutoStop: false), så et kort udfald bliver i samme video — til gengæld
+// må serveren selv lukke, når PC'en er væk for alvor (slukket, uden net, kommer
+// først igen i morgen), ellers står udsendelsen åben hele natten. send/grund:
+// beslutning() for banen; pcSidst: hvornår banens PC sidst spurgte serveren
+// (eller udsendelsen sidst blev tjekket) — null: aldrig set siden opstarten; start:
+// hvornår udsendelsen begyndte (null: ukendt). → 'pc-tavs', beslutningens grund
+// (send: false), 'for-lang' (11 timer), 'ny-dag' (midnat i dansk tid — en PC, der
+// sender videre, må ikke holde én video åben i døgnvis) eller null (lad den køre).
+function ytVagtGrund({ send, grund = null, pcSidst = null, start = null, nu = Date.now() }) {
+    if (!send) return grund || 'send-ikke';
+    if (pcSidst === null || nu - pcSidst >= YT_PC_TAVS_MS) return 'pc-tavs';
+    if (start !== null && nu - start >= YT_MAKS_MS) return 'for-lang';
+    if (start !== null && danskDato(start) !== danskDato(nu)) return 'ny-dag';
+    return null;
+}
+
+// Et kamera på TV-PC'en: by-id-linket, fx usb-17ef_Lenovo_500_RGB_Camera_…-if00-video-index0
+// (null hvis ugyldigt)
+function rensKameraEnhed(v) {
+    return typeof v === 'string' && /^[\w.:+-]{1,160}$/.test(v) && /-video-index\d+$/.test(v) ? v : null;
+}
+
+// PC'ens kameraer (højst 6) til admins valg: link, navn, node, interface, bedste
+// format og prøvebilledet ('farve' / 'graa' / 'moerk' = for mørkt til at afgøre
+// det / null = ikke optaget)
+function rensKameraListe(v) {
+    if (!Array.isArray(v)) return null;
+    const liste = v.slice(0, 6).map(k => k && typeof k === 'object' && rensKameraEnhed(k.id) ? {
+        id: k.id,
+        navn: tekst(k.navn, 100),
+        node: typeof k.node === 'string' && /^video\d{1,3}$/.test(k.node) ? k.node : null,
+        interface: typeof k.interface === 'string' && /^\d{2}$/.test(k.interface) ? k.interface : null,
+        format: typeof k.format === 'string' && /^(MJPEG|YUYV) \d{2,4}x\d{2,4}$/.test(k.format) ? k.format : null,
+        billede: ['farve', 'graa', 'moerk'].includes(k.billede) ? k.billede : null
+    } : null).filter(Boolean);
+    return liste.length ? liste : null;
+}
+
+// ---------- Netværkskameraet (migration 060) ----------
+// Adressen: en IP-adresse/et værtsnavn (AXIS — PC'en bruger VAPIX-adressen
+// /axis-media/media.amp) eller en fuld rtsp://-adresse til andre mærker. Bruger og
+// kode står i felterne, aldrig i adressen (så koden kan krypteres og skjules).
+const NET_VAERT = /^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,252})(?::\d{1,5})?$/;
+const NET_URL = /^rtsps?:\/\/[^\s@/?#]+(?:[/?#]\S*)?$/i;
+
+// { vaert, bruger, kode } fra admin → { vaert, bruger, kode } renset, eller { fejl }.
+// kode: undefined = behold den gemte, '' = ingen kode
+function rensNetKamera(v) {
+    if (!v || typeof v !== 'object') return { fejl: 'Ugyldigt netværkskamera' };
+    let vaert = typeof v.vaert === 'string' ? v.vaert.trim() : '';
+    if (!/^rtsps?:/i.test(vaert)) vaert = vaert.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+    if (!vaert) return { fejl: 'Skriv kameraets IP-adresse' };
+    if (/^rtsps?:\/\/[^/]*@/i.test(vaert)) return { fejl: 'Skriv brugernavn og adgangskode i felterne — ikke i adressen' };
+    if (vaert.length > 300 || !(NET_VAERT.test(vaert) || NET_URL.test(vaert))) {
+        return { fejl: 'Ugyldig adresse — skriv kameraets IP-adresse (fx 192.168.1.50) eller en fuld rtsp://-adresse' };
+    }
+    const bruger = typeof v.bruger === 'string' ? v.bruger.trim() : '';
+    if (bruger && !/^[^\s:@/]{1,64}$/.test(bruger)) return { fejl: 'Ugyldigt brugernavn (ingen mellemrum, :, @ eller /)' };
+    let kode;
+    if (v.kode !== undefined && v.kode !== null) {
+        if (typeof v.kode !== 'string' || v.kode.length > 128 || /[\x00-\x1f]/.test(v.kode)) return { fejl: 'Ugyldig adgangskode' };
+        kode = v.kode;
+    }
+    return { vaert, bruger, kode };
+}
+
+// AXIS-kameraerne, PC'en har fundet på sit netværk (mDNS) — højst 10
+function rensNetListe(v) {
+    if (!Array.isArray(v)) return null;
+    const liste = v.slice(0, 10).map(k => k && typeof k === 'object' && k.navn
+        && typeof k.vaert === 'string' && /^\d{1,3}(\.\d{1,3}){3}$/.test(k.vaert)
+        ? { navn: tekst(k.navn, 100), vaert: k.vaert } : null).filter(Boolean);
+    return liste.length ? liste : null;
+}
 
 // Det PC'en fortæller i sin forespørgsel
 function rensStatus(body) {
@@ -539,8 +706,35 @@ function rensStatus(body) {
         fejllog: Array.isArray(b.fejllog) && b.fejllog.length
             ? b.fejllog.slice(-12).map(l => tekst(l, 300)).filter(Boolean) : null,
         kameraFormater: b.kameraFormater ? tekst(b.kameraFormater, 400) : null,
+        // Det, kameraet leverer til den kørende stream: "MJPEG 1920x1080". Et
+        // infrarødt Windows Hello-kamera ses som fx "YUYV 640x360"
+        // — et netværkskamera som "RTSP H.264 1920x1080"
+        kameraInput: typeof b.kameraInput === 'string'
+            && /^(MJPEG|YUYV|RTSP (H\.264|H\.265|MJPEG|AV1|video)) \d{2,4}x\d{2,4}$/.test(b.kameraInput)
+            ? b.kameraInput : null,
+        // Den node, der sender: "video0 · interface 00" (billedet er typisk 00, IR'en 02)
+        kameraNode: typeof b.kameraNode === 'string' && /^video\d{1,3}( · interface \d{2})?$/.test(b.kameraNode)
+            ? b.kameraNode : null,
+        kameraer: rensKameraListe(b.kameraer),
+        // Hvordan PC'en valgte kameraet: admin, eneste, proeve (prøvebilledet) eller
+        // uafgjort (prøvebillederne for mørke — valgt efter navn, formater og interface)
+        kameraValg: ['admin', 'eneste', 'proeve', 'uafgjort'].includes(b.kameraValg) ? b.kameraValg : null,
+        // De billeder i sekundet, kameraet faktisk leverer (de seneste ca. 10 s) —
+        // fx en Brio, der sænker billedhastigheden i svagt lys
+        billedhastighed: typeof b.billedhastighed === 'number' && Number.isFinite(b.billedhastighed)
+            && b.billedhastighed >= 0 && b.billedhastighed <= 240 ? Math.round(b.billedhastighed * 10) / 10 : null,
         // PC'ens eget id (et hash af maskine-id'et) — nye Badminton TV-versioner
-        pcId: typeof b.pcId === 'string' && /^[a-f0-9]{16,64}$/.test(b.pcId) ? b.pcId : null
+        pcId: typeof b.pcId === 'string' && /^[a-f0-9]{16,64}$/.test(b.pcId) ? b.pcId : null,
+        // Kameravisningen på TV'et (nye Badminton TV-versioner): PC'ens browser må
+        // åbne kameraet, og kameraets navn fra kernen og USB-id'et ("17ef:4831"), så
+        // TV-siden kan finde det samme kamera som streamen blandt browserens kameraer
+        kanVise: b.kameraVisning === true,
+        kameraKort: b.kameraKort ? tekst(b.kameraKort, 100) : null,
+        kameraUsb: typeof b.kameraUsb === 'string' && /^[0-9a-f]{4}:[0-9a-f]{4}$/.test(b.kameraUsb) ? b.kameraUsb : null,
+        // Netværkskameraet (nye Badminton TV-versioner): PC'en bruger et, og de
+        // AXIS-kameraer, den har fundet på sit netværk
+        netKamera: b.netKamera === true,
+        netKameraer: rensNetListe(b.netKameraer)
     };
 }
 
@@ -632,6 +826,16 @@ function senderBane(tenant, bane, nu = Date.now()) {
     return false;
 }
 
+// Hvornår en TV-PC på banen sidst spurgte serveren (ms) — null: ingen PC på
+// banen har spurgt siden opstarten. Til vagten over udsendelserne (ytVagtGrund).
+function pcSidstPaaBane(tenant, bane) {
+    let sidst = null;
+    for (const s of (status.get(tenant) || new Map()).values()) {
+        if (s.bane === bane && (sidst === null || s.sidst > sidst)) sidst = s.sidst;
+    }
+    return sidst;
+}
+
 // ---------- Klubbens live-side (/live) ----------
 
 // Banerne, der sender lige nu, til den offentlige live-side: scoreboardet, som
@@ -640,8 +844,12 @@ function senderBane(tenant, bane, nu = Date.now()) {
 // sekunder, efter banen er stoppet).
 // status: statusFor(); udsendelser: Map(bane -> yt_broadcast_id); video: må
 // udsendelserne vises (kanalen forbundet og ikke privat)?
+// live (nr. 40): med klubbens YouTube-kanal forbundet (kanal) kun, når YouTube
+// selv sagde 'live' ved seneste tjek (ytStatus: Map(bane -> court_streams.yt_status))
+// — ellers starter udsendelsen stadig. Uden kanal (egen nøgle) ved serveren
+// ikke mere end, at PC'en sender: live som før.
 const YT_VIDEO_ID = /^[A-Za-z0-9_-]{6,20}$/;
-function liveBaner(status, udsendelser, { video = false } = {}) {
+function liveBaner(status, udsendelser, { video = false, kanal = false, ytStatus = null } = {}) {
     const baner = new Map();
     for (const s of Object.values(status || {})) {
         if (s.online && s.sender && s.skalSende && Number.isInteger(s.bane) && !baner.has(s.bane)) {
@@ -649,7 +857,8 @@ function liveBaner(status, udsendelser, { video = false } = {}) {
             baner.set(s.bane, {
                 bane: s.bane,
                 kamp: s.tavle || null,
-                video: id && YT_VIDEO_ID.test(id) ? { id, url: `https://www.youtube.com/watch?v=${id}` } : null
+                video: id && YT_VIDEO_ID.test(id) ? { id, url: `https://www.youtube.com/watch?v=${id}` } : null,
+                live: kanal ? !!udsendelser.get(s.bane) && !!ytStatus && ytStatus.get(s.bane) === 'live' : true
             });
         }
     }
@@ -663,6 +872,38 @@ function liveBaner(status, udsendelser, { video = false } = {}) {
 // startet på tabletten. Routes (routes/livestream.js) gør det, ytHandling siger.
 
 const YT_TJEK_MS = 5 * 60 * 1000;        // udsendelsen tjekkes så tit, mens der sendes (afsluttet i Studio?)
+// Mens udsendelsen venter på at gå live, tjekkes den så tit (nr. 38) — men kun
+// de første YT_TJEK_MS efter oprettelsen, så en udsendelse, der aldrig går
+// live, ikke koster et kald hvert halve minut hele dagen
+const YT_LIVE_TJEK_MS = 30 * 1000;
+const YT_FOERSTE_TJEK_MS = 60 * 1000;    // første tjek efter oprettelsen: gik den live, da billedet kom?
+
+// Værdien til court_streams.yt_broadcast_tjek, så ytHandling giver 'tjek' om
+// omMs (den tjekker igen YT_TJEK_MS efter værdien).
+function ytTjekOm(omMs, nu = Date.now()) {
+    return new Date(nu - YT_TJEK_MS + omMs);
+}
+
+// Hvornår udsendelsen tjekkes næste gang, efter et tjek, der så status (nr. 38).
+// Før blev det altid om 5 minutter: PC'en melder "sender" få sekunder efter
+// oprettelsen, og det tvungne tjek dér (endnu ikke 60 s billede, så ikke
+// gaaLive) flyttede det planlagte tjek efter et minut 5 minutter frem — og
+// gik udsendelsen ikke live af sig selv, manglede kampens første minutter.
+// live: om 5 minutter. Ellers om 30 sekunder, men kun i et vindue på 5 minutter,
+// der regnes fra det seneste af udsendelsens oprettelse (start) og tidspunktet,
+// PC'en begyndte at sende (billede, ms — null: den sender ikke, og så kan den
+// alligevel ikke sættes live). Kom billedet først 10 minutter efter
+// oprettelsen, er vinduet altså stadig åbent. Uden for vinduet hvert 5. minut,
+// også når YouTube hænger i 'liveStarting' — kvoten er fælles for alle klubber.
+// satLive: vi har lige selv sat den live (gaaLive) — ét hurtigt gentjek, så
+// "LIVE" vises, når YouTube er live (nr. 40), og ikke først 5 minutter senere.
+function ytNaesteTjek(status, start, nu = Date.now(), { billede = null, satLive = false } = {}) {
+    if (satLive) return ytTjekOm(YT_LIVE_TJEK_MS, nu);
+    const b = tid(billede);
+    const fra = b === null ? null : Math.max(b, tid(start) ?? b);
+    const venter = status !== 'live' && fra !== null && nu - fra < YT_TJEK_MS;
+    return ytTjekOm(venter ? YT_LIVE_TJEK_MS : YT_TJEK_MS, nu);
+}
 const YT_FEJL_PAUSE_MS = 2 * 60 * 1000;  // efter en fejl hos YouTube prøves der igen efter så længe
 // Fejl, der ikke går over af sig selv på to minutter: kanalen har ikke
 // livestreaming slået til (tager op til 24 timer første gang), er spærret, eller
@@ -693,9 +934,12 @@ function ytIPause(fejlTid, pauseTil = null, nu = Date.now()) {
 // Pausen efter en fejl gælder alle tre: før gjaldt den ikke tjekket, så en
 // fejl dér (YouTube nede, udsendelsen ville ikke gå live) blev gentaget ved
 // hver forespørgsel fra PC'en — hvert 3. sekund, op til 51 enheder pr. gang.
-function ytHandling({ send, udsendelse, tjek = null, fejlTid = null, nu = Date.now() }) {
+function ytHandling({ send, udsendelse, tjek = null, fejlTid = null, skift = false, nu = Date.now() }) {
     if (ytIPause(fejlTid, null, nu)) return null;
     if (!send) return udsendelse ? 'afslut' : null;
+    // En ny delkamp på banen (ytSkiftDelkamp): den gamle udsendelse afsluttes
+    // nu, og den nye oprettes ved næste forespørgsel
+    if (skift && udsendelse) return 'afslut';
     if (!udsendelse) return 'opret';
     return tid(tjek) === null || nu - tid(tjek) >= YT_TJEK_MS ? 'tjek' : null;
 }
@@ -704,29 +948,156 @@ const datoTekst = (nu = Date.now()) => new Intl.DateTimeFormat('da-DK',
     { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Copenhagen' }).format(nu);
 
 // Udsendelsens titel (højst 100 tegn, uden < og >, som YouTube kræver):
-// holdkampens hold, ellers navnene i scoreboardet, ellers klubben og banen
-function ytTitel({ grund, bane, hold = null, navne = null, klubnavn = null, nu = Date.now() }) {
+// holdkampens hold, ellers klubben og banen. Spillernes navne kommer ikke i
+// titlen (nr. 12A): en kamp startet fra tabletten er ofte børn og unge, og
+// titlen er det, YouTube og søgemaskiner viser og finder videoen på — også når
+// den er gammel. Navnene står stadig i scoreboardet i billedet og på /live.
+// delkamp: delkampens navn ("HD1", se delkampNavn) — først, så kampene er
+// lette at finde i kanalens liste bagefter (én video pr. delkamp, migration 056)
+// raekke: en turneringskamps række og runde ("U13 A HS — Semifinale") — heller
+// ikke her spillernes navne
+function ytTitel({ grund, bane, hold = null, delkamp = null, raekke = null, klubnavn = null, nu = Date.now() }) {
     const ren = (s) => tekst(s, 100).replace(/[<>]/g, '');
-    const hvor = `bane ${bane}, ${datoTekst(nu)}`;
     let titel;
-    if (grund === 'holdkamp' && hold && hold[0] && hold[1]) titel = `${ren(hold[0])} – ${ren(hold[1])} (${hvor})`;
-    else if (grund !== 'hele-dagen' && navne && navne[0] && navne[1]) titel = `${ren(navne[0])} – ${ren(navne[1])} (${hvor})`;
-    else titel = `${klubnavn ? `${ren(klubnavn)} – ` : ''}Bane ${bane} (${datoTekst(nu)})`;
+    if (grund === 'holdkamp' && hold && hold[0] && hold[1]) {
+        titel = `${delkamp ? `${ren(delkamp)}: ` : ''}${ren(hold[0])} – ${ren(hold[1])} (bane ${bane}, ${datoTekst(nu)})`;
+    } else if (grund === 'turneringskamp' && raekke) {
+        titel = `${ren(raekke)}${klubnavn ? ` – ${ren(klubnavn)}` : ''} (bane ${bane}, ${datoTekst(nu)})`;
+    } else titel = `${klubnavn ? `${ren(klubnavn)} – ` : ''}Bane ${bane} (${datoTekst(nu)})`;
     return titel.length > 100 ? titel.slice(0, 99) + '…' : titel;
 }
 
+// Appens faste sætning i hver udsendelses beskrivelse (sådan siden den første
+// udsendelse, 98906d0). Den er kendetegnet for "oprettet af Badmintonapp", når
+// ældre udsendelser findes på kanalen (nr. 12C) — ændr den ikke.
+const YT_KENDETEGN = 'Sendt automatisk fra banen med Badmintonapp';
+
 function ytBeskrivelse(klubnavn = null) {
     return `${klubnavn ? `${tekst(klubnavn, 100).replace(/[<>]/g, '')}. ` : ''}` +
-        'Sendt automatisk fra banen med Badmintonapp — https://badmintonapp.dk';
+        `${YT_KENDETEGN} — https://badmintonapp.dk`;
+}
+
+// ---------- "Kun med linket" efter 60 dage (nr. 12C, routes/livestream.js ytSynlighedJob) ----------
+// Appens egne udsendelser, der er over YT_SYNLIG_DAGE gamle og stadig
+// offentlige, bliver "kun med linket" (unlisted) — én gang om natten, højst
+// YT_SYNLIG_MAKS pr. klub (50 enheder hver af den fælles kvote).
+const YT_SYNLIG_DAGE = 60;
+const YT_SYNLIG_MAKS = 20;
+
+const erAppensUdsendelse = (beskrivelse) => typeof beskrivelse === 'string' && beskrivelse.includes(YT_KENDETEGN);
+
+// Stopper fejlen nattens kørsel for klubben (kvoten brugt, adgangen væk,
+// YouTube nede eller ikke nået) — eller gælder den kun den ene video (findes
+// ikke, afvist)? En video-fejl noteres på rækken, så den ikke prøves igen.
+function ytSynligFejlStopper(e) {
+    return !e.status || e.status >= 500 || e.status === 401 || YT_KVOTE_FEJL.has(e.grund) ||
+        e.grund === 'insufficientPermissions' || e.grund === 'invalid_grant';
+}
+
+// Hvad jobbet gør ved en video: status fra YouTube (videos.list) eller
+// undefined, når den ikke findes. → { saet: true } eller { resultat }.
+// Klubbens nuværende indstilling er ligegyldig: kun offentlige videoer røres.
+function ytSynligHandling(status) {
+    if (!status) return { resultat: 'findes ikke' };
+    if (status.privacyStatus !== 'public') return { resultat: `allerede ${status.privacyStatus || 'ukendt'}` };
+    return { saet: true };
+}
+
+// ---------- Kameravisning på TV'et ----------
+// Admin trykker "Vis kamera på TV'et": TV-PC'ens browser viser kameraet i fuld
+// skærm i VISNING_MS, så kameraet kan stilles, mens man ser billedet (ingen
+// YouTube-udsendelse). Kameraet kan kun bruges af én ad gangen: mens det vises,
+// sender PC'en ikke og tager ingen prøvebilleder. Skal banen sendes, slutter
+// visningen, og streamen venter VISNING_FRIGIV_MS, så browseren har sluppet kameraet.
+// Kun i hukommelsen — en genstart af serveren lukker visningen.
+
+const VISNING_MS = 5 * 60 * 1000;
+const VISNING_FRIGIV_MS = 5000;
+const visninger = new Map();   // tenant -> Map(tokenId -> { til, navn, frigiv })
+
+function startVisning(tenant, tokenId, navn, nu = Date.now()) {
+    if (!visninger.has(tenant)) visninger.set(tenant, new Map());
+    const til = nu + VISNING_MS;
+    visninger.get(tenant).set(tokenId, { til, navn: navn || '', frigiv: null });
+    return til;
+}
+
+// true, hvis en visning var i gang
+function stopVisning(tenant, tokenId, nu = Date.now()) {
+    const v = (visninger.get(tenant) || new Map()).get(tokenId);
+    if (!v || v.til <= nu) return false;
+    v.til = nu;
+    v.frigiv = nu + VISNING_FRIGIV_MS;
+    return true;
+}
+
+// { til, navn } for en visning i gang — ellers null (en udløbet glemmes)
+function visning(tenant, tokenId, nu = Date.now()) {
+    const klub = visninger.get(tenant);
+    const v = klub && klub.get(tokenId);
+    if (!v) return null;
+    if (v.til > nu) return { til: v.til, navn: v.navn };
+    // Udløbet af sig selv: browseren slipper kameraet lige så hurtigt som ved et stop
+    if (v.frigiv === null) v.frigiv = v.til + VISNING_FRIGIV_MS;
+    if (v.frigiv <= nu) klub.delete(tokenId);
+    return null;
+}
+
+// Har browseren kameraet (eller er den ved at slippe det)? Så må PC'en ikke sende
+function visningHolderKamera(tenant, tokenId, nu = Date.now()) {
+    if (visning(tenant, tokenId, nu)) return true;
+    const v = (visninger.get(tenant) || new Map()).get(tokenId);
+    return !!(v && v.frigiv > nu);
+}
+
+// Hvorfor kameraet ikke kan vises på TV'et lige nu (til admin) — null: det kan
+function visningSpaerret(s) {
+    if (!s || !s.online) return 'TV-PC\'en har ikke meldt sig det seneste minut — er den tændt?';
+    if (!s.kamera) return s.netKamera ? 'Netværkskameraet svarer ikke' : 'TV-PC\'en finder intet USB-kamera';
+    // Browseren kan ikke åbne et netværkskamera (RTSP)
+    if (s.netKamera) return 'Et netværkskamera kan ikke vises på TV\'et — stil det op med kameraets egen side i en browser (kameraets IP-adresse)';
+    if (!s.kanVise) return 'Kræver en nyere Badminton TV-version på PC\'en (den opdaterer selv)';
+    if (s.sender) return 'Kameraet sender lige nu — det kan vises på TV\'et, når udsendelsen er slut';
+    // Banen skal sendes (PC'en venter kun på, at browseren slipper kameraet)
+    if (s.skalSende || s.grund === 'kamera-visning') return 'Banen skal sendes nu — kameraet kan vises på TV\'et, når udsendelsen er slut';
+    return null;
+}
+
+// Til TV-siden: det, den skal bruge for at vise kameraet, som streamen ser det.
+// harLogo: står der et logo i streamen (klubben har et, eller banen en sponsor)?
+// Uden: ud fra banens valg alene
+function visningTilTv({ v, s, indst, opsaetning, bane, harLogo, nu = Date.now() }) {
+    return {
+        aktiv: true,
+        sekunder: Math.max(0, Math.round((v.til - nu) / 1000)),
+        // PC'ens navn: flere skærme kan bruge samme adgangslink — kun PC'en med kameraet viser det
+        navn: v.navn || null,
+        kamera: { navn: (s && s.kamera) || null, kort: (s && s.kameraKort) || null, usb: (s && s.kameraUsb) || null },
+        video: videoTilPc(indst, opsaetning),
+        bane: bane || null,
+        overlay: opsaetning ? !!opsaetning.overlay : true,
+        logo: typeof harLogo === 'boolean' ? harLogo : !!(opsaetning && opsaetning.logo && opsaetning.logo !== 'ingen')
+    };
+}
+
+// Til tests: glem alle PC'er (status, ejere, andre) og kameravisninger
+function _nulstilStatus() {
+    status.clear();
+    ejere.clear();
+    andre.clear();
+    visninger.clear();
 }
 
 module.exports = {
-    STANDARD_URL, EFTER_MS, STILLE_MS, KLAR_MS, YT_TJEK_MS, YT_FEJL_PAUSE_MS,
+    STANDARD_URL, EFTER_MS, STILLE_MS, KLAR_MS, YT_TJEK_MS, YT_LIVE_TJEK_MS, YT_FOERSTE_TJEK_MS, ytTjekOm, ytNaesteTjek, YT_FEJL_PAUSE_MS, YT_PC_TAVS_MS, YT_MAKS_MS, ytVagtGrund,
     ytHandling, ytIPause, ytFejlPauseMs, YT_VARIG_PAUSE_MS, YT_KVOTE_PAUSE_MS, ytTitel, ytBeskrivelse,
+    YT_KENDETEGN, YT_SYNLIG_DAGE, YT_SYNLIG_MAKS, erAppensUdsendelse, ytSynligFejlStopper, ytSynligHandling,
     gyldigUrl, gyldigNoegle, rensOpsaetning, noegleSlut,
     STANDARD_INDSTILLINGER, laesIndstillinger, rensIndstillinger, videoTilPc, sponsorNu, gyldigLogoFil,
-    beslutning, startet, holdkampNu, holdkampStoppet, holdkampTilAdmin, tabletStatus, dagensSlut, overlayTavle, overlayLinjer,
+    beslutning, kampNu, startet, holdkampNu, holdkampStoppet, erUngdomsHoldkamp, delkampSprungetOver, ytSkiftDelkamp, sletVedStop, delkampNavn, holdkampTilAdmin, tabletStatus, dagensSlut, overlayTavle, overlayLinjer,
     spillerLogoer, klubLogoFraDatabase,
-    rensStatus, registrer, statusFor, senderBane, liveBaner,
-    pcNoegle, maaBrugeKamera, registrerAnden, svarTilAnden, autoKameraBane
+    rensStatus, rensKameraEnhed, rensNetKamera, rensNetListe, registrer, statusFor, senderBane, pcSidstPaaBane, liveBaner,
+    pcNoegle, maaBrugeKamera, registrerAnden, svarTilAnden, autoKameraBane,
+    VISNING_MS, VISNING_FRIGIV_MS, startVisning, stopVisning, visning, visningHolderKamera, visningSpaerret, visningTilTv,
+    _nulstilStatus
 };

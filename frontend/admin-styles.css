@@ -259,6 +259,20 @@ header > div {
     color: var(--text-muted, rgba(255, 255, 255, 0.62));
 }
 
+/* Status + tablettens batteri til højre i banekortets overskrift */
+.court-header__hoejre {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+/* Tablettens batteri (.maerke--neutral/afventer/fare/vundet). Dæmpet, når
+   tabletten ikke har meldt sig i et par minutter (skærmen slukket) */
+.batteri-maerke { font-variant-numeric: tabular-nums; }
+.batteri-maerke--gammel { opacity: 0.6; }
+
 .court-players {
     display: flex;
     justify-content: space-between;
@@ -799,8 +813,159 @@ header > div {
     color: var(--text-muted, rgba(255, 255, 255, 0.62));
 }
 
+/* Teksten i et forslag (navn over info); logoet står foran */
+.autocomplete-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.autocomplete-tekst { min-width: 0; }
+
+.autocomplete-item--aktiv {
+    background: rgba(var(--color-primary-rgb), 0.3);
+}
+
+.autocomplete-logo {
+    width: 24px;
+    height: 24px;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+/* Turneringens navnefelter: listen lige under feltet, i feltets bredde */
+.har-forslag { position: relative; }
+
+.har-forslag > .autocomplete-dropdown {
+    left: 0;
+    right: 0;
+    width: auto;
+    margin-top: 4px;
+}
+
 .edit-form {
     position: relative;
+}
+
+/* ---- Bane-dialogen: alt skal kunne ses uden at rulle ---- */
+.modal .modal-content.bane-dialog {
+    max-width: 640px;
+    margin: 4vh auto;
+    max-height: 92vh;
+    padding: 24px 28px;
+}
+
+.bane-dialog h2 {
+    margin-bottom: 16px;
+}
+
+.bane-dialog .edit-form label {
+    margin: 0 0 6px;
+}
+
+.bane-dialog .edit-form input[type="text"],
+.bane-dialog .edit-form input[type="search"] {
+    padding: 10px 14px;
+    margin-bottom: 10px;
+}
+
+.bane-dialog__turnering {
+    margin-bottom: 16px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.bane-dialog__turnering-hoved {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+}
+
+.bane-dialog .bane-dialog__turnering input[type="search"] {
+    margin-bottom: 8px;
+}
+
+.bane-dialog__vaelger {
+    width: 100%;
+    padding: 10px;
+    background: var(--color-bg-dark);
+    color: var(--text-primary, #eaeaea);
+    border: 1px solid var(--color-primary);
+    border-radius: 10px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.95em;
+}
+
+.bane-dialog__advarsel {
+    color: var(--color-warning, #ffb02e);
+    margin: 6px 0 0;
+    font-size: 0.88em;
+}
+
+.bane-dialog__hjaelp {
+    color: var(--text-muted, rgba(255, 255, 255, 0.62));
+    font-size: 0.8em;
+    margin: 6px 0 0;
+}
+
+.bane-dialog__sider {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 16px;
+}
+
+/* Autocomplete-listen følger sin kolonne */
+.bane-dialog__side {
+    position: relative;
+    min-width: 0;
+}
+
+.bane-dialog__valg {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 22px;
+    margin-top: 4px;
+    padding: 12px 16px;
+    background: rgba(var(--color-primary-rgb), 0.08);
+    border: 1px solid rgba(var(--color-primary-rgb), 0.2);
+    border-radius: 12px;
+}
+
+.bane-dialog__valg .toggle-label {
+    display: inline-flex;
+    gap: 8px;
+    margin: 0;
+    color: var(--text-primary, #eaeaea);
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 0.95em;
+}
+
+.bane-dialog__valg .toggle-label input[type="checkbox"] {
+    margin: 0;
+    flex: none;
+}
+
+.bane-dialog .modal-actions {
+    margin-top: 16px;
+}
+
+.bane-dialog .modal-actions button {
+    margin-top: 0;
+}
+
+@media (max-width: 560px) {
+    .modal .modal-content.bane-dialog {
+        padding: 20px 18px;
+        margin: 2vh auto;
+        max-height: 96vh;
+    }
+
+    .bane-dialog__sider {
+        grid-template-columns: 1fr;
+    }
 }
 
 /* ---- Responsive ---- */
@@ -916,8 +1081,63 @@ header > div {
     margin: 0;
 }
 
-/* Livestream: én blok pr. bane — kamera, nøgle, til/fra, overlay, gem */
-.ls-intro { margin: 0 0 6px; }
+/* Livestream: banerne øverst (et kort pr. bane med kamera, en lav liste over
+   baner uden kamera), det fælles nederst i foldede afsnit */
+
+/* Foldede afsnit: pilen som i resten af admin (.dt-gruppe) */
+.ls-intro > summary,
+.ls-faelles > summary,
+.ls-kamera > summary,
+.ls-reserve > summary {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+}
+
+.ls-intro > summary::-webkit-details-marker,
+.ls-faelles > summary::-webkit-details-marker,
+.ls-kamera > summary::-webkit-details-marker,
+.ls-reserve > summary::-webkit-details-marker { display: none; }
+
+.ls-intro > summary::before,
+.ls-faelles > summary::before,
+.ls-kamera > summary::before,
+.ls-reserve > summary::before {
+    content: '▸';
+    color: var(--color-accent);
+    transition: transform 0.15s ease;
+}
+
+.ls-intro[open] > summary::before,
+.ls-faelles[open] > summary::before,
+.ls-kamera[open] > summary::before,
+.ls-reserve[open] > summary::before { transform: rotate(90deg); }
+
+.ls-intro { margin: 0 0 14px; }
+.ls-intro .ls-hjaelp { max-width: 70em; }
+
+/* "Baner" og "Fælles for alle baner" */
+.ls-afsnit-top {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+}
+
+.ls-afsnit {
+    margin: 22px 0 10px;
+    font-size: 0.78em;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted, rgba(255, 255, 255, 0.62));
+}
+
+.ls-afsnit-top .ls-afsnit { margin: 8px 0 10px; }
 
 /* Hver bane er sit eget kort; venstre kant i tilstandens farve (teksten i
    status-mærket siger det samme, så farven er aldrig alene om det) */
@@ -944,51 +1164,104 @@ header > div {
     align-items: center;
     flex-wrap: wrap;
     gap: 6px 14px;
-    margin-bottom: 12px;
 }
 
 .ls-bane-navn { font-size: 1.15em; }
 
-.ls-status { font-size: 0.85em; }
+.ls-status { font-size: 0.85em; min-width: 0; max-width: 100%; }
 
-/* Bane uden kamera: én lav linje med kameravalget til højre */
-.ls-bane--tom {
-    padding: 10px 16px;
-    background: transparent;
-    border-style: dashed;
-    border-left: 4px solid transparent;
+/* Baner uden kamera: små, stiplede felter side om side — kun TV-PC-valget */
+.ls-tomme { margin-top: 14px; }
+
+.ls-tomme-liste {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 8px;
 }
 
-.ls-bane--tom .ls-bane-top { margin-bottom: 0; }
-.ls-bane--tom .ls-bane-navn { font-size: 1em; color: var(--text-secondary, rgba(255, 255, 255, 0.78)); }
-.ls-tom-valg { margin-left: auto; min-width: 180px; }
-.ls-tom-valg .admin-input { width: 100%; box-sizing: border-box; }
-
-/* Kortets bund: kameraets indstillinger og "Send hele dagen" */
-.ls-bund {
+.ls-bane--tom {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px 24px;
-    margin-top: 12px;
-    padding-top: 10px;
+    gap: 6px 12px;
+    padding: 8px 12px;
+    background: transparent;
+    border-style: dashed;
+    border-left: 1px dashed rgba(255, 255, 255, 0.10);
+}
+
+.ls-bane--tom .ls-bane-navn { font-size: 0.95em; color: var(--text-secondary, rgba(255, 255, 255, 0.78)); }
+.ls-tom-valg { flex: 1 1 140px; }
+.ls-tom-valg .admin-input { width: 100%; box-sizing: border-box; }
+.ls-bane--tom .ls-besked { flex-basis: 100%; margin-top: 0; }
+
+/* Udsendelsen lige nu: holdkampen, "Send hele dagen", "Stop" — under toppen */
+.ls-start {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    margin-top: 10px;
+}
+
+.ls-start:empty { display: none; }
+
+/* Holdkampen bag banen (hvorfor den sendes, "Stop for i dag") — på sin egen linje over resten */
+.ls-holdkamp {
+    flex: 1 0 100%;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+}
+
+/* Kamera, Billede, YouTube: navnet til venstre, indholdet til højre */
+.ls-raekker { margin-top: 12px; }
+
+.ls-raekke {
+    display: grid;
+    grid-template-columns: 6.5em minmax(0, 1fr);
+    gap: 4px 14px;
+    padding: 10px 0;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-.ls-bund .ls-kamera { margin-top: 0; }
-.ls-bund .ls-kamera[open] { flex-basis: 100%; }
-.ls-bund .ls-start { margin-top: 0; flex: 1 1 320px; }
-
-/* Faste bredder til fluebenene, så kolonnerne står ens på alle baner — med
-   "auto" fik hver bane sine egne bredder efter indholdet */
-.ls-felter {
-    display: grid;
-    grid-template-columns: minmax(160px, 1fr) minmax(200px, 1.4fr) 11.5em 15em auto;
-    align-items: end;
-    gap: 10px 14px;
+.ls-raekke-navn {
+    padding-top: 4px;
+    font-size: 0.72em;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted, rgba(255, 255, 255, 0.62));
 }
 
-.ls-felter .admin-input { width: 100%; box-sizing: border-box; }
+.ls-raekke-indhold { min-width: 0; }
+
+.ls-kamera-linje {
+    display: flex;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+}
+
+.ls-kamera-linje > label { flex: 0 1 15em; min-width: 11em; }
+.ls-kamera-linje .admin-input { width: 100%; box-sizing: border-box; }
+.ls-usb { flex: 1 1 16em; min-width: 0; padding-bottom: 6px; }
+.ls-usb .ls-kamera-valg { width: 100%; max-width: 28em; }
+.ls-usb[hidden], .ls-net[hidden] { display: none; }
+
+.ls-net { margin-top: 8px; }
+
+/* "Vis kamera på TV'et" */
+.ls-visning {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    margin-top: 10px;
+}
+
+.ls-visning:empty { display: none; }
 
 .ls-flueben {
     display: flex;
@@ -1007,47 +1280,49 @@ header > div {
     align-items: center;
     flex-wrap: wrap;
     gap: 6px 10px;
-    margin-top: 8px;
 }
 
+.ls-noegle-status:empty { display: none; }
 .ls-noegle-status code { font-family: var(--font-mono, monospace); }
+.ls-noegle-felt { display: block; max-width: 26em; margin-top: 8px; }
+.ls-noegle-felt .admin-input { width: 100%; box-sizing: border-box; }
+.ls-reserve { margin-top: 8px; }
+.ls-reserve > summary { padding: 2px 0; }
+.ls-reserve .ls-noegle-status { margin-top: 8px; }
 
-/* "Send hele dagen" — eller hvad tabletten har startet */
-.ls-start {
+/* Bunden: "Livestream slået til" og "Gem bane" */
+.ls-bane-bund {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 6px 10px;
-    margin-top: 8px;
+    gap: 6px 14px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-.ls-start:empty { display: none; }
-
-/* Holdkampen bag banen (hvorfor den sendes, "Stop for i dag") — på sin egen linje over resten */
-.ls-holdkamp {
-    flex: 1 0 100%;
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px 10px;
-}
+.ls-bane-bund .ls-flueben { padding-bottom: 0; flex-wrap: wrap; }
+.ls-bane-bund .ls-mangler { position: static; }
+.ls-bane-bund .ls-besked { margin-top: 0; }
+.ls-gem { margin-left: auto; }
 
 .ls-besked { margin-top: 6px; color: var(--color-win, #45d17e); }
 .ls-besked--fejl { color: rgb(var(--color-danger-rgb, 217, 44, 63)); }
 /* "Ikke gemt" (nr. 43) og andre mærker med hidden: .maerke sætter display, som ellers vinder over hidden-attributten */
 .maerke[hidden] { display: none; }
 
-/* Fælles for alle baner: billede, overlay, tid efter kampen, klubbens logo */
+/* Fælles for alle baner: YouTube-kanalen og billede/scoreboard/logo — foldet */
 .ls-faelles {
-    margin: 12px 0 16px;
-    padding: 14px 16px;
+    margin: 0 0 10px;
+    padding: 12px 16px;
     background: rgba(255, 255, 255, 0.03);
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 10px;
 }
 
+.ls-faelles[open] > summary { margin-bottom: 12px; }
+
 .ls-overskrift {
-    margin: 0 0 10px;
+    margin: 0;
     font-size: 1em;
     font-weight: 600;
 }
@@ -1105,9 +1380,8 @@ header > div {
 .ls-youtube .ls-faelles-felter { align-items: end; }
 .ls-yt:empty { display: none; }
 
-/* Kameraet på banen (foldes ud) */
-.ls-kamera { margin-top: 8px; }
-.ls-kamera > summary { cursor: pointer; padding: 4px 0; }
+/* Billedet på banen (foldes ud) */
+.ls-kamera > summary { padding: 4px 0; }
 
 .ls-kamera-felter {
     display: flex;
@@ -1117,16 +1391,17 @@ header > div {
     margin-top: 6px;
 }
 
-.ls-kamera-felter > label:last-child { min-width: 180px; }
+.ls-kamera-felter > label:not(.ls-flueben) { min-width: 180px; }
+.ls-kamera-felter > .btn-sm { margin-bottom: 4px; }
 
 .ls-lyd-advarsel { margin: 8px 0 0; padding: 10px 14px; border-width: 1px; }
 
 @media (max-width: 760px) {
-    .ls-felter { grid-template-columns: 1fr 1fr; }
-    .ls-felter > label:nth-child(-n+2) { grid-column: 1 / -1; }
-    /* På telefonen står hvert felt for sig — så må teksten gerne fylde i rækken */
-    .ls-felter .ls-flueben--laast { flex-wrap: wrap; }
-    .ls-felter .ls-mangler { position: static; flex-basis: 100%; }
+    /* På telefonen står rækkens navn over indholdet */
+    .ls-raekke { grid-template-columns: 1fr; }
+    .ls-raekke-navn { padding-top: 0; }
+    .ls-kamera-linje > label, .ls-usb { flex-basis: 100%; }
+    .ls-gem { margin-left: 0; }
 }
 
 /* Skærmenes hændelseslog: tid · skærm · hvad — på en telefon står hvad under skærmen */
@@ -1541,6 +1816,21 @@ header > div {
 
 .kamp-linje__info { flex: 1; min-width: 200px; }
 
+/* Banevælger + "Sæt på bane" på en ventende turneringskamp */
+.kamp-linje__bane {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.kamp-linje__bane .turnering-bane-valg {
+    width: auto;
+    min-width: 92px;
+    padding: 5px 8px;
+    font-size: 0.85em;
+    border-radius: 999px;
+}
+
 .tilfoej-boks {
     padding: 14px;
     background: rgba(0, 0, 0, 0.25);
@@ -1736,3 +2026,76 @@ header > div {
    mangler, hænger under fluebenet uden at gøre rækken højere */
 .ls-flueben--laast { position: relative; cursor: not-allowed; color: var(--text-muted, rgba(255, 255, 255, 0.62)); }
 .ls-mangler { position: absolute; left: 0; top: calc(100% - 6px); font-size: 0.85em; white-space: nowrap; }
+
+/* Holdkamp-import: "Opret Holdkamp" i toppen af gennemsynet. På smalle skærme
+   lægger knappen sig under overskriften i fuld bredde */
+.bp-gennemse-head { flex-wrap: wrap; }
+.bp-gennemse-head > div { flex: 1 1 260px; }
+@media (max-width: 600px) {
+    .bp-gennemse-head > .bp-opret-knap { width: 100%; }
+}
+
+/* Kamphistorik: ret/slet én kamp og eksport til Excel (nr. 48) */
+.historik-handlinger {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+}
+.historik-raekke__knap { margin-left: auto; }
+.historik-eksport {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 12px;
+}
+.formular-felt {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+/* "Ingen forbindelse — viser tal fra kl. …" øverst, mens hentningerne fejler (nr. 49) */
+.forbindelse-maerke {
+    position: sticky;
+    top: 0;
+    z-index: 900;
+    margin: 0 0 12px;
+    padding: 8px 14px;
+    border-radius: 6px;
+    background: rgba(var(--color-warning-rgb, 255, 176, 46), 0.15);
+    border: 1px solid rgba(var(--color-warning-rgb, 255, 176, 46), 0.5);
+    color: var(--color-warning, #ffb02e);
+    font-size: 0.9em;
+    font-weight: 600;
+    text-align: center;
+}
+.forbindelse-maerke[hidden] { display: none; }
+
+/* ── Admin på mobil (nr. 50) ──
+   Kun admin-sidernes stylesheet (admin, sponsor, indstillinger …). fundament.css,
+   som tablet/TV/oversigt deler, er urørt; skrivebordet (fin mus, bred skærm) er uændret. */
+@media (pointer: coarse), (max-width: 600px) {
+    /* Små knapper får et rigtigt berøringsmål (~40 px) — kun på touch eller smal skærm */
+    .btn-sm, .knap--lille {
+        min-height: 40px;
+        min-width: 40px;
+        padding-top: 9px;
+        padding-bottom: 9px;
+    }
+    /* En destruktiv lille knap holdes på afstand af naboen */
+    .btn-sm + .btn-danger.btn-sm,
+    .btn-danger.btn-sm + .btn-sm { margin-left: 12px; }
+}
+/* Dialogen (showMessage/confirmDialog på admin + sponsor): knapperne har inline-stil
+   fra utils.js, derfor !important. På smal skærm står knapperne under hinanden i fuld
+   bredde, og en farlig knap får ekstra luft. */
+#messageOverlay > div { max-height: 100%; overflow-y: auto; }
+@media (max-width: 600px) {
+    #messageOverlay > div { padding: 24px 16px !important; }
+    #messageTitle { font-size: 1.7em !important; margin-bottom: 16px !important; overflow-wrap: anywhere; }
+    #messageText { font-size: 1.1em !important; margin-bottom: 24px !important; }
+    #messageButtons { flex-direction: column; gap: 12px !important; }
+    #messageButtons button { width: 100%; font-size: 1.1em !important; padding: 12px 20px !important; }
+    #messageButtons .btn-danger { margin-top: 8px; }
+}

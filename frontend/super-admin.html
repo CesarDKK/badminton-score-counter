@@ -8,8 +8,8 @@
     <link rel="icon" type="image/png" href="/favicon.png?v=5">
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=3">
-    <link rel="stylesheet" href="styles.css?v=11">
-    <link rel="stylesheet" href="super-admin-styles.css?v=17">
+    <link rel="stylesheet" href="styles.css?v=12">
+    <link rel="stylesheet" href="super-admin-styles.css?v=20">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
 <body>
@@ -312,6 +312,15 @@
                 <div id="helbredFliser" class="sh-fliser"></div>
                 <div id="helbredStatus" class="sh-status"></div>
                 <div id="helbredGrafer" class="sh-grafer"></div>
+                <details id="helbredDisk" class="yt-vejledning sh-disk" style="display:none;">
+                    <summary id="helbredDiskResume">Hvad fylder disken?</summary>
+                    <div id="helbredDiskIndhold"></div>
+                    <button type="button" id="helbredDiskKopierBtn" class="btn-secondary sh-disk-kopier">Kopiér som tekst</button>
+                </details>
+                <details id="helbredOpdatering" class="yt-vejledning sh-opdatering">
+                    <summary id="helbredOpdateringResume">Seneste serveropdatering</summary>
+                    <div id="helbredOpdateringIndhold"></div>
+                </details>
                 <details id="helbredTabel" class="yt-vejledning" style="display:none;">
                     <summary>Vis tallene som tabel</summary>
                     <div id="helbredTabelIndhold"></div>
@@ -490,10 +499,10 @@
         </div>
     </div>
 
-    <script src="js/api.js?v=42"></script>
+    <script src="js/api.js?v=51"></script>
     <script src="js/session-vagt.js?v=2"></script>
     <script src="js/logo-match.js?v=2"></script>
-    <script src="js/ikoner.js?v=2"></script>
-    <script src="super-admin-script.js?v=41"></script>
+    <script src="js/ikoner.js?v=3"></script>
+    <script src="super-admin-script.js?v=48"></script>
 </body>
 </html>

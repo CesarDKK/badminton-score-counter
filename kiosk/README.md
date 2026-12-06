@@ -260,6 +260,37 @@ USB-C eller USB-A på kameraet gør ingen forskel. Viser kameraet sig som flere
 enheder (Brio 4K har et infrarødt kamera til Windows Hello ved siden af
 billedet), tages den enhed, der har MJPEG, ellers YUYV — ikke bare den første.
 
+**Kameravisning på TV'et** (stil kameraet op uden en YouTube-udsendelse):
+admin → Livestream → banen → **Vis kamera på TV'et**. TV'et ved kameraet viser
+så kameraet i fuld skærm i 5 minutter — levende, direkte fra kameraet i PC'ens
+browser (intet går over nettet). Ovenpå står hjælpelinjer (tredjedele og
+midten), et eksempel på scoreboardet der, hvor det kommer til at stå (den
+stiplede ramme er den plads, lange navne og tre sæt kan fylde), og logoets
+plads. Billedet vendes/spejles og har samme format som streamen. Luk det igen i
+admin, eller lad det lukke af sig selv. Kameraet kan kun bruges af én ad
+gangen: mens det vises, tager stream-tjenesten ingen prøvebilleder, og skal
+banen sendes, lukkes visningen, og udsendelsen starter et par sekunder senere.
+Kun klubbens egen server (TV_URL's adresse) må åbne kameraet i browseren —
+`setup` skriver Chromium-politikken `/etc/chromium/policies/managed/badminton-tv-kamera.json`
+ved hver opstart; alle andre sider er spærret (og browseren kræver https). Kræver
+Badminton TV fra denne version.
+
+**Netværkskamera (AXIS eller et andet RTSP-kamera)** i stedet for USB-kameraet:
+admin → Livestream → banen → **Netværkskamera (AXIS)**. Skriv kameraets
+IP-adresse (eller værtsnavn) og en bruger på kameraet — opret gerne en egen
+bruger med rollen *Viewer* på kameraets side. Til et AXIS-kamera hentes billedet
+med VAPIX-adressen `rtsp://<ip>/axis-media/media.amp` (H.264 i det valgte
+format; kan kameraet ikke det, tages kameraets standard). Andre mærker: skriv
+hele `rtsp://`-adressen uden bruger/kode — dem skrives i felterne. Koden gemmes
+krypteret på serveren, vises aldrig igen i admin og fjernes fra journalen og
+fejlloggen på PC'en. PC'en finder selv AXIS-kameraer på nettet (mDNS
+`_axis-video._tcp`, hvert 5. minut) og viser dem under feltet, så de kan vælges
+med ét tryk; adressen kan altid skrives i hånden. **Brug USB-kameraet igen**
+fjerner netværkskameraet. Begrænsninger: ingen lyd fra netværkskameraet, ingen
+**Vis kamera på TV'et** (stil det op med kameraets egen side i en browser), og
+kameraets egne indstillinger (fokus, eksponering) sættes på kameraet. PC'en og
+kameraet skal være på samme net, og RTSP (port 554) må ikke være spærret imellem.
+
 ### Ting der kan drille
 
 | Symptom | Løsning |
@@ -271,6 +302,7 @@ billedet), tages den enhed, der har MJPEG, ellers YUYV — ikke bare den første
 | Teksten er for lille/stor | `SKALERING=1.5` (eller et andet tal) i `kiosk.conf`, og installér igen |
 | Uret er forkert første gang | Retter sig, når PC'en har været på nettet. Indtil da springes den automatiske slukning over |
 | PC'en er tændt, men skærmen står som "uden forbindelse" i admin, indtil TV'et tændes | Uden TV er der intet display, og Chromium regner siden for skjult og bremser dens timere — livstegnene kom kun én gang i minuttet. Fra 2026.10.9 er bremsningen slået fra, og browser-vagten genstarter ikke en skjult side. Men på nogle PC'er (5 af 10 i Lyngby, samme model) forsvinder skærmen helt for Linux, når TV'et er slukket — og uden nogen skærm starter Chromium slet ikke. Fra 2026.10.12 har `cage` en usynlig skærm ved siden af den rigtige, så TV-siden altid kører; TV'et overtager, når det er tændt |
+| TV'et viser et frossent billede, men admin melder ingen fejl (siden sender livstegn) | Grafikken eller skærmudgangen er gået i stå, mens TV-siden kører videre (set på tv44, november 2026). Fra 2026.11.10 sætter TV-siden et billed-hjerteslag, hver gang browseren tegner, og står det stille i over 30 s, mens et TV er tilsluttet, genstarter browser-vagten browseren efter ca. et minut — det meldes i *Skærmenes hændelser*. Kræver også den nyeste TV-side fra serveren |
 | PC'en stod frosset hele natten med en ensfarvet skærm uden logo | Disken holdt op med at svare (set på M70q med Micron-NVMe, 2026-10-06). Kernen kører videre, så hardware-vagthunden hjælper ikke, men intet kan skrives, og slukningen kl. `SLUK_KL` sker aldrig. Fra 2026.10.7 genstarter PC'en selv: straks når disken melder fejl, og efter 2–4 minutter hvis den bare hænger. *Hent fejllog* viser diskfejlene under *Kernenedbrud*. NVMe-diskens dybe strømsparetilstande er samtidig slået fra |
 
 ### Raspberry Pi

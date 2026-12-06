@@ -56,6 +56,10 @@
             matchCompleted: false,
             decidingGameSwitched: false,
             sidesManuallySwitched: false,
+            // Står den side, der begyndte som player2, nu i player1? Skiftes ved
+            // hvert sideskift. Navnene kan ikke afgøre det, når de er ens på
+            // begge sider ("Emil" mod "Emil") — så bruger uret og TV'et dette (nr. 28)
+            sidesSwapped: false,
             setScoresHistory: [],
             restBreakTaken: false,
             restBreakActive: false,
@@ -87,6 +91,7 @@
             player1: { ...st.player1 },
             player2: { ...st.player2 },
             sidesManuallySwitched: st.sidesManuallySwitched,
+            sidesSwapped: !!st.sidesSwapped,
             restBreakTaken: st.restBreakTaken,
             servingPlayer: st.servingPlayer,
             servingTeam: st.servingTeam,
@@ -131,8 +136,15 @@
         return { player1: bold(st.player1, st.player2), player2: bold(st.player2, st.player1) };
     }
 
-    // Begge hold skifter banehalvdel: navne, point, sæt, serv og (double) pladser
-    function skiftSider(st) {
+    // Begge hold skifter banehalvdel: navne, point, sæt, serv og (double) pladser.
+    // teamNRightCourt er spilleren i HØJRE servefelt set fra spillerne selv.
+    // midtISaet: sideskiftet ved 11 (8) i det afgørende sæt. Der bliver alle
+    // stående i deres servefelt — Spilleregler for badminton (BWF 4.1) § 11.1.5:
+    // "Spillerne skal først skifte servefelt, når de har servet og vundet et
+    // point", § 11.1.3 (modtagerparten bliver stående) og § 8.2 (stillingen
+    // bibeholdes). Før blev modtagerparret spejlet (nr. 29). Mellem sæt vælger
+    // parrene selv (§ 11.6), så dér er pladserne uændret fra før.
+    function skiftSider(st, { midtISaet = false } = {}) {
         [st.player1, st.player2] = [
             { ...st.player1, name: st.player2.name, name2: st.player2.name2, score: st.player2.score, games: st.player2.games },
             { ...st.player2, name: st.player1.name, name2: st.player1.name2, score: st.player1.score, games: st.player1.games }
@@ -141,10 +153,16 @@
         if (st.servingTeam === 1 || st.servingTeam === 2) st.servingTeam = vend(st.servingTeam);
         if (st.isDoubles) {
             const t1 = st.team1RightCourt;
-            st.team1RightCourt = vend(st.team2RightCourt);
-            st.team2RightCourt = vend(t1);
+            if (midtISaet) {
+                st.team1RightCourt = st.team2RightCourt;
+                st.team2RightCourt = t1;
+            } else {
+                st.team1RightCourt = vend(st.team2RightCourt);
+                st.team2RightCourt = vend(t1);
+            }
         }
         st.sidesManuallySwitched = true;
+        st.sidesSwapped = !st.sidesSwapped;
     }
 
     // "Skift side"-knappen: kun før kampen er i gang (eller efter den er slut)
@@ -264,7 +282,7 @@
         if (st.player1.games === afgoerende && st.player2.games === afgoerende &&
             (st.player1.score === midtpunkt(st) || st.player2.score === midtpunkt(st)) && !st.decidingGameSwitched) {
             st.decidingGameSwitched = true;
-            skiftSider(st);
+            skiftSider(st, { midtISaet: true });
             retDoubleServeposition(st);
             haendelser.push('sideskift');
         }
@@ -277,7 +295,9 @@
                 player1Name2: st.player1.name2 || null,
                 player2Name: st.player2.name,
                 player2Name2: st.player2.name2 || null,
-                score: `${a}-${b}`
+                score: `${a}-${b}`,
+                // Siderne, som de stod i sættet (se sidesSwapped)
+                byttet: !!st.sidesSwapped
             });
             const v = vinder === 1 ? st.player1 : st.player2;
             v.games++;
@@ -354,6 +374,7 @@
         st.player1 = { ...st.player1, ...f.player1 };
         st.player2 = { ...st.player2, ...f.player2 };
         st.sidesManuallySwitched = f.sidesManuallySwitched || false;
+        st.sidesSwapped = !!f.sidesSwapped;
         st.restBreakTaken = f.restBreakTaken || false;
         st.servingPlayer = f.servingPlayer;
         st.servingTeam = f.servingTeam;
@@ -387,7 +408,82 @@
         ].join('|');
     }
 
+    // ---- Et indtastet resultat (admins "Indtast resultat") ----
+    //
+    // Er sættet [a, b] et færdigspillet sæt efter grænserne (vind/maks)? Vinderen
+    // har nået vind med 2 foran — over vind kun med præcis 2 (ellers var sættet
+    // slut før) — eller loftet maks (fx 30-29 og 30-28 i 21/30).
+    function saetSlut([a, b], { vind, maks }) {
+        const w = Math.max(a, b), l = Math.min(a, b);
+        if (w === vind) return l <= vind - 2;
+        if (w > vind && w < maks) return w - l === 2;
+        return w === maks && l >= maks - 2;
+    }
+    // Et sæt, der blev stoppet undervejs: ingen har vundet det endnu, og det
+    // kunne være nået (18-10 i 15/21 kan ikke: sættet sluttede ved 15)
+    function saetUafsluttet([a, b], { vind, maks }) {
+        const w = Math.max(a, b), l = Math.min(a, b);
+        return w < vind || (l >= vind - 1 && w - l <= 1 && w < maks);
+    }
+
+    /**
+     * Tjek et indtastet resultat. saet: [[a, b], ...] (side 1 først, kun de
+     * udfyldte sæt, i rækkefølge). gameMode '15' (15/21) eller '21' (21/30);
+     * null = ukendt (turneringer: rækken kan spille begge) — så skal alle sæt
+     * passe til den samme. setsToWin 1 (golden set) eller 2. foerTid: kampen
+     * blev stoppet (skade) — sidste sæt må være uafsluttet, og ingen har vundet.
+     * → { ok: true, vinder: 1|2|null, gameMode } eller { ok: false, fejl }
+     */
+    function tjekResultat(saet, { gameMode = null, setsToWin = 2, foerTid = false } = {}) {
+        const s = (saet || []).map(([a, b]) => [Number(a), Number(b)]);
+        if (s.some(([a, b]) => !Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0)) {
+            return { ok: false, fejl: 'Sætscoren skal være hele tal.' };
+        }
+        if (!s.length) return { ok: false, fejl: 'Udfyld sætscoren.' };
+        const maksSaet = 2 * setsToWin - 1;
+        if (s.length > maksSaet) {
+            return { ok: false, fejl: setsToWin === 1 ? 'Golden set er ét sæt.' : `En kamp har højst ${maksSaet} sæt.` };
+        }
+        const typer = gameMode ? [gameMode === '21' ? '21' : '15'] : ['15', '21'];
+        const graense = (type) => saetGraense({ gameMode: type });
+        const lovlig = typer.map(t => `${graense(t).vind} point (højst ${graense(t).maks})`).join(' eller ');
+        const fejlListe = [];
+        for (const type of typer) {
+            const g = graense(type);
+            const vundne = [0, 0];
+            let fejl = null, ulovlig = false;
+            for (let i = 0; i < s.length && !fejl; i++) {
+                const [a, b] = s[i];
+                const sidste = i === s.length - 1;
+                if (vundne[0] >= setsToWin || vundne[1] >= setsToWin) {
+                    fejl = `Kampen var afgjort efter ${i} sæt — sæt ${i + 1} skal være tomt.`;
+                } else if (saetSlut([a, b], g)) {
+                    vundne[a > b ? 0 : 1]++;
+                    if (foerTid && sidste && Math.max(...vundne) >= setsToWin) {
+                        fejl = 'Kampen blev spillet færdig — slå "Før tid" fra.';
+                    }
+                } else if (!(foerTid && sidste && saetUafsluttet([a, b], g))) {
+                    ulovlig = true;
+                    fejl = `Sæt ${i + 1} (${a}-${b}) er ikke en lovlig score — et sæt spilles til ${lovlig} og vindes med 2 point.`;
+                }
+            }
+            if (!fejl && !foerTid && Math.max(...vundne) < setsToWin) {
+                fejl = setsToWin === 1 ? 'Golden set skal spilles færdigt.'
+                    : vundne[0] === 1 && vundne[1] === 1 ? 'Det står 1-1 i sæt — udfyld sæt 3.'
+                    : 'Ingen har vundet 2 sæt endnu.';
+            }
+            if (!fejl) {
+                const vinder = vundne[0] >= setsToWin ? 1 : vundne[1] >= setsToWin ? 2 : null;
+                return { ok: true, vinder: foerTid ? null : vinder, gameMode: type };
+            }
+            fejlListe.push({ fejl, ulovlig });
+        }
+        // Ukendt spilletype: den fejl, hvor sættene ellers passede, siger mest
+        return { ok: false, fejl: (fejlListe.find(f => !f.ulovlig) || fejlListe[0]).fejl };
+    }
+
     return {
+        tjekResultat,
         HISTORIK_MAKS, PAUSE_11, PAUSE_SAET,
         saetGraense, midtpunkt, erSaetAfgjort, boldpoint,
         nyKamp, vaelgServer, startKamp, point, afslutPause, nytSaet, skiftSide, skiftSider,

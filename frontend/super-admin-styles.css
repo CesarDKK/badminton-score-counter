@@ -435,7 +435,54 @@ header .subtitle {
 .sh-tip-tid { color: var(--text-muted, rgba(255, 255, 255, 0.62)); }
 .sh-tom { font-size: 0.85em; color: var(--text-muted, rgba(255, 255, 255, 0.62)); padding: 18px 0; }
 .sh-opsaet { margin-top: 18px; }
+/* Hvad fylder disken (deploy.sh måler) — posterne med en lille bjælke for
+   andelen af det brugte; data-posterne indrykket under "Appens data" */
+.sh-disk { margin-top: 18px; }
+.sh-disk-tabel td { vertical-align: top; }
+.sh-disk-tabel td:first-child small { display: block; font-size: 0.8em; color: var(--text-muted, rgba(255, 255, 255, 0.62)); }
+.sh-disk-tabel td:nth-child(2) { white-space: nowrap; min-width: 80px; }
+.sh-disk-under td:first-child { padding-left: 24px; }
+.sh-disk-bar { height: 4px; margin: 4px 0 0 auto; }
+.sh-disk-kopier { margin-top: 10px; }
 .sh-tabel { width: 100%; border-collapse: collapse; margin-top: 10px; font-variant-numeric: tabular-nums; }
 .sh-tabel th, .sh-tabel td { text-align: right; padding: 5px 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
 .sh-tabel th:first-child, .sh-tabel td:first-child { text-align: left; }
 .sh-tabel th { font-weight: 600; color: var(--text-muted, rgba(255, 255, 255, 0.62)); }
+
+/* ── Super-admin på mobil (nr. 50) ── klubkortets knapper brydes under navnet,
+   og de farlige knapper (Deaktiver/Slet) får luft til naboen. */
+@media (max-width: 640px) {
+    .club-item { flex-wrap: wrap; }
+    .club-info { flex-basis: 100%; }
+    .club-actions { flex-wrap: wrap; }
+    .club-actions .btn-secondary + .btn-danger { margin-left: 8px; }
+}
+@media (pointer: coarse), (max-width: 600px) {
+    /* Små knapper får et rigtigt berøringsmål (~40 px) — kun på touch eller smal skærm */
+    .btn-sm, .knap--lille {
+        min-height: 40px;
+        min-width: 40px;
+        padding-top: 9px;
+        padding-bottom: 9px;
+    }
+    /* En destruktiv lille knap holdes på afstand af naboen */
+    .btn-sm + .btn-danger.btn-sm,
+    .btn-danger.btn-sm + .btn-sm { margin-left: 12px; }
+}
+
+/* Seneste serveropdatering (./opdater-server.sh) */
+.sh-opdatering { margin-top: 12px; }
+.sh-opdatering-maerke { display: inline-block; margin: 0 0 0 8px; }
+.sh-opdatering-linje { margin: 10px 0 0; }
+.sh-opdatering-tekst {
+    margin: 10px 0 0;
+    padding: 10px 12px;
+    max-height: 420px;
+    overflow: auto;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 0.8em;
+    line-height: 1.45;
+    white-space: pre;
+    background: rgba(0, 0, 0, 0.25);
+    border-radius: 6px;
+}

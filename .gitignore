@@ -16,6 +16,7 @@ npm-debug.log*
 # Environment variables
 .env
 .env.local
+.env.ensure.*
 
 # Uploads directory (user-generated content)
 backend/uploads/
@@ -36,3 +37,6 @@ planner/tests/kontrakt/_ud/
 
 # Badminton TV USB-build
 kiosk/ud/
+
+# Den deployede version (deploy.sh skriver den, backenden læser den — nr. 110)
+deploy-info/

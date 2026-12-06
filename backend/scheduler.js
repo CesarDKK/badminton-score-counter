@@ -9,7 +9,13 @@ async function resetDatabase(dbLabel) {
     const updateResult = await query('UPDATE courts SET is_active = FALSE');
     // badmintonplanner-runden hører til aftenen — væk ved midnat (tildelinger følger med via FK)
     try { await query('DELETE FROM planner_rounds'); } catch (e) { /* før migration 027 */ }
-    console.log(`  ✅ ${dbLabel}: cleared ${deleteResult.affectedRows} game states, set ${updateResult.affectedRows} courts inactive`);
+    // QR- og ur-sessionerne hører til dagen (nr. 16): før kunne gårsdagens
+    // QR-link åbnes fra telefonens historik, når ingen havde ryddet banen.
+    // TV'erne henter selv en ny QR-kode (i baggrunden, hvert 5. minut).
+    const qr = await query("DELETE FROM device_tokens WHERE token_type = 'match_session'");
+    // Frigivne kampe (migration 051) gemmes højst til midnat
+    try { await query('DELETE FROM frigivne_kampe'); } catch (e) { /* før migration 051 */ }
+    console.log(`  ✅ ${dbLabel}: cleared ${deleteResult.affectedRows} game states, set ${updateResult.affectedRows} courts inactive, removed ${qr.affectedRows} QR sessions`);
 }
 
 /**
@@ -98,7 +104,11 @@ function startExpirationCheck() {
     console.log('⏰ Scheduled hourly sponsor expiration check at minute 0 (Europe/Copenhagen timezone)');
 }
 
-const INACTIVITY_MINUTES = 10;
+// 20 minutter (før 10, pakke P): en tablet med net giver livstegn hvert 10.
+// sekund og frigives aldrig her — det er tabletten uden net, uret under
+// opvarmning og en lang skadespause med QR-telefonen, der rammes, og de skal
+// ikke miste banen efter 10 minutter. Kampen gemmes desuden først (frigivne_kampe).
+const INACTIVITY_MINUTES = 20;
 
 // Har banen en badmintonplanner-kamp? (tabellen findes først efter migration 027)
 async function harPlannerKamp(courtNumber) {
@@ -146,8 +156,28 @@ async function releaseInactiveCourts(dbLabel) {
 
     if (!staleCourts.length) return;
 
+    let frigivet = 0;
     for (const court of staleCourts) {
-        await query('DELETE FROM game_states WHERE court_id = ?', [court.id]);
+        // Ikke uden spor (rest af nr. 4): rækken gemmes i frigivne_kampe, før den
+        // slettes, så tabletten kan tilbyde "Fortsæt kampen?". Kan den ikke
+        // gemmes, bliver banen stående (midnats-nulstillingen tager den).
+        const raekke = await queryOne('SELECT * FROM game_states WHERE court_id = ?', [court.id]);
+        if (!raekke) continue;
+        try {
+            await query(
+                `INSERT INTO frigivne_kampe (court_id, data) VALUES (?, ?)
+                 ON DUPLICATE KEY UPDATE data = VALUES(data), frigivet_at = CURRENT_TIMESTAMP`,
+                [court.id, JSON.stringify(raekke)]
+            );
+        } catch (e) {
+            console.error(`  ❌ ${dbLabel}: bane ${court.court_number} blev ikke frigivet — kampen kunne ikke gemmes:`, e.message);
+            continue;
+        }
+        // Kun den version, der blev gemt: kom et point ind imellem, står banen
+        const slettet = await query('DELETE FROM game_states WHERE court_id = ? AND version = ?',
+            [court.id, raekke.version || 0]);
+        if (!slettet || !slettet.affectedRows) continue;
+        frigivet++;
         await query('UPDATE courts SET is_active = FALSE, is_doubles = FALSE WHERE id = ?', [court.id]);
         await query(
             `DELETE FROM device_tokens WHERE token_type = 'match_session' AND court_number = ?`,
@@ -157,7 +187,7 @@ async function releaseInactiveCourts(dbLabel) {
         publishGameStateChange({ clubDbName: currentTenant() }, court.court_number, 'reset');
     }
 
-    console.log(`  ♻️  ${dbLabel}: frigivet ${staleCourts.length} inaktiv(e) bane(r) efter ${INACTIVITY_MINUTES} min uden aktivitet`);
+    if (frigivet) console.log(`  ♻️  ${dbLabel}: frigivet ${frigivet} inaktiv(e) bane(r) efter ${INACTIVITY_MINUTES} min uden aktivitet (kampen er gemt)`);
 }
 
 function startInactivityCheck() {
@@ -190,7 +220,7 @@ function startInactivityCheck() {
 }
 
 /**
- * Serverbaseret auto-opdatering fra Tournament Software hvert 4. minut.
+ * Serverbaseret auto-opdatering fra Tournament Software hvert 2. minut (rytmen pr. turnering: se autoPlan i routes/tournaments.js).
  * Kører kun for turneringer hvor admin har slået auto_sync til — og kører
  * uafhængigt af om admin-siden/browseren er åben.
  */
@@ -198,7 +228,7 @@ function startTournamentAutoSync() {
     // Lazy require — undgår require-cyklus ved opstart
     const { runTournamentAutoSync } = require('./routes/tournaments');
 
-    cron.schedule('*/4 * * * *', async () => {
+    cron.schedule('*/2 * * * *', async () => {
         // 1. Standard/direkte database
         try {
             await runTournamentAutoSync('direct');
@@ -223,7 +253,7 @@ function startTournamentAutoSync() {
         timezone: 'Europe/Copenhagen'
     });
 
-    console.log('⏰ Scheduled tournament auto-sync every 4 minutes (TS-turneringer med auto_sync slået til)');
+    console.log('⏰ Scheduled tournament auto-sync every 2 minutes (TS-turneringer med auto_sync slået til)');
 }
 
 /**
@@ -406,51 +436,110 @@ const PLANNER_RESULTAT_DAGE = 90;
  * ingen klub. Resultatet (tidspunkt eller fejl) står på klubben i master-DB'en
  * og vises på super-admin.
  */
-async function ugentligBackup() {
+// Klubbernes backups tages én ad gangen — den ugentlige og indhentningen ved
+// opstarten (nr. 57) står i samme kø, så to aldrig kører samtidig
+let backupKoe = Promise.resolve();
+function enBackupAdGangen(fn) {
+    const p = backupKoe.then(fn, fn);
+    backupKoe = p.catch(() => {});
+    return p;
+}
+
+const AKTIVE_KLUBBER_SQL = 'SELECT id, name, subdomain, db_name, created_at FROM clubs WHERE is_active = 1';
+
+// Tag én klubs ugentlige backup og skriv udfaldet på klubben. true: lykkedes.
+async function ugentligBackupAfKlub(club) {
     const db = require('./config/database');
     const masterDb = require('./config/masterDatabase');
     const { tagBackup } = require('./config/autoBackup');
+    try {
+        const fil = await runWithTenant(club.db_name, async () => {
+            const conn = await db.pool.getConnection();
+            try { return await tagBackup(conn, club, 'auto'); } finally { conn.release(); }
+        });
+        await masterDb.query(
+            'UPDATE clubs SET last_auto_backup_at = NOW(), last_auto_backup_error = NULL, updated_at = updated_at WHERE id = ?',
+            [club.id]
+        );
+        console.log(`  ✅ ${club.db_name}: ${fil}`);
+        return true;
+    } catch (err) {
+        console.error(`  ❌ Backup af ${club.db_name} fejlede:`, err.message);
+        try {
+            await masterDb.query(
+                'UPDATE clubs SET last_auto_backup_error = ?, updated_at = updated_at WHERE id = ?',
+                [String(err.message || err).slice(0, 500), club.id]
+            );
+        } catch { /* master-DB'en kunne heller ikke nås */ }
+        return false;
+    }
+}
 
+async function ugentligBackup() {
+    return enBackupAdGangen(async () => {
+        const masterDb = require('./config/masterDatabase');
+        let clubs;
+        try {
+            clubs = await masterDb.query(AKTIVE_KLUBBER_SQL);
+        } catch (err) {
+            console.error('❌ Automatisk backup: klublisten kunne ikke hentes:', err.message);
+            return;
+        }
+        console.log(`💾 Automatisk backup af ${clubs.length} klubber...`);
+        let ok = 0;
+        for (const club of clubs) {
+            if (await ugentligBackupAfKlub(club)) ok++;
+        }
+        console.log(`💾 Automatisk backup færdig: ${ok} af ${clubs.length} klubber`);
+    });
+}
+
+/**
+ * Indhent den ugentlige backup (nr. 57): var serveren nede mandag kl. 02.00 (en
+ * deploy, en genstart), sprang cron'en den over, og klubben stod en uge mere
+ * uden. Ved opstarten tages den for hver aktiv klub, der mangler en fra den
+ * seneste mandag — én klub ad gangen med en pause imellem, så opstarten og
+ * klubberne, der er i gang, ikke mærker det. Køen deles med den ugentlige.
+ */
+async function indhentUgentligBackup({ nu = () => new Date(), pauseMs = INDHENT_PAUSE_MS } = {}) {
+    const masterDb = require('./config/masterDatabase');
+    const autoBackup = require('./config/autoBackup');
+    const mangler = (club) => {
+        try { return autoBackup.manglerUgentlig(club, nu()); } catch { return false; }
+    };
     let clubs;
     try {
-        clubs = await masterDb.query('SELECT id, name, subdomain, db_name FROM clubs WHERE is_active = 1');
+        clubs = (await masterDb.query(AKTIVE_KLUBBER_SQL)).filter(mangler);
     } catch (err) {
-        console.error('❌ Automatisk backup: klublisten kunne ikke hentes:', err.message);
-        return;
+        console.error('❌ Indhentning af ugentlig backup: klublisten kunne ikke hentes:', err.message);
+        return 0;
     }
-    console.log(`💾 Automatisk backup af ${clubs.length} klubber...`);
-    let ok = 0;
-    for (const club of clubs) {
-        try {
-            const fil = await runWithTenant(club.db_name, async () => {
-                const conn = await db.pool.getConnection();
-                try { return await tagBackup(conn, club, 'auto'); } finally { conn.release(); }
-            });
-            await masterDb.query(
-                'UPDATE clubs SET last_auto_backup_at = NOW(), last_auto_backup_error = NULL, updated_at = updated_at WHERE id = ?',
-                [club.id]
-            );
-            ok++;
-            console.log(`  ✅ ${club.db_name}: ${fil}`);
-        } catch (err) {
-            console.error(`  ❌ Backup af ${club.db_name} fejlede:`, err.message);
-            try {
-                await masterDb.query(
-                    'UPDATE clubs SET last_auto_backup_error = ?, updated_at = updated_at WHERE id = ?',
-                    [String(err.message || err).slice(0, 500), club.id]
-                );
-            } catch { /* master-DB'en kunne heller ikke nås */ }
-        }
+    if (!clubs.length) return 0;
+    console.log(`💾 ${clubs.length} klub(ber) mangler ugens backup (serveren var nede mandag kl. 02.00) — tages nu, én ad gangen`);
+    let taget = 0;
+    for (const [i, club] of clubs.entries()) {
+        if (i > 0 && pauseMs > 0) await new Promise(r => setTimeout(r, pauseMs));
+        // Igen inde i køen: den ugentlige kan være kørt imens
+        await enBackupAdGangen(async () => {
+            if (mangler(club) && await ugentligBackupAfKlub(club)) taget++;
+        });
     }
-    console.log(`💾 Automatisk backup færdig: ${ok} af ${clubs.length} klubber`);
+    console.log(`💾 Indhentning færdig: ${taget} af ${clubs.length} klubber`);
+    return taget;
 }
+
+const INDHENT_EFTER_MS = 2 * 60 * 1000;   // efter opstarten — når migrationer og første forespørgsler er overstået
+const INDHENT_PAUSE_MS = 15 * 1000;       // mellem to klubber
 
 function startUgentligBackup() {
     cron.schedule('0 2 * * 1', ugentligBackup, {
         scheduled: true,
         timezone: 'Europe/Copenhagen'
     });
-    console.log('⏰ Automatisk backup af klubberne hver mandag kl. 02:00 (Europe/Copenhagen)');
+    setTimeout(() => {
+        indhentUgentligBackup().catch(err => console.error('❌ Indhentning af ugentlig backup:', err.message));
+    }, INDHENT_EFTER_MS).unref();
+    console.log('⏰ Automatisk backup af klubberne hver mandag kl. 02:00 (Europe/Copenhagen) — en manglende indhentes 2 min efter opstarten');
 }
 
 /**
@@ -473,10 +562,124 @@ function startSkaermLogOprydning() {
 }
 
 /**
+ * En slettet klubs gemte filer (club-backups/slettet-*, nr. 57) slettes efter
+ * 60 dage (config/slettedeKlubber.js rydGamle) — hver nat kl. 04:45, væk fra
+ * mandagens backup kl. 02:00 og YouTube-jobbet kl. 03:40, og i backup-køen, så
+ * den aldrig kører samtidig med en backup. Ikke ved opstarten: en deploy skal
+ * ikke slette noget.
+ *
+ * Værn: lige før oprydningen hentes db_name på ALLE klubber (aktive og
+ * deaktiverede) fra master-databasen, og en mappe med en klubs navn røres
+ * aldrig. Kan listen ikke hentes, slettes intet den nat.
+ */
+const SLETTET_OPRYDNING_CRON = '45 4 * * *';
+
+async function slettetOprydning({ nu = () => new Date(), log = console } = {}) {
+    return enBackupAdGangen(async () => {
+        let klubMapper;
+        try {
+            const raekker = await require('./config/masterDatabase').query('SELECT db_name FROM clubs');
+            if (!Array.isArray(raekker)) throw new Error('uventet svar fra master-databasen');
+            klubMapper = new Set(raekker.map(r => r.db_name).filter(Boolean));
+        } catch (err) {
+            log.error('❌ Oprydning af slettede klubber: klublisten kunne ikke hentes — intet slettes i nat:', err.message);
+            return { slettet: [], beholdt: [], sprunget: [], fejl: [], afvist: 'klublisten kunne ikke hentes' };
+        }
+        return require('./config/slettedeKlubber').rydGamle({ nu: nu(), log, klubMapper });
+    });
+}
+
+function startSlettetOprydning() {
+    cron.schedule(SLETTET_OPRYDNING_CRON, async () => {
+        try { await slettetOprydning(); }
+        catch (err) { console.error('❌ Oprydning af slettede klubbers filer fejlede:', err.message); }
+    }, {
+        scheduled: true,
+        timezone: 'Europe/Copenhagen'
+    });
+}
+
+/**
  * Tæl fra uret: pausen ved 11 (8) og mellem sæt slutter af sig selv ved 0:00
  * (routes/urTaeller.js afslutUdloebnePauser). Uret kan ikke selv gøre det, når
  * skærmen er slukket. Hvert 2. sekund; uden pauser en lille forespørgsel pr. klub.
  */
+/**
+ * Vagten over YouTube-udsendelserne: YouTube lukker dem ikke selv længere
+ * (et kort udfald skal blive i samme video), så serveren afslutter en
+ * udsendelse, hvis PC'en har været tavs i 10 minutter, eller banen ikke skal
+ * sende mere (se routes/livestream.js ytVagt). Hvert minut; uden åbne
+ * udsendelser én lille forespørgsel pr. klub.
+ */
+function startYoutubeVagt() {
+    const { ytVagt } = require('./routes/livestream');
+    let koerer = false;
+    cron.schedule('* * * * *', async () => {
+        if (koerer) return;
+        koerer = true;
+        try {
+            // 1. Standard/direkte database
+            try {
+                await ytVagt();
+            } catch (err) {
+                console.error('❌ Vagten over YouTube-udsendelser (default):', err.message);
+            }
+            // 2. Alle aktive klub-databaser (multi-tenant)
+            try {
+                const masterDb = require('./config/masterDatabase');
+                const clubs = await masterDb.query('SELECT db_name FROM clubs WHERE is_active = 1');
+                for (const club of clubs) {
+                    try {
+                        await runWithTenant(club.db_name, () => ytVagt());
+                    } catch (err) {
+                        console.error(`❌ Vagten over YouTube-udsendelser for ${club.db_name}:`, err.message);
+                    }
+                }
+            } catch (err) { /* master DB ikke tilgængelig i direkte mode */ }
+        } finally {
+            koerer = false;
+        }
+    }, {
+        scheduled: true,
+        timezone: 'Europe/Copenhagen'
+    });
+    console.log('⏰ Scheduled vagten over YouTube-udsendelser hvert minut (afslutter efter 10 min uden PC)');
+}
+
+/**
+ * Nr. 12C: appens YouTube-udsendelser bliver "kun med linket", når de er over
+ * 60 dage gamle og stadig offentlige (routes/livestream.js ytSynlighedJob).
+ * Hver nat kl. 03:40 dansk tid — sidst i Googles kvote-døgn, der nulstilles
+ * kl. 9 (midnat Pacific), så jobbet bruger af det, dagens udsendelser ikke brugte.
+ */
+async function youtubeSynlighed() {
+    const { ytSynlighedJob } = require('./routes/livestream');
+    try {
+        await ytSynlighedJob();
+    } catch (err) {
+        console.error('❌ YouTube "kun med linket" (default):', err.message);
+    }
+    try {
+        const masterDb = require('./config/masterDatabase');
+        const clubs = await masterDb.query('SELECT db_name FROM clubs WHERE is_active = 1');
+        for (const club of clubs) {
+            try {
+                await runWithTenant(club.db_name, () => ytSynlighedJob());
+            } catch (err) {
+                console.error(`❌ YouTube "kun med linket" for ${club.db_name}:`, err.message);
+            }
+        }
+    } catch (err) { /* master DB ikke tilgængelig i direkte mode */ }
+}
+
+function startYoutubeSynlighed() {
+    cron.schedule('40 3 * * *', youtubeSynlighed, {
+        scheduled: true,
+        timezone: 'Europe/Copenhagen'
+    });
+    console.log('⏰ Scheduled YouTube "kun med linket" efter 60 dage hver nat kl. 03:40');
+}
+
 function startUrPauser() {
     const { afslutUdloebnePauser } = require('./routes/urTaeller');
     let koerer = false;
@@ -512,4 +715,4 @@ function startUrPauser() {
     console.log('⏰ Scheduled urets pauser hvert 2. sekund (slutter ved 0:00, når uret tæller)');
 }
 
-module.exports = { releaseInactiveCourts, startMidnightReset, startExpirationCheck, startInactivityCheck, startTournamentAutoSync, startHoldkampWatch, startHoldkampAutoAfslut, startPlannerVindueLuk, startUgentligBackup, ugentligBackup, startSkaermLogOprydning, startUrPauser };
+module.exports = { resetDatabase, releaseInactiveCourts, startMidnightReset, startExpirationCheck, startInactivityCheck, startTournamentAutoSync, startHoldkampWatch, startHoldkampAutoAfslut, startPlannerVindueLuk, startUgentligBackup, ugentligBackup, indhentUgentligBackup, startSkaermLogOprydning, startSlettetOprydning, slettetOprydning, SLETTET_OPRYDNING_CRON, startUrPauser, startYoutubeVagt, startYoutubeSynlighed, youtubeSynlighed };

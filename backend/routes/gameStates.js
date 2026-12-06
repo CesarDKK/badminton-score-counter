@@ -4,18 +4,25 @@ const { query, queryOne } = require('../config/database');
 const { synligBane } = require('../config/baner');
 const { authMiddleware, requireWriteAuthInClubMode } = require('../middleware/auth');
 const { kunEgenBane, erQrSession } = require('../middleware/qrSession');
-const { officielKampPaaBane } = require('../config/baneTildeling');
+const { turneringPaaBane } = require('../config/baneTildeling');
 const { invalidateCourtTokens, nyUrKode } = require('./matchSessionTokens');
 const { publishGameStateChange, subscribeGameStateChanges } = require('../events/gameStateEvents');
+const { optagSse } = require('../events/sseLoft');
+// Nedlukningen (nr. 54) lukker de åbne strømme aktivt og afviser nye
+const nedlukning = require('../config/nedlukning');
 // badmintonplanner.dk: rundenavn/næste runde/udskiftere/note pr. bane (fase 2-visning)
 const { hentPlannerVisning, plannerForBane, gemPlannerResultat, kampIGang } = require('./plannerIntegration');
 const { validerIndtastning, vundneSaet } = require('../config/kampResultat');
 const { varighedTekst } = require('../config/matchTiming');
 const { gemSidsteAfsluttedeKamp } = require('../config/banerydning');
+const { glemFrigivetKamp } = require('../config/frigivneKampe');
+const { saetNaesteKampPaa } = require('../config/turneringKoe');
 // Kun én tæller ad gangen pr. bane (se taeller/ejerskab.js og migration 031)
 const ejerskab = require('../taeller/ejerskab');
+// Klubbens tablets' batteri til admin (kun faste bane-adgangslinks, se taeller/batteri.js)
+const batteri = require('../taeller/batteri');
 // Afgjorte holdkamp-/turneringskampe meldes ind af serveren
-const { meldAfgjortKamp } = require('../taeller/resultatMelding');
+const { meldAfgjortKamp, genaabnAfgjortKamp } = require('../taeller/resultatMelding');
 // TV'ets LIVE-mærke: sender banens TV-PC kameraet lige nu?
 const { senderBane } = require('../screens/livestream');
 
@@ -30,19 +37,32 @@ function parseSetScores(raw) {
     return raw;
 }
 
-// Sekunder tilbage af pausen. Tabletten tæller selv ned og gemmer sekundtallet
-// hvert 10. sekund. Tæller uret kampen (serveren regner for det, routes/
-// urTaeller.js), gemmes kun pausens start — stemplet med serverens ur — så her
-// regnes resten ud. Ellers stod pausen på 60 hele vejen, og TV'et, der tæller
-// selv og starter forfra, når serveren viser over 30 sek. mere end det selv,
-// begyndte forfra ved ca. 20 sek. tilbage
+// Sekunder tilbage af pausen, regnet ud fra pausens start. Starten stemples
+// altid med serverens ur (pauseStartetVed), uanset hvem der tæller — før gjorde
+// den kun det for uret, mens tabletten stemplede med sit eget ur og kun gemte
+// sekundtallet hvert 10. sekund. Skiftede tællingen mellem ur og tablet midt i
+// en pause, regnede den ene videre på den andens ur, eller pausen stod stille
+// på det sidst gemte sekundtal (nr. 30). Uden start: det gemte sekundtal.
+// (Før stod pausen på 60 hele vejen for uret, og TV'et, der tæller selv og
+// starter forfra, når serveren viser over 30 sek. mere, begyndte forfra.)
 function pauseSekunderTilbage(row, nu = Date.now()) {
     const gemt = row.rest_break_seconds_left || 0;
-    const urTaeller = row.tryk_taeller && row.tryk_taeller === row.taeller_id;
-    if (!row.rest_break_active || !urTaeller || row.rest_break_started_at == null) return gemt;
+    if (!row.rest_break_active || row.rest_break_started_at == null) return gemt;
     const slut = Number(row.rest_break_started_at) + (row.rest_break_duration || 60) * 1000;
     if (!Number.isFinite(slut)) return gemt;
     return Math.max(0, Math.min(row.rest_break_duration || 60, Math.ceil((slut - nu) / 1000)));
+}
+
+// Hvornår begyndte pausen (serverens ur, ms)? En ny pause — eller en pause med
+// en anden titel eller længde (tabletten genoptager efter genindlæsning med det,
+// der er tilbage) — stemples nu; en pause, der kører videre, beholder sin start.
+// Klientens restBreakStartedAt bruges ikke: tablettens ur kan gå forkert (nr. 30)
+function pauseStartetVed(existing, { restBreakActive, restBreakTitle, restBreakDuration }, nu = Date.now()) {
+    if (!restBreakActive) return existing ? existing.rest_break_started_at : null;
+    const koerer = existing && existing.rest_break_active && existing.rest_break_started_at != null &&
+        (existing.rest_break_title || '') === (restBreakTitle || '') &&
+        (existing.rest_break_duration || 60) === (restBreakDuration || 60);
+    return koerer ? Number(existing.rest_break_started_at) : nu;
 }
 
 // Formaterer en game_states-raekke til API-formatet — bruges af GET, 409-konflikt-
@@ -72,6 +92,10 @@ function formatStateRow(row, court) {
         restBreakStartedAt: row.rest_break_started_at == null ? null : Number(row.rest_break_started_at),
         restBreakDuration: row.rest_break_duration || 60,
         sidesManuallySwitched: !!row.sides_manually_switched,
+        // Migration 046 (nr. 28): sidernes orientering uafhængigt af navnene
+        sidesSwapped: !!row.sides_swapped,
+        // Golden set (ét sæt) — gemmes, så det overlever en genindlæsning (nr. 30)
+        setsToWin: row.sets_to_win === 1 ? 1 : 2,
         setScoresHistory: parseSetScores(row.set_scores_history),
         matchStartTime: row.match_start_time,
         matchEndTime: row.match_end_time,
@@ -139,6 +163,33 @@ async function saetTaeller(req, courtPk, row, id, hint, { bumpVersion = false } 
 }
 
 // Henter og auto-udløber snapshot for en bane. Returnerer null hvis intet/udløbet.
+// En kamp, scheduleren har frigivet efter inaktivitet (migration 051, rest af
+// nr. 4) — vises kun på en tom bane, så en tablet, der kommer tilbage med
+// kampen i gang, kan spørge "Fortsæt kampen?". Kun det, tabletten skal bruge
+// til at genkende kampen og vise den.
+async function hentFrigivetKamp(court) {
+    try {
+        const r = await queryOne(
+            `SELECT data, frigivet_at FROM frigivne_kampe
+              WHERE court_id = ? AND frigivet_at > NOW() - INTERVAL 24 HOUR`,
+            [court.id]
+        );
+        if (!r) return null;
+        const raekke = typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
+        const s = formatStateRow(raekke, court);
+        return {
+            frigivetAt: r.frigivet_at,
+            player1: s.player1,
+            player2: s.player2,
+            setScoresHistory: s.setScoresHistory,
+            matchStartTime: s.matchStartTime,
+            taeller: s.taeller ? { kort: s.taeller.kort } : null
+        };
+    } catch (e) {
+        return null;   // før migration 051, eller en ulæselig række: banen er bare tom
+    }
+}
+
 async function fetchFinishedSnapshot(courtPk) {
     const snap = await queryOne(
         `SELECT player1_name, player1_name2, player2_name, player2_name2,
@@ -282,6 +333,14 @@ router.get('/batch/all', async (req, res, next) => {
 router.get('/events/stream', (req, res) => {
     const courtFilter = req.query.court ? parseInt(req.query.court, 10) : null;
 
+    // Backenden lukker ned (deploy): klienten poller imens og forbinder igen
+    // til den nye container
+    if (nedlukning.erLukkende()) return res.status(503).json({ error: 'Serveren genstarter' });
+
+    // Loft pr. adresse og pr. klub (nr. 93, events/sseLoft.js)
+    const plads = optagSse(req);
+    if (plads.afvist) return res.status(429).json({ error: plads.afvist });
+
     res.set({
         'Content-Type': 'text/event-stream',
         'Cache-Control': 'no-cache, no-transform',
@@ -295,6 +354,7 @@ router.get('/events/stream', (req, res) => {
     // res.flush findes naar compression-middleware er aktiv — uden flush
     // holder den paa dataene og eventet kommer aldrig ud
     const send = (payload) => {
+        if (res.writableEnded) return;   // lukket af nedlukningen — ingen write after end
         res.write(payload);
         if (typeof res.flush === 'function') res.flush();
     };
@@ -315,10 +375,13 @@ router.get('/events/stream', (req, res) => {
     // forbindelsen stadig lever. Et navngivet event rammer ikke onmessage, saa
     // eksisterende poke-haandtering er uaendret.
     const heartbeat = setInterval(() => send('event: ping\ndata: {}\n\n'), 25000);
+    const glem = nedlukning.huskStroem(res);
 
     req.on('close', () => {
         clearInterval(heartbeat);
         unsubscribe();
+        plads.slip();
+        glem();
     });
 });
 
@@ -348,7 +411,9 @@ router.get('/:courtId', async (req, res, next) => {
         if (!gameState) {
             // Return default state if no game state exists, men evt. med snapshot
             const lastFinishedMatch = await fetchFinishedSnapshot(court.id);
+            const frigivetKamp = await hentFrigivetKamp(court);
             return res.json({
+                ...(frigivetKamp ? { frigivetKamp } : {}),
                 player1: { name: 'Spiller 1', name2: 'Makker 1', score: 0, games: 0 },
                 player2: { name: 'Spiller 2', name2: 'Makker 2', score: 0, games: 0 },
                 timerSeconds: 0,
@@ -420,7 +485,13 @@ router.get('/:courtId', async (req, res, next) => {
 // tjekker tæller og version, stempler start/slut, giver TV'erne besked).
 // Bruges af PUT herunder og af urets tryk (routes/urTaeller.js), så alle
 // enheder gemmer på præcis samme måde. Returnerer { status, json }.
-async function gemTilstand(req, courtId, body, { skipAutoActive = false } = {}) {
+// tryk (kun uret, routes/urTaeller.js): { taeller, nr, historik } skrives i
+// SAMME UPDATE/INSERT som stillingen (nr. 30). Før skrev uret løbenummeret
+// bagefter: et gentaget tryk (svaret gik tabt, uret sendte igen), der kom ind
+// imellem, fik 409, læste rækken igen med den nye version men det gamle
+// løbenummer — og talte pointet en gang til. historik: fortryd-historikken
+// (null = ingen), gemt mod den version, skrivningen giver.
+async function gemTilstand(req, courtId, body, { skipAutoActive = false, tryk = null } = {}) {
     const has = (key) => Object.prototype.hasOwnProperty.call(body, key);
 
     // Verify court exists by court_number
@@ -500,10 +571,8 @@ async function gemTilstand(req, courtId, body, { skipAutoActive = false } = {}) 
     const restBreakSecondsLeft = has('restBreakSecondsLeft') ? (body.restBreakSecondsLeft || 0) : (existing ? existing.rest_break_seconds_left : 0);
     const restBreakTitle = has('restBreakTitle') ? (body.restBreakTitle || '') : (existing ? (existing.rest_break_title || '') : '');
     const restBreakTaken = has('restBreakTaken') ? !!body.restBreakTaken : (existing ? !!existing.rest_break_taken : false);
-    const restBreakStartedAt = has('restBreakStartedAt')
-        ? (body.restBreakStartedAt != null && Number.isFinite(Number(body.restBreakStartedAt)) ? Math.round(Number(body.restBreakStartedAt)) : null)
-        : (existing ? existing.rest_break_started_at : null);
     const restBreakDuration = has('restBreakDuration') ? (Number(body.restBreakDuration) || 60) : (existing ? (existing.rest_break_duration || 60) : 60);
+    const restBreakStartedAt = pauseStartetVed(existing, { restBreakActive, restBreakTitle, restBreakDuration });
     const sidesManuallySwitched = has('sidesManuallySwitched') ? !!body.sidesManuallySwitched : (existing ? !!existing.sides_manually_switched : false);
     const matchCompleted = has('matchCompleted') ? (body.matchCompleted || false) : (existing ? !!existing.match_completed : false);
     const servingPlayer = has('servingPlayer') ? (body.servingPlayer || null) : (existing ? existing.serving_player : null);
@@ -553,6 +622,13 @@ async function gemTilstand(req, courtId, body, { skipAutoActive = false } = {}) 
 
     // Check if this is a reset (no activity at all)
     const isReset = !hasActivity;
+    // En ny kamp begynder altid med siderne, som de står (reglernes nyKamp);
+    // en ældre tablet, der ikke kender feltet, må ikke tage det med videre
+    const sidesSwapped = has('sidesSwapped') ? !!body.sidesSwapped
+        : (isReset ? false : (existing ? !!existing.sides_swapped : false));
+    // Golden set: 1, ellers 2. Samme regel for en ældre tablet ved ny kamp
+    const setsToWin = has('setsToWin') ? (Number(body.setsToWin) === 1 ? 1 : 2)
+        : (isReset ? 2 : (existing && existing.sets_to_win === 1 ? 1 : 2));
 
     // Kampen er slut: en side har vundet 2 sæt. En kamp der meldes afsluttet
     // på anden vis (golden set = ét sæt, slutter 1–0) får sluttid længere nede.
@@ -574,6 +650,14 @@ async function gemTilstand(req, courtId, body, { skipAutoActive = false } = {}) 
         await query('DELETE FROM last_finished_matches WHERE court_id = ?', [court.id]);
     }
 
+    // Urets løbenummer i samme skrivning (se tryk ovenfor)
+    const nyVersion = (existing ? (existing.version || 0) : 0) + 1;
+    const trykHistorik = tryk && tryk.historik ? JSON.stringify({ version: nyVersion, historik: tryk.historik }) : null;
+    const trykSet = tryk ? ', tryk_taeller = ?, tryk_nr = ?, tryk_at = NOW(), fortryd_historik = ?' : '';
+    const trykKolonner = tryk ? ', tryk_taeller, tryk_nr, tryk_at, fortryd_historik' : '';
+    const trykVaerdier = tryk ? ', ?, ?, NOW(), ?' : '';
+    const trykParams = tryk ? [tryk.taeller, tryk.nr, trykHistorik] : [];
+
     // ---- Skriv rækken ----
     // match_start_time/match_end_time har betinget logik — udtrykkene bygges
     // som SQL-fragmenter så NOW() evalueres i databasen præcis som før
@@ -582,7 +666,7 @@ async function gemTilstand(req, courtId, body, { skipAutoActive = false } = {}) 
         player2.name, player2.name2, player2.score, player2.games,
         timerSeconds, decidingGameSwitched,
         restBreakActive, restBreakSecondsLeft, restBreakTitle,
-        restBreakTaken, restBreakStartedAt, restBreakDuration, sidesManuallySwitched,
+        restBreakTaken, restBreakStartedAt, restBreakDuration, sidesManuallySwitched, sidesSwapped, setsToWin,
         setScoresHistoryJson, matchCompleted,
         servingPlayer, initialServer, servingTeam, servingPlayerOnTeam,
         team1RightCourt, team2RightCourt, betweenSets
@@ -628,15 +712,15 @@ async function gemTilstand(req, courtId, body, { skipAutoActive = false } = {}) 
                 player2_name = ?, player2_name2 = ?, player2_score = ?, player2_games = ?,
                 timer_seconds = ?, deciding_game_switched = ?,
                 rest_break_active = ?, rest_break_seconds_left = ?, rest_break_title = ?,
-                rest_break_taken = ?, rest_break_started_at = ?, rest_break_duration = ?, sides_manually_switched = ?,
+                rest_break_taken = ?, rest_break_started_at = ?, rest_break_duration = ?, sides_manually_switched = ?, sides_swapped = ?, sets_to_win = ?,
                 set_scores_history = ?, match_completed = ?,
                 serving_player = ?, initial_server = ?, serving_team = ?, serving_player_on_team = ?,
                 team1_right_court = ?, team2_right_court = ?, between_sets = ?,
                 match_start_time = ${startExpr},
                 match_end_time = ${endExpr},
-                version = version + 1
+                version = version + 1${trykSet}
              WHERE court_id = ?${casClause}`,
-            [...columnValues, ...startParams, court.id, ...casParams]
+            [...columnValues, ...startParams, ...trykParams, court.id, ...casParams]
         );
 
         if (result.affectedRows === 0) {
@@ -656,13 +740,13 @@ async function gemTilstand(req, courtId, body, { skipAutoActive = false } = {}) 
                     player2_name, player2_name2, player2_score, player2_games,
                     timer_seconds, deciding_game_switched,
                     rest_break_active, rest_break_seconds_left, rest_break_title,
-                    rest_break_taken, rest_break_started_at, rest_break_duration, sides_manually_switched,
+                    rest_break_taken, rest_break_started_at, rest_break_duration, sides_manually_switched, sides_swapped, sets_to_win,
                     set_scores_history, match_completed,
                     serving_player, initial_server, serving_team, serving_player_on_team,
                     team1_right_court, team2_right_court, between_sets,
-                    match_start_time, match_end_time, version
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${startExprInsert}, NULL, 1)`,
-                [court.id, ...columnValues, ...startParamsInsert]
+                    match_start_time, match_end_time, version${trykKolonner}
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${startExprInsert}, NULL, 1${trykVaerdier})`,
+                [court.id, ...columnValues, ...startParamsInsert, ...trykParams]
             );
         } catch (error) {
             if (error && error.code === 'ER_DUP_ENTRY') {
@@ -672,6 +756,9 @@ async function gemTilstand(req, courtId, body, { skipAutoActive = false } = {}) 
             }
             throw error;
         }
+        // Banen har en ny række (ny kamp, "Fortsæt kampen", en tildeling): en
+        // tidligere frigivet kamp må ikke tilbydes igen (rest af nr. 4)
+        await glemFrigivetKamp(court.id);
     }
 
     // Et indtastet resultat hører kun til en afsluttet kamp — fortrydes den,
@@ -704,10 +791,17 @@ async function gemTilstand(req, courtId, body, { skipAutoActive = false } = {}) 
         // Holdkamp/turnering: kampen er netop afgjort — serveren melder selv
         // resultatet ind til delkampen/turneringskampen på banen, så det ikke
         // afhænger af, at tablettens eget kald når frem (taeller/resultatMelding.js)
-        // Aldrig fra en QR-session: holdkamp- og turneringsresultater er officielle (nr. 82)
-        if (matchCompleted && frisk && !erQrSession(req.user)) {
-            try { await meldAfgjortKamp(req, courtId, frisk); }
+        // Fra en QR-session kun en holdkamps delkamp — aldrig en turneringskamp (nr. 82)
+        if (matchCompleted && frisk) {
+            try { await meldAfgjortKamp(req, courtId, frisk, { kunHoldkamp: erQrSession(req.user) }); }
             catch (e) { console.error('Indmelding af kampresultat fejlede:', e.message); }
+        }
+        // Matchbolden er fortrudt (samme kamp spiller videre): kampen, der lige
+        // blev meldt ind fra banen, står i gang igen (tablettens "Fortryd sidste
+        // point" i 7 sekunder efter kampslut)
+        if (!matchCompleted && varAfsluttet && !isReset) {
+            try { await genaabnAfgjortKamp(req, courtId, existing, { kunHoldkamp: erQrSession(req.user) }); }
+            catch (e) { console.error('Genåbning af kampen fejlede:', e.message); }
         }
     }
 
@@ -763,15 +857,16 @@ async function gemTilstand(req, courtId, body, { skipAutoActive = false } = {}) 
     return { status: 200, json: { success: true, version: updatedRow ? updatedRow.version : 1 } };
 }
 
-// En QR-session må ikke tælle eller rydde en bane, der spiller en holdkamp-
-// eller turneringskamp (nr. 82). Tildelingen ugyldiggør banens QR-session,
-// og et TV udsteder ikke en ny, så længe kampen står på banen — dette er
-// sikkerhedsnettet, hvis en session alligevel findes.
+// En QR-session må ikke tælle eller rydde en bane, der spiller en
+// turneringskamp (nr. 82). Tildelingen ugyldiggør banens QR-session, og et TV
+// udsteder ikke en ny, så længe kampen står på banen — dette er
+// sikkerhedsnettet, hvis en session alligevel findes. En holdkamps delkamp må
+// telefonen gerne tælle (Jesper, 2026-11-13).
 async function qrIkkeOfficielBane(req, res, next) {
     try {
         if (!erQrSession(req.user)) return next();
-        if (await officielKampPaaBane(parseInt(req.params.courtId, 10))) {
-            return res.status(403).json({ error: 'QR-tælleren kan ikke bruges, mens banen spiller en holdkamp eller turneringskamp' });
+        if (await turneringPaaBane(parseInt(req.params.courtId, 10))) {
+            return res.status(403).json({ error: 'QR-tælleren kan ikke bruges, mens banen spiller en turneringskamp' });
         }
         next();
     } catch (error) {
@@ -791,8 +886,10 @@ router.put('/:courtId', requireWriteAuthInClubMode, kunEgenBane('courtId'), qrIk
 });
 
 // POST /api/game-states/:courtId/taeller - livstegn fra tælleren, eller "Overtag"
-// Body: { taellerId, taellerNavn, handling: 'ping' | 'overtag' }
+// Body: { taellerId, taellerNavn, handling: 'ping' | 'overtag', batteri?: { niveau, lader } }
 // Svar: { ejer, ledig, taeller: {navn, sekSidenLyd, aktiv} | null, overtagetFraDig }
+// batteri gemmes kun fra klubbens egne tablets (fast adgangslink til en bane) —
+// en privat telefon (QR-koden) eller uret sender det ikke, og det ignoreres.
 router.post('/:courtId/taeller', requireWriteAuthInClubMode, kunEgenBane('courtId'), qrIkkeOfficielBane, async (req, res, next) => {
     try {
         const body = req.body || {};
@@ -801,6 +898,12 @@ router.post('/:courtId/taeller', requireWriteAuthInClubMode, kunEgenBane('courtI
 
         const court = await queryOne(`SELECT id FROM courts WHERE court_number = ? AND ${synligBane()}`, [req.params.courtId]);
         if (!court) return res.status(404).json({ error: 'Bane ikke fundet' });
+
+        if (body.batteri) {
+            batteri.registrer(req.clubDbName || 'direct', req.user, {
+                taellerId: id, bane: req.params.courtId, enhed: body.taellerNavn, batteri: body.batteri
+            });
+        }
 
         const hent = () => queryOne(
             `SELECT taeller_id, taeller_navn, taeller_set_at, forrige_taeller_id, forrige_taeller_navn,
@@ -877,6 +980,9 @@ router.post('/:courtId/result', requireWriteAuthInClubMode, kunEgenBane('courtId
         const v = validerIndtastning(body, court.game_mode);
         if (v.error) return res.status(422).json({ error: v.error, code: 'invalid_result' });
         const { sets, winner, walkover, outcome } = v.resultat;
+        // En rettelse af resultatet flytter ikke sluttiden (match_end_time
+        // COALESCE herunder): før forlængede hver rettelse kampens varighed i
+        // kamphistorikken og statistikken (nr. 30)
 
         const navne = {
             player1Name: gs.player1_name, player1Name2: gs.player1_name2 || null,
@@ -892,7 +998,7 @@ router.post('/:courtId/result', requireWriteAuthInClubMode, kunEgenBane('courtId
                 result_outcome = ?, result_winner = ?,
                 rest_break_active = FALSE, rest_break_seconds_left = 0, between_sets = FALSE,
                 match_start_time = COALESCE(match_start_time, NOW()),
-                match_end_time = NOW(),
+                match_end_time = COALESCE(match_end_time, NOW()),
                 version = version + 1
              WHERE court_id = ? AND version = ?`,
             [g1, g2, JSON.stringify(historik), outcome, winner, court.id, gs.version || 0]
@@ -968,7 +1074,7 @@ router.delete('/:courtId', requireWriteAuthInClubMode, kunEgenBane('courtId'), q
         const { courtId } = req.params;
 
         // Get court by court_number
-        const court = await queryOne(`SELECT id FROM courts WHERE court_number = ? AND ${synligBane()}`, [courtId]);
+        const court = await queryOne(`SELECT id, is_doubles FROM courts WHERE court_number = ? AND ${synligBane()}`, [courtId]);
 
         if (!court) {
             return res.status(404).json({ error: 'Bane ikke fundet' });
@@ -993,19 +1099,24 @@ router.delete('/:courtId', requireWriteAuthInClubMode, kunEgenBane('courtId'), q
             if (finished) await gemSidsteAfsluttedeKamp(court.id, existing);
         }
 
+        // En afgjort kamp, hvis delkamp/turneringskamp stadig står som i gang
+        // (indmeldingen nåede ikke frem), meldes ind nu — ellers satte linjerne
+        // herunder den tilbage til "afventer", og resultatet var væk.
+        // FØR banen nulstilles (nr. 71): nulstillingen sætter is_doubles = FALSE,
+        // og en afgjort double blev så aldrig genkendt som sin double-delkamp
+        // Fra en QR-session kun en holdkamps delkamp (nr. 82)
+        if (existing && existing.match_completed) {
+            try { await meldAfgjortKamp(req, courtId, existing, { erDouble: !!court.is_doubles, kunHoldkamp: erQrSession(req.user) }); }
+            catch (e) { console.error('Indmelding af kampresultat fejlede:', e.message); }
+        }
+
         // Delete game state
         await query('DELETE FROM game_states WHERE court_id = ?', [court.id]);
+        // Banen er ryddet med vilje: en frigivet kamp skal ikke tilbydes igen
+        await glemFrigivetKamp(court.id);
 
         // Set court to inactive and reset doubles mode
         await query('UPDATE courts SET is_active = FALSE, is_doubles = FALSE WHERE id = ?', [court.id]);
-
-        // En afgjort kamp, hvis delkamp/turneringskamp stadig står som i gang
-        // (indmeldingen nåede ikke frem), meldes ind nu — ellers satte linjerne
-        // herunder den tilbage til "afventer", og resultatet var væk
-        if (existing && existing.match_completed && !erQrSession(req.user)) {
-            try { await meldAfgjortKamp(req, courtId, existing); }
-            catch (e) { console.error('Indmelding af kampresultat fejlede:', e.message); }
-        }
 
         // Frigiv aktive tildelinger fra holdkamp/turnering — ellers vil court-sidens
         // næste sync re-binde den samme tildeling og bringe navnene tilbage straks
@@ -1045,6 +1156,13 @@ router.delete('/:courtId', requireWriteAuthInClubMode, kunEgenBane('courtId'), q
 
         publishGameStateChange(req, courtId, 'reset');
 
+        // Kampen var færdig: står der en turneringskamp i kø til banen, kommer den
+        // på nu (tablettens "Start næste kamp", admins "Frigiv banen"). En kamp,
+        // der afbrydes (Nulstil midt i kampen), sætter ikke køen i gang
+        if (existing && existing.match_completed && !erQrSession(req.user)) {
+            await saetNaesteKampPaa(parseInt(courtId, 10), req);
+        }
+
         res.json({ success: true });
     } catch (error) {
         next(error);
@@ -1054,5 +1172,7 @@ router.delete('/:courtId', requireWriteAuthInClubMode, kunEgenBane('courtId'), q
 module.exports = router;
 module.exports.gemTilstand = gemTilstand;
 module.exports.formatStateRow = formatStateRow;
+module.exports.hentFrigivetKamp = hentFrigivetKamp;
 
 module.exports.pauseSekunderTilbage = pauseSekunderTilbage;
+module.exports.pauseStartetVed = pauseStartetVed;

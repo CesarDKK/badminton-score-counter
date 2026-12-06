@@ -57,6 +57,25 @@ for (const [navn, K] of Object.entries(udgaver)) {
         assert.match(K.validerIndtastning({ sets: [[0, 0]], winner: 1 }, '15').error, /mindst ét sæt/);
     });
 
+    test(`${navn}: sæt over grænsen kun med præcis 2 i forspring`, () => {
+        assert.equal(K.saetFaerdigt(15, 14, '15'), false);
+        assert.equal(K.saetFaerdigt(16, 14, '15'), true);
+        assert.equal(K.saetFaerdigt(18, 10, '15'), false);  // sættet sluttede ved 15
+        assert.equal(K.saetFaerdigt(21, 5, '15'), false);
+        assert.equal(K.saetFaerdigt(21, 19, '15'), true);
+        assert.equal(K.saetFaerdigt(25, 10, '21'), false);
+        assert.equal(K.saetFaerdigt(30, 27, '21'), false);
+        assert.equal(K.saetFaerdigt(30, 28, '21'), true);
+    });
+
+    test(`${navn}: afbrudt sidste sæt skal kunne nås`, () => {
+        assert.match(K.validerIndtastning({ sets: [[15, 7], [18, 10]], winner: 1 }, '15').error, /ikke en lovlig score/);
+        assert.match(K.validerIndtastning({ sets: [[17, 14]], winner: 1 }, '15').error, /ikke en lovlig score/);
+        const r = K.validerIndtastning({ sets: [[15, 7], [15, 14]], winner: 1 }, '15');
+        assert.equal(r.resultat.outcome, 'ended_early');
+        assert.equal(K.validerIndtastning({ sets: [[15, 7], [20, 20]], winner: 1 }, '15').resultat.outcome, 'ended_early');
+    });
+
     test(`${navn}: afviser umulige resultater`, () => {
         assert.match(K.validerIndtastning({ sets: [[15, 7]] }, '15').error, /hvem der vandt/);
         assert.match(K.validerIndtastning({ sets: [[13, 4], [15, 7]], winner: 1 }, '15').error, /kun sidste sæt/);
