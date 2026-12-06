@@ -66,7 +66,7 @@ router.post('/heartbeat', requireWriteAuthInClubMode, async (req, res) => {
 router.get('/mit-spejl', requireWriteAuthInClubMode, async (req, res, next) => {
     try {
         const tokenId = req.user && req.user.role === 'device' && req.user.tokenType !== 'match_session' ? req.user.tokenId : null;
-        const navn = String(req.query.navn || '').slice(0, 60);
+        const navn = String(req.query.navn || '');   // renses i skaermSpejl.noegle
         const klientId = /^[a-z0-9-]{6,40}$/i.test(String(req.query.klientId || '')) ? String(req.query.klientId) : '';
         res.json({ spejlvendt: await skaermSpejl.erSpejlvendt(tokenId, navn, klientId) });
     } catch (error) {
@@ -308,9 +308,15 @@ router.post('/pc-fejllog', fejllogAdgang, laesZip, (req, res) => {
 });
 
 // DELETE /api/screens/:klientId — fjern en skærm, der ikke er i brug mere
-router.delete('/:klientId', skaermAdmin, (req, res) => {
+router.delete('/:klientId', skaermAdmin, async (req, res) => {
+    const s = liste(tenantKey(req)).find(x => x.klientId === req.params.klientId);
     if (!fjern(tenantKey(req), req.params.klientId)) {
         return res.status(404).json({ error: 'Skærmen findes ikke (længere)' });
+    }
+    // En fjernet skærm er heller ikke spejlvendt, hvis den kommer igen
+    if (s && s.tokenId) {
+        try { await skaermSpejl.saet(s.tokenId, s.navn, s.klientId, false); }
+        catch (e) { console.error('[skærm] spejlvendt kunne ikke ryddes:', e.message); }
     }
     res.json({ success: true });
 });

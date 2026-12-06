@@ -1,8 +1,9 @@
 // U9-halvbaner på TV'et (docs/u9-halvbaner.md)
 //
 // Er TV'ets bane delt i 3A/3B, viser TV'et begge kampe: 3A til venstre og 3B
-// til højre. Et spejlvendt TV (adgangslinket har "Spejlvendt skærm", &spejl=1)
-// står i modsatte ende af banen og viser 3B til venstre og 3A til højre.
+// til højre. Et spejlvendt TV (admin markerer skærmen under Adgangslinks →
+// Skærme; to TV'er kan dele samme link) står i modsatte ende af banen og
+// viser 3B til venstre og 3A til højre.
 // Spillerne inde i hver kamp bytter IKKE plads (op/ned) — tilskuerne og den,
 // der tæller ved nettet, ser samme rækkefølge på begge skærme. Der står ingen
 // spejlvendt-markering på skærmen.
@@ -166,18 +167,20 @@
         const igang = (p) => midtISaet ? `<div class="set-box igang">${p}</div>` : '';
         const pause = iPause ? '<div class="halv-pause"><div class="halv-pause-titel">PAUSE</div><div class="halv-pause-tal"></div></div>' : '';
         const html = `<div class="scoreboard">${raekke(visning[0], boks(0) + igang(pTop), pTop, serverTop)}${raekke(visning[1], boks(1) + igang(pBund), pBund, serverBund)}${pause}</div>`;
+        // Klasserne først: pausepanelet gør rækkerne smallere, så navnene skal
+        // tilpasses efter den bredde, de rent faktisk får
+        halv.statusEl.className = 'halv-status timer-display';
+        halv.el.classList.toggle('er-faerdig', !!faerdig);
+        halv.el.classList.toggle('i-pause', iPause);
         if (html !== halv.signatur) {
             halv.indholdEl.innerHTML = html;
             halv.signatur = html;
             tilpasNavne(halv.el);
         }
-        halv.statusEl.className = 'halv-status timer-display';
-        halv.el.classList.toggle('er-faerdig', !!faerdig);
-        halv.el.classList.toggle('i-pause', iPause);
         opdaterStatus(halv);
     }
 
-    // "2. SÆT · 14:32", "PAUSE · 0:45" eller "KAMP SLUT"
+    // "2. SÆT · 14:32", "2. SÆT" (i pausen) eller "KAMP SLUT"
     function opdaterStatus(halv) {
         const gs = halv.gs;
         if (!gs || !halv.aktiv) return;
@@ -188,7 +191,7 @@
         } else if (gs.restBreakActive) {
             const tilbage = Math.max(0, (gs.restBreakSecondsLeft || 0) - (Date.now() - halv.hentet) / 1000);
             const saetNr = Math.min(gs.player1.games + gs.player2.games + 1, 3);
-            tekst = `${saetNr}. SÆT · PAUSE`;
+            tekst = `${saetNr}. SÆT`;   // "PAUSE" står i det store panel
             const tal = halv.indholdEl.querySelector('.halv-pause-tal');
             if (tal) {
                 const t = tid(tilbage);
@@ -209,7 +212,7 @@
     function visLedig(halv, gs) {
         halv.statusEl.className = 'halv-status ledig-status';
         halv.statusEl.textContent = 'LEDIG';
-        halv.el.classList.remove('er-faerdig');
+        halv.el.classList.remove('er-faerdig', 'i-pause');
         const navn = H.banenavn(halv.nr, ctx.settings);
         const snap = gs.lastFinishedMatch;
         let sidste = '';
@@ -256,7 +259,7 @@
         rod.querySelectorAll('.player-name').forEach(el => {
             el.style.setProperty('--fit-scale', '1');
             const s = el.clientWidth / el.scrollWidth;
-            if (s < 1) el.style.setProperty('--fit-scale', Math.max(0.5, s * 0.985).toFixed(3));
+            if (s < 1) el.style.setProperty('--fit-scale', Math.max(0.4, s * 0.985).toFixed(3));
         });
     }
 

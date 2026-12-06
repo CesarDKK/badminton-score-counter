@@ -10,7 +10,11 @@
 // (gemt i browseren).
 const { query, queryOne } = require('../config/database');
 
-const noegle = (navn, klientId) => String(navn || klientId || '').slice(0, 60);
+// Renses som skærmens navn i skaermStatus.js (kontroltegn fjernes, trimmes), så
+// livstegnet og /mit-spejl altid finder samme skærm — ellers kunne et navn med
+// et mellemrum eller \r give to forskellige svar, og TV'et genindlæse hele tiden.
+const rens = (v) => String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, '').trim().slice(0, 60);
+const noegle = (navn, klientId) => rens(navn) || rens(klientId);
 
 const mangler = (e) => e && (e.code === 'ER_NO_SUCH_TABLE');   // før migration 062
 

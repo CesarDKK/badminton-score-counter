@@ -96,6 +96,13 @@ test('to TV\'er på samme link: kun den markerede skærm er spejlvendt — og de
     }
 });
 
+test('skærmens navn renses ens i livstegn og /mit-spejl (ellers genindlæser TV\'et i ring)', () => {
+    const { noegle } = require('../../screens/skaermSpejl');
+    assert.equal(noegle(' badminton-tv11\r', 'tv-x'), 'badminton-tv11');
+    assert.equal(noegle('', 'tv-aaaaaaaa'), 'tv-aaaaaaaa');
+    assert.equal(noegle('  ', 'tv-aaaaaaaa'), 'tv-aaaaaaaa');
+});
+
 test('linket styrer ikke længere spejlvendt — TV-adressen får ikke &spejl=1', () => {
     const fs = require('fs');
     const path = require('path');

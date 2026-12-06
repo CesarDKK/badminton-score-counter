@@ -434,6 +434,10 @@ function opdaterHalvbane() {
     const f = Halvbaner.fysiskNr(courtId);
     document.body.classList.toggle('u9-halvbane-a', halv && !erB);
     document.body.classList.toggle('u9-halvbane-b', halv && erB);
+    // Stående visning er bygget til den hele bane — ikke tilgængelig på en halvbane
+    const staaende = document.getElementById('standingToggle');
+    if (staaende) staaende.style.display = halv ? 'none' : '';
+    if (halv && document.documentElement.classList.contains('cv-standing')) setStanding(false);
     const id = document.getElementById('u9AndenHalvdelId');
     if (id) id.textContent = erB ? `${f}A` : `${f}B`;
     const overskrift = document.getElementById('u9AndenHalvdelOverskrift');
@@ -450,7 +454,10 @@ function opdaterHalvbane() {
 function kanDeleBanen() {
     // I turneringstilstand er det admin, der bestemmer, om banen er U9
     if (isTournamentMode || Halvbaner.erHalvB(courtId) || isMatchSessionToken()) return false;
-    return !getDeviceTokenPayload() || erKlubbensTablet();
+    // Uden adgangslink: lokal installation eller en klub-admin, der er logget ind.
+    // Med adgangslink: kun den faste tablet til netop denne bane.
+    const p = getDeviceTokenPayload();
+    return !p || (erKlubbensTablet() && p.destination === `court/${Halvbaner.fysiskNr(courtId)}`);
 }
 
 function u9HelNaarFaerdig() {

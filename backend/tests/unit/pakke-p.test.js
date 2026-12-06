@@ -109,7 +109,7 @@ test('89: Rediger bane og turneringstildelingen i admin sender kun navne', () =>
     const kilde = laes('frontend/admin-script.js');
     const gem = udsnit(kilde, 'const updatedState = {', '};');
     assert.doesNotMatch(gem, /score|games|\.\.\./);
-    const turnering = udsnit(kilde, 'await api.updateCourt(bane, { isActive: true, isDoubles: !!m.doubles });', '}, true);');
+    const turnering = udsnit(kilde, 'await api.updateCourt(bane, { isActive: true, isDoubles: !!m.doubles, tilladDoubleHalvbane: true });', '}, true);');
     assert.doesNotMatch(turnering, /score|games|\.\.\./);
 });
 

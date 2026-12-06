@@ -358,6 +358,10 @@ function startAutoRefresh() {
                 if (event && event.type === 'config' && event.scope === 'settings') {
                     _overviewCourtCount = null;
                     turneringBaneAntal = null;
+                    // Tabletten kan dele banen, mens "Redigér bane" er åben
+                    if (currentEditingCourt != null && document.getElementById('editCourtModal')?.style.display === 'block') {
+                        api.getSettings().then(() => opdaterU9IDialog()).catch(() => {});
+                    }
                 }
                 scheduleOverviewRefresh();
             }
@@ -750,6 +754,7 @@ async function openEditModal(courtNumber) {
         }
 
         // Update visibility of partner fields
+        _dialogDelt = Halvbaner.erDelt(Halvbaner.fysiskNr(courtNumber), adminSettings);
         laasDoubleVedU9();
         toggleEditDoublesMode();
 
@@ -824,6 +829,25 @@ function laasDoubleVedU9() {
     double.closest('label').style.opacity = delt ? '0.5' : '';
 }
 
+// U9-boksen og Double-kontakten i den åbne dialog efter en ændring af delingen
+// (herfra eller fra tabletten). Double følger serverens bane, når delingen
+// har ændret sig: serveren rydder Double, når en ledig bane deles.
+let _dialogDelt = null;
+async function opdaterU9IDialog(fejl) {
+    if (currentEditingCourt == null) return;
+    opdaterU9Boks(fejl);
+    const delt = Halvbaner.erDelt(Halvbaner.fysiskNr(currentEditingCourt), adminSettings);
+    if (delt !== _dialogDelt) {
+        _dialogDelt = delt;
+        try {
+            const state = await api.getGameState(currentEditingCourt);
+            document.getElementById('editDoublesMode').checked = !!(state && state.isDoubles);
+        } catch (e) { /* uændret */ }
+    }
+    laasDoubleVedU9();
+    toggleEditDoublesMode();
+}
+
 async function saetU9(fysisk, data) {
     const kontakt = document.getElementById('editU9Delt');
     kontakt.disabled = true;
@@ -835,14 +859,7 @@ async function saetU9(fysisk, data) {
         else showMessage('Fejl', error.body?.error || error.message || 'U9-halvbanen kunne ikke gemmes. Prøv igen.');
     }
     try { await api.getSettings(); } catch (e) { /* vises med de seneste kendte */ }
-    opdaterU9Boks(fejl);
-    // Double følger serverens bane: den rydder Double, når en ledig bane deles
-    try {
-        const state = await api.getGameState(currentEditingCourt);
-        document.getElementById('editDoublesMode').checked = !!(state && state.isDoubles);
-    } catch (e) { /* uændret */ }
-    laasDoubleVedU9();
-    toggleEditDoublesMode();
+    await opdaterU9IDialog(fejl);
     _overviewCourtCount = null;
     scheduleOverviewRefresh();
 }
@@ -1027,7 +1044,8 @@ async function tildelTurneringskampBane(tournamentId, matchId, bane) {
     }
 
     try {
-        await api.updateCourt(bane, { isActive: true, isDoubles: !!m.doubles });
+        // En double på en U9-halvbane er allerede bekræftet ovenfor (medBaneBekraeftelse)
+        await api.updateCourt(bane, { isActive: true, isDoubles: !!m.doubles, tilladDoubleHalvbane: true });
         await api.updateGameState(bane, {
             player1: { name: m.side1_player1 || 'Spiller 1', name2: m.side1_player2 || 'Makker 1' },
             player2: { name: m.side2_player1 || 'Spiller 2', name2: m.side2_player2 || 'Makker 2' }
@@ -1483,7 +1501,9 @@ async function performSaveCourtChanges(isActive) {
         const courtResult = await api.updateCourt(currentEditingCourt, {
             isActive: isActive,
             isDoubles: isDoubles,
-            gameMode: gameMode
+            gameMode: gameMode,
+            // En turneringsdouble på en U9-halvbane er bekræftet ovenfor
+            ...(tournamentId && tournamentMatchId ? { tilladDoubleHalvbane: true } : {})
         });
 
         // Opdater KUN spillernavne — backend merger med den eksisterende tilstand,

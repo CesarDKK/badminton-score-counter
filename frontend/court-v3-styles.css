@@ -2176,4 +2176,10 @@ html, body {
 @media (max-height: 500px) {
     .u9-anden-halvdel__id { font-size: 2.4em; }
     .u9-anden-halvdel__tekst { font-size: 0.8em; }
+    /* Lille skærm (telefonen på 3B): halvdelen er kun ~150px høj. Banenavnet
+       står i den nedtonede halvdel ("3A"/"3B") og hjælpeteksten om serven
+       ved Start serv-knapperne — Start kamp er grå, til serven er valgt. */
+    .u9-halvbane .court-name-display,
+    .u9-halvbane .start-hint { display: none !important; }
+    .u9-halvbane .btn-start-match-center { font-size: 1.3em; padding: 8px 26px; }
 }

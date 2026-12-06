@@ -70,7 +70,7 @@ async function startDeltHvisHalvbane() {
     let spejlAdmin = false;
     try {
         spejlAdmin = !!(await api.request(`/screens/mit-spejl?navn=${encodeURIComponent(SKAERM_NAVN)}&klientId=${encodeURIComponent(SKAERM_ID)}`,
-            { timeout: 5000 })).spejlvendt;
+            { timeout: 5000 }, 1)).spejlvendt;   // ét forsøg: livstegnet retter det alligevel
     } catch { /* uden svar: ikke spejlvendt — livstegnet retter det */ }
     tvSpejlAktiv = urlParams.get('spejl') === '1' || spejlAdmin;
     window.TvDelt.start({

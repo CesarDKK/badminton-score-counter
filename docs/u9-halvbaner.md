@@ -1,6 +1,8 @@
-# U9-halvbaner — afklaret specifikation (udkast)
+# U9-halvbaner
 
-Status: afklaret med ejeren 2026-12-06 (2. runde efter designskitser). Endnu ikke bygget.
+Status: afklaret med ejeren 2026-12-06 (2. runde efter designskitser) og bygget
+samme dag, inkl. spejlvending pr. skærm, halvbane på telefonen (3B), deling fra
+tablettens menu og stor pausenedtælling på det delte TV.
 
 ## Formål
 U9 spiller single på halv bane. En almindelig bane deles i to, så der kan spilles
@@ -40,6 +42,10 @@ to kampe samtidig. Det bruges kun ved holdkampe og turneringer.
 - 3A kan genbruge bane 3's egen række. Så bliver eksisterende tablets og links ikke brudt.
 - Spejlvendt pr. skærm: tabellen `skaerm_spejl` (migration 062, link + skærmnavn). Svaret på skærmens livstegn siger, om den er spejlvendt. (Kolonnen `device_tokens.spejlvendt` fra migration 061 bruges ikke længere.)
 - TV-siden får en delt visning, når banen er en U9-bane. Den abonnerer på begge halvbaners SSE.
+- Double kan ikke slås til på en delt bane: kontakten i "Redigér bane" er låst, og `PUT /api/courts/:id` afviser (409 `halvbane_double`), medmindre det er bekræftet (`tilladDoubleHalvbane`). En double, der allerede står på banen, må gemmes igen.
+- "Del banen til U9" fra tabletten (`PUT /api/courts/:id/u9/tablet`): banens egen faste tablet (court/N) eller en klub-admin; ikke i turneringstilstand.
+- "Stående visning" findes ikke på en halvbane (den er bygget til den hele bane).
+- Pausen på det delte TV: en stor nedtælling erstatter pointene i halvdelen; stillingen midt i sættet står i sættets egen boks.
 
 ## Designskitser
 Fable lavede skitser 2026-12-06. Ændringer i forhold til dem:

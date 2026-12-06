@@ -41,14 +41,12 @@ router.get('/u9/status', authMiddleware, async (req, res, next) => {
     }
 });
 
-// PUT /api/courts/:id/u9 — { delt: true } deler banen i A/B; { delt: false } gør den hel.
-// { delt: false, naarFaerdig: true } gør den hel, når begge halvdele er ledige;
-// { fortryd: true } fortryder det. Kun admin.
 // PUT /api/courts/:id/u9/tablet — banens egen tablet deler banen (eller gør
 // den hel) fra sin menu, så de i hallen kan gøre det uden en admin. Kun den
 // faste tablet på netop denne bane (adgangslink court/N) — ikke en QR-telefon,
-// et TV-link eller en anden banes tablet. Lokal installation (direct-mode):
-// samme åbne adgang som tablettens øvrige knapper.
+// et TV-link eller en anden banes tablet. En klub-admin, der har tablet-siden
+// åben, må også. Lokal installation (direct-mode): samme åbne adgang som
+// tablettens øvrige knapper.
 router.put('/:id/u9/tablet', requireWriteAuthInClubMode, async (req, res, next) => {
     try {
         const n = Number(req.params.id);
@@ -56,7 +54,8 @@ router.put('/:id/u9/tablet', requireWriteAuthInClubMode, async (req, res, next) 
         if (req.accessMode === 'club') {
             const u = req.user || {};
             const egenTablet = u.role === 'device' && u.tokenType !== 'match_session' && u.destination === `court/${n}`;
-            if (!egenTablet) return res.status(403).json({ error: 'Kun banens egen tablet (eller admin) kan dele banen' });
+            const admin = u.role === 'club_admin' || u.role === 'super_admin';
+            if (!egenTablet && !admin) return res.status(403).json({ error: 'Kun banens egen tablet (eller admin) kan dele banen' });
         }
         // Turneringstilstand: det er admin, der bestemmer, om banen er U9
         const turnering = await queryOne("SELECT setting_value FROM settings WHERE setting_key = 'show_reset_button'");
@@ -70,13 +69,16 @@ router.put('/:id/u9/tablet', requireWriteAuthInClubMode, async (req, res, next) 
         else if (delt === false) svar = await halvbaner.gorHel(n, req, { naarFaerdig: naarFaerdig === true });
         else return res.status(400).json({ error: 'delt skal være true eller false' });
         if (svar.fejl) return res.status(svar.http).json({ error: svar.fejl, code: svar.code, status: svar.status });
-        console.log(`[u9] bane ${n} ${delt === true ? 'delt' : fortryd ? 'fortryd hel' : naarFaerdig ? 'hel, når færdig' : 'gjort hel'} fra tabletten`);
+        console.log(`[u9] bane ${n} ${fortryd === true ? 'fortryd hel' : delt === true ? 'delt' : naarFaerdig ? 'hel, når færdig' : 'gjort hel'} fra tabletten`);
         res.json({ success: true, status: svar.status });
     } catch (error) {
         next(error);
     }
 });
 
+// PUT /api/courts/:id/u9 — { delt: true } deler banen i A/B; { delt: false } gør den hel.
+// { delt: false, naarFaerdig: true } gør den hel, når begge halvdele er ledige;
+// { fortryd: true } fortryder det. Kun admin.
 router.put('/:id/u9', authMiddleware, ikkeQrSession, async (req, res, next) => {
     try {
         const { delt, naarFaerdig, fortryd } = req.body || {};
@@ -170,6 +172,15 @@ router.put('/:id', requireWriteAuthInClubMode, kunEgenBane('id'), async (req, re
             return res.status(404).json({ error: 'Bane ikke fundet' });
         }
         values[values.length - 1] = synlig.id;
+        // U9-halvbane: Double kan ikke slås TIL på en delt bane (medmindre det er
+        // bekræftet). En double, der allerede står på banen, må gerne gemmes igen.
+        if (isDoubles === true) {
+            const nu = await queryOne('SELECT is_doubles FROM courts WHERE id = ?', [synlig.id]);
+            if (!(nu && nu.is_doubles)) {
+                const afvist = await halvbaner.doubleHalvbaneAfvist(Number(id), true, req.body.tilladDoubleHalvbane);
+                if (afvist) return res.status(409).json(afvist);
+            }
+        }
         await query(`UPDATE courts SET ${updates.join(', ')} WHERE id = ?`, values);
 
         // Bane-indstillinger (aktiv/double/spilform) paavirker TV-visningen —
