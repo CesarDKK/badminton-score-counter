@@ -158,7 +158,14 @@
             pTop = 0; pBund = 0;
         }
 
-        const html = `<div class="scoreboard">${raekke(visning[0], boks(0), pTop, serverTop)}${raekke(visning[1], boks(1), pBund, serverBund)}</div>`;
+        // Pausen (efter 11 eller mellem sæt): en stor nedtælling i stedet for
+        // pointene i begge rækker, som på det hele TV (layout A)
+        const iPause = !faerdig && !!gs.restBreakActive;
+        // Pausen midt i sættet (efter 11/8): stillingen står i sættets egen boks
+        const midtISaet = iPause && (pTop + pBund) > 0;
+        const igang = (p) => midtISaet ? `<div class="set-box igang">${p}</div>` : '';
+        const pause = iPause ? '<div class="halv-pause"><div class="halv-pause-titel">PAUSE</div><div class="halv-pause-tal"></div></div>' : '';
+        const html = `<div class="scoreboard">${raekke(visning[0], boks(0) + igang(pTop), pTop, serverTop)}${raekke(visning[1], boks(1) + igang(pBund), pBund, serverBund)}${pause}</div>`;
         if (html !== halv.signatur) {
             halv.indholdEl.innerHTML = html;
             halv.signatur = html;
@@ -166,6 +173,7 @@
         }
         halv.statusEl.className = 'halv-status timer-display';
         halv.el.classList.toggle('er-faerdig', !!faerdig);
+        halv.el.classList.toggle('i-pause', iPause);
         opdaterStatus(halv);
     }
 
@@ -179,7 +187,14 @@
             tekst = gs.resultOutcome === 'walkover' ? 'WALKOVER' : gs.resultOutcome === 'ended_early' ? 'AFSLUTTET' : 'KAMP SLUT';
         } else if (gs.restBreakActive) {
             const tilbage = Math.max(0, (gs.restBreakSecondsLeft || 0) - (Date.now() - halv.hentet) / 1000);
-            tekst = `PAUSE · ${tid(tilbage)}`;
+            const saetNr = Math.min(gs.player1.games + gs.player2.games + 1, 3);
+            tekst = `${saetNr}. SÆT · PAUSE`;
+            const tal = halv.indholdEl.querySelector('.halv-pause-tal');
+            if (tal) {
+                const t = tid(tilbage);
+                if (tal.textContent !== t) tal.textContent = t;
+                tal.classList.toggle('is-final', tilbage <= 20);   // de sidste 20 sekunder pulserer
+            }
         } else {
             const saetNr = Math.min(gs.player1.games + gs.player2.games + 1, 3);
             let forloebet = null;

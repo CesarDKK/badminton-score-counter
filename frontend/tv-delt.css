@@ -122,4 +122,26 @@
 .halv-qr-stor img { object-fit: contain; }
 .halv-qr-fald { display: flex; flex-direction: column; align-items: center; gap: 3vh; width: 100%; }
 .halv.er-faerdig .team-score { opacity: 0.55; }
+
+/* Pausen (efter 11 / mellem sæt): stor nedtælling over begge rækkers point */
+.halv .scoreboard { position: relative; }
+.halv-pause {
+    position: absolute; top: 0; right: 0; bottom: 0;
+    width: 50vh;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1vh;
+    background: rgba(var(--color-accent-rgb, 233, 69, 96), 0.1);
+    border-left: 2px solid rgba(var(--color-accent-rgb, 233, 69, 96), 0.4);
+}
+.halv.i-pause .team-score { display: none; }
+.halv.i-pause .team-row { padding-right: calc(50vh + 2vh); }
+.halv-pause-titel {
+    font-family: 'Bebas Neue', sans-serif; font-size: 7vh; letter-spacing: 0.3em; margin-left: 0.3em; line-height: 1;
+    color: var(--color-accent);
+}
+.halv-pause-tal {
+    font-family: 'Bebas Neue', sans-serif; font-size: 34vh; line-height: 0.85;
+    font-variant-numeric: tabular-nums; color: #fff;
+}
+.halv-pause-tal.is-final { color: var(--color-accent); animation: pauseFinalPulse 1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .halv-pause-tal.is-final { animation: none; } }
 .halv .ledig-pille { display: inline-block; }
