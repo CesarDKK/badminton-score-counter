@@ -209,6 +209,8 @@ function tabletIndstillinger({ svarListe, gemte = null, courtId = 3 }) {
         showMessage(t) { sb.beskeder.push(t); },
         hideMessage() { sb.skjult++; },
         updateDisplay() { sb.opdateret++; },
+        opdaterHalvbane() {}, erHalvbane: () => false,
+        Halvbaner: require('../../../frontend/js/halvbaner.js'),
         setTimeout: (fn) => { ventende.push(fn); },
         api: { async getSettings() {
             const s = svarListe.shift();

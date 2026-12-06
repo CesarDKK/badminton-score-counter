@@ -399,6 +399,18 @@ class BadmintonAPI {
      * @param {object} data - { isActive, isDoubles, gameMode }
      * @returns {Promise<object>} - { success }
      */
+    /**
+     * U9-halvbane (docs/u9-halvbaner.md): { delt: true } deler banen i A/B,
+     * { delt: false } gør den hel, { delt: false, naarFaerdig: true } gør den
+     * hel, når begge halvdele er ledige, { fortryd: true } fortryder det.
+     */
+    async saetU9Halvbane(courtId, data) {
+        return this.request(`/courts/${courtId}/u9`, {
+            method: 'PUT',
+            body: JSON.stringify(data)
+        }, 1);
+    }
+
     async updateCourt(courtId, data) {
         return this.request(`/courts/${courtId}`, {
             method: 'PUT',
@@ -1259,9 +1271,10 @@ class BadmintonAPI {
         });
     }
 
-    async createDeviceToken(name, destination, locked, showQrOnTv) {
+    async createDeviceToken(name, destination, locked, showQrOnTv, spejlvendt) {
         const body = { name, destination, locked };
         if (showQrOnTv !== undefined) body.showQrOnTv = showQrOnTv;
+        if (spejlvendt) body.spejlvendt = true;
         return this.request('/device-tokens', {
             method: 'POST',
             body: JSON.stringify(body)

@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=3">
     <link rel="stylesheet" href="styles.css?v=12">
-    <link rel="stylesheet" href="admin-styles.css?v=42">
+    <link rel="stylesheet" href="admin-styles.css?v=44">
     <link rel="stylesheet" href="admin-turnering.css?v=4">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
@@ -339,6 +339,21 @@
                             </label>
                         </div>
 
+                        <!-- 5. U9-halvbane (docs/u9-halvbaner.md) — gemmes med det samme -->
+                        <div id="editU9Boks" class="u9-boks" style="display: none;">
+                            <div class="active-toggle">
+                                <label class="toggle-label">
+                                    <input type="checkbox" id="editU9Delt">
+                                    <span class="toggle-text">U9-halvbane (del i <span id="editU9Navne">A/B</span>)</span>
+                                </label>
+                            </div>
+                            <p class="u9-boks__tekst" id="editU9Tekst"></p>
+                            <div class="u9-boks__venter" id="editU9Venter" style="display: none;">
+                                <p id="editU9VenterTekst"></p>
+                                <button type="button" class="btn-secondary btn-sm" id="editU9HelNaarFaerdig"></button>
+                            </div>
+                        </div>
+
                         <div class="modal-actions">
                             <button id="saveCourtChanges" class="btn-primary">Gem ændringer</button>
                             <button id="resetCourt" class="btn-danger">Nulstil bane</button>
@@ -393,6 +408,10 @@
                         <div id="dtQrWrap" style="display:flex;align-items:center;gap:8px;height:42px;">
                             <input type="checkbox" id="dtShowQr" checked style="width:18px;height:18px;cursor:pointer;accent-color:var(--color-accent,var(--color-accent));">
                             <label for="dtShowQr" style="font-size:0.9em;color:rgba(255,255,255,0.75);cursor:pointer;user-select:none;">Vis QR-kode på TV</label>
+                        </div>
+                        <div id="dtSpejlWrap" style="display:flex;align-items:center;gap:8px;height:42px;" title="Til TV nr. 2 i den anden ende af banen: på en delt U9-bane vises halvbanerne byttet om (B til venstre, A til højre).">
+                            <input type="checkbox" id="dtSpejlvendt" style="width:18px;height:18px;cursor:pointer;accent-color:var(--color-accent,var(--color-accent));">
+                            <label for="dtSpejlvendt" style="font-size:0.9em;color:rgba(255,255,255,0.75);cursor:pointer;user-select:none;">Spejlvendt (TV i modsatte ende)</label>
                         </div>
                         <button id="createDtBtn" class="btn-primary" style="height:42px;white-space:nowrap;">+ Opret link</button>
                     </div>
@@ -609,7 +628,7 @@
         </div>
     </div>
 
-    <script src="js/api.js?v=54"></script>
+    <script src="js/api.js?v=55"></script>
     <script src="js/session-vagt.js?v=2"></script>
     <script src="js/auth-guard.js?v=4"></script>
     <script src="js/logo-match.js?v=2"></script>
@@ -618,7 +637,8 @@
     <script src="js/holdkamp-formater.js?v=1"></script>
     <script src="js/ikoner.js?v=4"></script>
     <script src="js/turnering-estimat.js?v=1"></script>
-    <script src="admin-script.js?v=141"></script>
-    <script src="admin-turnering.js?v=4"></script>
+    <script src="js/halvbaner.js?v=1"></script>
+    <script src="admin-script.js?v=143"></script>
+    <script src="admin-turnering.js?v=6"></script>
 </body>
 </html>

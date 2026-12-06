@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=3">
     <link rel="stylesheet" href="styles.css?v=12">
-    <link rel="stylesheet" href="court-v3-styles.css?v=31">
+    <link rel="stylesheet" href="court-v3-styles.css?v=32">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
 <body>
@@ -66,6 +66,11 @@
             <div class="badminton-court">
                 <!-- Court surface (green) -->
                 <div class="court-surface">
+                    <!-- U9-halvbane: 3B's halvdel tonet ned (court-script-v3.js, opdaterHalvbane) -->
+                    <div class="u9-anden-halvdel" id="u9AndenHalvdel" aria-hidden="true">
+                        <span class="u9-anden-halvdel__id" id="u9AndenHalvdelId">3B</span>
+                        <span class="u9-anden-halvdel__tekst"><strong>Tælles med telefon</strong><span id="u9AndenHalvdelTekst">Scan QR-koden på TV'et</span></span>
+                    </div>
                     <!-- White lines -->
                     <div class="court-line line-outer"></div>
                     <!-- Net line at center (50% width) -->
@@ -263,13 +268,14 @@
     </div>
 
     <script src="js/api.js?v=51"></script>
-    <script src="js/adgangslink-vagt.js?v=3"></script>
+    <script src="js/adgangslink-vagt.js?v=4"></script>
     <script src="js/auth-guard.js?v=4"></script>
     <script src="js/live-updates.js?v=3"></script>
     <script src="js/kamp-resultat.js?v=2"></script>
     <script src="js/logo-match.js?v=2"></script>
     <script src="js/holdkamp-formater.js?v=1"></script>
     <script src="js/taeller-regler.js?v=5"></script>
-    <script src="court-script-v3.js?v=77"></script>
+    <script src="js/halvbaner.js?v=1"></script>
+    <script src="court-script-v3.js?v=79"></script>
 </body>
 </html>

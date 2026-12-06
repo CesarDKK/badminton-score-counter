@@ -1,8 +1,10 @@
 const express = require('express');
 const router = express.Router();
 const { query, queryOne } = require('../config/database');
-const { synligBane } = require('../config/baner');
+const { synligBane, fysiskSynligBane } = require('../config/baner');
+const halvbaner = require('../config/halvbaner');
 const { authMiddleware, requireWriteAuthInClubMode } = require('../middleware/auth');
+const { ikkeQrSession } = require('../middleware/qrSession');
 const { kunEgenBane } = require('../middleware/qrSession');
 const { publishGameStateChange } = require('../events/gameStateEvents');
 
@@ -10,7 +12,7 @@ const { publishGameStateChange } = require('../events/gameStateEvents');
 router.get('/', async (req, res, next) => {
     try {
         const courts = await query(
-            `SELECT id, court_number, is_active, is_doubles, game_mode, created_at, updated_at FROM courts WHERE ${synligBane()} ORDER BY court_number`
+            `SELECT id, court_number, is_active, is_doubles, game_mode, created_at, updated_at FROM courts WHERE ${fysiskSynligBane()} ORDER BY court_number`
         );
 
         // Convert MySQL booleans (0/1) to JavaScript booleans (true/false)
@@ -21,6 +23,37 @@ router.get('/', async (req, res, next) => {
         }));
 
         res.json(courtsWithBooleans);
+    } catch (error) {
+        next(error);
+    }
+});
+
+// ── U9-halvbaner (config/halvbaner.js, docs/u9-halvbaner.md) ──
+// GET /api/courts/u9/status — alle delte baner med halvdelenes status (admin)
+router.get('/u9/status', authMiddleware, async (req, res, next) => {
+    try {
+        const delte = await halvbaner.delteBaner();
+        const baner = [];
+        for (const nr of delte) baner.push(await halvbaner.status(nr));
+        res.json({ baner: baner.filter(Boolean), nulstilEfterMin: halvbaner.U9_NULSTIL_EFTER_MIN });
+    } catch (error) {
+        next(error);
+    }
+});
+
+// PUT /api/courts/:id/u9 — { delt: true } deler banen i A/B; { delt: false } gør den hel.
+// { delt: false, naarFaerdig: true } gør den hel, når begge halvdele er ledige;
+// { fortryd: true } fortryder det. Kun admin.
+router.put('/:id/u9', authMiddleware, ikkeQrSession, async (req, res, next) => {
+    try {
+        const { delt, naarFaerdig, fortryd } = req.body || {};
+        let svar;
+        if (fortryd === true) svar = await halvbaner.fortrydHel(req.params.id, req);
+        else if (delt === true) svar = await halvbaner.delBane(req.params.id, req);
+        else if (delt === false) svar = await halvbaner.gorHel(req.params.id, req, { naarFaerdig: naarFaerdig === true });
+        else return res.status(400).json({ error: 'delt skal være true eller false' });
+        if (svar.fejl) return res.status(svar.http).json({ error: svar.fejl, code: svar.code, status: svar.status });
+        res.json({ success: true, status: svar.status });
     } catch (error) {
         next(error);
     }
@@ -96,15 +129,15 @@ router.put('/:id', requireWriteAuthInClubMode, kunEgenBane('id'), async (req, re
 
         values.push(id);
 
-        // Update court using court_number (en skjult bane over "Antal baner" = ikke fundet)
-        const result = await query(
-            `UPDATE courts SET ${updates.join(', ')} WHERE court_number = ? AND ${synligBane()}`,
-            values
-        );
-
-        if (result.affectedRows === 0) {
+        // En skjult bane over "Antal baner" (eller en halvbane B, der ikke er
+        // delt) = ikke fundet. Slås op først: synligBane kan ikke stå i en
+        // UPDATE courts (den læser selv courts)
+        const synlig = await queryOne(`SELECT id FROM courts WHERE court_number = ? AND ${synligBane()}`, [id]);
+        if (!synlig) {
             return res.status(404).json({ error: 'Bane ikke fundet' });
         }
+        values[values.length - 1] = synlig.id;
+        await query(`UPDATE courts SET ${updates.join(', ')} WHERE id = ?`, values);
 
         // Bane-indstillinger (aktiv/double/spilform) paavirker TV-visningen —
         // poke lyttere saa aendringen slaar igennem uden at vente paa naeste poll

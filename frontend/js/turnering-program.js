@@ -365,7 +365,7 @@
         <article class="tp-kort tp-kort--igang tp-kort--resultat" data-kamp="${k.id}">
             <div class="tp-kort__hoved">
                 <span class="tp-raekke">${esc(k.raekke || 'Kamp')}</span>
-                <span class="tp-maerke tp-maerke--igang">${k.bane ? `Bane ${esc(k.bane)} · ` : ''}i gang</span>
+                <span class="tp-maerke tp-maerke--igang">${k.bane ? `Bane ${esc(Number(k.bane) > 100 ? `${Number(k.bane) - 100}B` : k.bane)} · ` : ''}i gang</span>
             </div>
             ${raekke(k.side1 || [], 1)}
             ${raekke(k.side2 || [], 2)}

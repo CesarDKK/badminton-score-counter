@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const { adgangslinkAfvist } = require('./auth');
 const { klubAdminAfvist } = require('./klubAdminSession');
 const { superAdminAfvist } = require('./superAdminAuth');
+const { HALV_B } = require('../config/baner');
 
 // QR-tælleren: enhver telefon må scanne QR-koden på banens TV og tælle kampen
 // uden login. Det skal blive ved med at være sådan — men adgangen skal følge
@@ -73,7 +74,10 @@ async function afvisQrKode(req, courtNumber) {
     if (decoded.role === 'device' && decoded.tokenType !== 'match_session') {
         const dest = decoded.destination || '';
         const tv = dest === 'tv' || dest === 'tv-v3'                  // gamle TV-links uden bane
-            || (dest.startsWith('tv/') && baneFraDestination(dest) === courtNumber);
+            || (dest.startsWith('tv/') && baneFraDestination(dest) === courtNumber)
+            // Et delt U9-TV til bane 3 viser også QR-koden til 3B (bane 103)
+            || (dest.startsWith('tv/') && courtNumber > HALV_B && baneFraDestination(dest) === courtNumber - HALV_B
+                && await require('../config/halvbaner').erHalvbane(courtNumber));
         if (!tv) return 403;
         return (await adgangslinkAfvist(decoded)) ? 401 : null;       // tilbagekaldt TV-link
     }

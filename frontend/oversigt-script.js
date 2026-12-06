@@ -2,6 +2,8 @@
 const api = window.BadmintonAPI;
 
 let courtCount = 5;
+let ovSettings = null;   // seneste /api/settings (U9-halvbaner: u9Halvbaner)
+const baneNavn = (nr) => (window.Halvbaner ? Halvbaner.banenavn(nr, ovSettings) : String(nr));
 let allCourtData = [];
 let activeCourts = [];
 let currentPage = 0;
@@ -362,7 +364,7 @@ function renderHoldkampCards(matches) {
                 </div>`;
             return `<div class="hk-kamp" data-game-id="${g.id}">
                 <div class="hk-kamp-hoved">
-                    <span class="hk-kamp-kat">${escapeHtml(navn.toUpperCase())} <small>· BANE ${g.court_number}</small></span>
+                    <span class="hk-kamp-kat">${escapeHtml(navn.toUpperCase())} <small>· BANE ${escapeHtml(baneNavn(g.court_number))}</small></span>
                     <span class="hk-kamp-status" data-f="status"></span>
                 </div>
                 ${raekke(1)}
@@ -410,7 +412,7 @@ function hkResultatKort(g, navn, tilbage, logo1, logo2, logoImg) {
     return `<div class="hk-kamp hk-kamp--afgjort" data-game-id="${g.id}">
         <svg class="hk-loeber" aria-hidden="true"><rect pathLength="100" style="animation-delay:-${brugt}ms"></rect></svg>
         <div class="hk-kamp-hoved">
-            <span class="hk-kamp-kat">${escapeHtml(navn.toUpperCase())} <small>· BANE ${g.court_number}</small></span>
+            <span class="hk-kamp-kat">${escapeHtml(navn.toUpperCase())} <small>· BANE ${escapeHtml(baneNavn(g.court_number))}</small></span>
             <span class="hk-kamp-status">AFGJORT</span>
         </div>
         ${raekke(1)}
@@ -503,6 +505,7 @@ async function initialize() {
         // Get court count from settings
         const settings = await api.getSettings();
         courtCount = settings.courtCount || 5;
+        ovSettings = settings;
 
         await refreshIdleSettings();
 
@@ -802,8 +805,11 @@ function displayCurrentPage() {
 
     grid.style.display = 'grid';
 
+    // En delt U9-bane (3A/3B) er ét kort (et "slot") med begge halvdele
+    const slots = grupperHalvbaner(activeCourts);
+
     // Calculate total pages
-    const totalPages = Math.ceil(activeCourts.length / banerPrSide());
+    const totalPages = Math.ceil(slots.length / banerPrSide());
     // Færre baner end før (fx fra 8 til 6, mens vi stod på side 2): uden dette
     // pegede currentPage ud over sidste side, og skærmen blev helt tom
     if (currentPage >= totalPages) currentPage = 0;
@@ -819,25 +825,78 @@ function displayCurrentPage() {
     // Calculate which courts to show on current page
     const startIndex = currentPage * banerPrSide();
     const endIndex = startIndex + banerPrSide();
-    const courtsToShow = activeCourts.slice(startIndex, endIndex);
+    const courtsToShow = slots.slice(startIndex, endIndex);
 
     // Højst 4 baner: 2 × 2 med ca. 40 % større kort (ellers 3 × 2)
     grid.classList.toggle('courts-grid--fire', courtsToShow.length <= 4);
 
     // Check if same courts are already rendered — if so, update in-place to avoid layout jump
     // Include _isFinished in the key so a transition active→finished triggers a full re-render
-    const existingIds = Array.from(grid.querySelectorAll('.court-card')).map(el =>
-        el.dataset.courtId + (el.dataset.finished ? '-f' : ''));
-    const newIds = courtsToShow.map(c => String(c.courtId) + (c._isFinished ? '-f' : ''));
+    const existingIds = Array.from(grid.querySelectorAll(':scope > .court-card')).map(el => el.dataset.slot);
+    const newIds = courtsToShow.map(slotNoegle);
     const sameLayout = existingIds.length === newIds.length && newIds.every((id, i) => id === existingIds[i]);
 
     if (sameLayout) {
-        courtsToShow.forEach(court => updateCourtCardData(court));
+        courtsToShow.forEach(slot => {
+            if (!slot.delt) updateCourtCardData(slot);
+            else [slot.a, slot.b].forEach(h => { if (h) updateCourtCardData(h); });
+        });
     } else {
-        grid.innerHTML = courtsToShow.map(court => renderCourtCard(court)).join('');
+        grid.innerHTML = courtsToShow.map(renderSlot).join('');
         // Add animation class only on full re-render
         grid.querySelectorAll('.court-card').forEach(el => el.classList.add('court-card--animate'));
     }
+}
+
+// ==================== U9-HALVBANER (docs/u9-halvbaner.md) ====================
+// En delt bane (3A/3B) vises som ét kort med begge halvdele side om side.
+// Hver halvdel er et almindeligt (mindre) banekort, så stilling, ur og pause
+// opdateres på stedet som på de andre kort.
+function grupperHalvbaner(courts) {
+    const delte = new Set(((ovSettings && ovSettings.u9Halvbaner) || []).map(Number));
+    if (!delte.size || !window.Halvbaner) return courts;
+    const slots = [];
+    const paaBane = new Map();
+    for (const c of courts) {
+        const f = Halvbaner.fysiskNr(c.courtId);
+        if (!delte.has(f)) { slots.push(c); continue; }
+        let slot = paaBane.get(f);
+        if (!slot) {
+            slot = { delt: true, courtId: f, a: null, b: null };
+            paaBane.set(f, slot);
+            slots.push(slot);
+        }
+        if (Halvbaner.erHalvB(c.courtId)) slot.b = c; else slot.a = c;
+    }
+    // Er kun 3B i gang, står det delte kort på bane 3's plads (ikke sidst som 103)
+    return slots.sort((x, y) => Halvbaner.fysiskNr(x.courtId) - Halvbaner.fysiskNr(y.courtId));
+}
+
+function slotNoegle(slot) {
+    const n = (c) => (c ? String(c.courtId) + (c._isFinished ? '-f' : '') : '-');
+    return slot.delt ? `delt${slot.courtId}:${n(slot.a)}:${n(slot.b)}` : n(slot);
+}
+
+function renderSlot(slot) {
+    const noegle = escapeHtml(slotNoegle(slot));
+    if (!slot.delt) return renderCourtCard(slot).replace('<div class="court-card', `<div data-slot="${noegle}" class="court-card`);
+    const ledig = (nr) => `
+            <div class="court-card court-card--ledig-halv">
+                <div class="court-card-header"><div class="court-number">BANE <span>${escapeHtml(baneNavn(nr))}</span></div></div>
+                <div class="oc-halv-ledig">LEDIG</div>
+            </div>`;
+    return `
+        <div class="court-card court-card--delt" data-slot="${noegle}">
+            <div class="court-card-header">
+                <div class="court-number">BANE <span>${slot.courtId}</span></div>
+                <div class="oc-status">U9 · HALVBANER</div>
+            </div>
+            <div class="oc-delt">
+                ${slot.a ? renderCourtCard(slot.a) : ledig(slot.courtId)}
+                <div class="oc-delt-skille"></div>
+                ${slot.b ? renderCourtCard(slot.b) : ledig(Halvbaner.halvBNr(slot.courtId))}
+            </div>
+        </div>`;
 }
 
 // ==================== BANEKORT (G2: hvert kort er et lille TV, layout A) ====================
@@ -1035,7 +1094,7 @@ function renderCourtCard(court) {
     return `
         <div class="${kls}" data-court-id="${court.courtId}"${afgjort ? ' data-finished="1"' : ''} data-sig="${escapeHtml(kortSignatur(court))}">
             <div class="court-card-header">
-                <div class="court-number">BANE <span>${court.courtId}</span></div>
+                <div class="court-number">BANE <span>${escapeHtml(baneNavn(court.courtId))}</span></div>
                 <div class="oc-status${statusKlasse}">${status}</div>
             </div>
             ${raekke(1)}
@@ -1390,6 +1449,7 @@ async function handleOversigtConfigEvent(scope) {
         try {
             const settings = await api.getSettings();
             courtCount = settings.courtCount || courtCount;
+            ovSettings = settings;
         } catch {}
         await refreshIdleSettings();
         scheduleRefresh();

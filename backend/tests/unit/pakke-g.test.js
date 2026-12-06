@@ -107,7 +107,7 @@ test('nr. 59: admin (ikke et adgangslink) må stadig alt', () => {
 
 test('nr. 59: ruten læser delkampens status og bruger reglen kun for adgangslinks; tabletten henter listen igen', () => {
     const rute = laes('backend/routes/teamMatches.js');
-    assert.match(rute, /SELECT id, court_number, started_at, status FROM team_match_games/);
+    assert.match(rute, /SELECT id, court_number, started_at, status(, category)?(, team1_player2, team2_player2)? FROM team_match_games/);
     assert.match(rute, /const erEnhed = req\.user\?\.role === 'device';/);
     assert.match(rute, /delkampAendringAfvist\(\{ erEnhed, delkamp: game, status, courtNumber, egenBaneIGang \}\)/);
     const court = laes('frontend/court-script-v3.js');
@@ -120,7 +120,7 @@ test('nr. 59: ruten læser delkampens status og bruger reglen kun for adgangslin
 
 // ---------------- nr. 60 ----------------
 
-const { synligBane, nedsaettelseAfvist } = require('../../config/baner');
+const { synligBane, fysiskSynligBane, nedsaettelseAfvist } = require('../../config/baner');
 
 test('nr. 60: 409-teksten nævner banerne over det nye antal og hvorfor', () => {
     assert.equal(nedsaettelseAfvist(4, []), null);
@@ -136,8 +136,11 @@ test('nr. 60: 409-teksten nævner banerne over det nye antal og hvorfor', () => 
 });
 
 test('nr. 60: synlige baner er dem inden for court_count', () => {
-    assert.match(synligBane(), /^court_number <= COALESCE\(\(SELECT CAST\(bs\.setting_value AS UNSIGNED\) FROM settings bs\s+WHERE bs\.setting_key = 'court_count'\), 20\)$/);
-    assert.match(synligBane('c'), /^c\.court_number <= /);
+    assert.match(synligBane(), /^\(courts\.court_number <= COALESCE\(\(SELECT CAST\(bs\.setting_value AS UNSIGNED\) FROM settings bs\s+WHERE bs\.setting_key = 'court_count'\), 20\)/);
+    assert.match(synligBane('c'), /^\(c\.court_number <= /);
+    // U9-halvbane B (100 + nr.) kun mens banen er delt (migration 061)
+    assert.match(synligBane('c'), /OR \(c\.court_number > 100 AND c\.court_number - 100 <= [\s\S]*hb\.court_number = c\.court_number - 100 AND hb\.u9_delt = TRUE/);
+    assert.match(fysiskSynligBane(), /^court_number <= COALESCE/);
 });
 
 test('nr. 60: ruten sletter ikke banerne (og dermed kamphistorikken), og listerne viser kun synlige baner', () => {
@@ -145,9 +148,9 @@ test('nr. 60: ruten sletter ikke banerne (og dermed kamphistorikken), og listern
     assert.doesNotMatch(settings, /DELETE FROM courts/);
     assert.match(settings, /const afvist = nedsaettelseAfvist\(courtCount, optaget\);\s*\n\s*if \(afvist\) return res\.status\(409\)/);
     // Lister
-    assert.match(laes('backend/routes/courts.js'), /FROM courts WHERE \$\{synligBane\(\)\} ORDER BY court_number/);
+    assert.match(laes('backend/routes/courts.js'), /FROM courts WHERE \$\{fysiskSynligBane\(\)\} ORDER BY court_number/);
     assert.match(laes('backend/routes/gameStates.js'), /LEFT JOIN game_states gs ON c\.id = gs\.court_id\s*\n\s*WHERE \$\{synligBane\('c'\)\}/);
-    assert.match(laes('backend/routes/livestream.js'), /SELECT court_number FROM courts WHERE \$\{synligBane\(\)\} ORDER BY court_number/);
+    assert.match(laes('backend/routes/livestream.js'), /SELECT court_number FROM courts WHERE \$\{fysiskSynligBane\(\)\} ORDER BY court_number/);
     assert.match(laes('backend/scheduler.js'), /WHERE c\.is_active = TRUE AND \$\{synligBane\('c'\)\}/);
     // Enkeltopslag fra tablet, ur, planner og livestream: en skjult bane = ikke fundet
     for (const fil of ['gameStates', 'urTaeller', 'plannerIntegration', 'livestream', 'courts']) {

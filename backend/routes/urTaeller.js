@@ -71,6 +71,7 @@ router.post('/kobl', urKodeLimiter, urKodeKlubLimiter, async (req, res, next) =>
                 ${medBane ? 'AND court_number = ?' : ''} AND ${matchSessionFrisk()}
               ORDER BY id DESC LIMIT 1`, medBane ? [kode, bane] : [kode]);
         if (!s) return res.status(404).json({ error: 'Koden findes ikke — tjek koden på TV\'et' });
+        if (await erHalvbane(s.court_number)) return res.status(404).json(HALVBANE_UR);
         await query('UPDATE device_tokens SET last_used_at = NOW() WHERE id = ?', [s.id]);
         // Samme rettigheder som QR-koden giver (routes/deviceTokens.js /validate), men låst til uret
         const token = jwt.sign({
@@ -91,6 +92,7 @@ router.get('/kode', requireWriteAuthInClubMode, async (req, res, next) => {
             return res.status(404).json({ error: 'Tælling fra ur er ikke slået til' });
         }
         const row = await queryOne("SELECT token FROM device_tokens WHERE id = ? AND token_type = 'match_session' AND is_active = 1", [u.tokenId]);
+        if (await erHalvbane(baneFraDestination(u.destination))) return res.status(404).json(HALVBANE_UR);
         const kode = row && await urKodeFor(row.token);
         if (!kode) return res.status(404).json({ error: 'Ingen kode til banen' });
         res.json({ kode, bane: baneFraDestination(u.destination) });
@@ -186,7 +188,11 @@ function tilstandUdenHistorik(row, court) {
     return st;
 }
 
-const hentBane = (bane) => queryOne(`SELECT id, court_number, is_active, is_doubles, game_mode FROM courts WHERE court_number = ? AND ${synligBane()}`, [bane]);
+// En U9-halvbane tælles ikke med ur (docs/u9-halvbaner.md): den findes ikke for uret
+const { erHalvbane } = require('../config/halvbaner');
+const hentBane = async (bane) => (await erHalvbane(bane)) ? null
+    : queryOne(`SELECT id, court_number, is_active, is_doubles, game_mode FROM courts WHERE court_number = ? AND ${synligBane()}`, [bane]);
+const HALVBANE_UR = { error: 'Der tælles ikke med ur på en U9-halvbane' };
 const hentRaekke = (courtPk) => queryOne(
     'SELECT *, TIMESTAMPDIFF(SECOND, tryk_at, NOW()) AS tryk_alder_sek FROM game_states WHERE court_id = ?', [courtPk]);
 

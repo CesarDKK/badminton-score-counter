@@ -15,6 +15,17 @@ async function resetDatabase(dbLabel) {
     const qr = await query("DELETE FROM device_tokens WHERE token_type = 'match_session'");
     // Frigivne kampe (migration 051) gemmes højst til midnat
     try { await query('DELETE FROM frigivne_kampe'); } catch (e) { /* før migration 051 */ }
+    // U9-halvbaner (migration 061) hører til dagen: alle baner gøres hele igen —
+    // via gorHel, så 3B ryddes og skærmene får besked. En holdkamp eller
+    // turneringskamp, der stadig er aktiv på 3B, holder banen delt, til den er
+    // færdig (så bliver den hel af sig selv efter 2 timer).
+    try {
+        const halvbaner = require('./config/halvbaner');
+        const req = { clubDbName: currentTenant() };
+        for (const nr of await halvbaner.delteBaner()) {
+            try { await halvbaner.gorHel(nr, req); } catch (e) { console.error(`  U9-halvbane ${nr}:`, e.message); }
+        }
+    } catch (e) { /* før migration 061 */ }
     console.log(`  ✅ ${dbLabel}: cleared ${deleteResult.affectedRows} game states, set ${updateResult.affectedRows} courts inactive, removed ${qr.affectedRows} QR sessions`);
 }
 
@@ -342,6 +353,12 @@ function startHoldkampAutoAfslut() {
             console.error('❌ Automatisk rydning af baner fejlede:', err.message);
         }
         await autoAfslutHoldkampe();
+        // U9-halvbaner: "Gør hel, når … er færdig" og 2 timer uden U9-kampe
+        try {
+            await require('./config/halvbaner').tjekHalvbaner({ clubDbName: currentTenant() });
+        } catch (err) {
+            console.error('❌ Tjek af U9-halvbaner fejlede:', err.message);
+        }
     };
 
     cron.schedule('* * * * *', async () => {

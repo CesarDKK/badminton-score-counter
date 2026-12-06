@@ -33,7 +33,9 @@ function adgangslinkAdresse(deviceToken, sessionToken) {
     if (dest.startsWith('tv/')) {
         // QR-flag per-token: tilladelsen kombineres med klub-mode på TV-siden
         const qrFlag = deviceToken.show_qr_on_tv ? '1' : '0';
-        return `/tv-v3.html?court=${dest.split('/')[1]}&dt=${sessionToken}&qr=${qrFlag}`;
+        // Spejlvendt TV (migration 061): står i modsatte ende af en delt U9-bane
+        const spejl = deviceToken.spejlvendt ? '&spejl=1' : '';
+        return `/tv-v3.html?court=${dest.split('/')[1]}&dt=${sessionToken}&qr=${qrFlag}${spejl}`;
     }
     if (dest.startsWith('court/')) {
         return `/court-v3.html?court=${dest.split('/')[1]}&dt=${sessionToken}`;

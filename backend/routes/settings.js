@@ -6,6 +6,7 @@ const { authMiddleware } = require('../middleware/auth');
 const { requirePage } = require('../middleware/pagePermission');
 const { publishConfigChange } = require('../events/gameStateEvents');
 const { nedsaettelseAfvist, MAKS_BANER } = require('../config/baner');
+const { delteBaner, helNaarFaerdigBaner } = require('../config/halvbaner');
 
 // Efter enhver vellykket settings-mutation pushes et config-event, så TV/
 // oversigt henter de nye værdier straks. Tema-ændringer får scope 'theme'
@@ -50,8 +51,14 @@ router.get('/', async (req, res, next) => {
             ['ur_taelling']
         );
 
+        // U9-halvbaner: de fysiske baner, der er delt i A/B lige nu (migration 061)
+        const delte = await delteBaner();
+        const helNaarFaerdig = delte.length ? await helNaarFaerdigBaner() : [];
+
         res.json({
             courtCount: parseInt(courtCountSetting?.setting_value || '4'),
+            u9Halvbaner: delte,
+            u9HelNaarFaerdig: helNaarFaerdig,
             showResetButton: showResetButtonSetting?.setting_value !== 'false',
             defaultGameMode: defaultGameModeSetting?.setting_value || '15',
             hideTvQr: hideTvQrSetting?.setting_value === 'true',
@@ -100,22 +107,22 @@ router.put('/court-count', authMiddleware, requirePage('settings'), async (req, 
         // forsvinde fra tabletten, TV'et og oversigten midt i spillet.
         const optaget = [
             ...(await query(
-                `SELECT c.court_number, 'kamp i gang' AS grund
+                `SELECT IF(c.court_number > 100, c.court_number - 100, c.court_number) AS court_number, 'kamp i gang' AS grund
                    FROM courts c JOIN game_states gs ON gs.court_id = c.id
-                  WHERE c.court_number > ? AND gs.match_completed = FALSE
+                  WHERE IF(c.court_number > 100, c.court_number - 100, c.court_number) > ? AND gs.match_completed = FALSE
                     AND (gs.match_start_time IS NOT NULL
                          OR gs.player1_score > 0 OR gs.player2_score > 0
                          OR gs.player1_games > 0 OR gs.player2_games > 0 OR gs.timer_seconds > 0)`,
                 [courtCount])),
             ...(await query(
-                `SELECT g.court_number, 'delkamp fra en holdkamp' AS grund
+                `SELECT IF(g.court_number > 100, g.court_number - 100, g.court_number) AS court_number, 'delkamp fra en holdkamp' AS grund
                    FROM team_match_games g JOIN team_matches tm ON tm.id = g.team_match_id
-                  WHERE g.court_number > ? AND g.status = 'active' AND tm.status = 'active'`,
+                  WHERE IF(g.court_number > 100, g.court_number - 100, g.court_number) > ? AND g.status = 'active' AND tm.status = 'active'`,
                 [courtCount])),
             ...(await query(
-                `SELECT m.court_number, 'turneringskamp' AS grund
+                `SELECT IF(m.court_number > 100, m.court_number - 100, m.court_number) AS court_number, 'turneringskamp' AS grund
                    FROM tournament_matches m JOIN tournaments t ON t.id = m.tournament_id
-                  WHERE m.court_number > ? AND m.status = 'active' AND t.status = 'active'`,
+                  WHERE IF(m.court_number > 100, m.court_number - 100, m.court_number) > ? AND m.status = 'active' AND t.status = 'active'`,
                 [courtCount])),
             // badmintonplanner-rundens kamp på banen (dens resultat skal tilbage)
             ...(await query(
@@ -153,18 +160,23 @@ router.put('/court-count', authMiddleware, requirePage('settings'), async (req, 
         // Kun banens øjebliksbillede ryddes, så den kommer tilbage som en tom
         // bane — som en ny række gjorde før — i stedet for med en gammel stilling.
         await query(
-            `DELETE gs FROM game_states gs JOIN courts c ON c.id = gs.court_id WHERE c.court_number > ?`,
+            `DELETE gs FROM game_states gs JOIN courts c ON c.id = gs.court_id WHERE IF(c.court_number > 100, c.court_number - 100, c.court_number) > ?`,
             [courtCount]);
         await query(
-            `DELETE lf FROM last_finished_matches lf JOIN courts c ON c.id = lf.court_id WHERE c.court_number > ?`,
+            `DELETE lf FROM last_finished_matches lf JOIN courts c ON c.id = lf.court_id WHERE IF(c.court_number > 100, c.court_number - 100, c.court_number) > ?`,
             [courtCount]);
         // En frigivet kamp (migration 051) skal heller ikke dukke op igen
         try {
             await query(
-                `DELETE fk FROM frigivne_kampe fk JOIN courts c ON c.id = fk.court_id WHERE c.court_number > ?`,
+                `DELETE fk FROM frigivne_kampe fk JOIN courts c ON c.id = fk.court_id WHERE IF(c.court_number > 100, c.court_number - 100, c.court_number) > ?`,
                 [courtCount]);
         } catch (e) { /* før migration 051 */ }
-        await query('UPDATE courts SET is_active = FALSE WHERE court_number > ?', [courtCount]);
+        await query('UPDATE courts SET is_active = FALSE WHERE IF(court_number > 100, court_number - 100, court_number) > ?', [courtCount]);
+        // En skjult bane er ikke længere delt i U9-halvbaner (migration 061)
+        await query('UPDATE courts SET u9_delt = FALSE, u9_delt_siden = NULL, u9_hel_naar_faerdig = FALSE WHERE court_number > ? AND court_number <= 100', [courtCount]);
+        try {
+            await query("UPDATE tournament_matches SET naeste_bane = NULL WHERE naeste_bane > ? + 100 AND status = 'pending'", [courtCount]);
+        } catch (e) { if (e.code !== 'ER_BAD_FIELD_ERROR' && e.code !== 'ER_NO_SUCH_TABLE') throw e; }
 
         res.json({ success: true });
     } catch (error) {

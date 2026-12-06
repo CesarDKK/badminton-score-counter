@@ -56,8 +56,39 @@ let qrCounterMode = null; // 'idle' | 'resume' | 'finished' | 'planner' (+ '|nø
 let qrGenhent = false;
 let qrHentNr = 0; // kun det nyeste QR-svar må skifte billedet
 
+// U9-halvbane (docs/u9-halvbaner.md): er banen delt i 3A/3B, viser TV'et
+// begge kampe (tv-delt.js) i stedet for den almindelige visning
+async function startDeltHvisHalvbane() {
+    if (!window.TvDelt || !window.Halvbaner || Halvbaner.erHalvB(courtId)) return false;
+    let settings;
+    try { settings = await api.getSettings(); } catch { return false; }
+    if (!Halvbaner.erDelt(courtId, settings) || !Halvbaner.erGyldigBane(courtId, settings)) return false;
+    let qrIMode = false;
+    try { qrIMode = !!(await (await fetch('/api/mode')).json()).qrCounter; } catch { /* ingen QR, til siden genindlæses */ }
+    window.TvDelt.start({
+        court: courtId,
+        settings,
+        spejl: urlParams.get('spejl') === '1',
+        qrTilladtAfToken: urlParams.get('qr') !== '0',
+        qrIMode
+    });
+    tvDeltAktiv = true;
+    startSkaermStatus();
+    startAutoOpdatering();
+    return true;
+}
+let tvDeltAktiv = false;
+
 // Initialize
 document.addEventListener('DOMContentLoaded', async function() {
+    if (await startDeltHvisHalvbane()) return;
+    // Sikkerhedsnet, hvis SSE var nede (eller indstillingerne ikke kunne hentes
+    // ved opstart), da banen blev delt: tjek hvert minut og skift visning
+    if (window.Halvbaner && !Halvbaner.erHalvB(courtId)) {
+        setInterval(async () => {
+            try { if (Halvbaner.erDelt(courtId, await api.getSettings())) location.reload(); } catch { /* næste minut */ }
+        }, 60000);
+    }
     await initializeTVDisplay();
     setupPlayerNameAutoFit();
     // Marquee-funktionen er midlertidigt slaaet fra mens UX'en revurderes.
@@ -107,6 +138,11 @@ async function handleTvConfigEvent(scope) {
         // hideTvQr / courtCount kan være ændret — genlæs settings + gen-render
         try {
             const settings = await api.getSettings();
+            // Banen er delt i U9-halvbaner: skift til den delte visning
+            if (window.Halvbaner && Halvbaner.erDelt(courtId, settings) && !Halvbaner.erHalvB(courtId)) {
+                location.reload();
+                return;
+            }
             const qrParam = urlParams.get('qr');
             qrCounterEnabled = !!(await (await fetch('/api/mode')).json()).qrCounter
                 && qrParam !== '0' && !settings.hideTvQr;
@@ -395,6 +431,7 @@ async function tjekNyVersion() {
 
 function genindlaesHvisLedig() {
     if (!_ventendeVersion || isMatchCurrentlyActive || isRestBreakActive) return;
+    if (tvDeltAktiv && window.TvDelt.kampIGang()) return;
     // Ikke midt i en kameravisning (den kommer ellers igen efter genindlæsningen, men blinker)
     if (document.documentElement.classList.contains('kamera-visning-aaben')) return;
     // Kun ét forsøg pr. ny version: serverer en cache stadig den gamle side
@@ -457,7 +494,7 @@ async function sendLivstegn() {
             // Hvornår siden blev indlæst — skifter den efter et hul, er TV'et
             // startet forfra (genstart), og det ses i admins hændelseslog
             sideStartet: Math.round(performance.timeOrigin),
-            dataAlderSek: _sidsteDataOk ? Math.round((Date.now() - _sidsteDataOk) / 1000) : null,
+            dataAlderSek: (() => { const ok = tvDeltAktiv ? window.TvDelt.sidsteDataOk() : _sidsteDataOk; return ok ? Math.round((Date.now() - ok) / 1000) : null; })(),
             haendelser
         });
         _skaermHaendelser = _skaermHaendelser.slice(haendelser.length);

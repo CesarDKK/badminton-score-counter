@@ -15,6 +15,7 @@ const { queryOne, query } = require('./database');
 const { banenErIGang } = require('./delkampRegler');
 const { glemFrigivetKamp } = require('./frigivneKampe');
 const { publishGameStateChange } = require('../events/gameStateEvents');
+const { banenavn } = require('./baner');
 const { rydAfsluttetBane } = require('./banerydning');
 const { meldAfgjortKamp, holdPaaPlads, holdkampNavne, startetFoerTildeling } = require('../taeller/resultatMelding');
 
@@ -159,7 +160,7 @@ async function rydAfsluttetFoerTildeling(courtNumber, req, turneringskampId) {
     if (mangler) {
         const hvor = mangler.hvad === 'holdkamp' ? 'i holdkampen' : 'i turneringslisten';
         return {
-            error: `Kampen på bane ${courtNumber} (${mangler.navne}) er slut, men resultatet er ikke meldt ind. ` +
+            error: `Kampen på bane ${banenavn(courtNumber)} (${mangler.navne}) er slut, men resultatet er ikke meldt ind. ` +
                 `Indtast resultatet ${hvor} først — ellers går det tabt.`,
             code: 'bane_resultat_mangler'
         };

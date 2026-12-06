@@ -416,11 +416,44 @@ let _fortsaetSpoerges = false;   // "Fortsæt kampen?" står fremme (rest af nr.
 // udløst af vores egne skrivninger (se handleCourtEvent)
 let lastOwnSaveAt = 0;
 
+// ===== U9-halvbaner (docs/u9-halvbaner.md, js/halvbaner.js) =====
+// Bane 3 delt: tabletten på bane 3 tæller 3A, telefonen fra QR-koden 3B (bane 103).
+let tabletSettings = null;
+const banenavn = () => Halvbaner.banenavn(courtId, tabletSettings);
+const erHalvbane = () => Halvbaner.erHalvbane(courtId, tabletSettings);
+
+function opdaterHalvbane() {
+    const courtNameDisplay = document.getElementById('courtNameDisplay');
+    if (courtNameDisplay) courtNameDisplay.textContent = 'Bane ' + banenavn();
+    const halv = erHalvbane();
+    document.body.classList.toggle('u9-halvbane', halv);
+    // Kun bane 3's egen tablet (3A) viser 3B's halvdel tonet ned
+    document.body.classList.toggle('u9-halvbane-a', halv && !Halvbaner.erHalvB(courtId));
+    const id = document.getElementById('u9AndenHalvdelId');
+    if (id) id.textContent = `${Halvbaner.fysiskNr(courtId)}B`;
+    const tekst = document.getElementById('u9AndenHalvdelTekst');
+    if (tekst) tekst.textContent = `Scan QR-koden for ${Halvbaner.fysiskNr(courtId)}B på TV'et`;
+}
+
+// Banen er delt eller gjort hel (config-event 'settings'): hent indstillingerne igen
+async function genlaesIndstillinger() {
+    try {
+        const settings = await api.getSettings();
+        const varHalv = erHalvbane();
+        try { localStorage.setItem(INDSTILLINGER_NOEGLE, JSON.stringify(settings)); } catch (e) { /* privat tilstand */ }
+        if (anvendIndstillinger(settings, { fraServeren: true }) === false) return;
+        if (varHalv !== erHalvbane()) updateDisplay();
+    } catch (e) { /* næste config-event eller genindlæsning */ }
+}
+
 // Initialize app
 document.addEventListener('DOMContentLoaded', async function() {
+    // U9-halvbane: deles banen (eller bliver den hel), mens SSE er nede, opdager
+    // tabletten det alligevel inden for et minut
+    setInterval(genlaesIndstillinger, 60000);
     // Set court name label
     const courtNameDisplay = document.getElementById('courtNameDisplay');
-    if (courtNameDisplay) courtNameDisplay.textContent = 'Bane ' + courtId;
+    if (courtNameDisplay) courtNameDisplay.textContent = 'Bane ' + Halvbaner.banenavn(courtId, gemteIndstillinger());
 
     // false: ugyldig bane, siden er på vej til landing
     if (await initializeApp() === false) return;
@@ -646,6 +679,7 @@ async function opdaterUrKnap() {
     urKode = null;
     btn.style.display = 'none';
     if (!isMatchSessionToken()) return;
+    if (erHalvbane()) return;   // der tælles ikke med ur på en U9-halvbane
     try {
         urKode = (await api.request('/ur/kode', {}, 1)).kode;
     } catch {
@@ -666,7 +700,7 @@ function sendUrLink() {
         'Åbn så beskeden på uret og tryk på linket — uret tæller banen. Kampen kan stadig tælles her på telefonen.',
         [
             { text: 'Åbn Beskeder', style: 'primary',
-              callback: () => { location.href = 'sms:&body=' + encodeURIComponent(`Tæl kampen på bane ${courtId}: ${link}`); } },
+              callback: () => { location.href = 'sms:&body=' + encodeURIComponent(`Tæl kampen på bane ${banenavn()}: ${link}`); } },
             { text: 'Annuller', style: 'secondary', callback: null }
         ]
     );
@@ -1193,8 +1227,13 @@ function anvendIndstillinger(settings, { fraServeren }) {
     // Store default game mode for use when no game state exists yet
     gameState._defaultGameMode = settings.defaultGameMode || '15';
 
-    // Ugyldig bane — kun på serverens svar (antallet kan være sænket siden sidst)
-    if (fraServeren && (courtId < 1 || courtId > settings.courtCount)) {
+    // U9-halvbane (js/halvbaner.js): navn, nedtonet halvdel, ingen ur/double
+    tabletSettings = settings;
+    opdaterHalvbane();
+
+    // Ugyldig bane — kun på serverens svar (antallet kan være sænket siden
+    // sidst, eller en U9-halvbane B er blevet hel igen)
+    if (fraServeren && !Halvbaner.erGyldigBane(courtId, settings)) {
         // Send til landing uden blokerende alert, og stop resten af initialiseringen
         window.location.href = 'landing.html';
         return false;
@@ -1207,7 +1246,8 @@ function anvendIndstillinger(settings, { fraServeren }) {
     // Vises igen, hvis en gemt kopi sagde turnering, og serveren siger andet
     for (const id of ['clearCourtBtn', 'doublesToggle', 'gameModeToggle']) {
         const el = document.getElementById(id);
-        if (el) el.style.display = isTournamentMode ? 'none' : '';
+        // På en U9-halvbane spilles der single — ingen "Skift til Double"
+        if (el) el.style.display = (isTournamentMode || (id === 'doublesToggle' && erHalvbane())) ? 'none' : '';
     }
     console.log('Court V3 ready, tournament mode:', isTournamentMode, fraServeren ? '' : '(gemte indstillinger)');
     return true;
@@ -2764,7 +2804,7 @@ function visKampSlutSkaerm(d) {
     const cB = d.setCells.map(c => ({ tal: Number.isFinite(c.scoreB) ? c.scoreB : '', vandt: c.saetVinder === 2 }));
     el.innerHTML = `
         <header class="ks-top">
-            <div class="ks-bane">BANE <span>${courtId}</span></div>
+            <div class="ks-bane">BANE <span>${banenavn()}</span></div>
             <div class="ks-titel">${titel}</div>
             <div class="ks-kamp">${raekke ? `<b>${escapeMessageHtml(raekke)}</b>` : ''}${raekke && varighed ? ' · ' : ''}${escapeMessageHtml(varighed)}</div>
         </header>
@@ -3487,6 +3527,7 @@ function startSyncPolling(ms) {
 function handleCourtEvent(event) {
     const type = event && event.type;
     if (type === 'config' && event.scope === 'logos') refreshCourtLogos();
+    if (type === 'config' && event.scope === 'settings') genlaesIndstillinger();
     if (type !== 'reset' && type !== 'assignment' && Date.now() - lastOwnSaveAt < 1200) return;
     runServerSync(type);
 }

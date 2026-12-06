@@ -72,6 +72,28 @@ const Forbindelse = (() => {
 let refreshInterval = null;
 let liveUpdatesHandle = null; // SSE-forbindelse til live game-state opdateringer
 let _overviewCourtCount = null; // cachet courtCount til baneoversigten (nulstilles ved 'settings'-event)
+
+// U9-halvbaner (docs/u9-halvbaner.md, js/halvbaner.js): de seneste indstillinger
+// (u9Halvbaner = de delte baner). Hver api.getSettings() på siden opdaterer dem,
+// så "Bane 3A"/"3B" og banevælgerne følger med uden ekstra kald.
+let adminSettings = null;
+function baneNavnAdmin(nr) {
+    return window.Halvbaner ? Halvbaner.banenavn(nr, adminSettings) : String(nr);
+}
+// Lille "U9"-mærke på banekortet, når banen er delt
+function u9Maerke(nr) {
+    if (!window.Halvbaner || !Halvbaner.erDelt(nr, adminSettings)) return '';
+    const hel = (adminSettings.u9HelNaarFaerdig || []).includes(Halvbaner.fysiskNr(nr));
+    return ` <span class="maerke maerke--kategori u9-maerke" title="U9-halvbane${hel ? ' — bliver hel, når begge halvdele er ledige' : ''}">U9${hel ? ' · bliver hel' : ''}</span>`;
+}
+(function () {
+    const hent = api.getSettings.bind(api);
+    api.getSettings = async (...args) => {
+        const s = await hent(...args);
+        if (s && typeof s === 'object') adminSettings = s;
+        return s;
+    };
+})();
 let currentEditingCourt = null;
 let allMatchesDisplayCount = 30;
 let courtTimers = {}; // Store timer values and timestamps for each court
@@ -421,6 +443,11 @@ async function loadCourtOverview() {
 
         for (let i = 1; i <= courtCount; i++) {
             fragment.appendChild(createCourtCard(i, byCourt[i]));
+            // Delt U9-bane: 3B (bane 103) står lige efter 3A
+            if (window.Halvbaner && Halvbaner.erDelt(i, adminSettings)) {
+                const b = Halvbaner.halvBNr(i);
+                fragment.appendChild(createCourtCard(b, byCourt[b]));
+            }
         }
 
         // Update DOM in one operation
@@ -505,7 +532,7 @@ function createCourtCard(courtNumber, state) {
 
             card.innerHTML = `
                 <div class="court-header">
-                    <h3>Bane ${courtNumber}</h3>
+                    <h3>Bane ${baneNavnAdmin(courtNumber)}${u9Maerke(courtNumber)}</h3>
                     <span class="court-header__hoejre">${batteriHtml}<span class="court-status inactive">Inaktiv</span></span>
                 </div>
                 <div class="court-empty">
@@ -537,7 +564,7 @@ function createCourtCard(courtNumber, state) {
 
         card.innerHTML = `
             <div class="court-header">
-                <h3>Bane ${courtNumber}${isDoubles ? ' <span style="font-size: 0.7em; color: var(--color-accent);">(Double)</span>' : ''}</h3>
+                <h3>Bane ${baneNavnAdmin(courtNumber)}${u9Maerke(courtNumber)}${isDoubles ? ' <span style="font-size: 0.7em; color: var(--color-accent);">(Double)</span>' : ''}</h3>
                 <span class="court-header__hoejre">${batteriHtml}<span class="court-status ${isActive ? 'active' : 'inactive'}">
                     ${isActive ? 'Aktiv' : 'Inaktiv'}
                 </span></span>
@@ -577,7 +604,7 @@ function createCourtCard(courtNumber, state) {
         // Show empty court card on error
         card.innerHTML = `
             <div class="court-header">
-                <h3>Bane ${courtNumber}</h3>
+                <h3>Bane ${baneNavnAdmin(courtNumber)}${u9Maerke(courtNumber)}</h3>
                 <span class="court-header__hoejre">${batteriHtml}<span class="court-status inactive">Inaktiv</span></span>
             </div>
             <div class="court-empty">
@@ -695,7 +722,9 @@ async function deleteAllMatchHistory() {
 async function openEditModal(courtNumber) {
     currentEditingCourt = courtNumber;
 
-    document.getElementById('editCourtNumber').textContent = courtNumber;
+    try { await api.getSettings(); } catch (e) { /* de seneste kendte indstillinger */ }
+    document.getElementById('editCourtNumber').textContent = baneNavnAdmin(courtNumber);
+    opdaterU9Boks();
 
     try {
         const state = await api.getGameState(courtNumber);
@@ -732,6 +761,76 @@ async function openEditModal(courtNumber) {
         showMessage('Fejl', 'Kunne ikke indlæse banedata. Tjek din forbindelse.');
     }
 }
+
+// ---- U9-halvbane i "Redigér bane" (docs/u9-halvbaner.md) ----
+// Bruges sjældent, så det er bare en kontakt i dialogen. Den gemmes med det
+// samme (uafhængigt af "Gem ændringer"). Spilles der på en halvdel, kan banen
+// ikke gøres hel — admin kan i stedet bede om, at den bliver hel, når begge
+// halvdele er ledige. Banen bliver også hel af sig selv efter 2 timer uden kampe.
+function opdaterU9Boks(fejl) {
+    const boks = document.getElementById('editU9Boks');
+    if (!boks || !window.Halvbaner) return;
+    const nr = currentEditingCourt;
+    const fysisk = Halvbaner.fysiskNr(nr);
+    const delt = Halvbaner.erDelt(fysisk, adminSettings);
+    const helNaarFaerdig = delt && (adminSettings?.u9HelNaarFaerdig || []).includes(fysisk);
+    boks.style.display = '';
+    const kontakt = document.getElementById('editU9Delt');
+    const tekst = document.getElementById('editU9Tekst');
+    const venter = document.getElementById('editU9Venter');
+    const venterTekst = document.getElementById('editU9VenterTekst');
+    const knap = document.getElementById('editU9HelNaarFaerdig');
+    document.getElementById('editU9Navne').textContent = `${fysisk}A/${fysisk}B`;
+
+    if (Halvbaner.erHalvB(nr)) {
+        // Halvdel B: banen gøres hel fra bane 3 (3A)
+        kontakt.closest('.active-toggle').style.display = 'none';
+        tekst.textContent = `Halvbane ${fysisk}B tælles med telefon via QR-koden på TV'et. Banen gøres hel igen under Bane ${fysisk}A.`;
+        venter.style.display = 'none';
+        return;
+    }
+    kontakt.closest('.active-toggle').style.display = '';
+    kontakt.checked = delt;
+    kontakt.disabled = false;
+    tekst.textContent = delt
+        ? `Bane ${fysisk} er delt. Tabletten tæller ${fysisk}A, og ${fysisk}B tælles med telefon via QR-koden på TV'et. Banen bliver hel igen af sig selv efter 2 timer uden kampe.`
+        : 'Til U9, der spiller single på halv bane: banen deles i to, så der kan spilles to kampe på én bane.';
+
+    if (helNaarFaerdig) {
+        venter.style.display = '';
+        venterTekst.textContent = `Banen bliver hel, når begge halvdele er ledige.`;
+        knap.textContent = 'Fortryd';
+        knap.onclick = () => saetU9(fysisk, { fortryd: true });
+    } else if (fejl) {
+        venter.style.display = '';
+        venterTekst.textContent = fejl;
+        knap.textContent = 'Gør hel, når begge halvdele er færdige';
+        knap.onclick = () => saetU9(fysisk, { delt: false, naarFaerdig: true });
+    } else {
+        venter.style.display = 'none';
+    }
+}
+
+async function saetU9(fysisk, data) {
+    const kontakt = document.getElementById('editU9Delt');
+    kontakt.disabled = true;
+    let fejl = null;
+    try {
+        await api.saetU9Halvbane(fysisk, data);
+    } catch (error) {
+        if (error.status === 409 && error.body?.code === 'halvbane_i_brug') fejl = error.body.error;
+        else showMessage('Fejl', error.body?.error || error.message || 'U9-halvbanen kunne ikke gemmes. Prøv igen.');
+    }
+    try { await api.getSettings(); } catch (e) { /* vises med de seneste kendte */ }
+    opdaterU9Boks(fejl);
+    _overviewCourtCount = null;
+    scheduleOverviewRefresh();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const kontakt = document.getElementById('editU9Delt');
+    if (kontakt) kontakt.addEventListener('change', () => saetU9(Halvbaner.fysiskNr(currentEditingCourt), { delt: kontakt.checked }));
+});
 
 // ---- Turneringskampe: tidspunkt, søgning og spillere i gang ----
 
@@ -844,7 +943,7 @@ function travleSpillere(m, iGang, egenBane = null) {
     const ud = [];
     for (const n of [m.side1_player1, m.side1_player2, m.side2_player1, m.side2_player2]) {
         const bane = n ? iGang.get(turneringNavn(n)) : undefined;
-        if (bane != null && bane !== egenBane) ud.push(`${n} (bane ${bane})`);
+        if (bane != null && bane !== egenBane) ud.push(`${n} (bane ${baneNavnAdmin(bane)})`);
     }
     return ud;
 }
@@ -883,21 +982,22 @@ async function tildelTurneringskampBane(tournamentId, matchId, bane) {
         const a = paaBanen.match;
         // Tabletten skifter selv til den nye kamp (også single/double), når der
         // ikke er talt på den gamle — ingen genindlæsning (nr. 105)
-        advarsler.push(`Bane ${bane} har allerede kampen ${turneringSide(a, 1)} vs ${turneringSide(a, 2)}. Den kommer tilbage på listen som ventende.`);
+        advarsler.push(`Bane ${baneNavnAdmin(bane)} har allerede kampen ${turneringSide(a, 1)} vs ${turneringSide(a, 2)}. Den kommer tilbage på listen som ventende.`);
     }
     const travle = travleSpillere(m, spillereIGang(sidsteTurneringer), bane);
     if (travle.length) advarsler.push(`Spiller lige nu: ${travle.join(', ')}.`);
     if (advarsler.length) {
-        const ok = await BadmintonUtils.confirmDialog(`Sæt kampen på bane ${bane}?`, advarsler.join('\n\n'),
+        const ok = await BadmintonUtils.confirmDialog(`Sæt kampen på bane ${baneNavnAdmin(bane)}?`, advarsler.join('\n\n'),
             { okText: 'Sæt på bane' });
         if (!ok) return;
     }
 
     try {
-        const svar = await medBaneBekraeftelse((force) => api.updateTournamentMatch(tournamentId, matchId, {
+        const svar = await medBaneBekraeftelse((force, ekstra) => api.updateTournamentMatch(tournamentId, matchId, {
             courtNumber: bane,
             status: 'active',
-            ...(force ? { force: true } : {})
+            ...(force ? { force: true } : {}),
+            ...ekstra
         }));
         if (svar === BANE_ANNULLERET) return;
     } catch (error) {
@@ -1345,10 +1445,11 @@ async function performSaveCourtChanges(isActive) {
         // Backend frigør automatisk samme bane fra andre matches i samme turnering.
         if (tournamentId && tournamentMatchId) {
             try {
-                const svar = await medBaneBekraeftelse((force) => api.updateTournamentMatch(tournamentId, tournamentMatchId, {
+                const svar = await medBaneBekraeftelse((force, ekstra) => api.updateTournamentMatch(tournamentId, tournamentMatchId, {
                     courtNumber: currentEditingCourt,
                     status: 'active',
-                    ...(force ? { force: true } : {})
+                    ...(force ? { force: true } : {}),
+                    ...ekstra
                 }));
                 if (svar === BANE_ANNULLERET) return;
             } catch (e) {
@@ -1391,7 +1492,7 @@ async function resetCourtConfirm() {
 
     showMessage(
         'Bekræft Nulstilling',
-        `Er du sikker på at du vil nulstille Bane ${currentEditingCourt}? Dette vil rydde alle point og tidtagerdata for denne bane.`,
+        `Er du sikker på at du vil nulstille Bane ${baneNavnAdmin(currentEditingCourt)}? Dette vil rydde alle point og tidtagerdata for denne bane.`,
         [
             {
                 text: 'Ja, Nulstil',
@@ -1935,10 +2036,10 @@ function renderActiveHoldkampBlock(teamMatch, allGameStates = [], courtCount = 5
                     .map(c => c.courtId)
             );
 
-            const courtOptions = Array.from({length: courtCount}, (_, i) => {
-                const n = i + 1;
+            // En delt U9-bane giver to valg: 3A og 3B (bane 103) — js/halvbaner.js
+            const courtOptions = Halvbaner.baneValg(adminSettings, courtCount).map(({ nr: n, navn }) => {
                 const inUse = occupiedByCourts.has(n) || occupiedByGameState.has(n);
-                return `<option value="${n}" ${inUse ? 'disabled' : ''}>Bane ${n}${inUse ? ' (optaget)' : ''}</option>`;
+                return `<option value="${n}" ${inUse ? 'disabled' : ''}>Bane ${navn}${inUse ? ' (optaget)' : ''}</option>`;
             }).join('');
 
             courtAssign = `
@@ -1953,7 +2054,7 @@ function renderActiveHoldkampBlock(teamMatch, allGameStates = [], courtCount = 5
             if (resultatFraBane(g, courtData)) {
                 // Spillet færdigt på banen, men resultatet kom aldrig ind (fx mistede
                 // tabletten forbindelsen) — så lukker holdkampen aldrig af sig selv
-                statusBadge = `<span class="maerke maerke--fare">Bane ${g.court_number} · spillet færdig, resultat mangler</span>`;
+                statusBadge = `<span class="maerke maerke--fare">Bane ${baneNavnAdmin(g.court_number)} · spillet færdig, resultat mangler</span>`;
                 editBtn = `<button onclick="meldResultatFraBane(${teamMatch.id}, ${g.id})" class="btn-primary btn-sm">Hent resultat fra banen</button>
                            <button onclick="toggleManualResult(${teamMatch.id}, ${g.id})" class="btn-secondary btn-sm">Manuel</button>`;
             } else {
@@ -1961,7 +2062,7 @@ function renderActiveHoldkampBlock(teamMatch, allGameStates = [], courtCount = 5
                 if (courtData) {
                     scoreText = ` · ${courtData.player1.score}–${courtData.player2.score} (${courtData.player1.games}–${courtData.player2.games} sæt)`;
                 }
-                statusBadge = `<span class="maerke maerke--igang">Bane ${g.court_number || '?'} ▶${scoreText}</span>`;
+                statusBadge = `<span class="maerke maerke--igang">Bane ${g.court_number ? baneNavnAdmin(g.court_number) : '?'} ▶${scoreText}</span>`;
                 editBtn = `<button onclick="toggleEditGame(${teamMatch.id}, ${g.id})" class="btn-secondary btn-sm">Rediger</button>
                            <button onclick="toggleManualResult(${teamMatch.id}, ${g.id})" class="btn-secondary btn-sm">Manuel</button>`;
             }
@@ -2294,16 +2395,36 @@ function visNyHoldkamp() {
 // kald(force) sendes så igen med force. Returnerer BANE_ANNULLERET, hvis admin
 // fortryder; andre fejl kastes videre.
 const BANE_ANNULLERET = Symbol('bane-annulleret');
+// En double på en U9-halvbane (409 med code 'halvbane_double', docs/u9-halvbaner.md):
+// admin får en advarsel og kan sætte kampen på alligevel — så sendes kaldet igen
+// med { tilladDoubleHalvbane: true } (kald(force, ekstra)).
 async function medBaneBekraeftelse(kald) {
-    try {
-        return await kald(false);
-    } catch (error) {
-        if (error.status !== 409 || error.body?.code !== 'bane_i_gang') throw error;
-        const ok = await BadmintonUtils.confirmDialog('Der spilles på banen',
-            'Der er en kamp i gang på banen lige nu. Vil du afbryde den og sætte den nye kamp på? Stillingen i den igangværende kamp går tabt.',
-            { danger: true, okText: 'Afbryd kampen' });
-        if (!ok) return BANE_ANNULLERET;
-        return await kald(true);
+    let force = false;
+    const ekstra = {};
+    for (let forsoeg = 0; ; forsoeg++) {
+        try {
+            return await kald(force, ekstra);
+        } catch (error) {
+            const kode = error.status === 409 ? error.body?.code : null;
+            if (forsoeg < 2 && kode === 'halvbane_double' && !ekstra.tilladDoubleHalvbane) {
+                const ok = await BadmintonUtils.confirmDialog('Double på en U9-halvbane',
+                    (error.body.error || 'Banen er en U9-halvbane, og det her er en double.') +
+                    '\n\nVil du sætte kampen på alligevel?',
+                    { okText: 'Sæt kampen på' });
+                if (!ok) return BANE_ANNULLERET;
+                ekstra.tilladDoubleHalvbane = true;
+                continue;
+            }
+            if (forsoeg < 2 && kode === 'bane_i_gang' && !force) {
+                const ok = await BadmintonUtils.confirmDialog('Der spilles på banen',
+                    'Der er en kamp i gang på banen lige nu. Vil du afbryde den og sætte den nye kamp på? Stillingen i den igangværende kamp går tabt.',
+                    { danger: true, okText: 'Afbryd kampen' });
+                if (!ok) return BANE_ANNULLERET;
+                force = true;
+                continue;
+            }
+            throw error;
+        }
     }
 }
 
@@ -2368,10 +2489,11 @@ async function assignCourtToGame(teamMatchId, gameId) {
         return;
     }
     try {
-        const svar = await medBaneBekraeftelse((force) => api.updateTeamMatchGame(teamMatchId, gameId, {
+        const svar = await medBaneBekraeftelse((force, ekstra) => api.updateTeamMatchGame(teamMatchId, gameId, {
             courtNumber,
             status: 'active',
-            ...(force ? { force: true } : {})
+            ...(force ? { force: true } : {}),
+            ...ekstra
         }));
         if (svar === BANE_ANNULLERET) { await loadActiveHoldkamp(); return; }
 
@@ -2591,7 +2713,7 @@ async function meldResultatFraBane(teamMatchId, gameId) {
             return;
         }
         const ok = await BadmintonUtils.confirmDialog('Hent resultat fra banen',
-            `Bane ${g.court_number}: ${res.vinder} vandt ${res.saet} over ${res.taber}.\n\nMeld resultatet ind?`,
+            `Bane ${baneNavnAdmin(g.court_number)}: ${res.vinder} vandt ${res.saet} over ${res.taber}.\n\nMeld resultatet ind?`,
             { okText: 'Meld ind' });
         if (!ok) return;
         await api.updateTeamMatchGame(teamMatchId, gameId, {
@@ -3063,7 +3185,7 @@ function populateCourtFilter() {
     courtNumbers.forEach(courtNum => {
         const option = document.createElement('option');
         option.value = courtNum;
-        option.textContent = `Bane ${courtNum}`;
+        option.textContent = `Bane ${Halvbaner.banenavn(courtNum, null)}`;   // 103 = 3B (U9-halvbane)
         select.appendChild(option);
     });
 }
@@ -3299,7 +3421,7 @@ function createMatchCard(match, index) {
                 ${setOverviewBadges ? `<div style="margin: 10px 0;">${setOverviewBadges}</div>` : ''}
                 <div style="color: var(--text-muted, rgba(255, 255, 255, 0.62)); font-size: 0.9em; margin-top: 8px;">
                     <span style="margin-right: 15px;">${Ikon('ur')} ${escapeHtml(match.duration || '')}</span>
-                    <span style="margin-right: 15px;"><svg viewBox="0 0 24 24" fill="currentColor" class="ikon-tekst" aria-hidden="true"><g transform="translate(0 1.2)"><ellipse cx="12" cy="7.7" rx="1.5" ry="6.8" transform="rotate(-33 12 14.5)"/><ellipse cx="12" cy="7.7" rx="1.5" ry="6.8" transform="rotate(-14 12 14.5)"/><ellipse cx="12" cy="7.7" rx="1.5" ry="6.8"/><ellipse cx="12" cy="7.7" rx="1.5" ry="6.8" transform="rotate(14 12 14.5)"/><ellipse cx="12" cy="7.7" rx="1.5" ry="6.8" transform="rotate(33 12 14.5)"/><rect x="9.4" y="14.3" width="5.2" height="1.7" rx="0.85"/><path d="M9.7 16.6h4.6v0.5a2.3 2.3 0 0 1-4.6 0z"/></g></svg> Bane ${match.court_id}</span>
+                    <span style="margin-right: 15px;"><svg viewBox="0 0 24 24" fill="currentColor" class="ikon-tekst" aria-hidden="true"><g transform="translate(0 1.2)"><ellipse cx="12" cy="7.7" rx="1.5" ry="6.8" transform="rotate(-33 12 14.5)"/><ellipse cx="12" cy="7.7" rx="1.5" ry="6.8" transform="rotate(-14 12 14.5)"/><ellipse cx="12" cy="7.7" rx="1.5" ry="6.8"/><ellipse cx="12" cy="7.7" rx="1.5" ry="6.8" transform="rotate(14 12 14.5)"/><ellipse cx="12" cy="7.7" rx="1.5" ry="6.8" transform="rotate(33 12 14.5)"/><rect x="9.4" y="14.3" width="5.2" height="1.7" rx="0.85"/><path d="M9.7 16.6h4.6v0.5a2.3 2.3 0 0 1-4.6 0z"/></g></svg> Bane ${Halvbaner.banenavn(match.court_id, null)}</span>
                     <span>${Ikon('kalender')} ${new Date(match.match_date).toLocaleDateString('da-DK', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
                 </div>
             </div>
@@ -3674,7 +3796,7 @@ async function showLatestMatch(courtNumber) {
         const m = await api.getLatestMatchForCourt(courtNumber);
         if (!m) {
             showMessage(
-                `Seneste kamp — Bane ${courtNumber}`,
+                `Seneste kamp — Bane ${baneNavnAdmin(courtNumber)}`,
                 `Der er ingen registrerede kampe på denne bane endnu.`
             );
             return;
@@ -3768,7 +3890,7 @@ async function showLatestMatch(courtNumber) {
                 ${setsHtml}
             </div>`;
 
-        showMessage(`Seneste kamp — Bane ${courtNumber}`, '', [
+        showMessage(`Seneste kamp — Bane ${baneNavnAdmin(courtNumber)}`, '', [
             { text: 'Luk', callback: null, style: 'primary' }
         ], { bodyHtml });
     } catch (err) {
@@ -5780,7 +5902,7 @@ function deviceTokenKort(tokens) {
             : dest.startsWith('court/') ? `Bane visning — Bane ${dest.split('/')[1]}`
             : dest;
         const qrBadge = dest.startsWith('tv/')
-            ? ` &nbsp;•&nbsp; ${Ikon('telefon')} ${t.show_qr_on_tv ? 'QR vises' : 'QR skjult'}`
+            ? ` &nbsp;•&nbsp; ${Ikon('telefon')} ${t.show_qr_on_tv ? 'QR vises' : 'QR skjult'}${t.spejlvendt ? ' &nbsp;•&nbsp; Spejlvendt' : ''}`
             : '';
 
         return `
@@ -5866,6 +5988,9 @@ function visRedigerDt(id) {
             <label class="dtr-qr-wrap" style="display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:0.9em;color:rgba(255,255,255,0.75);cursor:pointer;">
                 <input type="checkbox" class="dtr-qr" style="width:18px;height:18px;accent-color:var(--color-accent);"> Vis QR-kode på TV
             </label>
+            <label class="dtr-spejl-wrap" title="På en delt U9-bane vises halvbanerne byttet om (B til venstre, A til højre)." style="display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:0.9em;color:rgba(255,255,255,0.75);cursor:pointer;">
+                <input type="checkbox" class="dtr-spejl" style="width:18px;height:18px;accent-color:var(--color-accent);"> Spejlvendt (TV i modsatte ende af banen)
+            </label>
             <p class="tekst-daempet tekst-lille luft-under-12">
                 Skærme og tablets, der bruger linket, skifter selv inden for et minut. Linket er det samme.
             </p>
@@ -5886,11 +6011,13 @@ function visRedigerDt(id) {
     $('.dtr-bane').value = bane;
     $('.dtr-laast').value = t.locked ? '1' : '0';
     $('.dtr-qr').checked = !!t.show_qr_on_tv;
+    $('.dtr-spejl').checked = !!t.spejlvendt;
 
     const opdaterFelter = () => {
         const ty = $('.dtr-type').value;
         $('.dtr-bane-wrap').style.visibility = ty === 'oversigt' ? 'hidden' : 'visible';
         $('.dtr-qr-wrap').style.display = ty === 'tv' ? 'flex' : 'none';
+        $('.dtr-spejl-wrap').style.display = ty === 'tv' ? 'flex' : 'none';
     };
     $('.dtr-type').addEventListener('change', opdaterFelter);
     opdaterFelter();
@@ -5918,7 +6045,8 @@ async function gemRedigeretDt(id, boks) {
             name,
             destination,
             locked: $('.dtr-laast').value === '1',
-            showQrOnTv: $('.dtr-qr').checked
+            showQrOnTv: $('.dtr-qr').checked,
+            spejlvendt: type === 'tv' && $('.dtr-spejl').checked
         });
         saetDtGruppeAaben(dtGruppeFor(destination), true); // linket kan have skiftet gruppe
         await loadDeviceTokens();
@@ -5935,6 +6063,8 @@ function toggleDtCourt() {
     // QR-flaget er kun relevant for TV-destinationer
     const qrWrap = document.getElementById('dtQrWrap');
     if (qrWrap) qrWrap.style.display = type === 'tv' ? 'flex' : 'none';
+    const spejlWrap = document.getElementById('dtSpejlWrap');
+    if (spejlWrap) spejlWrap.style.display = type === 'tv' ? 'flex' : 'none';
 }
 
 async function handleCreateDeviceToken() {
@@ -5956,10 +6086,12 @@ async function handleCreateDeviceToken() {
     btn.textContent = 'Opretter...';
 
     try {
-        await api.createDeviceToken(name, destination, locked, showQrOnTv);
+        const spejlvendt = type === 'tv' && document.getElementById('dtSpejlvendt').checked;
+        await api.createDeviceToken(name, destination, locked, showQrOnTv, spejlvendt);
         saetDtGruppeAaben(dtGruppeFor(destination), true); // vis det nye link
         document.getElementById('dtName').value = '';
         document.getElementById('dtShowQr').checked = true;
+        document.getElementById('dtSpejlvendt').checked = false;
         showDtMsg(msgEl, '✓ Link oprettet', 'success');
         await loadDeviceTokens();
     } catch (err) {
@@ -6982,7 +7114,7 @@ function renderTournaments(tournaments) {
 function renderTournamentMatchEditForm(tournamentId, m) {
     const isActive = m.status === 'active';
     const warningHtml = isActive
-        ? `<div class="advarsel-boks advarsel-boks--lille tekst-lille tekst-advarsel">${Ikon('advarsel')} Kampen er i gang på Bane ${m.court_number}. Navneændringer pusher til banen indenfor 5 sekunder.</div>`
+        ? `<div class="advarsel-boks advarsel-boks--lille tekst-lille tekst-advarsel">${Ikon('advarsel')} Kampen er i gang på Bane ${baneNavnAdmin(m.court_number)}. Navneændringer pusher til banen indenfor 5 sekunder.</div>`
         : '';
     return `
         <div data-tournament-edit="${m.id}" class="formular-boks formular-boks--kant">

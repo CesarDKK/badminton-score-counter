@@ -1,4 +1,5 @@
 const express = require('express');
+const { doubleHalvbaneAfvist } = require('../config/halvbaner');
 const router = express.Router();
 const { query, queryOne, transaktion } = require('../config/database');
 const { authMiddleware, requireWriteAuthInClubMode } = require('../middleware/auth');
@@ -1160,12 +1161,12 @@ router.put('/:id/matches/:matchId', requireWriteAuthInClubMode, requirePage('tou
         const skjult = enhed ? undefined : req.body.skjult;
         const stream = enhed ? undefined : req.body.stream;
         if (naesteBane !== undefined && naesteBane !== null
-            && !(Number.isInteger(naesteBane) && naesteBane >= 1 && naesteBane <= 99)) {
+            && !(Number.isInteger(naesteBane) && ((naesteBane >= 1 && naesteBane <= 99) || (naesteBane > 100 && naesteBane <= 120)))) {
             return res.status(400).json({ error: 'Ugyldig bane' });
         }
 
         const match = await queryOne(
-            `SELECT id, court_number, status, started_at,
+            `SELECT id, court_number, status, started_at, doubles,
                     side1_player1, side1_player2, side2_player1, side2_player2
                FROM tournament_matches WHERE id = ? AND tournament_id = ?`,
             [matchId, id]
@@ -1195,6 +1196,10 @@ router.put('/:id/matches/:matchId', requireWriteAuthInClubMode, requirePage('tou
             // under den nye kamps navne og blev meldt ind som dens resultat (nr. 78)
             if (courtNumber !== null && req.user?.role !== 'device'
                 && Number(courtNumber) !== Number(match.court_number)) {
+                // En double på en U9-halvbane: advarsel, admin kan bekræfte (docs/u9-halvbaner.md)
+                const erDouble = doubles !== undefined ? !!doubles : !!match.doubles;
+                const halvbaneAfvist = await doubleHalvbaneAfvist(courtNumber, erDouble, req.body.tilladDoubleHalvbane);
+                if (halvbaneAfvist) return res.status(409).json(halvbaneAfvist);
                 const afvist = await baneTildeling.tjekOgRydBane(courtNumber, req);
                 if (afvist) return res.status(409).json(afvist);
                 // Står forrige kamps slutstilling stadig på banen, ryddes den, så

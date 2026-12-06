@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { query, queryOne } = require('../config/database');
-const { synligBane } = require('../config/baner');
+const { synligBane, fysiskSynligBane } = require('../config/baner');
 const { authMiddleware, requireWriteAuthInClubMode } = require('../middleware/auth');
 const { ikkeQrSession } = require('../middleware/qrSession');
 const { clubAdminAuth } = require('../middleware/clubAdminAuth');
@@ -640,7 +640,7 @@ async function baneStatus(req, bane) {
 // GET /api/livestream — banernes opsætning og TV-PC'erne, der kan have kamera
 router.get('/', livestreamAdmin, async (req, res, next) => {
     try {
-        const baner = await query(`SELECT court_number FROM courts WHERE ${synligBane()} ORDER BY court_number`);
+        const baner = await query(`SELECT court_number FROM courts WHERE ${fysiskSynligBane()} ORDER BY court_number`);
         const opsaetning = new Map((await query('SELECT * FROM court_streams')).map(r => [r.court_number, r]));
         const links = await query(
             `SELECT id, name, destination, camera_court, camera_manual, camera_device,

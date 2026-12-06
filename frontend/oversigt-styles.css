@@ -929,3 +929,38 @@ body.ov-uden-data #ovForbindelse {
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
 }
+
+/* =================== U9-HALVBANER (docs/u9-halvbaner.md) ===================
+   En delt bane: ét kort med 3A og 3B side om side, adskilt af en hvid linje
+   som banens midterlinje. Hver halvdel er et mindre banekort. */
+.court-card--delt { --k-halv: calc(var(--k) * 0.72); }
+.oc-delt {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+.oc-delt-skille {
+    width: calc(var(--u) * 1.6);
+    background:
+        linear-gradient(90deg, transparent calc(50% - var(--u) * 0.25), #ffffff calc(50% - var(--u) * 0.25), #ffffff calc(50% + var(--u) * 0.25), transparent calc(50% + var(--u) * 0.25)),
+        rgba(0, 0, 0, 0.45);
+}
+.court-card--delt .court-card {
+    --k: var(--k-halv);
+    border: none;
+    border-radius: 0;
+    background: none;
+    animation: none;
+}
+.court-card--delt .court-card .court-card-header { background: rgba(0, 0, 0, 0.12); }
+.oc-halv-ledig {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: calc(var(--u) * 5 * var(--k));
+    letter-spacing: 3px;
+    color: rgb(var(--color-win-rgb, 69, 209, 126));
+}

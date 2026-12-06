@@ -331,7 +331,10 @@ router.get('/batch/all', async (req, res, next) => {
 // ?court=N filtrerer til een bane (TV); uden filter sendes alle baner (admin/oversigt).
 // NOTE: Skal defineres FOER /:courtId saa "events" ikke matches som courtId.
 router.get('/events/stream', (req, res) => {
-    const courtFilter = req.query.court ? parseInt(req.query.court, 10) : null;
+    // ?court=3 eller ?court=3,103 (et delt U9-TV lytter på begge halvdele)
+    const courtFilter = req.query.court
+        ? String(req.query.court).split(',').map(n => parseInt(n, 10)).filter(Number.isInteger)
+        : null;
 
     // Backenden lukker ned (deploy): klienten poller imens og forbinder igen
     // til den nye container
@@ -365,7 +368,7 @@ router.get('/events/stream', (req, res) => {
     const unsubscribe = subscribeGameStateChanges(req, (event) => {
         // Config-events (sponsorer/settings/tema/logoer) gaelder alle skaerme og
         // filtreres ikke pr. bane — kun bane-specifikke game-state-events goer.
-        if (event.type !== 'config' && courtFilter !== null && event.courtId !== courtFilter) return;
+        if (event.type !== 'config' && courtFilter !== null && !courtFilter.includes(event.courtId)) return;
         send(`data: ${JSON.stringify(event)}\n\n`);
     });
 

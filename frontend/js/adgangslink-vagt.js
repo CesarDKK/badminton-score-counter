@@ -38,8 +38,12 @@
         if (nu.destination !== p.destination) return true;
         if (!!nu.locked !== !!p.locked) return true;
         // QR-valget står i TV-adressen (?qr=1/0); ældre adresser uden flag springes over
-        const qr = new URLSearchParams(window.location.search).get('qr');
-        return nu.destination.startsWith('tv/') && qr !== null && qr !== (nu.showQrOnTv ? '1' : '0');
+        const params = new URLSearchParams(window.location.search);
+        const qr = params.get('qr');
+        if (nu.destination.startsWith('tv/') && qr !== null && qr !== (nu.showQrOnTv ? '1' : '0')) return true;
+        // Spejlvendt TV (U9-halvbaner) står i adressen som &spejl=1
+        return nu.destination.startsWith('tv/') && typeof nu.spejlvendt === 'boolean'
+            && (params.get('spejl') === '1') !== nu.spejlvendt;
     }
 
     // Over et døgn gammel, eller (reserve) under FORNY_FOER_MS tilbage?

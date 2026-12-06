@@ -1,4 +1,5 @@
 const express = require('express');
+const { doubleHalvbaneAfvist } = require('../config/halvbaner');
 const router = express.Router();
 const { query, queryOne, transaktion } = require('../config/database');
 const { authMiddleware, requireWriteAuthInClubMode } = require('../middleware/auth');
@@ -379,7 +380,7 @@ router.put('/:id/games/:gameId', requireWriteAuthInClubMode, requirePage('holdka
 
         // Verify game belongs to this team match
         const game = await queryOne(
-            `SELECT id, court_number, started_at, status FROM team_match_games WHERE id = ? AND team_match_id = ?`,
+            `SELECT id, court_number, started_at, status, category, team1_player2, team2_player2 FROM team_match_games WHERE id = ? AND team_match_id = ?`,
             [gameId, id]
         );
 
@@ -410,6 +411,19 @@ router.put('/:id/games/:gameId', requireWriteAuthInClubMode, requirePage('holdka
 
         const fields = [];
         const values = [];
+
+        // En double på en U9-halvbane: admin får en advarsel og kan bekræfte
+        // (tilladDoubleHalvbane) — docs/u9-halvbaner.md
+        if (courtNumber !== undefined && courtNumber !== null && !erEnhed
+            && Number(courtNumber) !== Number(game.court_number)) {
+            // Kategorien tæller også (HD/DD/MD/"Double"), så en double uden
+            // opstillede makkere endnu også giver advarslen
+            const erDouble = /\b(HD|DD|MD|Double)\b/i.test(game.category || '')
+                || !!((team1Player2 !== undefined ? team1Player2 : game.team1_player2)
+                || (team2Player2 !== undefined ? team2Player2 : game.team2_player2));
+            const afvist = await doubleHalvbaneAfvist(courtNumber, erDouble, req.body.tilladDoubleHalvbane);
+            if (afvist) return res.status(409).json(afvist);
+        }
 
         if (courtNumber !== undefined) {
             if (courtNumber !== null) {

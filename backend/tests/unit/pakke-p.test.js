@@ -975,7 +975,7 @@ test('A: rydning og tildeling glemmer den frigivne kamp — alle steder, game_st
     const planner = laes('backend/routes/plannerIntegration.js');
     assert.match(udsnit(planner, 'async function visNavne(', '\n}'), /DELETE FROM game_states[^\n]*\n\s*await glemFrigivetKamp\(court\.id\)/);
     assert.match(udsnit(planner, 'async function rydBane(', '\n}'), /DELETE FROM game_states[^\n]*\n\s*await glemFrigivetKamp\(court\.id\)/);
-    assert.match(laes('backend/routes/settings.js'), /DELETE fk FROM frigivne_kampe fk JOIN courts c ON c\.id = fk\.court_id WHERE c\.court_number > \?/);
+    assert.match(laes('backend/routes/settings.js'), /DELETE fk FROM frigivne_kampe fk JOIN courts c ON c\.id = fk\.court_id WHERE IF\(c\.court_number > 100, c\.court_number - 100, c\.court_number\) > \?/);
     // Scheduleren er den eneste, der sletter game_states og lader rækken stå
     assert.doesNotMatch(udsnit(laes('backend/scheduler.js'), 'async function releaseInactiveCourts(', '\nfunction startInactivityCheck('), /glemFrigivetKamp/);
 });

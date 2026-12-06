@@ -2107,3 +2107,47 @@ html, body {
 .ks-naeste__navne i { font-style: normal; font-weight: 400; font-size: .78em; color: var(--text-muted, rgba(255,255,255,.62)); }
 .ks-naeste__navne span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .ks-handling__hoejre { flex: 0 0 38cqw; display: flex; flex-direction: column; align-items: center; gap: 1.3cqh; }
+
+/* ══════════════════════════════════════════
+   U9-halvbane (docs/u9-halvbaner.md)
+   Bane 3 er delt i 3A/3B: tabletten tæller 3A (øverste halvdel), 3B tælles
+   med telefon via QR-koden på TV'et. 3B's halvdel tones ned; navne, serv,
+   ur og "Skift side" står kun i 3A's halvdel.
+   ══════════════════════════════════════════ */
+.u9-halvbane-a .player-left-top,
+.u9-halvbane-a .player-left-bottom { top: 0; bottom: 50%; }
+.u9-halvbane-a .player-right-top,
+.u9-halvbane-a .player-right-bottom { top: 0; bottom: 50%; }
+.u9-halvbane-a .serve-left-top,
+.u9-halvbane-a .serve-left-bottom,
+.u9-halvbane-a .serve-right-top,
+.u9-halvbane-a .serve-right-bottom { top: 27%; }
+.u9-halvbane-a .court-center-overlay { top: 17%; }
+.u9-halvbane-a .btn-switch-sides { top: 37%; }
+.u9-anden-halvdel { display: none; }
+.u9-halvbane-a .u9-anden-halvdel {
+    position: absolute; left: 0; right: 0; top: 50%; bottom: 0; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 0 7%;
+    background:
+        repeating-linear-gradient(135deg, rgba(0, 0, 0, 0) 0 14px, rgba(0, 0, 0, 0.16) 14px 28px),
+        rgba(8, 14, 20, 0.72);
+    border-top: 5px solid #ffffff;
+    pointer-events: none;
+}
+.u9-anden-halvdel__id {
+    font-family: 'Bebas Neue', sans-serif; font-size: 4em; letter-spacing: 3px; line-height: 1;
+    color: rgba(255, 255, 255, 0.8);
+}
+.u9-anden-halvdel__tekst {
+    text-align: right; font-size: 1.05em; line-height: 1.35; font-weight: 500;
+    color: rgba(255, 255, 255, 0.85);
+}
+.u9-anden-halvdel__tekst strong {
+    display: block; font-family: 'Bebas Neue', sans-serif; font-weight: 400;
+    font-size: 1.6em; letter-spacing: 2px; color: #fff;
+}
+@media (max-height: 500px) {
+    .u9-anden-halvdel__id { font-size: 2.4em; }
+    .u9-anden-halvdel__tekst { font-size: 0.8em; }
+}

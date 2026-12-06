@@ -17,13 +17,48 @@
 const MAKS_BANER = 20;
 
 /**
- * SQL-betingelse: banen er inden for "Antal baner".
+ * SQL-betingelse: banen er inden for "Antal baner" — eller en U9-halvbane B,
+ * mens banen er delt. Uden alias skal forespørgslen være på `courts` (uden
+ * alias). Kan ikke bruges i UPDATE courts (MySQL 1093): slå banen op først.
  * @param {string} [alias] tabel-alias for courts (fx 'c'), hvis forespørgslen har et
  */
 function synligBane(alias) {
+    // Kvalificeret: inde i EXISTS-forespørgslen ville et bart court_number betyde hb's
+    const kol = alias ? `${alias}.court_number` : 'courts.court_number';
+    const antal = `COALESCE((SELECT CAST(bs.setting_value AS UNSIGNED) FROM settings bs
+                                 WHERE bs.setting_key = 'court_count'), ${MAKS_BANER})`;
+    // U9-halvbane B (100 + banens nummer) er kun synlig, mens banen er delt
+    return `(${kol} <= ${antal}
+             OR (${kol} > ${HALV_B} AND ${kol} - ${HALV_B} <= ${antal}
+                 AND EXISTS (SELECT 1 FROM courts hb WHERE hb.court_number = ${kol} - ${HALV_B} AND hb.u9_delt = TRUE)))`;
+}
+
+/**
+ * SQL-betingelse: en fysisk bane inden for "Antal baner" (ingen halvbane B).
+ * Til lister over hallens baner (livestream, badmintonplanner, admins baneliste).
+ */
+function fysiskSynligBane(alias) {
     const kol = alias ? `${alias}.court_number` : 'court_number';
     return `${kol} <= COALESCE((SELECT CAST(bs.setting_value AS UNSIGNED) FROM settings bs
                                  WHERE bs.setting_key = 'court_count'), ${MAKS_BANER})`;
+}
+
+// ── U9-halvbaner (docs/u9-halvbaner.md) ──────────────────────────────────
+// Bane 3 delt: 3A er bane 3's egen række, 3B er bane 103.
+const HALV_B = 100;
+const erHalvB = (nr) => Number(nr) > HALV_B;
+const fysiskNr = (nr) => (erHalvB(nr) ? Number(nr) - HALV_B : Number(nr));
+const halvBNr = (nr) => fysiskNr(nr) + HALV_B;
+
+/**
+ * Banens navn til tekster: 103 → "3B". Er banen delt (delt = true eller en
+ * liste med delte fysiske baner), bliver bane 3 til "3A".
+ */
+function banenavn(nr, delt) {
+    const n = Number(nr);
+    if (erHalvB(n)) return `${n - HALV_B}B`;
+    const erDelt = Array.isArray(delt) ? delt.map(Number).includes(n) : !!delt;
+    return erDelt ? `${n}A` : String(n);
 }
 
 /**
@@ -46,4 +81,4 @@ function nedsaettelseAfvist(courtCount, optaget) {
     return `${navn} er i brug (${grunde.join(', ')}). Afslut eller ryd ${baner.length === 1 ? 'banen' : 'banerne'}, før antallet sættes ned til ${courtCount}.`;
 }
 
-module.exports = { synligBane, nedsaettelseAfvist, MAKS_BANER };
+module.exports = { synligBane, fysiskSynligBane, nedsaettelseAfvist, MAKS_BANER, HALV_B, erHalvB, fysiskNr, halvBNr, banenavn };

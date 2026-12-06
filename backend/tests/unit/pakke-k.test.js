@@ -222,12 +222,12 @@ test('78: ruterne bruger tjekket (ikke for tabletten) og fjerner planner-tildeli
     assert.match(tm, /if \(!erEnhed\) \{\s*const afvist = await baneTildeling\.tjekOgRydBane\(courtNumber, req\);\s*if \(afvist\) return res\.status\(409\)\.json\(afvist\);/);
     assert.match(tm, /fjernPlannerTildeling\(courtNumber\)/);
     const tu = laes('backend/routes/tournaments.js');
-    assert.match(tu, /req\.user\?\.role !== 'device'[\s\S]{0,200}tjekOgRydBane\(courtNumber, req\)/);
+    assert.match(tu, /req\.user\?\.role !== 'device'[\s\S]{0,700}tjekOgRydBane\(courtNumber, req\)/);
     assert.match(tu, /fjernPlannerTildeling\(courtNumber\)/);
     const admin = laes('frontend/admin-script.js');
-    assert.match(admin, /error\.body\?\.code !== 'bane_i_gang'/);
-    assert.match(admin, /medBaneBekraeftelse\(\(force\) => api\.updateTeamMatchGame/);
-    assert.match(admin, /medBaneBekraeftelse\(\(force\) => api\.updateTournamentMatch/);
+    assert.match(admin, /kode === 'bane_i_gang' && !force/);
+    assert.match(admin, /medBaneBekraeftelse\(\(force, ekstra\) => api\.updateTeamMatchGame/);
+    assert.match(admin, /medBaneBekraeftelse\(\(force, ekstra\) => api\.updateTournamentMatch/);
     // Turneringskampen tildeles før navnene skrives
     const save = admin.slice(admin.indexOf('async function performSaveCourtChanges'));
     assert.ok(save.indexOf('updateTournamentMatch') < save.indexOf('api.updateCourt('));

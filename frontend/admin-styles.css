@@ -2099,3 +2099,35 @@ header > div {
     #messageButtons button { width: 100%; font-size: 1.1em !important; padding: 12px 20px !important; }
     #messageButtons .btn-danger { margin-top: 8px; }
 }
+
+/* ---- U9-halvbane i "Redigér bane" (docs/u9-halvbaner.md) ----
+   Bruges sjældent, så den er bevidst afdæmpet: en tynd skillelinje og lille tekst. */
+.u9-boks {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.u9-boks .active-toggle { margin: 0 0 6px; padding: 0; background: none; border: none; }
+.u9-boks .toggle-label { font-size: 0.9em; }
+.u9-boks .toggle-text { font-weight: 500; text-transform: none; letter-spacing: normal; color: var(--text-secondary, rgba(255, 255, 255, 0.8)); }
+.u9-boks .toggle-label input[type="checkbox"] { width: 16px; height: 16px; }
+.u9-boks__tekst {
+    margin: 0 0 4px;
+    font-size: 0.82em;
+    line-height: 1.45;
+    color: var(--text-muted, rgba(255, 255, 255, 0.62));
+}
+.u9-boks__venter {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: rgba(255, 193, 7, 0.08);
+    border: 1px solid rgba(255, 193, 7, 0.25);
+    font-size: 0.85em;
+}
+.u9-boks__venter p { margin: 0 0 8px; }
+.u9-maerke {
+    font-size: 0.68em;
+    vertical-align: middle;
+    letter-spacing: 0.04em;
+}

@@ -129,7 +129,11 @@ router.get('/:courtId', async (req, res) => {
     if (req.accessMode !== 'club') return res.status(404).end();
 
     const courtNumber = parseInt(req.params.courtId, 10);
-    if (!Number.isInteger(courtNumber) || courtNumber < 1 || courtNumber > 20) {
+    // 1-20, eller en U9-halvbane B (101-120) mens banen er delt
+    const { erHalvB, MAKS_BANER } = require('../config/baner');
+    const { erHalvbane } = require('../config/halvbaner');
+    if (!Number.isInteger(courtNumber) || courtNumber < 1
+        || (courtNumber > MAKS_BANER && !(erHalvB(courtNumber) && await erHalvbane(courtNumber)))) {
         return res.status(400).end();
     }
 
@@ -160,7 +164,8 @@ router.get('/:courtId', async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         // Tæl fra uret slået til: TV'et viser banens ur-kode under QR-koden
         const ur = await queryOne("SELECT setting_value FROM settings WHERE setting_key = 'ur_taelling'");
-        if (ur && ur.setting_value === 'true') {
+        // ...men ikke på en U9-halvbane: der tælles ikke med ur (docs/u9-halvbaner.md)
+        if (ur && ur.setting_value === 'true' && !await erHalvbane(courtNumber)) {
             const kode = await urKodeFor(token);
             if (kode) res.setHeader('X-Ur-Kode', kode);
         }
