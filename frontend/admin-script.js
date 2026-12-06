@@ -5752,6 +5752,30 @@ function skaermOpdateringFejlHtml(noegle, paaNyeste) {
             style="color:inherit;">Vis log</a></div>`;
 }
 
+// "Spejlvendt" pr. skærm (U9-halvbaner, docs/u9-halvbaner.md): TV'et i den
+// modsatte ende af en delt bane viser B til venstre og A til højre. To TV'er kan
+// derfor bruge det samme adgangslink — kun den ene slås til her. Skærmen skifter
+// selv inden for 20 sekunder (svaret på dens livstegn).
+function skaermSpejlHtml(s) {
+    if (!s.tokenId || s.side === 'oversigt') return '';
+    return `<label class="skaerm-spejl ingen-krymp" title="Til TV'et i den modsatte ende af en delt U9-bane: halvbanerne vises byttet om (B til venstre, A til højre). Har kun betydning, når banen er delt. Skærmen skifter selv inden for 20 sekunder.">
+        <input type="checkbox" ${s.spejlvendt ? 'checked' : ''} onchange="saetSkaermSpejl(this.dataset.klient, this)" data-klient="${escapeHtml(s.klientId)}"> Spejlvendt</label>`;
+}
+
+async function saetSkaermSpejl(klientId, boks) {
+    boks.disabled = true;
+    try {
+        await api.request(`/screens/${encodeURIComponent(klientId)}/spejl`, {
+            method: 'PUT', body: JSON.stringify({ spejlvendt: boks.checked })
+        });
+    } catch (e) {
+        boks.checked = !boks.checked;
+        BadmintonUtils.showMessage('Spejlvendt kunne ikke gemmes', e.message);
+    }
+    boks.disabled = false;
+    refreshSkaermStatus();
+}
+
 function renderSkaerme(skaerme, nyesteVersion) {
     if (!skaerme.length) return '';
     const kl = (ms) => new Date(ms).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' });
@@ -5801,6 +5825,7 @@ function renderSkaerme(skaerme, nyesteVersion) {
                     ${opdFejl}
                     ${fejllog.linje}
                 </div>
+                ${skaermSpejlHtml(s)}
                 ${opd.knap}
                 ${fejllog.knap}
                 ${s.sekunderSiden >= 60 ? `<button type="button" class="btn-secondary btn-sm ingen-krymp" onclick="fjernSkaerm('${escapeHtml(s.klientId)}')"
@@ -5902,7 +5927,7 @@ function deviceTokenKort(tokens) {
             : dest.startsWith('court/') ? `Bane visning — Bane ${dest.split('/')[1]}`
             : dest;
         const qrBadge = dest.startsWith('tv/')
-            ? ` &nbsp;•&nbsp; ${Ikon('telefon')} ${t.show_qr_on_tv ? 'QR vises' : 'QR skjult'}${t.spejlvendt ? ' &nbsp;•&nbsp; Spejlvendt' : ''}`
+            ? ` &nbsp;•&nbsp; ${Ikon('telefon')} ${t.show_qr_on_tv ? 'QR vises' : 'QR skjult'}`
             : '';
 
         return `
@@ -5988,9 +6013,6 @@ function visRedigerDt(id) {
             <label class="dtr-qr-wrap" style="display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:0.9em;color:rgba(255,255,255,0.75);cursor:pointer;">
                 <input type="checkbox" class="dtr-qr" style="width:18px;height:18px;accent-color:var(--color-accent);"> Vis QR-kode på TV
             </label>
-            <label class="dtr-spejl-wrap" title="På en delt U9-bane vises halvbanerne byttet om (B til venstre, A til højre)." style="display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:0.9em;color:rgba(255,255,255,0.75);cursor:pointer;">
-                <input type="checkbox" class="dtr-spejl" style="width:18px;height:18px;accent-color:var(--color-accent);"> Spejlvendt (TV i modsatte ende af banen)
-            </label>
             <p class="tekst-daempet tekst-lille luft-under-12">
                 Skærme og tablets, der bruger linket, skifter selv inden for et minut. Linket er det samme.
             </p>
@@ -6011,13 +6033,11 @@ function visRedigerDt(id) {
     $('.dtr-bane').value = bane;
     $('.dtr-laast').value = t.locked ? '1' : '0';
     $('.dtr-qr').checked = !!t.show_qr_on_tv;
-    $('.dtr-spejl').checked = !!t.spejlvendt;
 
     const opdaterFelter = () => {
         const ty = $('.dtr-type').value;
         $('.dtr-bane-wrap').style.visibility = ty === 'oversigt' ? 'hidden' : 'visible';
         $('.dtr-qr-wrap').style.display = ty === 'tv' ? 'flex' : 'none';
-        $('.dtr-spejl-wrap').style.display = ty === 'tv' ? 'flex' : 'none';
     };
     $('.dtr-type').addEventListener('change', opdaterFelter);
     opdaterFelter();
@@ -6045,8 +6065,7 @@ async function gemRedigeretDt(id, boks) {
             name,
             destination,
             locked: $('.dtr-laast').value === '1',
-            showQrOnTv: $('.dtr-qr').checked,
-            spejlvendt: type === 'tv' && $('.dtr-spejl').checked
+            showQrOnTv: $('.dtr-qr').checked
         });
         saetDtGruppeAaben(dtGruppeFor(destination), true); // linket kan have skiftet gruppe
         await loadDeviceTokens();
@@ -6063,8 +6082,6 @@ function toggleDtCourt() {
     // QR-flaget er kun relevant for TV-destinationer
     const qrWrap = document.getElementById('dtQrWrap');
     if (qrWrap) qrWrap.style.display = type === 'tv' ? 'flex' : 'none';
-    const spejlWrap = document.getElementById('dtSpejlWrap');
-    if (spejlWrap) spejlWrap.style.display = type === 'tv' ? 'flex' : 'none';
 }
 
 async function handleCreateDeviceToken() {
@@ -6086,12 +6103,10 @@ async function handleCreateDeviceToken() {
     btn.textContent = 'Opretter...';
 
     try {
-        const spejlvendt = type === 'tv' && document.getElementById('dtSpejlvendt').checked;
-        await api.createDeviceToken(name, destination, locked, showQrOnTv, spejlvendt);
+        await api.createDeviceToken(name, destination, locked, showQrOnTv);
         saetDtGruppeAaben(dtGruppeFor(destination), true); // vis det nye link
         document.getElementById('dtName').value = '';
         document.getElementById('dtShowQr').checked = true;
-        document.getElementById('dtSpejlvendt').checked = false;
         showDtMsg(msgEl, '✓ Link oprettet', 'success');
         await loadDeviceTokens();
     } catch (err) {

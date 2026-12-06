@@ -18,7 +18,7 @@ to kampe samtidig. Det bruges kun ved holdkampe og turneringer.
 | Ur-tælling | **Ikke muligt** på en opdelt U9-bane. |
 | Tablet | Tablet på bane 3 tæller altid **3A**. 3A er altid den øverste halvdel på tabletten. Banetegningen ændres, så kun 3A's halvdel er aktiv, og 3B's halvdel er nedtonet med "Tælles med telefon". 3B tælles med telefon via QR. Android-appen og adgangslinks til `court/3` kører uændret og lander på 3A. |
 | TV | Et TV-link til bane 3 viser **begge kampe**: 3A i venstre side og 3B i højre. Skriftstørrelsen skaleres automatisk, så lange navne passer i halv bredde. |
-| Spejlvending | Admin kan markere et TV-link som **spejlvendt**. Til TV'et i modsatte ende af banen. Kun halvdelene bytter plads: 3B står til venstre og 3A til højre. Spillerne i hver kamp bytter **ikke** plads (op/ned), så tilskuere og den, der tæller ved nettet, ser samme rækkefølge på begge skærme. Der er **ingen** spejlvendt-markering på skærmen, hverken banner eller mærke. Det kan kun ses i admin. |
+| Spejlvending | Admin markerer en **skærm** som **spejlvendt** under Adgangslinks → "Skærme på dette link". Til TV'et i modsatte ende af banen; begge TV'er kan bruge det samme link (skærmen kendes på kiosk-PC'ens navn). Skærmen skifter selv inden for 20 sekunder. Kun halvdelene bytter plads: 3B står til venstre og 3A til højre. Spillerne i hver kamp bytter **ikke** plads (op/ned), så tilskuere og den, der tæller ved nettet, ser samme rækkefølge på begge skærme. Der er **ingen** spejlvendt-markering på skærmen, hverken banner eller mærke. Det kan kun ses i admin. |
 | Ledig halvdel på TV | 3A viser "Ledig" og sidste resultat. 3B viser QR-kode til telefontælling. Den eksisterende indstilling `hide_tv_qr` respekteres. |
 | QR under kamp | En lille QR står i 3B's header under kampen, så tællingen kan genoptages fra en anden telefon. |
 | Begge ledige | TV'et bliver på den delte ledig-visning. Det skifter ikke til sponsor-slideshow. |
@@ -38,7 +38,7 @@ to kampe samtidig. Det bruges kun ved holdkampe og turneringer.
 - Halvbaner oprettes derfor som egne rækker i `courts` med reference til den fysiske bane og halvdel (A/B). Al eksisterende logik pr. bane (SSE, ejerskab, QR, historik) virker så uændret.
 - Halvbanerne får interne banenumre, som brugeren ikke ser. På skærmen vises "3A/3B".
 - 3A kan genbruge bane 3's egen række. Så bliver eksisterende tablets og links ikke brudt.
-- Nyt flag på `device_tokens`: `spejlvendt`.
+- Spejlvendt pr. skærm: tabellen `skaerm_spejl` (migration 062, link + skærmnavn). Svaret på skærmens livstegn siger, om den er spejlvendt. (Kolonnen `device_tokens.spejlvendt` fra migration 061 bruges ikke længere.)
 - TV-siden får en delt visning, når banen er en U9-bane. Den abonnerer på begge halvbaners SSE.
 
 ## Designskitser

@@ -1271,10 +1271,9 @@ class BadmintonAPI {
         });
     }
 
-    async createDeviceToken(name, destination, locked, showQrOnTv, spejlvendt) {
+    async createDeviceToken(name, destination, locked, showQrOnTv) {
         const body = { name, destination, locked };
         if (showQrOnTv !== undefined) body.showQrOnTv = showQrOnTv;
-        if (spejlvendt) body.spejlvendt = true;
         return this.request('/device-tokens', {
             method: 'POST',
             body: JSON.stringify(body)

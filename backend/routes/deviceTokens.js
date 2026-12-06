@@ -86,7 +86,7 @@ async function enhedensLink(req) {
     const u = req.user;
     if (!u || u.role !== 'device' || u.tokenType === 'match_session' || !u.tokenId) return null;
     return queryOne(
-        'SELECT id, destination, locked, token_type, show_qr_on_tv, spejlvendt FROM device_tokens WHERE id = ? AND is_active = 1',
+        'SELECT id, destination, locked, token_type, show_qr_on_tv FROM device_tokens WHERE id = ? AND is_active = 1',
         [u.tokenId]
     );
 }
@@ -96,7 +96,7 @@ router.get('/mit', requireWriteAuthInClubMode, async (req, res, next) => {
     try {
         const link = await enhedensLink(req);
         if (!link) return res.json({});
-        res.json({ destination: link.destination, locked: !!link.locked, showQrOnTv: !!link.show_qr_on_tv, spejlvendt: !!link.spejlvendt });
+        res.json({ destination: link.destination, locked: !!link.locked, showQrOnTv: !!link.show_qr_on_tv });
     } catch (error) {
         next(error);
     }
@@ -121,7 +121,7 @@ router.post('/mit/skift', requireWriteAuthInClubMode, async (req, res, next) => 
 router.get('/', adgangslinkAdmin, async (req, res, next) => {
     try {
         const tokens = await query(
-            `SELECT id, token, name, destination, locked, show_qr_on_tv, spejlvendt, is_active, created_at, last_used_at
+            `SELECT id, token, name, destination, locked, show_qr_on_tv, is_active, created_at, last_used_at
              FROM device_tokens
              WHERE COALESCE(token_type, 'permanent') <> 'match_session'
              ORDER BY created_at DESC`
@@ -135,7 +135,7 @@ router.get('/', adgangslinkAdmin, async (req, res, next) => {
 // POST /api/device-tokens — opret nyt device token
 router.post('/', adgangslinkAdmin, async (req, res, next) => {
     try {
-        const { name, destination, locked, showQrOnTv, spejlvendt } = req.body;
+        const { name, destination, locked, showQrOnTv } = req.body;
 
         if (!name || !destination) {
             return res.status(400).json({ error: 'Navn og destination er påkrævet' });
@@ -153,12 +153,12 @@ router.post('/', adgangslinkAdmin, async (req, res, next) => {
         const qrFlag = showQrOnTv === undefined ? 1 : (showQrOnTv ? 1 : 0);
 
         const result = await query(
-            'INSERT INTO device_tokens (token, name, destination, locked, show_qr_on_tv, spejlvendt) VALUES (?, ?, ?, ?, ?, ?)',
-            [token, name, destination, locked ? 1 : 0, qrFlag, spejlvendt ? 1 : 0]
+            'INSERT INTO device_tokens (token, name, destination, locked, show_qr_on_tv) VALUES (?, ?, ?, ?, ?)',
+            [token, name, destination, locked ? 1 : 0, qrFlag]
         );
 
         const created = await queryOne(
-            'SELECT id, token, name, destination, locked, show_qr_on_tv, spejlvendt, is_active, created_at FROM device_tokens WHERE id = ?',
+            'SELECT id, token, name, destination, locked, show_qr_on_tv, is_active, created_at FROM device_tokens WHERE id = ?',
             [result.insertId]
         );
 
@@ -171,7 +171,7 @@ router.post('/', adgangslinkAdmin, async (req, res, next) => {
 // PUT /api/device-tokens/:id — opdater navn, destination, locked eller show_qr_on_tv
 router.put('/:id', adgangslinkAdmin, async (req, res, next) => {
     try {
-        const { name, destination, locked, showQrOnTv, spejlvendt } = req.body;
+        const { name, destination, locked, showQrOnTv } = req.body;
 
         const existing = await queryOne('SELECT id FROM device_tokens WHERE id = ?', [req.params.id]);
         if (!existing) {
@@ -187,21 +187,19 @@ router.put('/:id', adgangslinkAdmin, async (req, res, next) => {
              SET name = COALESCE(?, name),
                  destination = COALESCE(?, destination),
                  locked = COALESCE(?, locked),
-                 show_qr_on_tv = COALESCE(?, show_qr_on_tv),
-                 spejlvendt = COALESCE(?, spejlvendt)
+                 show_qr_on_tv = COALESCE(?, show_qr_on_tv)
              WHERE id = ?`,
             [
                 name || null,
                 destination || null,
                 locked !== undefined ? (locked ? 1 : 0) : null,
                 showQrOnTv !== undefined ? (showQrOnTv ? 1 : 0) : null,
-                spejlvendt !== undefined ? (spejlvendt ? 1 : 0) : null,
                 req.params.id
             ]
         );
 
         const updated = await queryOne(
-            'SELECT id, token, name, destination, locked, show_qr_on_tv, spejlvendt, is_active, created_at, last_used_at FROM device_tokens WHERE id = ?',
+            'SELECT id, token, name, destination, locked, show_qr_on_tv, is_active, created_at, last_used_at FROM device_tokens WHERE id = ?',
             [req.params.id]
         );
 
@@ -249,7 +247,7 @@ router.put('/:id/genaktiver', adgangslinkAdmin, async (req, res, next) => {
             [token, req.params.id]
         );
         const updated = await queryOne(
-            'SELECT id, token, name, destination, locked, show_qr_on_tv, spejlvendt, is_active, created_at, last_used_at FROM device_tokens WHERE id = ?',
+            'SELECT id, token, name, destination, locked, show_qr_on_tv, is_active, created_at, last_used_at FROM device_tokens WHERE id = ?',
             [req.params.id]
         );
         res.json(updated);

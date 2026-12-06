@@ -92,7 +92,7 @@ app.get('/t/:token', async (req, res, next) => {
 
         // En udløbet QR-session (nr. 16) giver ikke en ny session
         const deviceToken = await queryOne(
-            `SELECT id, name, destination, locked, token_type, consumed_at, show_qr_on_tv, spejlvendt FROM device_tokens
+            `SELECT id, name, destination, locked, token_type, consumed_at, show_qr_on_tv FROM device_tokens
               WHERE token = ? AND is_active = 1 AND (token_type <> 'match_session' OR ${matchSessionFrisk()})`,
             [req.params.token]
         );

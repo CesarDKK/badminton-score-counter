@@ -11,6 +11,7 @@ const pcRapport = require('../screens/pcRapport');
 const pcOpdatering = require('../screens/pcOpdatering');
 const pcFejllog = require('../screens/pcFejllog');
 const batteri = require('../taeller/batteri');
+const skaermSpejl = require('../screens/skaermSpejl');
 const { bevarKlub } = require('../config/tenantPools');
 
 const tenantKey = (req) => req.clubDbName || 'direct';
@@ -27,7 +28,7 @@ const gemmerHaendelser = (req) => req.accessMode === 'club' || !process.env.APP_
 // POST /api/screens/heartbeat — TV'ets livstegn (hvert 20. sekund).
 // Samme adgang som TV'ets øvrige kald: adgangslinkets token i club-mode, åbent
 // i direct-mode. tokenId kommer fra tokenet, så skærmen kan vises under sit link.
-router.post('/heartbeat', requireWriteAuthInClubMode, (req, res) => {
+router.post('/heartbeat', requireWriteAuthInClubMode, async (req, res) => {
     // Kun skærme sender livstegn — ikke en telefon, der tæller via QR-koden
     // (den kunne ellers fylde klubbens skærmliste og hændelseslog)
     if (req.user && req.user.role === 'device' && req.user.tokenType === 'match_session') {
@@ -53,7 +54,24 @@ router.post('/heartbeat', requireWriteAuthInClubMode, (req, res) => {
     // Gemmes i 30 dage til admin (venter ikke — livstegnet svares med det samme).
     // Loftet pr. skærm og pr. klub ligger i haendelseslog.gem.
     if (gemmerHaendelser(req)) haendelseslog.gem(tenantKey(req), r.skaerm, r.nye);
-    res.json({ ok: true });
+    // Spejlvendt (admin, pr. skærm) — skærmen skifter selv, når det ændres
+    let spejlvendt = false;
+    try { spejlvendt = await skaermSpejl.erSpejlvendt(tokenId, r.skaerm.navn, r.skaerm.klientId); }
+    catch (e) { console.error('[skærm] spejlvendt kunne ikke læses:', e.message); }
+    res.json({ ok: true, spejlvendt });
+});
+
+// GET /api/screens/mit-spejl?navn=&klientId= — skal netop denne skærm vises
+// spejlvendt? TV'et spørger ved opstart, før det tegner den delte U9-visning.
+router.get('/mit-spejl', requireWriteAuthInClubMode, async (req, res, next) => {
+    try {
+        const tokenId = req.user && req.user.role === 'device' && req.user.tokenType !== 'match_session' ? req.user.tokenId : null;
+        const navn = String(req.query.navn || '').slice(0, 60);
+        const klientId = /^[a-z0-9-]{6,40}$/i.test(String(req.query.klientId || '')) ? String(req.query.klientId) : '';
+        res.json({ spejlvendt: await skaermSpejl.erSpejlvendt(tokenId, navn, klientId) });
+    } catch (error) {
+        next(error);
+    }
 });
 
 // GET /api/screens — klubbens skærme til admin (Adgangslinks). I club-mode samme
@@ -66,10 +84,13 @@ const skaermAdmin = (req, res, next) => {
     });
 };
 
-router.get('/', skaermAdmin, (req, res) => {
+router.get('/', skaermAdmin, async (req, res, next) => {
     const tenant = tenantKey(req);
+    let spejl;
+    try { spejl = await skaermSpejl.alle(); } catch (e) { return next(e); }
     res.json(liste(tenant).map(s => ({
         ...s,
+        spejlvendt: !!s.tokenId && spejl.has(`${s.tokenId}|${skaermSpejl.noegle(s.navn, s.klientId)}`),
         opdatering: pcOpdatering.forSkaerm(tenant, s.tokenId, s.navn),
         fejllog: pcFejllog.forSkaerm(tenant, s.tokenId, s.navn)
     })));
@@ -107,6 +128,22 @@ router.delete('/:klientId/opdater', skaermAdmin, (req, res) => {
         return res.status(409).json({ error: 'PC\'en er allerede gået i gang — det kan ikke fortrydes' });
     }
     res.json({ success: true });
+});
+
+// PUT /api/screens/:klientId/spejl — { spejlvendt } for netop denne skærm.
+// Kun skærme på et adgangslink (club-mode); skærmen skifter ved næste livstegn.
+router.put('/:klientId/spejl', skaermAdmin, async (req, res, next) => {
+    try {
+        const s = liste(tenantKey(req)).find(x => x.klientId === req.params.klientId);
+        if (!s) return res.status(404).json({ error: 'Skærmen findes ikke (længere)' });
+        if (!s.tokenId) return res.status(400).json({ error: 'Skærmen bruger ikke et adgangslink' });
+        if (typeof req.body?.spejlvendt !== 'boolean') return res.status(400).json({ error: 'spejlvendt skal være true eller false' });
+        await skaermSpejl.saet(s.tokenId, s.navn, s.klientId, req.body.spejlvendt);
+        console.log(`[skærm] ${tenantKey(req)} "${s.navn || s.klientId}": spejlvendt ${req.body.spejlvendt ? 'til' : 'fra'}`);
+        res.json({ success: true, spejlvendt: req.body.spejlvendt });
+    } catch (error) {
+        next(error);
+    }
 });
 
 // POST /api/screens/:klientId/fejllog — admin beder TV-PC'en sende sin fejllog

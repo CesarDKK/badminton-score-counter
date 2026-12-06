@@ -65,10 +65,18 @@ async function startDeltHvisHalvbane() {
     if (!Halvbaner.erDelt(courtId, settings) || !Halvbaner.erGyldigBane(courtId, settings)) return false;
     let qrIMode = false;
     try { qrIMode = !!(await (await fetch('/api/mode')).json()).qrCounter; } catch { /* ingen QR, til siden genindlæses */ }
+    // Spejlvendt sættes pr. skærm under Adgangslinks (TV'et i den modsatte ende
+    // af banen bruger samme link). ?spejl=1 i adressen virker også (uden link).
+    let spejlAdmin = false;
+    try {
+        spejlAdmin = !!(await api.request(`/screens/mit-spejl?navn=${encodeURIComponent(SKAERM_NAVN)}&klientId=${encodeURIComponent(SKAERM_ID)}`,
+            { timeout: 5000 })).spejlvendt;
+    } catch { /* uden svar: ikke spejlvendt — livstegnet retter det */ }
+    tvSpejlAktiv = urlParams.get('spejl') === '1' || spejlAdmin;
     window.TvDelt.start({
         court: courtId,
         settings,
-        spejl: urlParams.get('spejl') === '1',
+        spejl: tvSpejlAktiv,
         qrTilladtAfToken: urlParams.get('qr') !== '0',
         qrIMode
     });
@@ -78,6 +86,7 @@ async function startDeltHvisHalvbane() {
     return true;
 }
 let tvDeltAktiv = false;
+let tvSpejlAktiv = false;   // vises den delte U9-visning spejlvendt lige nu?
 
 // Initialize
 document.addEventListener('DOMContentLoaded', async function() {
@@ -485,7 +494,7 @@ function startSkaermStatus() {
 async function sendLivstegn() {
     const haendelser = _skaermHaendelser.slice(0, 10);
     try {
-        await api.sendScreenHeartbeat({
+        const svar = await api.sendScreenHeartbeat({
             klientId: SKAERM_ID,
             navn: SKAERM_NAVN,
             bane: courtId,
@@ -498,6 +507,12 @@ async function sendLivstegn() {
             haendelser
         });
         _skaermHaendelser = _skaermHaendelser.slice(haendelser.length);
+        // Admin har slået "Spejlvendt" til/fra for denne skærm: tegn om
+        if (tvDeltAktiv && svar && typeof svar.spejlvendt === 'boolean'
+            && (urlParams.get('spejl') === '1' || svar.spejlvendt) !== tvSpejlAktiv) {
+            location.reload();
+            return;
+        }
         if (_netFejlFra) {
             // Forbindelsen er tilbage — meld hullet med det samme, men kun hvis
             // det varede mindst et minut (ét tabt livstegn er et wifi-hik eller

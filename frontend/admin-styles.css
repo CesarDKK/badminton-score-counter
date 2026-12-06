@@ -2131,3 +2131,16 @@ header > div {
     vertical-align: middle;
     letter-spacing: 0.04em;
 }
+
+/* "Spejlvendt" pr. skærm under Adgangslinks (U9-halvbaner) — lille og stille */
+.skaerm-spejl {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    align-self: center;
+    font-size: 0.85em;
+    color: var(--text-muted, rgba(255, 255, 255, 0.62));
+    cursor: pointer;
+    white-space: nowrap;
+}
+.skaerm-spejl input { width: 16px; height: 16px; accent-color: var(--color-accent); cursor: pointer; }
