@@ -750,6 +750,7 @@ async function openEditModal(courtNumber) {
         }
 
         // Update visibility of partner fields
+        laasDoubleVedU9();
         toggleEditDoublesMode();
 
         // Populér "Planlagt kamp" dropdown med pending matches fra aktive turneringer
@@ -811,6 +812,18 @@ function opdaterU9Boks(fejl) {
     }
 }
 
+// U9-halvbaner er til single: på en delt bane kan "Double" ikke slås til her.
+// En double, der allerede er i gang, bliver stående (serveren rydder kun
+// Double, når banen deles, mens den er ledig).
+function laasDoubleVedU9() {
+    const double = document.getElementById('editDoublesMode');
+    if (!double || !window.Halvbaner || currentEditingCourt == null) return;
+    const delt = Halvbaner.erDelt(Halvbaner.fysiskNr(currentEditingCourt), adminSettings);
+    double.disabled = delt;
+    double.closest('label').title = delt ? 'Banen er delt til U9 (single). Gør banen hel for at spille double.' : '';
+    double.closest('label').style.opacity = delt ? '0.5' : '';
+}
+
 async function saetU9(fysisk, data) {
     const kontakt = document.getElementById('editU9Delt');
     kontakt.disabled = true;
@@ -823,6 +836,13 @@ async function saetU9(fysisk, data) {
     }
     try { await api.getSettings(); } catch (e) { /* vises med de seneste kendte */ }
     opdaterU9Boks(fejl);
+    // Double følger serverens bane: den rydder Double, når en ledig bane deles
+    try {
+        const state = await api.getGameState(currentEditingCourt);
+        document.getElementById('editDoublesMode').checked = !!(state && state.isDoubles);
+    } catch (e) { /* uændret */ }
+    laasDoubleVedU9();
+    toggleEditDoublesMode();
     _overviewCourtCount = null;
     scheduleOverviewRefresh();
 }
