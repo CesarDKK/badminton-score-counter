@@ -100,5 +100,27 @@ bt_read_conf "$TMP/opd.conf"
 forvent "OPDATERING ukendt → auto" "$BT_OPDATERING" "auto"
 forvent "OPDATERING ukendt giver advarsel" "${BT_ADVARSLER:+ja}" "ja"
 
+# 12. SLUK: standard helt, standby, ukendt værdi giver advarsel
+printf 'TV_URL=https://a.dk/\n' > "$TMP/sluk.conf"
+bt_read_conf "$TMP/sluk.conf"
+forvent "Standard: sluk" "$BT_SLUK" "helt"
+for par in "helt helt" "Standby standby" "STANDBY standby" "sluk helt"; do
+    ind=${par% *}; ud=${par#* }
+    printf 'TV_URL=https://a.dk/\nSLUK=%s\n' "$ind" > "$TMP/sluk.conf"
+    bt_read_conf "$TMP/sluk.conf"
+    forvent "SLUK=$ind" "$BT_SLUK" "$ud"
+done
+printf 'TV_URL=https://a.dk/\nSLUK=dvale\n' > "$TMP/sluk.conf"
+bt_read_conf "$TMP/sluk.conf"
+forvent "SLUK ukendt → helt" "$BT_SLUK" "helt"
+forvent "SLUK ukendt giver advarsel" "${BT_ADVARSLER:+ja}" "ja"
+# SLUK og SLUK_KL er to forskellige nøgler
+printf 'TV_URL=https://a.dk/\nSLUK=standby\nSLUK_KL=22.30\n' > "$TMP/sluk.conf"
+bt_read_conf "$TMP/sluk.conf"
+forvent "SLUK + SLUK_KL" "$BT_SLUK $BT_SLUK_KL" "standby 22:30"
+# Den medfølgende kiosk.conf giver ingen advarsler
+bt_read_conf "$HER/../usb/kiosk.conf"
+forvent "kiosk.conf: ingen advarsler" "$BT_ADVARSLER" ""
+
 echo "$ok bestået, $fejl fejlet"
 [ "$fejl" -eq 0 ]

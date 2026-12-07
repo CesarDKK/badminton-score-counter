@@ -106,6 +106,7 @@
     'ingen-svar': ['Fundet, men TV\'et svarer ikke (er CEC slået til i TV\'ets menu?)', 'advarsel'],
     'ikke-fundet': ['Ikke understøttet af PC\'en eller kablet — TV\'et skal tændes med fjernbetjeningen', 'advarsel'],
     fra: ['Slået fra i kiosk.conf', ''],
+    standby: ['Fundet — TV\'et sover (SLUK=standby) og skifter hertil, når det tændes', 'ok'],
   };
 
   function saet(id, tekst, klasse) {
@@ -122,6 +123,7 @@
   saet('d-cec', cec[0], cec[1]);
   const sluk = p.get('sluk');
   saet('d-sluk', (sluk === 'aldrig' ? 'Slukker ikke automatisk' : (sluk || '—'))
+    + (sluk !== 'aldrig' && p.get('standby') === 'standby' ? ' — standby: TV\'et slukker, Pi\'en venter tændt' : '')
     + (proeve && sluk !== 'aldrig' ? ' (efter installation — ikke i prøvetilstand)' : ''));
   saet('d-version', p.get('version') || '—');
 

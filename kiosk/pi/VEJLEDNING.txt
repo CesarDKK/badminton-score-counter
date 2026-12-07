@@ -40,6 +40,10 @@ I DAGLIG BRUG
       Pi 5: tænd igen med knappen på Pi'en.
       Pi 3 og 4: har ingen knap — tag strømmen fra og sæt den i igen
       (en stikdåse med afbryder gør det nemt).
+    Eller skriv SLUK=standby i kiosk.conf: så går TV'et i standby kl.
+    23:59, men Pi'en bliver tændt. Næste morgen tænder man bare TV'et med
+    fjernbetjeningen — TV'et skifter selv over til Pi'en, og TV-siden står
+    klar. Kræver at CEC er slået til i TV'ets menu (se ovenfor).
   - Den går aldrig i dvale.
   - Den opdaterer sig selv: en ny version hentes ved den automatiske
     slukning (eller med det samme, se OPDATERING i kiosk.conf). Næste

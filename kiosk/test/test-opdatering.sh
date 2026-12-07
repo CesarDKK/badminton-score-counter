@@ -511,7 +511,7 @@ printf 'dtparam=audio=on\n[pi5]\ndtoverlay=nospi10\n[all]\n' > "$KORT/config.txt
 bt_pi_config "$KORT/config.txt" a
 forvent "Pi config: resten bevaret" "$(head -4 "$KORT/config.txt" | tr '\n' ' ')" "dtparam=audio=on [pi5] dtoverlay=nospi10 [all] "
 forvent "Pi config: aktiv a" "$(sed -n '/>>> Badminton/,/<<< Badminton/p' "$KORT/config.txt" | grep -v '^#' | tr '\n' ' ')" \
-    "[all] dtparam=watchdog=on os_prefix=a/ [tryboot] os_prefix=b/ [all] "
+    "[all] dtparam=watchdog=on hdmi_ignore_cec_init=1 os_prefix=a/ [tryboot] os_prefix=b/ [all] "
 bt_pi_config "$KORT/config.txt" b
 forvent "Pi config: skift til b, kun én blok" "$(grep -c 'os_prefix=' "$KORT/config.txt") $(sed -n '/>>> Badminton/,/<<< Badminton/p' "$KORT/config.txt" | grep os_prefix | tr '\n' ' ')" \
     "2 os_prefix=b/ os_prefix=a/ "

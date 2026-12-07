@@ -47,6 +47,7 @@ START+="&tilstand=$(enc "$BT_TILSTAND")"
 START+="&cec=$(enc "$cec")"
 START+="&skaerm=$(enc "${bredde:-?} px, skalering $skala")"
 START+="&sluk=$(enc "$BT_SLUK_KL")"
+START+="&standby=$(enc "${BT_SLUK:-helt}")"
 START+="&version=$(enc "$version")"
 if tr -d '\0' 2>/dev/null < /proc/device-tree/model | grep -q 'Raspberry Pi'; then
     START+="&platform=pi"

@@ -1,0 +1,18 @@
+# Kun SLUK=standby (Raspberry Pi): spørger TV'et over HDMI-CEC, om det er
+# tændt, og skifter det over til Pi'en, når nogen tænder det — så TV-siden står
+# klar efter en nat i standby (se /usr/lib/badminton-tv/cec vagt). Med
+# SLUK=helt, CEC=fra eller uden CEC-enhed afslutter scriptet med det samme.
+[Unit]
+Description=Badminton TV: skift til Pi'en, når TV'et tændes (HDMI-CEC)
+After=badminton-tv-cec.service
+ConditionKernelCommandLine=!badminton.tilstand=installer
+ConditionKernelCommandLine=!badminton.tilstand=hentlog
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/badminton-tv/cec vagt
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

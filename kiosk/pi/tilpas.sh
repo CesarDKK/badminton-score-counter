@@ -60,7 +60,9 @@ chmod 644 /usr/lib/badminton-tv/conf.sh /usr/lib/badminton-tv/rod.sh /usr/lib/ba
 
 systemctl enable badminton-tv-setup.service badminton-tv-cec.service \
                  badminton-tv.service badminton-tv-netstatus.service \
-                 badminton-tv-diagnose.service badminton-tv-browservagt.service
+                 badminton-tv-diagnose.service badminton-tv-browservagt.service \
+                 badminton-tv-cec-vagt.service
+# (cec-vagt: kun SLUK=standby — skifter TV'et over til Pi'en, når det tændes)
 systemctl enable NetworkManager.service systemd-timesyncd.service
 systemctl enable badminton-tv-ur.timer badminton-tv-ur-nedlukning.service   # hardware-uret i dansk tid
 systemctl enable badminton-tv-rapport.service badminton-tv-rapport-send.timer   # hændelser til serveren

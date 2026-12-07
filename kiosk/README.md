@@ -323,6 +323,24 @@ Forskelle fra PC'en:
   HDMI-porten nærmest strømstikket.
 - **Slukning kl. 23:59**: en Pi 5 tændes igen med knappen; Pi 3 og 4 har ingen
   knap og skal have strømmen fjernet og sat i igen.
+- **`SLUK=standby`** (i stedet for at slukke helt): kl. `SLUK_KL` går TV'et i
+  standby, men Pi'en genstarter (så en hentet version starter) og bliver tændt.
+  Når nogen tænder TV'et med fjernbetjeningen, skifter TV'et selv over til
+  Pi'en, og TV-siden står klar med det samme — ingen knap, ingen strømstik.
+  En Pi kan ikke vækkes af TV'et, når den er slukket, derfor bliver den tændt
+  (2–3 W). Sådan virker det:
+  - `sluk` skriver `badminton-tv-standby` på SD-kortets FAT-partition (3
+    opstarter: genstarten, en evt. prøvestart af den nye version og en
+    tilbagerulning), og `cec taend` tænder ikke TV'et, så længe filen gælder.
+    `hdmi_ignore_cec_init=1` i `config.txt` forhindrer, at firmwaren selv
+    tænder TV'et ved opstart.
+  - `badminton-tv-cec-vagt.service` (`cec vagt`) spørger TV'et hvert 5.
+    sekund om dets tilstand (`give-device-power-status`). Går det fra standby
+    til tændt, sender Pi'en *image-view-on* + *active-source* — også om dagen,
+    hvis TV'et slukkes og tændes med fjernbetjeningen. Svarer TV'et ikke 3
+    gange i træk (nogle slipper HDMI i standby), regnes det for slukket.
+  - TV-mærkerne laver CEC forskelligt — prøv det på det konkrete TV. CEC skal
+    være slået til i TV'ets menu. En PC slukker helt, også med `SLUK=standby`.
 - **`diagnose.txt`** skrives på SD-kortet ved hver opstart (efter 1, 3 og 6
   minutter).
 - **Skærmen låses til 1080p**, også på et 4K-TV — en Pi 3/4 har ikke kræfter
@@ -430,7 +448,7 @@ noget fra det.
 | Venter på netværk, viser fejl/diagnose | `usr/share/badminton-tv/start.html` |
 | Netværksstatus til skærmen (`status.js`) | `usr/lib/badminton-tv/netstatus` |
 | `diagnose.txt` på nøglen i prøvetilstand | `usr/lib/badminton-tv/diagnose` |
-| HDMI-CEC (`cec-ctl`) | `usr/lib/badminton-tv/cec` |
+| HDMI-CEC (`cec-ctl`), standby-vagten (`SLUK=standby`) | `usr/lib/badminton-tv/cec`, `badminton-tv-cec-vagt.service` |
 | Automatisk slukning (henter en ny version først) | `usr/lib/badminton-tv/sluk` + generator |
 | Installation på disk | `usr/lib/badminton-tv/installer` |
 | Automatisk opdatering (hent, godkend, status) | `usr/lib/badminton-tv/opdatering` |

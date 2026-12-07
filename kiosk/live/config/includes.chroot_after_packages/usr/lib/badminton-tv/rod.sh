@@ -139,7 +139,9 @@ bt_pi_config() {
         awk '/^# >>> Badminton TV/ { skip = 1 } !skip { print } /^# <<< Badminton TV/ { skip = 0 }' "$cfg"
         printf '# >>> Badminton TV: system A/B (styres af /usr/lib/badminton-tv/opdatering)\n'
         printf '# Fryser Pi'"'"'en, før Linux kører, genstarter vagthunden den.\n'
-        printf '[all]\ndtparam=watchdog=on\nos_prefix=%s/\n[tryboot]\nos_prefix=%s/\n[all]\n' "$aktiv" "$andet"
+        printf '# Firmwaren tænder ikke TV'"'"'et over CEC ved opstart — det gør cec taend, og\n'
+        printf '# med SLUK=standby skal TV'"'"'et sove videre, når Pi'"'"'en genstarter om natten.\n'
+        printf '[all]\ndtparam=watchdog=on\nhdmi_ignore_cec_init=1\nos_prefix=%s/\n[tryboot]\nos_prefix=%s/\n[all]\n' "$aktiv" "$andet"
         printf '# <<< Badminton TV\n'
     } > "$cfg.ny"
     sync
