@@ -2,6 +2,11 @@
 # Tænder eller slukker TV'et over HDMI-CEC:
 #   cec taend   — TV'et tænder og skifter til PC'ens indgang (ved opstart)
 #   cec sluk    — TV'et går i standby (ved nedlukning)
+#   cec vagt    — kun SLUK=standby (Raspberry Pi): kører hele tiden og spørger
+#                 TV'et hvert 5. sekund, om det er tændt. Når nogen tænder det
+#                 (fra standby), beder Pi'en det skifte til Pi'ens indgang —
+#                 så TV-siden står der med det samme, også kl. 7 om morgenen
+#                 efter en nat i standby (badminton-tv-cec-vagt.service)
 #
 # De fleste PC'er kan ikke CEC: grafikkortet har ikke CEC-benet forbundet.
 # Linux-kernen opretter kun /dev/cecN, når hardwaren rent faktisk kan (fx et
@@ -9,25 +14,34 @@
 # så må TV'et tændes med fjernbetjeningen. Scriptet afslutter altid med 0, så
 # en manglende CEC aldrig forsinker eller stopper TV-visningen.
 #
+# SLUK=standby: kl. SLUK_KL genstarter Pi'en (sluk) og skriver standby-filen
+# (conf.sh: bt_standby_*). Så længe den gælder, tænder "taend" IKKE TV'et.
+#
 # Status skrives til /run/badminton-tv/cec-status og vises på startsiden:
-#   ok | ingen-svar | ikke-fundet | fra
+#   ok | ingen-svar | ikke-fundet | fra | standby
 
 set -u
-. /usr/lib/badminton-tv/conf.sh
+. "${BT_LIB:-/usr/lib/badminton-tv}/conf.sh"
 
-STATUS=/run/badminton-tv/cec-status
-mkdir -p /run/badminton-tv
+STATUS=${BT_CEC_STATUS:-/run/badminton-tv/cec-status}
+INTERVAL=${BT_CEC_INTERVAL:-5}     # vagt: sekunder mellem spørgsmålene til TV'et
+RUNDER=${BT_CEC_RUNDER:-0}         # vagt: 0 = for evigt (kun testen sætter et tal)
+mkdir -p "${STATUS%/*}"
 
 status() { printf '%s\n' "$1" > "$STATUS"; echo "HDMI-CEC: $1${2:+ ($2)}"; }
 
 if conf=$(bt_find_conf); then
     bt_read_conf "$conf"
 else
-    BT_CEC=auto
+    BT_CEC=auto BT_SLUK=helt
 fi
 
 if [ "$BT_CEC" = fra ]; then
-    status fra
+    [ "${1:-}" = vagt ] || status fra
+    exit 0
+fi
+if [ "${1:-}" = vagt ] && [ "$BT_SLUK" != standby ]; then
+    echo "HDMI-CEC: SLUK=$BT_SLUK — vagten bruges kun med SLUK=standby."
     exit 0
 fi
 
@@ -35,17 +49,25 @@ fi
 # Ved opstart giver vi den et par sekunder; ved nedlukning findes den allerede.
 enheder=()
 forsoeg=1
-[ "${1:-}" = taend ] && forsoeg=6
+case "${1:-}" in taend|vagt) forsoeg=6 ;; esac
 for ((i = 0; i < forsoeg; i++)); do
-    for d in /dev/cec*; do
-        [ -c "$d" ] && enheder+=("$d")
-    done
+    if [ -n "${BT_CEC_ENHEDER:-}" ]; then
+        read -ra enheder <<< "$BT_CEC_ENHEDER"     # kun testen
+    else
+        for d in /dev/cec*; do
+            [ -c "$d" ] && enheder+=("$d")
+        done
+    fi
     [ "${#enheder[@]}" -gt 0 ] && break
     sleep 0.5
 done
 
 if [ "${#enheder[@]}" -eq 0 ]; then
-    status ikke-fundet
+    if [ "${1:-}" = vagt ]; then
+        echo "HDMI-CEC: ingen CEC-enhed — vagten kan ikke se, når TV'et tændes."
+    else
+        status ikke-fundet
+    fi
     exit 0
 fi
 
@@ -59,26 +81,53 @@ fysisk_adresse() {
 
 # En Raspberry Pi 4/5 har to HDMI-porte og dermed to CEC-enheder. Brug den,
 # hvor der sidder et TV — kun den har en rigtig fysisk adresse.
-enhed=${enheder[0]}
-fysisk=$(fysisk_adresse "$enhed")
-for d in "${enheder[@]}"; do
-    f=$(fysisk_adresse "$d")
-    if [ -n "$f" ] && [ "$f" != "f.f.f.f" ]; then
-        enhed=$d fysisk=$f
-        break
-    fi
-done
+find_tv() {
+    local d f
+    enhed=${enheder[0]}
+    fysisk=$(fysisk_adresse "$enhed")
+    for d in "${enheder[@]}"; do
+        f=$(fysisk_adresse "$d")
+        if [ -n "$f" ] && [ "$f" != "f.f.f.f" ]; then
+            enhed=$d fysisk=$f
+            return 0
+        fi
+    done
+    return 1
+}
+har_tv() { [ -n "$fysisk" ] && [ "$fysisk" != "f.f.f.f" ]; }
+
+# TV'et tænder og skifter til vores indgang
+skift_til_os() {
+    cec-ctl -d "$enhed" --to 0 --image-view-on >/dev/null 2>&1 || return 1
+    cec-ctl -d "$enhed" --to 0 --active-source "phys-addr=$fysisk" >/dev/null 2>&1
+    return 0
+}
+
+# TV'ets tilstand: on | standby | to-on | to-standby — tom, hvis det ikke svarer
+tv_tilstand() {
+    cec-ctl -d "$enhed" --to 0 --give-device-power-status 2>/dev/null \
+        | sed -n 's/.*pwr-state: *\([a-z-]*\).*/\1/p' | head -1
+}
+
+enhed='' fysisk=''
+find_tv || true
 
 case "${1:-}" in
     taend)
-        if [ -z "$fysisk" ] || [ "$fysisk" = "f.f.f.f" ]; then
+        if [ "$BT_SLUK" = standby ] && bt_standby_brug; then
+            # Pi'en genstartede kl. SLUK_KL (eller prøvestarter en ny version
+            # om natten) — TV'et bliver i standby; vagten skifter til os, når
+            # nogen tænder det
+            status standby "TV'et tændes ikke — det sover, til nogen tænder det"
+            exit 0
+        fi
+        if ! har_tv; then
             # Enheden findes, men der er intet TV i den anden ende, eller
             # adapteren videresender ikke CEC.
             status ingen-svar "fysisk adresse ${fysisk:-ukendt}"
             exit 0
         fi
-        if cec-ctl -d "$enhed" --to 0 --image-view-on >/dev/null 2>&1; then
-            cec-ctl -d "$enhed" --to 0 --active-source "phys-addr=$fysisk" >/dev/null 2>&1
+        if skift_til_os; then
             status ok "$enhed, $fysisk"
         else
             status ingen-svar "$enhed svarede ikke på image-view-on"
@@ -89,8 +138,46 @@ case "${1:-}" in
             && echo "HDMI-CEC: standby sendt" \
             || echo "HDMI-CEC: standby blev ikke modtaget"
         ;;
+    vagt)
+        # Udgangspunktet er "slukket": er TV'et tændt, når vagten starter (fx
+        # tændt mens Pi'en genstartede), skiftes der til os med det samme. Ved
+        # en almindelig opstart har "taend" lige gjort det samme — ingen skade.
+        echo "HDMI-CEC-vagt: spørger TV'et hvert ${INTERVAL}. sekund ($enhed, ${fysisk:-ingen fysisk adresse})."
+        forrige=standby tavs=0 runde=0
+        while [ "$RUNDER" -eq 0 ] || [ "$runde" -lt "$RUNDER" ]; do
+            runde=$((runde + 1))
+            nu=''
+            har_tv && nu=$(tv_tilstand)
+            if [ -z "$nu" ]; then
+                # Intet svar. Nogle TV'er slipper HDMI-forbindelsen i standby,
+                # og så mister Pi'en sin adresse på CEC-bussen — meld den på
+                # igen. Svarer TV'et ikke 3 gange i træk, regnes det for slukket.
+                tavs=$((tavs + 1))
+                [ "$tavs" -ge 3 ] && forrige=standby
+                find_tv || true
+            else
+                tavs=0
+                case "$nu" in
+                    on|to-on)
+                        if [ "$forrige" = standby ] || [ "$forrige" = to-standby ]; then
+                            if skift_til_os; then
+                                echo "HDMI-CEC-vagt: TV'et blev tændt kl. $(date +%H:%M) — skiftede til Pi'en."
+                                status ok "$enhed, $fysisk"
+                                bt_standby_slet
+                            else
+                                echo "HDMI-CEC-vagt: TV'et blev tændt, men svarede ikke på skiftet — prøver igen."
+                                nu=standby
+                            fi
+                        fi
+                        ;;
+                esac
+                forrige=$nu
+            fi
+            sleep "$INTERVAL"
+        done
+        ;;
     *)
-        echo "Brug: $0 taend|sluk" >&2
+        echo "Brug: $0 taend|sluk|vagt" >&2
         ;;
 esac
 exit 0

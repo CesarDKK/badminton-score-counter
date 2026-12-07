@@ -86,6 +86,7 @@ fi
     printf 'BT_WIFI_NAVN=%q\n' "$BT_WIFI_NAVN"
     printf 'BT_SKALERING=%q\n' "$BT_SKALERING"
     printf 'BT_SLUK_KL=%q\n' "$BT_SLUK_KL"
+    printf 'BT_SLUK=%q\n' "$BT_SLUK"
     printf 'BT_FEJL=%q\n' "$BT_FEJL"
     printf 'BT_TILSTAND=%q\n' "$tilstand"
 } > "$RUN/kiosk.env"

@@ -13,6 +13,29 @@ BT_CONF_PI=${BT_CONF_PI:-/boot/kort/kiosk.conf}
 BT_CONF_INSTALLERET=${BT_CONF_INSTALLERET:-/etc/badminton-tv/kiosk.conf}
 BT_CONF_USB=${BT_CONF_USB:-/run/live/medium/kiosk.conf}
 
+# SLUK=standby (kun Raspberry Pi): kl. SLUK_KL genstarter Pi'en i stedet for at
+# slukke, og TV'et må ikke tændes ved de næste opstarter — heller ikke når den
+# nye version prøvestartes (tryboot) eller rulles tilbage. Filen ligger på
+# SD-kortets FAT-partition, som begge systemer (A og B) ser, og indeholder,
+# hvor mange opstarter der endnu skal springe tændingen over. Ikke et
+# klokkeslæt: en Pi 3/4 har intet ur, og uret står forkert lige efter opstart.
+BT_STANDBY_FIL=${BT_STANDBY_FIL:-/boot/kort/badminton-tv-standby}
+
+bt_standby_saet() { # ANTAL opstarter
+    printf '%s\n' "$1" > "$BT_STANDBY_FIL.ny" && sync && mv -f "$BT_STANDBY_FIL.ny" "$BT_STANDBY_FIL" && sync
+}
+
+# Lykkes (0), hvis denne opstart skal springe tændingen over — og tæller ned
+bt_standby_brug() {
+    local n
+    n=$(tr -dc '0-9' < "$BT_STANDBY_FIL" 2>/dev/null) || return 1
+    [ -n "$n" ] && [ "$n" -gt 0 ] || { bt_standby_slet; return 1; }
+    if [ "$n" -gt 1 ]; then bt_standby_saet $((n - 1)); else bt_standby_slet; fi
+    return 0
+}
+
+bt_standby_slet() { rm -f "$BT_STANDBY_FIL" "$BT_STANDBY_FIL.ny" 2>/dev/null; sync; return 0; }
+
 # Udskriver stien til den kiosk.conf der gælder. På en Raspberry Pi ligger den
 # på SD-kortets FAT-partition, så den kan rettes på en Windows-PC. På den
 # installerede PC ligger den i /etc; i prøvetilstand læses den fra USB-nøglen.
@@ -50,7 +73,7 @@ _bt_trim() {
 bt_read_conf() {
     local fil=$1 linje noegle vaerdi
 
-    BT_TV_URL='' BT_NAVN='' BT_WIFI_NAVN='' BT_WIFI_KODE='' BT_SLUK_KL=''
+    BT_TV_URL='' BT_NAVN='' BT_WIFI_NAVN='' BT_WIFI_KODE='' BT_SLUK_KL='' BT_SLUK=''
     BT_CEC='' BT_SKALERING='' BT_DISK='' BT_OPDATERING=''
     BT_FEJL='' BT_ADVARSLER=''
 
@@ -78,6 +101,7 @@ bt_read_conf() {
             WIFI_NAVN)  BT_WIFI_NAVN=$vaerdi ;;
             WIFI_KODE)  BT_WIFI_KODE=$vaerdi ;;
             SLUK_KL)    BT_SLUK_KL=$vaerdi ;;
+            SLUK)       BT_SLUK=$vaerdi ;;
             CEC)        BT_CEC=$vaerdi ;;
             SKALERING)  BT_SKALERING=$vaerdi ;;
             DISK)       BT_DISK=$vaerdi ;;
@@ -140,6 +164,15 @@ _bt_valider() {
                 BT_SLUK_KL=23:59
             fi
             ;;
+    esac
+
+    # SLUK — hvad der sker kl. SLUK_KL: helt (slukker, som altid) eller standby
+    # (kun Raspberry Pi: genstarter uden at tænde TV'et og bliver tændt, så
+    # TV'et kan "tænde" den over HDMI-CEC — se /usr/lib/badminton-tv/cec vagt)
+    case "${BT_SLUK,,}" in
+        ''|helt|sluk|nedluk|fra) BT_SLUK=helt ;;
+        standby|vent) BT_SLUK=standby ;;
+        *) BT_ADVARSLER+="SLUK \"$BT_SLUK\" skal være helt eller standby — bruger helt."$'\n'; BT_SLUK=helt ;;
     esac
 
     # CEC

@@ -87,7 +87,7 @@ tjek "diagnose kører på Pi (drop-in)" test -f "$R/etc/systemd/system/badminton
 tjek "aktiv: badminton-tv-setup" aktiveret sysinit.target badminton-tv-setup.service
 # En Pi har intet batteri-ur — uden timesyncd stilles uret aldrig.
 tjek "aktiv: systemd-timesyncd" aktiveret sysinit.target systemd-timesyncd.service
-for s in badminton-tv badminton-tv-cec badminton-tv-netstatus badminton-tv-diagnose badminton-tv-browservagt NetworkManager; do
+for s in badminton-tv badminton-tv-cec badminton-tv-cec-vagt badminton-tv-netstatus badminton-tv-diagnose badminton-tv-browservagt NetworkManager; do
     tjek "aktiv: $s" aktiveret multi-user.target "$s.service"
 done
 for u in userconfig.service systemd-firstboot.service sleep.target suspend.target \
@@ -122,6 +122,7 @@ tjek "firmware i FAT-roden (start.elf, bootcode.bin)" test -s "$K/start.elf" -a 
 tjek "config.txt: os_prefix=a/" grep -qx 'os_prefix=a/' "$K/config.txt"
 tjek "config.txt: tryboot → b/" bash -c "sed -n '/^\[tryboot\]/,/^\[all\]/p' '$K/config.txt' | grep -qx 'os_prefix=b/'"
 tjek "config.txt: vagthund fra start" grep -qx 'dtparam=watchdog=on' "$K/config.txt"
+tjek "config.txt: firmwaren tænder ikke TV'et (CEC)" grep -qx 'hdmi_ignore_cec_init=1' "$K/config.txt"
 tjek "config.txt: Badminton TV-blokken står sidst" bash -c "tail -1 '$K/config.txt' | grep -q '<<< Badminton TV'"
 tjek "cloud-init-filer fjernet" test ! -e "$K/network-config"
 tjek "fstab: FAT på /boot/kort, kun for root" grep -qE '^PARTUUID=[0-9a-f]+-01\s+/boot/kort\s+vfat\s+\S*fmask=0077' "$R/etc/fstab"

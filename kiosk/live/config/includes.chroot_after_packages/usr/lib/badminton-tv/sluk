@@ -4,6 +4,13 @@
 # eneste tidspunkt, hvor vi ved at ingen kigger på skærmen, og hallens net
 # ikke bruges til livestream (nr. 102).
 #
+# SLUK=standby (kun Raspberry Pi): i stedet for at slukke genstarter Pi'en —
+# så starter en ny version, hvis der er hentet en — og bliver tændt. TV'et går
+# i standby ved genstarten (badminton-tv-cec.service: cec sluk) og tændes IKKE
+# igen ved opstarten (standby-filen, se conf.sh). Når nogen tænder TV'et,
+# skifter cec-vagten det over til Pi'en (cec vagt). En PC kan ikke CEC — den
+# slukker helt, også med SLUK=standby.
+#
 # Der installeres ikke længere pakker fra Debian om natten (nr. 98): de gik
 # uden om A/B-opdateringen, så en dårlig pakke ramte alle PC'er på én nat
 # uden vej tilbage. Sikkerhedsrettelserne kommer nu med appens egne
@@ -12,7 +19,10 @@
 # Startes af badminton-tv-sluk.timer, som genereres ud fra kiosk.conf.
 
 set -u
-TTY=/dev/tty1
+BT_LIB=${BT_LIB:-/usr/lib/badminton-tv}
+TTY=${BT_TTY:-/dev/tty1}
+NEDLUKNING=${BT_NEDLUKNING:-/run/badminton-tv/nedlukning}
+. "$BT_LIB/conf.sh"
 
 besked() { printf '\033[2J\033[H\n\n   %s\n' "$1" > "$TTY" 2>/dev/null; echo "$1"; }
 
@@ -24,6 +34,24 @@ skrift() {
         [ -f "$f" ] && { setfont -C "$TTY" "$f" 2>/dev/null || true; return; }
     done
 }
+
+er_pi() {
+    if [ -n "${BT_PLATFORM:-}" ]; then [ "$BT_PLATFORM" = pi ]; return; fi
+    tr -d '\0' 2>/dev/null < /proc/device-tree/model | grep -q 'Raspberry Pi'
+}
+
+BT_SLUK=helt
+if conf=$(bt_find_conf); then
+    bt_read_conf "$conf" 2>/dev/null
+fi
+standby=0
+if [ "$BT_SLUK" = standby ]; then
+    if er_pi && [ -d "${BT_STANDBY_FIL%/*}" ]; then
+        standby=1
+    else
+        echo "SLUK=standby virker kun på en Raspberry Pi — slukker helt."
+    fi
+fi
 
 # Uret skal være sat fra internettet. Første gang efter Windows står BIOS-uret
 # på dansk tid, som Linux læser som UTC — så ville PC'en tro, at klokken var
@@ -40,14 +68,27 @@ systemctl stop badminton-tv.service badminton-tv-opdatering.service \
     badminton-tv-opdatering-spoerg.timer badminton-tv-opdatering-spoerg.service
 setterm --term linux --blank 0 --cursor off > "$TTY" 2>/dev/null
 skrift
-besked "Badminton TV slukker - tjekker først for en ny version (det kan tage et par minutter) ..."
+if [ "$standby" -eq 1 ]; then
+    besked "Badminton TV går i standby - tjekker først for en ny version (det kan tage et par minutter) ..."
+else
+    besked "Badminton TV slukker - tjekker først for en ny version (det kan tage et par minutter) ..."
+fi
 
 # BT_NAT=1: nu må den nye version hentes i fuld fart (OPDATERING=auto venter
 # på slukningen). Den startes først ved næste opstart — med prøvestart.
-BT_NAT=1 timeout 40m /usr/lib/badminton-tv/opdatering tjek \
+BT_NAT=1 timeout 40m "$BT_LIB/opdatering" tjek \
     || echo "Tjekket for en ny version blev ikke færdigt — prøver igen i morgen."
 
-besked "Badminton TV slukker ..."
 # Planlagt — rapporten (/usr/lib/badminton-tv/rapport) skal ikke melde det
-mkdir -p /run/badminton-tv && echo sluk > /run/badminton-tv/nedlukning
-systemctl poweroff
+mkdir -p "${NEDLUKNING%/*}" && echo sluk > "$NEDLUKNING"
+if [ "$standby" -eq 1 ]; then
+    # 3 opstarter uden at tænde TV'et: genstarten nu, prøvestarten af en ny
+    # version (tryboot) og en tilbagerulning, hvis den nye version ikke virker.
+    # Vagten sletter filen, når TV'et tændes; tæller "taend" den ned.
+    bt_standby_saet 3 || echo "Kunne ikke skrive standby-filen — TV'et tændes ved opstarten."
+    besked "Badminton TV går i standby (genstarter) ..."
+    systemctl reboot
+else
+    besked "Badminton TV slukker ..."
+    systemctl poweroff
+fi
