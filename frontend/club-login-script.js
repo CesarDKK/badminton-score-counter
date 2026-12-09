@@ -11,8 +11,14 @@ function safeRedirectTarget() {
     return '/landing.html';
 }
 
-// Hvis allerede logget ind som klub admin — gå til redirect eller landing
-if (api.isClubAdminSession()) {
+// "Åbn klubbens admin" fra super-admin: club-login.html#super=<engangskode>.
+// Koden fjernes fra adresselinjen med det samme (historik, bogmærker) og
+// byttes til fuld adgang i 4 timer — se config/superAdgang.js.
+const superKode = (window.location.hash.match(/^#super=([A-Za-z0-9_-]+)$/) || [])[1] || null;
+if (superKode) {
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+} else if (api.isClubAdminSession()) {
+    // Allerede logget ind som klub admin — gå til redirect eller landing
     window.location.href = safeRedirectTarget();
 }
 
@@ -140,4 +146,20 @@ document.addEventListener('DOMContentLoaded', function () {
         e.preventDefault();
         handleLogin();
     });
+
+    // Super-admin åbner klubben: byt engangskoden, og gå direkte til admin
+    if (superKode) {
+        loginBtn.disabled = true;
+        loginBtn.textContent = 'Åbner klubben...';
+        sessionStorage.removeItem('authToken');
+        api.superAdgangTilKlub(superKode)
+            .then(() => { window.location.href = '/admin.html'; })
+            .catch(err => {
+                showError((err && err.status === 401 && err.message && !/^HTTP /.test(err.message))
+                    ? err.message
+                    : 'Klubben kunne ikke åbnes — prøv igen fra super-admin.');
+                loginBtn.disabled = false;
+                loginBtn.textContent = 'Log ind';
+            });
+    }
 });

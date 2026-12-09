@@ -129,12 +129,29 @@ async function initializeAdmin() {
             document.getElementById('livestreamBtn').style.display = 'inline-block';
             // Brugere: applyPagePermissions skjuler den igen uden side-rettigheden users
             document.getElementById('brugereBtn').style.display = 'inline-block';
+            // Super-admin inde i klubben ("Åbn klubbens admin"): et mærke med
+            // tidspunktet, hvor de 4 timer slutter — kun i super-admin's egen fane
+            if (api.isSuperAdgangSession()) visSuperAdgangMaerke();
         }
     } catch {}
 
     if (api.token) {
         showDashboard();
     }
+}
+
+function visSuperAdgangMaerke() {
+    const ud = document.getElementById('logoutBtn');
+    if (!ud || document.getElementById('superAdgangMaerke')) return;
+    const p = api.getTokenPayload() || {};
+    const slut = p.loggetInd ? (p.loggetInd + 4 * 3600) : p.exp;
+    const kl = slut ? new Date(slut * 1000).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' }) : '';
+    const m = document.createElement('span');
+    m.id = 'superAdgangMaerke';
+    m.className = 'maerke maerke--afventer';
+    m.title = 'Du er inde i klubben som super-admin med fuld adgang. Åbn klubben igen fra super-admin, når tiden er gået.';
+    m.textContent = kl ? `Super-admin · til kl. ${kl}` : 'Super-admin';
+    ud.parentNode.insertBefore(m, ud);
 }
 
 function setupEventListeners() {

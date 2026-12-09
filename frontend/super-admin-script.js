@@ -476,6 +476,11 @@ function renderClubs() {
                 <span class="badge ${club.is_active ? 'badge-active' : 'badge-inactive'}">
                     ${club.is_active ? 'Aktiv' : 'Inaktiv'}
                 </span>
+                ${club.is_active ? `
+                <button class="btn-secondary" onclick="aabnKlubAdmin(${club.id})"
+                    title="Åbn klubbens admin med fuld adgang i 4 timer (ny fane)">
+                    Åbn admin
+                </button>` : ''}
                 <button class="btn-secondary" onclick="openAdminModal(${club.id})">
                     Admins
                 </button>
@@ -593,6 +598,33 @@ async function handleToggleClub(id) {
         renderClubs();
     } catch (err) {
         notify('Fejl: ' + err.message, 'error');
+    }
+}
+
+// "Åbn klubbens admin": super-admin kan altid komme ind i en klub — med fuld
+// adgang i 4 timer, uden en bruger i klubben (config/superAdgang.js). Fanen
+// åbnes med det samme (ellers stopper browseren den som pop-up) og får klubbens
+// adresse, når engangskoden er hentet. Koden står i #-delen og når aldrig en
+// serverlog; klubbens login-side fjerner den fra adresselinjen.
+async function aabnKlubAdmin(clubId) {
+    const vaert = location.host.replace(/^admin./, '');
+    if (vaert === location.host) {
+        notify('Åbn super-admin på admin.-adressen for at åbne en klub', 'error');
+        return;
+    }
+    const fane = window.open('', '_blank');
+    try {
+        const { subdomain, kode } = await api.aabnKlubAdmin(clubId);
+        const url = `${location.protocol}//${subdomain}.${vaert}/club-login.html#super=${encodeURIComponent(kode)}`;
+        if (fane) {
+            fane.opener = null;
+            fane.location.href = url;
+        } else {
+            location.href = url;
+        }
+    } catch (err) {
+        if (fane) fane.close();
+        notify('Klubben kunne ikke åbnes: ' + err.message, 'error');
     }
 }
 

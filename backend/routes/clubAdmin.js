@@ -7,6 +7,7 @@ const klubBrugere = require('../config/klubBrugere');
 const { forkertLogin } = require('../middleware/rateLimiter');
 const masterDb = require('../config/masterDatabase');
 const { lignerMail } = require('../config/adminMail');
+const superAdgang = require('../config/superAdgang');
 
 // Hvornår klubben og admin'en sidst loggede ind — vises på super-admin-siden.
 // Klubbens seneste login står i master-databasen, så klublisten ikke skal åbne
@@ -72,9 +73,26 @@ router.post('/login', async (req, res, next) => {
     }
 });
 
+// POST /api/club-admin/super-adgang — "Åbn klubbens admin" fra super-admin:
+// engangskoden (60 s, kun denne klub) byttes til et klub-token med fuld adgang
+// i 4 timer (config/superAdgang.js). Ingen log, intet "sidst logget ind".
+router.post('/super-adgang', (req, res) => {
+    if (req.accessMode !== 'club') return res.status(404).json({ error: 'Kun på en klubs adresse' });
+    const e = superAdgang.indloes(req.body && req.body.kode, req.clubSubdomain);
+    if (!e) {
+        return res.status(401).json({
+            error: forkertLogin(req, 'Linket er udløbet eller allerede brugt — åbn klubben igen fra super-admin')
+        });
+    }
+    res.json({ success: true, token: superAdgang.lavToken(e) });
+});
+
 // PUT /api/club-admin/password — skift adgangskode
 router.put('/password', clubAdminAuthTilKodeskift, async (req, res, next) => {
     try {
+        if (req.clubAdmin.superAdgang) {
+            return res.status(403).json({ error: 'Super-admin har ingen adgangskode i klubben — skift den i super-admin' });
+        }
         const { currentPassword, newPassword } = req.body;
 
         if (!currentPassword || !newPassword) {

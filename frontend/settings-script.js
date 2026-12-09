@@ -104,6 +104,11 @@ async function showDeviceTokensNavIfClubAdmin() {
             // Club admin: vis "nuværende adgangskode"-felt
             const wrap = document.getElementById('currentPasswordWrap');
             if (wrap) wrap.style.display = 'block';
+            // Super-admin inde i klubben har ingen adgangskode her (skiftes i super-admin)
+            if (api.isSuperAdgangSession()) {
+                const kort = document.getElementById('changePasswordBtn')?.closest('.setting-card');
+                if (kort) kort.hidden = true;
+            }
         }
     } catch {}
 }

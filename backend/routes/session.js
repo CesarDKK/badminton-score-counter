@@ -10,7 +10,9 @@ router.post('/forny', authMiddleware, (req, res) => {
     const token = fornyetToken(req.user);
     if (!token) {
         return res.status(401).json({
-            error: 'Du har været logget ind i en uge. Log ind igen.',
+            error: req.user.superAdgang
+                ? 'Super-admin-adgangen til klubben gælder 4 timer — åbn klubben igen fra super-admin.'
+                : 'Du har været logget ind i en uge. Log ind igen.',
             sessionEnded: true
         });
     }

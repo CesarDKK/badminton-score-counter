@@ -24,6 +24,7 @@ const { validateImageMagic } = require('../config/imageUpload');
 
 // Side-rettigheder, mail-regler og loggen over klubbens brugere (delt med siden Brugere)
 const klubBrugere = require('../config/klubBrugere');
+const superAdgang = require('../config/superAdgang');
 const { tolkRettigheder } = require('../middleware/klubAdminSession');
 
 // POST /api/super-admin/login
@@ -324,6 +325,20 @@ async function brugerNavn(q, adminId) {
     const rows = await q('SELECT username FROM club_admins WHERE id = ?', [adminId]);
     return rows.length ? rows[0].username : null;
 }
+
+// POST /api/super-admin/clubs/:id/aabn — "Åbn klubbens admin": en engangskode
+// (60 s, kun denne klub), som klubbens login-side bytter til fuld adgang i
+// 4 timer (config/superAdgang.js). Ingen bruger i klubben, ingen log.
+router.post('/clubs/:id/aabn', superAdminAuth, async (req, res, next) => {
+    try {
+        const club = await masterDb.queryOne('SELECT subdomain, is_active FROM clubs WHERE id = ?', [req.params.id]);
+        if (!club) return res.status(404).json({ error: 'Klub ikke fundet' });
+        if (!club.is_active) return res.status(409).json({ error: 'Klubben er deaktiveret — aktivér den først' });
+        res.json({ subdomain: club.subdomain, kode: superAdgang.lavKode(req.superAdmin, club.subdomain) });
+    } catch (error) {
+        next(error);
+    }
+});
 
 // GET /api/super-admin/clubs/:id/admins — hent klub admins
 router.get('/clubs/:id/admins', superAdminAuth, async (req, res, next) => {
