@@ -69,6 +69,33 @@ if ! spoerg "Har du taget et snapshot i Hetzner-konsollen?"; then
     exit 1
 fi
 
+# Spilles der lige nu? Appen er nede et par minutter undervejs, så spørg FØR
+# noget ændres (standard: nej). Med -j fortsættes der (uden opsyn). ./deploy.sh
+# kaldes bagefter med -j, så der ikke spørges to gange.
+echo ""
+echo "Tjekker, om der spilles kampe i klubberne lige nu ..."
+if KAMPE="$(sh ./scripts/aktive-kampe.sh 2>/dev/null)"; then
+    if [ -n "$KAMPE" ]; then
+        echo ""
+        echo "!!! ADVARSEL: der spilles kampe lige nu:"
+        printf '%s\n' "$KAMPE" | sed 's/^/!!!   /'
+        echo "!!! Opdateringen gør appen utilgængelig i et par minutter."
+        if [ "$JA" -eq 1 ]; then
+            echo "Fortsætter alligevel (-j)."
+        else
+            read -r -p "Vil du fortsætte alligevel? [j/N] " svar </dev/tty || svar=n
+            case "$svar" in
+                j|J|ja|Ja|JA|y|Y) echo "Fortsætter." ;;
+                *) echo "Stoppet — intet er ændret. Kør scriptet igen, når kampene er færdige."; exit 1 ;;
+            esac
+        fi
+    else
+        echo "Ingen kampe i gang."
+    fi
+else
+    echo "Kunne ikke tjekke for kampe i gang (kører MySQL?) — fortsætter."
+fi
+
 # ── Udgangspunktet, så opsummeringen kan sige, hvad der skiftede ──
 TMP=$(mktemp -d)
 BASE_IMAGES=(node:22-alpine nginx:alpine python:3.12-slim mysql:8.4)
@@ -243,7 +270,7 @@ docker compose build --pull
 
 # ── 3. Start appen på de nye images ────────────────────────
 trin "Starter appen (./deploy.sh)"
-sh ./deploy.sh
+sh ./deploy.sh -j   # -j: der er allerede spurgt om kampe i gang (øverst)
 
 # ── 4. Opsummering og genstart ─────────────────────────────
 FASE="opsummering"

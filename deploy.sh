@@ -14,9 +14,52 @@
 #      det under Serverens helbred.
 #
 # Ingen manuel redigering af .env. Sikker at køre igen og igen.
+#
+# Spilles der lige nu i en klub (scripts/aktive-kampe.sh), advarer scriptet,
+# FØR noget genstartes, og spørger, om man vil fortsætte (standard: nej).
+#   ./deploy.sh        spørg, hvis der er kampe i gang
+#   ./deploy.sh -j     fortsæt uden at spørge (opdater-server.sh har allerede spurgt)
+# Intet svar (Enter, eller ingen terminal) er et nej: deployet stopper, før noget er ændret.
 # ---------------------------------------------------------------------------
 set -eu
 cd "$(dirname "$0")"
+
+JA=0
+for arg in "$@"; do
+    case "$arg" in
+        -j|--ja) JA=1 ;;
+        -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "Ukendt valg: $arg (brug -j for at fortsætte uden at spørge)"; exit 1 ;;
+    esac
+done
+
+# Kampe i gang? Tjekkes før alt andet, så et "nej" ikke har ændret noget.
+# Kan det ikke tjekkes (fx MySQL kører ikke), fortsættes der — så er der heller
+# ingen kampe, der kan forstyrres.
+echo "Tjekker, om der spilles kampe i klubberne lige nu ..."
+if KAMPE="$(sh scripts/aktive-kampe.sh 2>/dev/null)"; then
+    if [ -n "$KAMPE" ]; then
+        echo ""
+        echo "!!! ADVARSEL: der spilles kampe lige nu:"
+        printf '%s\n' "$KAMPE" | sed 's/^/!!!   /'
+        echo "!!! Et deploy kan give tællere og TV'er et kort hak, mens containerne skiftes."
+        if [ "$JA" -eq 1 ]; then
+            echo "Fortsætter alligevel (-j)."
+        else
+            # Intet svar (Enter, eller ingen terminal at spørge i) er et nej
+            printf 'Vil du fortsætte alligevel? [j/N] '
+            read -r svar || svar=""
+            case "$svar" in
+                j|J|ja|Ja|JA|y|Y) echo "Fortsætter." ;;
+                *) echo ""; echo "Deploy stoppet — intet er ændret. Prøv igen, når kampene er færdige (eller med -j for at fortsætte alligevel)."; exit 1 ;;
+            esac
+        fi
+    else
+        echo "Ingen kampe i gang."
+    fi
+else
+    echo "Kunne ikke tjekke for kampe i gang (kører MySQL?) — fortsætter."
+fi
 
 sh scripts/ensure-env.sh
 
