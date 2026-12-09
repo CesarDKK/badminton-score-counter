@@ -1134,6 +1134,27 @@ class BadmintonAPI {
         return result;
     }
 
+    // Super-admin åbner klubbens admin: engangskoden fra super-admin byttes til
+    // et klub-token med fuld adgang i 4 timer
+    async superAdgangTilKlub(kode) {
+        const result = await this.request('/club-admin/super-adgang', {
+            method: 'POST',
+            body: JSON.stringify({ kode }),
+            requiresAuth: false
+        });
+        if (result.token) {
+            this.token = result.token;
+            sessionStorage.setItem('authToken', result.token);
+        }
+        return result;
+    }
+
+    // Er det super-admin, der er inde i klubben ("Åbn klubbens admin")?
+    isSuperAdgangSession() {
+        const p = this.getTokenPayload();
+        return !!(p && p.role === 'club_admin' && p.superAdgang);
+    }
+
     async changeClubAdminPassword(currentPassword, newPassword) {
         const result = await this.request('/club-admin/password', {
             method: 'PUT',
@@ -1442,6 +1463,11 @@ class BadmintonAPI {
 
     async getClubAdmins(clubId) {
         return this.request(`/super-admin/clubs/${clubId}/admins`);
+    }
+
+    // "Åbn klubbens admin": engangskode (60 s) til klubbens login-side
+    async aabnKlubAdmin(clubId) {
+        return this.request(`/super-admin/clubs/${clubId}/aabn`, { method: 'POST' });
     }
 
     // Ændringer af klubbens brugere (super-admin og siden Brugere)

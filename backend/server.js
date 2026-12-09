@@ -78,6 +78,8 @@ app.use('/api/super-admin', require('./routes/superAdmin'));
 app.use('/api/auth', loginLimiter, require('./routes/auth'));
 app.use('/api/session', require('./routes/session'));
 app.use('/api/club-admin/login', loginLimiter);
+// "Åbn klubbens admin" fra super-admin (engangskoden byttes til et klub-token)
+app.use('/api/club-admin/super-adgang', loginLimiter);
 // Siden Brugere: klubbens egne admins opretter/sletter brugere (side-rettigheden users)
 app.use('/api/club-admin/users', require('./routes/klubBrugere'));
 app.use('/api/club-admin', require('./routes/clubAdmin'));

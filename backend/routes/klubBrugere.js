@@ -33,7 +33,7 @@ const IKKE_SIG_SELV = {
 
 const mig = (req) => req.clubAdmin;
 const logAf = (req, handling, bruger, detaljer) =>
-    kb.log(query, { af: mig(req).username, rolle: 'klub', handling, bruger, detaljer });
+    kb.log(query, { af: mig(req).username, rolle: mig(req).superAdgang ? 'super' : 'klub', handling, bruger, detaljer });
 
 function id(req) {
     const n = Number(req.params.id);

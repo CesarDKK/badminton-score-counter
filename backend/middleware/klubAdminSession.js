@@ -39,6 +39,16 @@ function tolkRettigheder(raa) {
 // må kun vælge sin egen kode: alt andet afvises, til det er sket. Kun
 // PUT /api/club-admin/password kalder med { tilladKodeskift: true }.
 async function klubAdminAfvist(decoded, { tilladKodeskift = false } = {}) {
+    // Super-admin inde i klubben ("Åbn klubbens admin", config/superAdgang.js):
+    // ingen række i club_admins — sessionen følger super-admin-brugeren, med fuld adgang
+    if (decoded.superAdgang) {
+        // Hentes her: superAdminAuth.js bruger selv kodeAftryk herfra
+        const { superAdminAfvist } = require('./superAdminAuth');
+        const fejl = await superAdminAfvist({ id: decoded.superId, pv: decoded.pv });
+        if (fejl) return fejl;
+        decoded.permissions = null;
+        return null;
+    }
     const row = decoded.id ? await hentKlubAdmin(decoded.id) : null;
     if (!row) return 'Brugeren findes ikke længere — log ind igen';
     if (!decoded.pv || decoded.pv !== kodeAftryk(row.password_hash)) return 'Adgangskoden er ændret — log ind igen';
