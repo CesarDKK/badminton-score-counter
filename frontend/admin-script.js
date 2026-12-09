@@ -127,6 +127,8 @@ async function initializeAdmin() {
         if (mode.mode === 'club' && api.isClubAdminSession()) {
             document.getElementById('deviceTokensBtn').style.display = 'inline-block';
             document.getElementById('livestreamBtn').style.display = 'inline-block';
+            // Brugere: applyPagePermissions skjuler den igen uden side-rettigheden users
+            document.getElementById('brugereBtn').style.display = 'inline-block';
         }
     } catch {}
 
@@ -152,6 +154,8 @@ function setupEventListeners() {
     // Device Tokens
     document.getElementById('deviceTokensBtn').addEventListener('click', showDeviceTokens);
     document.getElementById('livestreamBtn').addEventListener('click', showLivestream);
+    document.getElementById('brugereBtn').addEventListener('click', showBrugere);
+    document.getElementById('opretBrugerBtn').addEventListener('click', opretBruger);
     document.getElementById('createDtBtn').addEventListener('click', handleCreateDeviceToken);
 
     // Badmintonplanner
@@ -333,6 +337,8 @@ async function showDashboard() {
             await showMatchHistory();
         } else if (hash === '#device-tokens' && canAccess('devicetokens')) {
             showDeviceTokens();
+        } else if (hash === '#brugere' && canAccess('users') && api.isClubAdminSession()) {
+            showBrugere();
         } else if (hash === '#livestream' && canAccess('livestream')) {
             showLivestream();
         }
@@ -1821,7 +1827,7 @@ function hideAllSections() {
     stopTournamentRefresh();
     stopAutoRefresh();
 
-    ['courtOverviewSection', 'holdkampSection', 'tournamentSection', 'matchHistorySection', 'deviceTokensSection', 'livestreamSection', 'plannerSection']
+    ['courtOverviewSection', 'holdkampSection', 'tournamentSection', 'matchHistorySection', 'deviceTokensSection', 'livestreamSection', 'brugereSection', 'plannerSection']
         .forEach(id => {
             const el = document.getElementById(id);
             if (el) el.style.display = 'none';
@@ -1837,6 +1843,7 @@ function showCourtOverview() {
     if (tournamentSection) tournamentSection.style.display = 'none';
     document.getElementById('deviceTokensSection').style.display = 'none';
     document.getElementById('livestreamSection').style.display = 'none';
+    document.getElementById('brugereSection').style.display = 'none';
     const plannerSection = document.getElementById('plannerSection');
     if (plannerSection) plannerSection.style.display = 'none';
     document.getElementById('courtOverviewSection').style.display = 'block';
@@ -4128,6 +4135,296 @@ function hideAutocomplete(inputId) {
     if (activeAutocompleteField === inputId) {
         activeAutocompleteField = null;
     }
+}
+
+// ═══════════════════════════════════════════
+// BRUGERE (klubbens egne admins — side-rettigheden users, routes/klubBrugere.js)
+// ═══════════════════════════════════════════
+// Serveren håndhæver reglerne (ikke sig selv, mindst én med Brugere); her
+// vises de bare, så knapperne ikke tilbydes, hvor de alligevel afvises.
+
+let _brugere = [];      // klubbens brugere fra serveren
+let _brugerSider = [];  // [{ key, navn }] — siderne, der kan gives adgang til
+let _brugerRedigerer = null; // id på brugeren, hvis adgang er foldet ud
+
+async function showBrugere() {
+    hideAllSections();
+    document.getElementById('brugereSection').style.display = 'block';
+    setNavActive('brugere');
+    history.replaceState(null, '', '#brugere');
+    _brugerRedigerer = null;
+    await hentBrugere();
+}
+
+async function hentBrugere() {
+    const liste = document.getElementById('brugereListe');
+    if (!_brugere.length) liste.innerHTML = '<p class="tom-besked tom-besked--lille">Indlæser...</p>';
+    try {
+        const svar = await api.getKlubBrugere();
+        _brugere = svar.brugere || [];
+        _brugerSider = svar.sider || [];
+        // Opret-formularen: alle sider undtagen Brugere som udgangspunkt
+        const nyeSider = document.getElementById('nyBrugerSider');
+        if (!nyeSider.dataset.klar) {
+            nyeSider.innerHTML = brugerSiderHtml('nyBruger', _brugerSider.map(s => s.key).filter(k => k !== 'users'));
+            nyeSider.dataset.klar = '1';
+        }
+        tegnBrugere();
+    } catch (err) {
+        liste.innerHTML = `<p class="tom-besked tom-besked--lille tom-besked--fejl">Brugerne kunne ikke hentes: ${escapeHtml(err.message)}</p>`;
+    }
+    hentBrugerLog();
+}
+
+// Afkrydsning af sider. valgte = null betyder alle sider.
+function brugerSiderHtml(prefix, valgte) {
+    const alle = valgte === null;
+    const har = new Set(alle ? _brugerSider.map(s => s.key) : valgte);
+    const bokse = _brugerSider.map(s => `
+        <label class="bruger-side${s.key === 'users' ? ' bruger-side--brugere' : ''}">
+            <input type="checkbox" class="${prefix}-side" value="${s.key}" ${har.has(s.key) ? 'checked' : ''} onchange="synkBrugerAlle('${prefix}')">
+            ${escapeHtml(s.navn)}
+        </label>`).join('');
+    return `
+        <label class="bruger-side bruger-side--alle">
+            <input type="checkbox" id="${prefix}-alle" ${alle ? 'checked' : ''} onchange="brugerAlleSider('${prefix}')">
+            Alle sider (fuld adgang)
+        </label>
+        <div class="bruger-sider">${bokse}</div>`;
+}
+
+function brugerAlleSider(prefix) {
+    const alle = document.getElementById(`${prefix}-alle`).checked;
+    document.querySelectorAll(`.${prefix}-side`).forEach(c => { c.checked = alle; });
+}
+
+function synkBrugerAlle(prefix) {
+    const bokse = [...document.querySelectorAll(`.${prefix}-side`)];
+    document.getElementById(`${prefix}-alle`).checked = bokse.length > 0 && bokse.every(c => c.checked);
+}
+
+// null = alle sider (fuld adgang), ellers listen af valgte
+function laesBrugerSider(prefix) {
+    const valgte = [...document.querySelectorAll(`.${prefix}-side`)].filter(c => c.checked).map(c => c.value);
+    return valgte.length === _brugerSider.length ? null : valgte;
+}
+
+function brugerAdgangTekst(perms) {
+    if (perms === null) return 'Alle sider';
+    if (!perms.length) return 'Ingen sider';
+    return perms.map(k => (_brugerSider.find(s => s.key === k) || {}).navn || k).join(', ');
+}
+
+// Advarslen, når nogen får siden Brugere uden at få fuld adgang (Jesper
+// 2026-12-09: ikke ved fuld adgang). Svarer true, hvis man vil fortsætte.
+async function bekraeftBrugerRet(navn, foer, efter) {
+    const faar = Array.isArray(efter) && efter.includes('users');
+    const havde = foer === null || (Array.isArray(foer) && foer.includes('users'));
+    if (!faar || havde) return true;
+    return BadmintonUtils.confirmDialog(
+        `Giv ${navn} adgang til Brugere?`,
+        `Med adgang til Brugere kan ${navn}:\n` +
+        '• oprette og slette brugere i klubben\n' +
+        '• nulstille andres adgangskoder\n' +
+        '• give andre adgang til alle sider — også fuld adgang og Brugere\n\n' +
+        'Giv kun den adgang til personer, du stoler på.',
+        { okText: 'Ja, giv adgang', cancelText: 'Annuller' }
+    );
+}
+
+function sidstLoginKort(tid) {
+    if (!tid) return 'Aldrig logget ind';
+    return 'Sidst logget ind ' + new Date(tid).toLocaleString('da-DK', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function tegnBrugere() {
+    const liste = document.getElementById('brugereListe');
+    const kort = _brugere.map(b => {
+        const navn = escapeHtml(b.username);
+        const maerker = [
+            b.er_mig ? '<span class="maerke maerke--neutral">Dig</span>' : '',
+            b.page_permissions === null ? '<span class="maerke maerke--igang">Fuld adgang</span>' : '',
+            b.must_change_password ? '<span class="maerke maerke--afventer">Skal vælge sin kode</span>' : ''
+        ].join('');
+        const knapper = b.er_mig
+            ? '<span class="tekst-daempet tekst-mindre">Din egen kode skifter du under Indstillinger</span>'
+            : `<button class="btn-secondary btn-sm" onclick="visBrugerAdgang(${b.id})">${_brugerRedigerer === b.id ? 'Luk' : 'Adgang og mail'}</button>
+               <button class="btn-secondary btn-sm" onclick="nulstilBrugerKode(${b.id})">Nulstil kode</button>
+               <button class="btn-danger btn-sm" onclick="sletBruger(${b.id})">Slet</button>`;
+        const redigering = _brugerRedigerer === b.id ? `
+            <div class="formular-boks bruger-rediger">
+                <label class="admin-field-label" for="retBrugerMail">Mail <span class="tekst-daempet">(valgfri)</span></label>
+                <input type="email" id="retBrugerMail" class="admin-input luft-under-12" value="${escapeHtml(b.email || '')}" maxlength="200" autocomplete="off">
+                <span class="admin-field-label">Adgang til sider</span>
+                ${brugerSiderHtml('retBruger', b.page_permissions)}
+                <div class="raekke bruger-opret-knapper">
+                    <button class="btn-primary btn-sm" onclick="gemBrugerAdgang(${b.id})">Gem</button>
+                    <button class="btn-secondary btn-sm" onclick="visBrugerAdgang(${b.id})">Annuller</button>
+                </div>
+            </div>` : '';
+        return `
+            <div class="bruger-kort${b.er_mig ? ' bruger-kort--mig' : ''}" id="bruger-${b.id}">
+                <div class="bruger-kort__top">
+                    <div class="bruger-kort__info">
+                        <div class="bruger-kort__navn">${navn} ${maerker}</div>
+                        ${b.email ? `<div class="tekst-daempet tekst-mindre">${escapeHtml(b.email)}</div>` : ''}
+                        <div class="tekst-sekundaer tekst-mindre">Adgang: ${escapeHtml(brugerAdgangTekst(b.page_permissions))}</div>
+                        <div class="tekst-daempet tekst-lille">${sidstLoginKort(b.last_login_at)}</div>
+                    </div>
+                    <div class="raekke bruger-kort__knapper">${knapper}</div>
+                </div>
+                ${redigering}
+            </div>`;
+    }).join('');
+    liste.innerHTML = `<h3 class="bruger-liste-titel">Klubbens brugere (${_brugere.length})</h3>${kort}`;
+}
+
+function visBrugerAdgang(id) {
+    _brugerRedigerer = _brugerRedigerer === id ? null : id;
+    tegnBrugere();
+}
+
+// Den midlertidige kode vises én gang — med en knap til at kopiere den
+function visMidlertidigKode(titel, navn, kode) {
+    const adresse = `${location.origin}/club-login.html`;
+    showMessage(titel, '', [{ text: 'Jeg har givet koden videre', style: 'primary' }], {
+        bodyHtml: `
+            <p>Giv koden til <strong>${escapeHtml(navn)}</strong>. Den vises kun nu.</p>
+            <div class="bruger-kode">
+                <code id="midlertidigKode">${escapeHtml(kode)}</code>
+                <button type="button" class="btn-secondary btn-sm" onclick="kopierMidlertidigKode(this)">Kopiér</button>
+            </div>
+            <p class="tekst-daempet tekst-mindre">${escapeHtml(navn)} logger ind på <strong>${escapeHtml(adresse)}</strong> og vælger sin egen kode ved første login.</p>`
+    });
+}
+
+async function kopierMidlertidigKode(knap) {
+    try {
+        await navigator.clipboard.writeText(document.getElementById('midlertidigKode').textContent);
+        knap.textContent = 'Kopieret';
+    } catch {
+        knap.textContent = 'Markér og kopiér selv';
+    }
+}
+
+async function opretBruger() {
+    const navnFelt = document.getElementById('nyBrugerNavn');
+    const mailFelt = document.getElementById('nyBrugerMail');
+    const navn = navnFelt.value.trim();
+    if (!navn) { showMessage('Mangler brugernavn', 'Skriv et brugernavn til den nye bruger.'); return; }
+    const sider = laesBrugerSider('nyBruger');
+    if (!(await bekraeftBrugerRet(navn, [], sider))) return;
+
+    const knap = document.getElementById('opretBrugerBtn');
+    knap.disabled = true;
+    try {
+        const svar = await api.opretKlubBruger(navn, mailFelt.value.trim() || undefined, sider);
+        navnFelt.value = '';
+        mailFelt.value = '';
+        document.getElementById('nyBrugerSider').dataset.klar = '';
+        await hentBrugere();
+        visMidlertidigKode('Brugeren er oprettet', svar.bruger.username, svar.midlertidigKode);
+    } catch (err) {
+        showMessage('Brugeren blev ikke oprettet', err.message);
+    } finally {
+        knap.disabled = false;
+    }
+}
+
+async function gemBrugerAdgang(id) {
+    const b = _brugere.find(x => x.id === id);
+    if (!b) return;
+    const sider = laesBrugerSider('retBruger');
+    const mail = document.getElementById('retBrugerMail').value.trim();
+    if (!(await bekraeftBrugerRet(b.username, b.page_permissions, sider))) return;
+    try {
+        await api.retKlubBruger(id, { pagePermissions: sider, email: mail });
+        _brugerRedigerer = null;
+        await hentBrugere();
+    } catch (err) {
+        showMessage('Ændringen blev ikke gemt', err.message);
+    }
+}
+
+async function nulstilBrugerKode(id) {
+    const b = _brugere.find(x => x.id === id);
+    if (!b) return;
+    const ok = await BadmintonUtils.confirmDialog(
+        `Nulstil koden for ${b.username}?`,
+        `${b.username} bliver logget ud med det samme og får en midlertidig kode, som du giver videre. Den gamle kode virker ikke længere.`,
+        { okText: 'Nulstil kode', cancelText: 'Annuller' }
+    );
+    if (!ok) return;
+    try {
+        const svar = await api.nulstilKlubBrugerKode(id);
+        await hentBrugere();
+        visMidlertidigKode('Koden er nulstillet', b.username, svar.midlertidigKode);
+    } catch (err) {
+        showMessage('Koden blev ikke nulstillet', err.message);
+    }
+}
+
+async function sletBruger(id) {
+    const b = _brugere.find(x => x.id === id);
+    if (!b) return;
+    const ok = await BadmintonUtils.confirmDialog(
+        `Slet ${b.username}?`,
+        `${b.username} bliver logget ud med det samme og kan ikke logge ind igen. Det kan ikke fortrydes.`,
+        { okText: 'Slet bruger', cancelText: 'Annuller', danger: true }
+    );
+    if (!ok) return;
+    try {
+        await api.sletKlubBruger(id);
+        if (_brugerRedigerer === id) _brugerRedigerer = null;
+        await hentBrugere();
+    } catch (err) {
+        showMessage('Brugeren blev ikke slettet', err.message);
+    }
+}
+
+// ── Loggen: hvem oprettede, slettede eller ændrede hvem og hvornår ──
+const BRUGER_LOG_TEKST = {
+    oprettet: (r) => `oprettede ${r.bruger}`,
+    slettet: (r) => `slettede ${r.bruger}`,
+    rettigheder: (r) => `ændrede adgang for ${r.bruger}`,
+    mail: (r) => `ændrede mail for ${r.bruger}`,
+    kode_nulstillet: (r) => `nulstillede koden for ${r.bruger}`,
+    kode_sat: (r) => `satte en ny kode for ${r.bruger}`,
+    kode_skiftet: () => 'skiftede sin adgangskode'
+};
+
+function brugerLogLinje(r) {
+    const hvem = r.rolle === 'super' ? 'Super-admin' : r.udfoert_af;
+    const hvad = (BRUGER_LOG_TEKST[r.handling] || (() => `${r.handling} ${r.bruger}`))(r);
+    return `${hvem} ${hvad}`;
+}
+
+let _brugerLogAaben = false;
+async function hentBrugerLog() {
+    const boks = document.getElementById('brugerLog');
+    let raekker;
+    try {
+        raekker = await api.getKlubBrugerLog();
+    } catch {
+        boks.innerHTML = '';
+        return;
+    }
+    const linjer = raekker.map(r => `
+        <div class="bruger-log-raekke">
+            <span class="tid">${new Date(r.tidspunkt).toLocaleString('da-DK', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+            <span>${escapeHtml(brugerLogLinje(r))}${r.detaljer ? `<br><span class="tekst-daempet tekst-mindre">${escapeHtml(r.detaljer)}</span>` : ''}</span>
+        </div>`).join('');
+    boks.innerHTML = `
+        <details class="dt-gruppe" id="brugerLogGruppe"${_brugerLogAaben ? ' open' : ''}>
+            <summary>
+                <span class="dt-gruppe-titel">Log over ændringer</span>
+                <span class="dt-gruppe-antal">${raekker.length ? `${raekker.length} seneste` : 'ingen endnu'}</span>
+            </summary>
+            <div class="dt-gruppe-indhold">
+                ${linjer || '<p class="dt-gruppe-tom">Ingen ændringer endnu</p>'}
+            </div>
+        </details>`;
+    document.getElementById('brugerLogGruppe').addEventListener('toggle', (e) => { _brugerLogAaben = e.target.open; });
 }
 
 // ═══════════════════════════════════════════

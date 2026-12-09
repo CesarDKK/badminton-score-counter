@@ -1,0 +1,180 @@
+// Siden "Brugere" i klubbens admin: en klub-admin med side-rettigheden 'users'
+// opretter og sletter klubbens brugere og ændrer deres adgang. Super-admin kan
+// stadig det samme (routes/superAdmin.js); begge skriver i club_admin_log.
+//
+// Regler:
+//  - kun klub-admins på deres egen klub (clubAdminAuth) — demoen og en lokal
+//    installation har ingen klub-brugere, så siden findes ikke dér
+//  - man kan ikke slette sig selv, ændre sin egen adgang eller nulstille sin
+//    egen kode her (sin egen kode skifter man som altid under "Skift kode")
+//  - klubben har altid mindst én bruger, der kan åbne Brugere
+//  - en ny bruger og en nulstillet kode får en midlertidig kode, som vises én
+//    gang; brugeren skal vælge sin egen ved første login
+//  - ændringer virker med det samme: sessioner slås op i databasen ved hvert
+//    kald (middleware/klubAdminSession.js), og en ny kode afslutter de gamle
+const express = require('express');
+const router = express.Router();
+const bcrypt = require('bcrypt');
+const { query, transaktion } = require('../config/database');
+const { clubAdminAuth } = require('../middleware/clubAdminAuth');
+const { requirePage } = require('../middleware/pagePermission');
+const { tolkRettigheder } = require('../middleware/klubAdminSession');
+const { normaliserMail } = require('../config/adminMail');
+const kb = require('../config/klubBrugere');
+
+router.use(clubAdminAuth, requirePage(kb.BRUGER_SIDE));
+
+const SIDSTE_BRUGER = 'Klubben skal have mindst én bruger, der kan åbne Brugere';
+const IKKE_SIG_SELV = {
+    slet: 'Du kan ikke slette dig selv',
+    ret: 'Du kan ikke ændre din egen adgang',
+    kode: 'Din egen adgangskode skifter du under "Skift kode"'
+};
+
+const mig = (req) => req.clubAdmin;
+const logAf = (req, handling, bruger, detaljer) =>
+    kb.log(query, { af: mig(req).username, rolle: 'klub', handling, bruger, detaljer });
+
+function id(req) {
+    const n = Number(req.params.id);
+    return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+// GET /api/club-admin/users — klubbens brugere + siderne, der kan vælges
+router.get('/', async (req, res, next) => {
+    try {
+        const brugere = await kb.hentBrugere(query);
+        res.json({
+            brugere: brugere.map(b => ({ ...b, er_mig: b.id === mig(req).id })),
+            sider: kb.SIDER
+        });
+    } catch (e) { next(e); }
+});
+
+// GET /api/club-admin/users/log — de seneste ændringer
+router.get('/log', async (req, res, next) => {
+    try {
+        res.json(await kb.hentLog(query, req.query.antal));
+    } catch (e) { next(e); }
+});
+
+// POST /api/club-admin/users — { username, email?, pagePermissions } → 201 med
+// den midlertidige kode (vises kun her)
+router.post('/', async (req, res, next) => {
+    try {
+        const navn = kb.normaliserBrugernavn(req.body.username);
+        if (navn.error) return res.status(400).json({ error: navn.error });
+        const mail = normaliserMail(req.body.email);
+        if (mail.error) return res.status(400).json({ error: mail.error });
+        const perms = kb.normalizePagePermissions(req.body.pagePermissions);
+        if (perms.error) return res.status(400).json({ error: perms.error });
+
+        if (await kb.mailOptaget(query, mail.value, null)) return res.status(409).json({ error: kb.MAIL_OPTAGET });
+        if (await kb.navnErAndensMail(query, navn.value)) {
+            return res.status(409).json({ error: 'Brugernavnet er en anden brugers mailadresse i klubben' });
+        }
+
+        const kode = kb.midlertidigKode();
+        const hash = await bcrypt.hash(kode, 10);
+        let result;
+        try {
+            result = await query(
+                'INSERT INTO club_admins (username, password_hash, email, page_permissions, must_change_password) VALUES (?, ?, ?, ?, 1)',
+                [navn.value, hash, mail.value, perms.value]
+            );
+        } catch (e) {
+            if (e.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Brugernavnet findes allerede i klubben' });
+            throw e;
+        }
+        const rettigheder = tolkRettigheder(perms.value);
+        await logAf(req, 'oprettet', navn.value, `Adgang: ${kb.rettighederTekst(rettigheder)}`);
+        res.status(201).json({
+            bruger: { id: result.insertId, username: navn.value, email: mail.value, page_permissions: rettigheder, must_change_password: true },
+            midlertidigKode: kode
+        });
+    } catch (e) { next(e); }
+});
+
+// PUT /api/club-admin/users/:id — { pagePermissions?, email? }
+router.put('/:id', async (req, res, next) => {
+    try {
+        const brugerId = id(req);
+        if (!brugerId) return res.status(400).json({ error: 'Ugyldig bruger' });
+        if (brugerId === mig(req).id) return res.status(403).json({ error: IKKE_SIG_SELV.ret });
+
+        const nyePerms = req.body.pagePermissions !== undefined ? kb.normalizePagePermissions(req.body.pagePermissions) : null;
+        if (nyePerms && nyePerms.error) return res.status(400).json({ error: nyePerms.error });
+        const nyMail = req.body.email !== undefined ? normaliserMail(req.body.email) : null;
+        if (nyMail && nyMail.error) return res.status(400).json({ error: nyMail.error });
+        if (!nyePerms && !nyMail) return res.status(400).json({ error: 'Intet at gemme' });
+
+        const svar = await transaktion(async (t) => {
+            const alle = await kb.laasBrugere(t.query);
+            const bruger = alle.find(b => b.id === brugerId);
+            if (!bruger) return { status: 404, body: { error: 'Brugeren findes ikke' } };
+            const foer = tolkRettigheder(bruger.page_permissions);
+            const efter = nyePerms ? tolkRettigheder(nyePerms.value) : foer;
+            // Mister den sidste med Brugere sin adgang, kan ingen i klubben rette det
+            if (kb.harBrugerRet(foer) && !kb.harBrugerRet(efter) && kb.andreMedBrugerRet(alle, brugerId) === 0) {
+                return { status: 409, body: { error: SIDSTE_BRUGER } };
+            }
+            if (nyMail && await kb.mailOptaget(t.query, nyMail.value, brugerId)) {
+                return { status: 409, body: { error: kb.MAIL_OPTAGET } };
+            }
+            if (nyePerms) await t.query('UPDATE club_admins SET page_permissions = ? WHERE id = ?', [nyePerms.value, brugerId]);
+            if (nyMail) await t.query('UPDATE club_admins SET email = ? WHERE id = ?', [nyMail.value, brugerId]);
+
+            const log = [];
+            const foerTekst = kb.rettighederTekst(foer);
+            const efterTekst = kb.rettighederTekst(efter);
+            if (nyePerms && foerTekst !== efterTekst) log.push(['rettigheder', `${foerTekst} → ${efterTekst}`]);
+            if (nyMail && (bruger.email || null) !== nyMail.value) log.push(['mail', nyMail.value ? `→ ${nyMail.value}` : 'fjernet']);
+            return { status: 200, body: { success: true, page_permissions: efter, email: nyMail ? nyMail.value : bruger.email }, log, navn: bruger.username };
+        });
+        for (const [handling, detaljer] of svar.log || []) await logAf(req, handling, svar.navn, detaljer);
+        res.status(svar.status).json(svar.body);
+    } catch (e) { next(e); }
+});
+
+// POST /api/club-admin/users/:id/nulstil-kode — ny midlertidig kode (vises kun
+// her). Brugerens sessioner slutter, og der skal vælges en ny ved næste login.
+router.post('/:id/nulstil-kode', async (req, res, next) => {
+    try {
+        const brugerId = id(req);
+        if (!brugerId) return res.status(400).json({ error: 'Ugyldig bruger' });
+        if (brugerId === mig(req).id) return res.status(403).json({ error: IKKE_SIG_SELV.kode });
+
+        const kode = kb.midlertidigKode();
+        const hash = await bcrypt.hash(kode, 10);
+        const rows = await query('SELECT username FROM club_admins WHERE id = ?', [brugerId]);
+        if (!rows.length) return res.status(404).json({ error: 'Brugeren findes ikke' });
+        const r = await query('UPDATE club_admins SET password_hash = ?, must_change_password = 1 WHERE id = ?', [hash, brugerId]);
+        if (!r.affectedRows) return res.status(404).json({ error: 'Brugeren findes ikke' });
+        await logAf(req, 'kode_nulstillet', rows[0].username);
+        res.json({ success: true, midlertidigKode: kode });
+    } catch (e) { next(e); }
+});
+
+// DELETE /api/club-admin/users/:id
+router.delete('/:id', async (req, res, next) => {
+    try {
+        const brugerId = id(req);
+        if (!brugerId) return res.status(400).json({ error: 'Ugyldig bruger' });
+        if (brugerId === mig(req).id) return res.status(403).json({ error: IKKE_SIG_SELV.slet });
+
+        const svar = await transaktion(async (t) => {
+            const alle = await kb.laasBrugere(t.query);
+            const bruger = alle.find(b => b.id === brugerId);
+            if (!bruger) return { status: 404, body: { error: 'Brugeren findes ikke' } };
+            if (kb.harBrugerRet(tolkRettigheder(bruger.page_permissions)) && kb.andreMedBrugerRet(alle, brugerId) === 0) {
+                return { status: 409, body: { error: SIDSTE_BRUGER } };
+            }
+            await t.query('DELETE FROM club_admins WHERE id = ?', [brugerId]);
+            return { status: 200, body: { success: true }, navn: bruger.username };
+        });
+        if (svar.navn) await logAf(req, 'slettet', svar.navn);
+        res.status(svar.status).json(svar.body);
+    } catch (e) { next(e); }
+});
+
+module.exports = router;

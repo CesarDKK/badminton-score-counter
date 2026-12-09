@@ -8,8 +8,8 @@
     <link rel="icon" type="image/png" href="/favicon.png?v=5">
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=3">
-    <link rel="stylesheet" href="styles.css?v=12">
-    <link rel="stylesheet" href="admin-styles.css?v=45">
+    <link rel="stylesheet" href="styles.css?v=13">
+    <link rel="stylesheet" href="admin-styles.css?v=46">
     <link rel="stylesheet" href="admin-turnering.css?v=4">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
@@ -65,6 +65,7 @@
                         <button id="deviceTokensBtn" class="btn-primary" data-section="deviceTokens" data-page="devicetokens" style="display:none;">Adgangslinks</button>
                         <button id="livestreamBtn" class="btn-primary" data-section="livestream" data-page="livestream" style="display:none;">Livestream</button>
                         <button id="plannerBtn" class="btn-primary" data-section="planner" data-page="planner">Badmintonplanner</button>
+                        <button id="brugereBtn" class="btn-primary" data-section="brugere" data-page="users" style="display:none;">Brugere</button>
                         <a href="settings.html" class="btn-primary" data-page="settings">Indstillinger</a>
                     </div>
                 </div>
@@ -427,6 +428,34 @@
                 <div id="livestreamBox"></div>
             </div>
 
+            <!-- Brugere: klubbens egne admins (side-rettigheden users, routes/klubBrugere.js) -->
+            <div id="brugereSection" class="overview-section" style="display: none;">
+                <h2>Brugere <span class="tekst-daempet bruger-undertitel">Hvem kan logge ind i klubbens admin</span></h2>
+
+                <div class="admin-panel">
+                    <h3>Opret bruger</h3>
+                    <p class="admin-help">Den nye bruger får en midlertidig adgangskode, som du giver videre. Ved første login vælger brugeren sin egen.</p>
+                    <div class="admin-grid-2">
+                        <div>
+                            <label class="admin-field-label" for="nyBrugerNavn">Brugernavn</label>
+                            <input type="text" id="nyBrugerNavn" class="admin-input" placeholder="fx trainer-anna" autocomplete="off" maxlength="100">
+                        </div>
+                        <div>
+                            <label class="admin-field-label" for="nyBrugerMail">Mail <span class="tekst-daempet">(valgfri — kan bruges ved login)</span></label>
+                            <input type="email" id="nyBrugerMail" class="admin-input" placeholder="navn@klub.dk" autocomplete="off" maxlength="200">
+                        </div>
+                    </div>
+                    <span class="admin-field-label">Adgang til sider</span>
+                    <div id="nyBrugerSider"></div>
+                    <div class="raekke bruger-opret-knapper">
+                        <button id="opretBrugerBtn" class="btn-primary">Opret bruger</button>
+                    </div>
+                </div>
+
+                <div id="brugereListe"></div>
+                <div id="brugerLog"></div>
+            </div>
+
             <!-- Badmintonplanner Section -->
             <style>
                 .pl-card { background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:24px; margin-bottom:24px; }
@@ -624,7 +653,7 @@
         </div>
     </div>
 
-    <script src="js/api.js?v=56"></script>
+    <script src="js/api.js?v=57"></script>
     <script src="js/session-vagt.js?v=2"></script>
     <script src="js/auth-guard.js?v=4"></script>
     <script src="js/logo-match.js?v=2"></script>
@@ -634,7 +663,7 @@
     <script src="js/ikoner.js?v=4"></script>
     <script src="js/turnering-estimat.js?v=1"></script>
     <script src="js/halvbaner.js?v=1"></script>
-    <script src="admin-script.js?v=146"></script>
+    <script src="admin-script.js?v=147"></script>
     <script src="admin-turnering.js?v=6"></script>
 </body>
 </html>

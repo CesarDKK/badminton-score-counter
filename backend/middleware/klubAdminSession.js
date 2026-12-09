@@ -16,7 +16,8 @@ const kodeAftryk = (hash) => crypto.createHash('sha256').update(String(hash)).di
 // Opslaget i klubbens database; kan udskiftes i tests
 let hentKlubAdmin = async (id) => {
     const { queryOne } = require('../config/database');
-    return queryOne('SELECT password_hash, page_permissions FROM club_admins WHERE id = ?', [id]);
+    // SELECT *: virker også i det øjeblik, før migration 063 har tilføjet must_change_password
+    return queryOne('SELECT * FROM club_admins WHERE id = ?', [id]);
 };
 function _saetKlubAdminOpslag(fn) { hentKlubAdmin = fn; }
 
@@ -33,10 +34,15 @@ function tolkRettigheder(raa) {
 
 // Gælder klub-admin-tokenet stadig? Returnerer en fejltekst, ellers null — og
 // sætter decoded.permissions til de aktuelle rettigheder fra databasen.
-async function klubAdminAfvist(decoded) {
+//
+// En bruger med en midlertidig kode (oprettet eller nulstillet på siden Brugere)
+// må kun vælge sin egen kode: alt andet afvises, til det er sket. Kun
+// PUT /api/club-admin/password kalder med { tilladKodeskift: true }.
+async function klubAdminAfvist(decoded, { tilladKodeskift = false } = {}) {
     const row = decoded.id ? await hentKlubAdmin(decoded.id) : null;
     if (!row) return 'Brugeren findes ikke længere — log ind igen';
     if (!decoded.pv || decoded.pv !== kodeAftryk(row.password_hash)) return 'Adgangskoden er ændret — log ind igen';
+    if (row.must_change_password && !tilladKodeskift) return 'Du skal vælge din egen adgangskode — log ind igen';
     decoded.permissions = tolkRettigheder(row.page_permissions);
     return null;
 }

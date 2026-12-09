@@ -1,0 +1,141 @@
+// Klubbens brugere (club_admins): side-rettigheder, log og regler, der deles af
+// super-admin (routes/superAdmin.js) og klubbens egen side "Brugere"
+// (routes/klubBrugere.js).
+//
+// Alle funktioner, der rører databasen, får en q(sql, params) → rækker, så de
+// virker både med klubbens pulje (tenant), en transaktion og super-admins
+// direkte forbindelse til en klubs database.
+
+const crypto = require('crypto');
+const { tolkRettigheder } = require('../middleware/klubAdminSession');
+
+// Siderne i klubbens admin, der kan gives adgang til. Nøglerne matcher data-page
+// i admin.html og PAGE_OPTIONS i super-admin-script.js / admin-script.js.
+const SIDER = [
+    { key: 'holdkamp', navn: 'Holdkamp' },
+    { key: 'tournament', navn: 'Turnering' },
+    { key: 'history', navn: 'Kamphistorik' },
+    { key: 'playerinfo', navn: 'Spillere' },
+    { key: 'settings', navn: 'Indstillinger' },
+    { key: 'sponsors', navn: 'Sponsorer' },
+    { key: 'devicetokens', navn: 'Adgangslinks' },
+    { key: 'livestream', navn: 'Livestream' },
+    { key: 'planner', navn: 'Badmintonplanner' },
+    // Brugere: opret, slet og ret andres adgang. Den, der har den, kan give
+    // andre (også nye brugere) adgang til alle sider.
+    { key: 'users', navn: 'Brugere' }
+];
+const VALID_PAGE_KEYS = SIDER.map(s => s.key);
+const BRUGER_SIDE = 'users';
+
+// Normaliserer pagePermissions fra et kald til den gemte værdi.
+// null/undefined eller "alle valgt" → null (= fuld adgang). Ellers JSON-array
+// med kun gyldige, unikke nøgler. Returnerer { value } eller { error }.
+function normalizePagePermissions(input) {
+    if (input === null || input === undefined) return { value: null };
+    if (!Array.isArray(input)) return { error: 'pagePermissions skal være en liste' };
+    const filtered = [...new Set(input)].filter(k => VALID_PAGE_KEYS.includes(k));
+    if (filtered.length === VALID_PAGE_KEYS.length) return { value: null };
+    return { value: JSON.stringify(filtered) };
+}
+
+// Må brugeren åbne siden Brugere? (null = alle sider)
+const harBrugerRet = (perms) => perms === null || (Array.isArray(perms) && perms.includes(BRUGER_SIDE));
+
+// "Alle sider" / "Ingen sider" / "Holdkamp, Turnering" — til loggen
+function rettighederTekst(perms) {
+    if (perms === null || perms === undefined) return 'Alle sider';
+    if (!perms.length) return 'Ingen sider';
+    return perms.map(k => (SIDER.find(s => s.key === k) || {}).navn || k).join(', ');
+}
+
+// Brugernavn: trimmet, 2-100 tegn, ingen mellemrum (det tastes ved login)
+function normaliserBrugernavn(raw) {
+    const navn = typeof raw === 'string' ? raw.trim() : '';
+    if (navn.length < 2 || navn.length > 100) return { error: 'Brugernavnet skal være 2-100 tegn' };
+    if (/\s/.test(navn)) return { error: 'Brugernavnet må ikke indeholde mellemrum' };
+    return { value: navn };
+}
+
+// Midlertidig adgangskode, som vises én gang: 3×4 tegn uden dem, der ligner
+// hinanden (0/o, 1/l/i). ~60 bit — brugeren skal vælge sin egen ved første login.
+const KODE_TEGN = 'abcdefghjkmnpqrstuvwxyz23456789';
+function midlertidigKode() {
+    const del = () => Array.from({ length: 4 }, () => KODE_TEGN[crypto.randomInt(KODE_TEGN.length)]).join('');
+    return `${del()}-${del()}-${del()}`;
+}
+
+// En klub-admin kan logge ind med sin mail i stedet for brugernavnet, så en mail
+// må kun stå på én bruger i klubben — og ikke være en anden brugers brugernavn.
+const MAIL_OPTAGET = 'Mailadressen bruges allerede af en anden bruger i klubben';
+async function mailOptaget(q, mail, undtagId) {
+    if (!mail) return false;
+    const rows = await q(
+        'SELECT id FROM club_admins WHERE (email = ? OR username = ?) AND id <> ? LIMIT 1',
+        [mail, mail, undtagId || 0]
+    );
+    return rows.length > 0;
+}
+
+// ... og omvendt: brugernavnet må ikke være en anden brugers mail
+async function navnErAndensMail(q, username) {
+    const rows = await q('SELECT id FROM club_admins WHERE email = ? LIMIT 1', [username]);
+    return rows.length > 0;
+}
+
+// Klubbens brugere til listen (super-admin og siden Brugere)
+async function hentBrugere(q) {
+    const rows = await q(
+        `SELECT id, username, email, page_permissions, must_change_password, created_at, last_login_at
+           FROM club_admins ORDER BY created_at ASC, id ASC`
+    );
+    return rows.map(r => ({
+        ...r,
+        page_permissions: tolkRettigheder(r.page_permissions),
+        must_change_password: !!r.must_change_password
+    }));
+}
+
+// Alle klubbens brugere, låst til transaktionen slutter. Altid hele tabellen i
+// samme rækkefølge (id), så to admins, der samtidig fjerner hinandens adgang,
+// venter på hinanden i stedet for at låse hinanden fast (deadlock) — og den
+// sidste ser den førstes ændring og afvises, hvis klubben ellers stod uden nogen.
+async function laasBrugere(q) {
+    return q('SELECT id, username, email, page_permissions FROM club_admins ORDER BY id FOR UPDATE');
+}
+
+// Hvor mange ANDRE brugere end undtagId må åbne siden Brugere?
+function andreMedBrugerRet(rows, undtagId) {
+    return rows.filter(r => r.id !== undtagId && harBrugerRet(tolkRettigheder(r.page_permissions))).length;
+}
+
+// Loggen over ændringer af brugere. rolle: 'klub' (klubbens egen admin) eller
+// 'super' (super-admin). Loggen gemmes i 2 år.
+const LOG_DAGE = 730;
+async function log(q, { af, rolle, handling, bruger, detaljer = null }) {
+    try {
+        await q(
+            'INSERT INTO club_admin_log (udfoert_af, rolle, handling, bruger, detaljer) VALUES (?, ?, ?, ?, ?)',
+            [String(af || '').slice(0, 100), rolle === 'super' ? 'super' : 'klub', handling,
+                String(bruger || '').slice(0, 100), detaljer ? String(detaljer).slice(0, 500) : null]
+        );
+        await q(`DELETE FROM club_admin_log WHERE tidspunkt < NOW() - INTERVAL ${LOG_DAGE} DAY`);
+    } catch (e) {
+        // Loggen må aldrig stoppe selve ændringen
+        console.error('Brugerloggen kunne ikke skrives:', e.message);
+    }
+}
+
+async function hentLog(q, graense = 200) {
+    const n = Math.max(1, Math.min(500, Number(graense) || 200));
+    return q(
+        `SELECT id, tidspunkt, udfoert_af, rolle, handling, bruger, detaljer
+           FROM club_admin_log ORDER BY tidspunkt DESC, id DESC LIMIT ${n}`
+    );
+}
+
+module.exports = {
+    SIDER, VALID_PAGE_KEYS, BRUGER_SIDE, normalizePagePermissions, harBrugerRet, rettighederTekst,
+    normaliserBrugernavn, midlertidigKode, MAIL_OPTAGET, mailOptaget, navnErAndensMail,
+    hentBrugere, laasBrugere, andreMedBrugerRet, log, hentLog
+};

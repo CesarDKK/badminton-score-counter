@@ -4,7 +4,7 @@ let selectedClubId = null;
 let currentAdmins = []; // klub-admins vist i admin-modalen (til opslag ved redigering af adgang)
 
 // De Admin-sider der kan til-/fravælges pr. klub-admin. Nøgler matcher
-// data-page i admin.html og VALID_PAGE_KEYS i backend/routes/superAdmin.js.
+// data-page i admin.html og SIDER i backend/config/klubBrugere.js.
 const PAGE_OPTIONS = [
     { key: 'holdkamp',   label: 'Holdkamp' },
     { key: 'tournament', label: 'Turnering' },
@@ -14,7 +14,9 @@ const PAGE_OPTIONS = [
     { key: 'sponsors',   label: 'Sponsorer' },
     { key: 'devicetokens', label: 'Adgangslinks' },
     { key: 'livestream', label: 'Livestream' },
-    { key: 'planner',    label: 'Badmintonplanner' }
+    { key: 'planner',    label: 'Badmintonplanner' },
+    // Klubbens egen brugeradministration: opret/slet brugere og ret deres adgang
+    { key: 'users',      label: 'Brugere' }
 ];
 
 // Bygger HTML for et rettigheds-vaelger-saet. permissions = null betyder alle sider.
@@ -616,6 +618,38 @@ async function loadAdmins() {
     } catch (err) {
         listEl.innerHTML = `<div class="empty-state">Fejl: ${err.message}</div>`;
     }
+    loadAdminLog();
+}
+
+// Loggen over ændringer af klubbens brugere — fra super-admin og fra klubbens
+// egen side Brugere
+const ADMIN_LOG_TEKST = {
+    oprettet: 'oprettede', slettet: 'slettede', rettigheder: 'ændrede adgang for',
+    mail: 'ændrede mail for', kode_nulstillet: 'nulstillede koden for', kode_sat: 'satte en ny kode for'
+};
+
+async function loadAdminLog() {
+    const el = document.getElementById('adminModalLogIndhold');
+    if (!el) return;
+    try {
+        const raekker = await api.getClubAdminLog(selectedClubId);
+        if (!raekker.length) {
+            el.innerHTML = '<div class="empty-state" style="padding:8px;">Ingen ændringer endnu</div>';
+            return;
+        }
+        el.innerHTML = raekker.map(r => {
+            const hvem = r.rolle === 'super' ? `Super-admin (${r.udfoert_af})` : r.udfoert_af;
+            const hvad = r.handling === 'kode_skiftet'
+                ? 'skiftede sin adgangskode'
+                : `${ADMIN_LOG_TEKST[r.handling] || r.handling} ${r.bruger}`;
+            return `<div class="sa-bruger-log-raekke">
+                <span class="tid">${escapeHtml(new Date(r.tidspunkt).toLocaleString('da-DK', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</span>
+                <span>${escapeHtml(`${hvem} ${hvad}`)}${r.detaljer ? `<small>${escapeHtml(r.detaljer)}</small>` : ''}</span>
+            </div>`;
+        }).join('');
+    } catch (err) {
+        el.innerHTML = `<div class="empty-state" style="padding:8px;">Loggen kunne ikke hentes: ${escapeHtml(err.message)}</div>`;
+    }
 }
 
 function renderAdmins(admins) {
@@ -632,6 +666,7 @@ function renderAdmins(admins) {
                 ${a.email ? `<div class="admin-email">${escapeHtml(a.email)}</div>` : ''}
                 <div class="admin-email" style="opacity:0.8;">Adgang: ${escapeHtml(permissionsSummary(a.page_permissions))}</div>
                 <div class="admin-email" style="opacity:0.8;">Sidst logget ind: ${sidstLoginTekst(a.last_login_at)}</div>
+                ${a.must_change_password ? '<div class="admin-email" style="color:var(--color-warning, #ffb02e);">Har en midlertidig kode — skal vælge sin egen ved næste login</div>' : ''}
             </div>
             <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                 <button class="btn-secondary btn-sm"

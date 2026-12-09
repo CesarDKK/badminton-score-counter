@@ -2144,3 +2144,104 @@ header > div {
     white-space: nowrap;
 }
 .skaerm-spejl input { width: 16px; height: 16px; accent-color: var(--color-accent); cursor: pointer; }
+
+/* ---- Brugere: klubbens egne admins (side-rettigheden users) ---- */
+.bruger-undertitel { font-family: 'DM Sans', sans-serif; font-size: 0.5em; font-weight: 400; }
+
+/* Afkrydsning af sider: "Alle sider" over en grid af enkeltsider */
+.bruger-side {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.92em;
+    color: var(--text-primary, #eaeaea);
+    cursor: pointer;
+    user-select: none;
+}
+.bruger-side input { width: 16px; height: 16px; accent-color: var(--color-accent); cursor: pointer; flex: none; }
+.bruger-side--alle {
+    font-weight: 600;
+    padding-bottom: 8px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+/* Brugere giver magt over de andre — den står for sig selv med en farvet kant */
+.bruger-side--brugere {
+    grid-column: 1 / -1;
+    padding: 6px 10px;
+    border: 1px dashed rgba(var(--color-warning-rgb, 255, 176, 46), 0.45);
+    border-radius: 8px;
+}
+.bruger-sider {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 8px 16px;
+    padding-left: 4px;
+}
+.bruger-opret-knapper { margin-top: 16px; }
+
+.bruger-liste-titel {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1.3em;
+    font-weight: 400;
+    letter-spacing: 0.05em;
+    color: var(--text-primary, #eaeaea);
+    margin: 0 0 10px;
+}
+
+.bruger-kort {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    padding: 14px 18px;
+    margin-bottom: 10px;
+}
+.bruger-kort--mig { border-color: rgba(var(--color-primary-rgb), 0.35); }
+.bruger-kort__top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.bruger-kort__info { display: grid; gap: 3px; min-width: 0; }
+.bruger-kort__navn { font-weight: 700; color: var(--text-primary, #eaeaea); overflow-wrap: anywhere; }
+.bruger-kort__navn .maerke { margin-left: 4px; }
+.bruger-kort__knapper { justify-content: flex-end; }
+.bruger-rediger { margin-top: 12px; }
+
+/* Den midlertidige kode i dialogen: stor, så den kan læses højt */
+.bruger-kode {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin: 14px 0;
+    flex-wrap: wrap;
+}
+.bruger-kode code {
+    font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    font-size: 1.6em;
+    letter-spacing: 0.08em;
+    padding: 8px 16px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.35);
+    color: var(--text-primary, #eaeaea);
+    user-select: all;
+}
+
+/* Loggen: tid · hvem gjorde hvad */
+.bruger-log-raekke {
+    display: grid;
+    grid-template-columns: 11.5em 1fr;
+    gap: 12px;
+    padding: 6px 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    font-size: 0.92em;
+}
+.bruger-log-raekke .tid { font-variant-numeric: tabular-nums; color: var(--text-muted, rgba(255, 255, 255, 0.62)); }
+@media (max-width: 600px) {
+    .bruger-log-raekke { grid-template-columns: 1fr; gap: 2px; }
+    /* Knapperne under oplysningerne, fra venstre — ikke "Slet" alene ude til højre */
+    .bruger-kort__knapper { justify-content: flex-start; width: 100%; }
+}

@@ -2,7 +2,8 @@ const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcrypt');
 const { query, queryOne } = require('../config/database');
-const { clubAdminAuth, generateClubAdminToken } = require('../middleware/clubAdminAuth');
+const { clubAdminAuthTilKodeskift, generateClubAdminToken } = require('../middleware/clubAdminAuth');
+const klubBrugere = require('../config/klubBrugere');
 const { forkertLogin } = require('../middleware/rateLimiter');
 const masterDb = require('../config/masterDatabase');
 const { lignerMail } = require('../config/adminMail');
@@ -41,7 +42,7 @@ router.post('/login', async (req, res, next) => {
         // afgør adgangskoden, hvem det er.
         // query() bruger automatisk den rigtige klub-database via tenant middleware
         const kandidater = await query(
-            `SELECT id, username, password_hash, page_permissions FROM club_admins
+            `SELECT * FROM club_admins
              WHERE username = ? OR (? = 1 AND email = ?)
              ORDER BY (username = ?) DESC, id ASC
              LIMIT 5`,
@@ -64,14 +65,15 @@ router.post('/login', async (req, res, next) => {
 
         const token = generateClubAdminToken(admin.id, admin.username, req.clubSubdomain, permissions, admin.password_hash);
         await registrerLogin(admin, req.clubSubdomain);
-        res.json({ success: true, token });
+        // Midlertidig kode (siden Brugere): login-siden beder om en ny, før man går videre
+        res.json({ success: true, token, mustChangePassword: !!admin.must_change_password });
     } catch (error) {
         next(error);
     }
 });
 
 // PUT /api/club-admin/password — skift adgangskode
-router.put('/password', clubAdminAuth, async (req, res, next) => {
+router.put('/password', clubAdminAuthTilKodeskift, async (req, res, next) => {
     try {
         const { currentPassword, newPassword } = req.body;
 
@@ -93,8 +95,14 @@ router.put('/password', clubAdminAuth, async (req, res, next) => {
             return res.status(401).json({ error: 'Nuværende adgangskode er forkert' });
         }
 
+        if (await bcrypt.compare(newPassword, admin.password_hash)) {
+            return res.status(400).json({ error: 'Den nye adgangskode skal være en anden end den nuværende' });
+        }
+
         const newHash = await bcrypt.hash(newPassword, 10);
-        await query('UPDATE club_admins SET password_hash = ? WHERE id = ?', [newHash, admin.id]);
+        // Ens egen kode: en midlertidig kode fra siden Brugere er hermed skiftet
+        await query('UPDATE club_admins SET password_hash = ?, must_change_password = 0 WHERE id = ?', [newHash, admin.id]);
+        await klubBrugere.log(query, { af: req.clubAdmin.username, rolle: 'klub', handling: 'kode_skiftet', bruger: req.clubAdmin.username });
 
         // Den nye adgangskode gør alle admin'ens gamle sessioner ugyldige (også
         // denne) — send et nyt token med, så man ikke bliver logget ud selv

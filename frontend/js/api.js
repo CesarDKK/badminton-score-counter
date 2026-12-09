@@ -1147,6 +1147,39 @@ class BadmintonAPI {
         return result;
     }
 
+    // ==================== Brugere (klubbens egne admins, side-rettigheden users) ====================
+    async getKlubBrugere() {
+        return this.request('/club-admin/users');
+    }
+
+    async getKlubBrugerLog() {
+        return this.request('/club-admin/users/log');
+    }
+
+    // → { bruger, midlertidigKode }
+    async opretKlubBruger(username, email, pagePermissions) {
+        return this.request('/club-admin/users', {
+            method: 'POST',
+            body: JSON.stringify({ username, email, pagePermissions })
+        });
+    }
+
+    async retKlubBruger(id, { pagePermissions, email }) {
+        return this.request(`/club-admin/users/${id}`, {
+            method: 'PUT',
+            body: JSON.stringify({ pagePermissions, email })
+        });
+    }
+
+    // → { midlertidigKode }
+    async nulstilKlubBrugerKode(id) {
+        return this.request(`/club-admin/users/${id}/nulstil-kode`, { method: 'POST' });
+    }
+
+    async sletKlubBruger(id) {
+        return this.request(`/club-admin/users/${id}`, { method: 'DELETE' });
+    }
+
     // ==================== Device Tokens ====================
 
     async getDeviceTokens() {
@@ -1409,6 +1442,11 @@ class BadmintonAPI {
 
     async getClubAdmins(clubId) {
         return this.request(`/super-admin/clubs/${clubId}/admins`);
+    }
+
+    // Ændringer af klubbens brugere (super-admin og siden Brugere)
+    async getClubAdminLog(clubId) {
+        return this.request(`/super-admin/clubs/${clubId}/admins/log`);
     }
 
     async createClubAdmin(clubId, username, password, email, pagePermissions = null) {

@@ -32,8 +32,9 @@ test('21d: PC-endepunkterne slår kun links op, der ikke er QR-kodens (match_ses
 
 // ── 21a: Livestream har sin egen side-rettighed ──
 test('21a: livestream er en side-nøgle i backend, admin og super-admin, og migration 053 bevarer adgangen', () => {
-    const sa = laes('backend/routes/superAdmin.js');
-    assert.match(sa, /const VALID_PAGE_KEYS = \[[^\]]*'livestream'[^\]]*\];/);
+    // Side-nøglerne ligger nu i config/klubBrugere.js (delt af super-admin og siden Brugere)
+    const sa = laes('backend/config/klubBrugere.js');
+    assert.match(sa, /\{ key: 'livestream', navn: 'Livestream' \}/);
     const ls = laes('backend/routes/livestream.js');
     const vagt = ls.slice(ls.indexOf('const livestreamAdmin'), ls.indexOf('const baneNr'));
     assert.match(vagt, /requirePage\('livestream'\)/);

@@ -34,6 +34,7 @@ A real-time badminton score tracking system with multi-device support, sponsor s
 - **Super admin panel**: Opret, aktiver/deaktiver og slet klubber samt administrer klub-admins
 - **Subdomain-routing**: Automatisk tenant-resolution via `APP_DOMAIN` miljøvariabel
 - **Club admin login**: Klubber kan logge ind med egne credentials via `club-login.html`
+- **Brugere (klubbens egen brugeradministration)**: En klub-admin med side-rettigheden *Brugere* (`users`) opretter og sletter klubbens brugere, nulstiller deres kode og ændrer deres adgang (`/api/club-admin/users`, migration 063). Man kan ikke slette sig selv, ændre sin egen adgang eller nulstille sin egen kode dér, og klubben har altid mindst én med *Brugere* (super-admin er ikke bundet af det). Nye brugere og nulstillede koder får en midlertidig kode, som vises én gang; brugeren vælger sin egen ved første login, og indtil da afviser serveren alt andet. Fuld adgang (alle sider) omfatter *Brugere*. Alle ændringer — også super-admins — står i en log (`club_admin_log`, 2 år), som ses på siden og i super-admin
 
 #### 🔄 Automatisk migration runner
 - Ny `migrationRunner.js` kører migrations mod **alle** databaser (default + alle klub-databaser) ved opstart
