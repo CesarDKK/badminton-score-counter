@@ -22,20 +22,9 @@ const slettedeKlubber = require('../config/slettedeKlubber');
 const klubOpslag = require('../config/klubOpslag');
 const { validateImageMagic } = require('../config/imageUpload');
 
-// Gyldige side-noegler for klub-admins per-side adgangsstyring.
-const VALID_PAGE_KEYS = ['holdkamp', 'tournament', 'history', 'playerinfo', 'settings', 'sponsors', 'devicetokens', 'livestream', 'planner'];
-
-// Normaliserer pagePermissions fra request til en gemt vaerdi.
-// null/undefined eller "alle valgt" -> null (= fuld adgang). Ellers JSON-array
-// med kun gyldige, unikke noegler. Returnerer { value } eller { error }.
-function normalizePagePermissions(input) {
-    if (input === null || input === undefined) return { value: null };
-    if (!Array.isArray(input)) return { error: 'pagePermissions skal være en liste' };
-    const filtered = [...new Set(input)].filter(k => VALID_PAGE_KEYS.includes(k));
-    // Alle sider valgt -> fuld adgang (null). Tom liste -> ingen af de 6 sider.
-    if (filtered.length === VALID_PAGE_KEYS.length) return { value: null };
-    return { value: JSON.stringify(filtered) };
-}
+// Side-rettigheder, mail-regler og loggen over klubbens brugere (delt med siden Brugere)
+const klubBrugere = require('../config/klubBrugere');
+const { tolkRettigheder } = require('../middleware/klubAdminSession');
 
 // POST /api/super-admin/login
 router.post('/login', async (req, res, next) => {
@@ -313,48 +302,46 @@ async function clubConn(dbName) {
     return conn;
 }
 
+// Klubbens brugere (club_admins). Reglerne og loggen deles med klubbens egen
+// side Brugere (config/klubBrugere.js, routes/klubBrugere.js). Super-admin er
+// ikke bundet af "mindst én med Brugere" — det er super-admin, der rydder op.
+async function medKlub(req, res, fn) {
+    const club = await masterDb.queryOne('SELECT db_name FROM clubs WHERE id = ?', [req.params.id]);
+    if (!club) return res.status(404).json({ error: 'Klub ikke fundet' });
+    const conn = await clubConn(club.db_name);
+    const q = async (sql, params) => (await conn.execute(sql, params))[0];
+    try {
+        return await fn(q);
+    } finally {
+        await conn.end();
+    }
+}
+
+const superLog = (q, req, handling, bruger, detaljer) =>
+    klubBrugere.log(q, { af: req.superAdmin.username, rolle: 'super', handling, bruger, detaljer });
+
+async function brugerNavn(q, adminId) {
+    const rows = await q('SELECT username FROM club_admins WHERE id = ?', [adminId]);
+    return rows.length ? rows[0].username : null;
+}
+
 // GET /api/super-admin/clubs/:id/admins — hent klub admins
 router.get('/clubs/:id/admins', superAdminAuth, async (req, res, next) => {
     try {
-        const club = await masterDb.queryOne('SELECT db_name FROM clubs WHERE id = ?', [req.params.id]);
-        if (!club) return res.status(404).json({ error: 'Klub ikke fundet' });
-
-        const conn = await clubConn(club.db_name);
-        try {
-            const [rows] = await conn.execute(
-                'SELECT id, username, email, page_permissions, created_at, last_login_at FROM club_admins ORDER BY created_at ASC'
-            );
-            // Parse page_permissions til array (eller null = fuld adgang) til frontend
-            const admins = rows.map(r => {
-                let permissions = null;
-                if (r.page_permissions) {
-                    try { permissions = JSON.parse(r.page_permissions); } catch { permissions = null; }
-                }
-                return { ...r, page_permissions: permissions };
-            });
-            res.json(admins);
-        } finally {
-            await conn.end();
-        }
+        await medKlub(req, res, async (q) => res.json(await klubBrugere.hentBrugere(q)));
     } catch (error) { next(error); }
 });
 
-// En klub-admin kan logge ind med sin mail i stedet for brugernavnet, så en mail
-// må kun stå på én bruger i klubben — og ikke være en anden brugers brugernavn.
-const MAIL_OPTAGET = 'Mailadressen bruges allerede af en anden bruger i klubben';
-async function mailOptaget(conn, mail, undtagId) {
-    if (!mail) return false;
-    const [rows] = await conn.execute(
-        'SELECT id FROM club_admins WHERE (email = ? OR username = ?) AND id <> ? LIMIT 1',
-        [mail, mail, undtagId || 0]
-    );
-    return rows.length > 0;
-}
+// GET /api/super-admin/clubs/:id/admins/log — ændringer af klubbens brugere
+router.get('/clubs/:id/admins/log', superAdminAuth, async (req, res, next) => {
+    try {
+        await medKlub(req, res, async (q) => res.json(await klubBrugere.hentLog(q, req.query.antal)));
+    } catch (error) { next(error); }
+});
 
 // POST /api/super-admin/clubs/:id/admins — opret klub admin
 router.post('/clubs/:id/admins', superAdminAuth, async (req, res, next) => {
     try {
-        const { id } = req.params;
         const { username, password, email, pagePermissions } = req.body;
 
         if (!username || !password) {
@@ -365,45 +352,33 @@ router.post('/clubs/:id/admins', superAdminAuth, async (req, res, next) => {
             return res.status(400).json({ error: 'Adgangskode skal være mindst 8 tegn' });
         }
 
-        const perms = normalizePagePermissions(pagePermissions);
+        const perms = klubBrugere.normalizePagePermissions(pagePermissions);
         if (perms.error) return res.status(400).json({ error: perms.error });
 
         const mail = normaliserMail(email);
         if (mail.error) return res.status(400).json({ error: mail.error });
 
-        const club = await masterDb.queryOne(
-            'SELECT id, db_name FROM clubs WHERE id = ?',
-            [id]
-        );
-
-        if (!club) {
-            return res.status(404).json({ error: 'Klub ikke fundet' });
-        }
-
-        const conn = await clubConn(club.db_name);
-        try {
-            if (await mailOptaget(conn, mail.value, null)) {
-                return res.status(409).json({ error: MAIL_OPTAGET });
+        await medKlub(req, res, async (q) => {
+            if (await klubBrugere.mailOptaget(q, mail.value, null)) {
+                return res.status(409).json({ error: klubBrugere.MAIL_OPTAGET });
             }
-            // ... og omvendt: brugernavnet må ikke være en anden brugers mail
-            const [mailSomNavn] = await conn.execute('SELECT id FROM club_admins WHERE email = ? LIMIT 1', [username]);
-            if (mailSomNavn.length) {
+            if (await klubBrugere.navnErAndensMail(q, username)) {
                 return res.status(409).json({ error: 'Brugernavnet er en anden brugers mailadresse i klubben' });
             }
             const hash = await bcrypt.hash(password, 10);
-            const [result] = await conn.execute(
+            const result = await q(
                 'INSERT INTO club_admins (username, password_hash, email, page_permissions) VALUES (?, ?, ?, ?)',
                 [username, hash, mail.value, perms.value]
             );
+            const rettigheder = perms.value ? JSON.parse(perms.value) : null;
+            await superLog(q, req, 'oprettet', username, `Adgang: ${klubBrugere.rettighederTekst(rettigheder)}`);
             res.status(201).json({
                 id: result.insertId,
                 username,
                 email: mail.value,
-                page_permissions: perms.value ? JSON.parse(perms.value) : null
+                page_permissions: rettigheder
             });
-        } finally {
-            await conn.end();
-        }
+        });
     } catch (error) {
         if (error.code === 'ER_DUP_ENTRY') {
             return res.status(409).json({ error: 'Brugernavn er allerede i brug i denne klub' });
@@ -415,23 +390,19 @@ router.post('/clubs/:id/admins', superAdminAuth, async (req, res, next) => {
 // DELETE /api/super-admin/clubs/:id/admins/:adminId — slet klub admin
 router.delete('/clubs/:id/admins/:adminId', superAdminAuth, async (req, res, next) => {
     try {
-        const club = await masterDb.queryOne('SELECT db_name FROM clubs WHERE id = ?', [req.params.id]);
-        if (!club) return res.status(404).json({ error: 'Klub ikke fundet' });
-
-        const conn = await clubConn(club.db_name);
-        try {
-            const [result] = await conn.execute(
-                'DELETE FROM club_admins WHERE id = ?', [req.params.adminId]
-            );
+        await medKlub(req, res, async (q) => {
+            const navn = await brugerNavn(q, req.params.adminId);
+            const result = await q('DELETE FROM club_admins WHERE id = ?', [req.params.adminId]);
             if (result.affectedRows === 0) return res.status(404).json({ error: 'Admin ikke fundet' });
+            await superLog(q, req, 'slettet', navn);
             res.json({ success: true });
-        } finally {
-            await conn.end();
-        }
+        });
     } catch (error) { next(error); }
 });
 
 // PUT /api/super-admin/clubs/:id/admins/:adminId/password — skift adgangskode
+// Super-admin vælger selv koden og giver den videre, så den skal ikke skiftes
+// ved næste login (en midlertidig kode fra siden Brugere er hermed erstattet).
 router.put('/clubs/:id/admins/:adminId/password', superAdminAuth, async (req, res, next) => {
     try {
         const { password } = req.body;
@@ -439,20 +410,15 @@ router.put('/clubs/:id/admins/:adminId/password', superAdminAuth, async (req, re
             return res.status(400).json({ error: 'Adgangskode skal være mindst 8 tegn' });
         }
 
-        const club = await masterDb.queryOne('SELECT db_name FROM clubs WHERE id = ?', [req.params.id]);
-        if (!club) return res.status(404).json({ error: 'Klub ikke fundet' });
-
-        const conn = await clubConn(club.db_name);
-        try {
+        await medKlub(req, res, async (q) => {
             const hash = await bcrypt.hash(password, 10);
-            const [result] = await conn.execute(
-                'UPDATE club_admins SET password_hash = ? WHERE id = ?', [hash, req.params.adminId]
+            const result = await q(
+                'UPDATE club_admins SET password_hash = ?, must_change_password = 0 WHERE id = ?', [hash, req.params.adminId]
             );
             if (result.affectedRows === 0) return res.status(404).json({ error: 'Admin ikke fundet' });
+            await superLog(q, req, 'kode_sat', await brugerNavn(q, req.params.adminId));
             res.json({ success: true });
-        } finally {
-            await conn.end();
-        }
+        });
     } catch (error) { next(error); }
 });
 
@@ -463,45 +429,36 @@ router.put('/clubs/:id/admins/:adminId/email', superAdminAuth, async (req, res, 
         const mail = normaliserMail(req.body.email);
         if (mail.error) return res.status(400).json({ error: mail.error });
 
-        const club = await masterDb.queryOne('SELECT db_name FROM clubs WHERE id = ?', [req.params.id]);
-        if (!club) return res.status(404).json({ error: 'Klub ikke fundet' });
-
-        const conn = await clubConn(club.db_name);
-        try {
-            if (await mailOptaget(conn, mail.value, req.params.adminId)) {
-                return res.status(409).json({ error: MAIL_OPTAGET });
+        await medKlub(req, res, async (q) => {
+            if (await klubBrugere.mailOptaget(q, mail.value, req.params.adminId)) {
+                return res.status(409).json({ error: klubBrugere.MAIL_OPTAGET });
             }
-            const [result] = await conn.execute(
-                'UPDATE club_admins SET email = ? WHERE id = ?', [mail.value, req.params.adminId]
-            );
+            const result = await q('UPDATE club_admins SET email = ? WHERE id = ?', [mail.value, req.params.adminId]);
             if (result.affectedRows === 0) return res.status(404).json({ error: 'Admin ikke fundet' });
+            if (result.changedRows) {
+                await superLog(q, req, 'mail', await brugerNavn(q, req.params.adminId), mail.value ? `→ ${mail.value}` : 'fjernet');
+            }
             res.json({ success: true, email: mail.value });
-        } finally {
-            await conn.end();
-        }
+        });
     } catch (error) { next(error); }
 });
 
 // PUT /api/super-admin/clubs/:id/admins/:adminId/permissions — opdater side-adgang
 router.put('/clubs/:id/admins/:adminId/permissions', superAdminAuth, async (req, res, next) => {
     try {
-        const perms = normalizePagePermissions(req.body.pagePermissions);
+        const perms = klubBrugere.normalizePagePermissions(req.body.pagePermissions);
         if (perms.error) return res.status(400).json({ error: perms.error });
 
-        const club = await masterDb.queryOne('SELECT db_name FROM clubs WHERE id = ?', [req.params.id]);
-        if (!club) return res.status(404).json({ error: 'Klub ikke fundet' });
-
-        const conn = await clubConn(club.db_name);
-        try {
-            const [result] = await conn.execute(
-                'UPDATE club_admins SET page_permissions = ? WHERE id = ?',
-                [perms.value, req.params.adminId]
-            );
-            if (result.affectedRows === 0) return res.status(404).json({ error: 'Admin ikke fundet' });
-            res.json({ success: true, page_permissions: perms.value ? JSON.parse(perms.value) : null });
-        } finally {
-            await conn.end();
-        }
+        await medKlub(req, res, async (q) => {
+            const foer = await q('SELECT username, page_permissions FROM club_admins WHERE id = ?', [req.params.adminId]);
+            if (!foer.length) return res.status(404).json({ error: 'Admin ikke fundet' });
+            await q('UPDATE club_admins SET page_permissions = ? WHERE id = ?', [perms.value, req.params.adminId]);
+            const efter = perms.value ? JSON.parse(perms.value) : null;
+            const foerTekst = klubBrugere.rettighederTekst(tolkRettigheder(foer[0].page_permissions));
+            const efterTekst = klubBrugere.rettighederTekst(efter);
+            if (foerTekst !== efterTekst) await superLog(q, req, 'rettigheder', foer[0].username, `${foerTekst} → ${efterTekst}`);
+            res.json({ success: true, page_permissions: efter });
+        });
     } catch (error) { next(error); }
 });
 

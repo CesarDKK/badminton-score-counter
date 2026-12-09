@@ -37,7 +37,11 @@ document.addEventListener('DOMContentLoaded', function () {
         errorMsg.style.display = 'none';
 
         try {
-            await api.loginAsClubAdmin(username, password);
+            const svar = await api.loginAsClubAdmin(username, password);
+            if (svar && svar.mustChangePassword) {
+                visNyKode(username, password);
+                return;
+            }
             window.location.href = safeRedirectTarget();
         } catch (err) {
             showError(friendlyLoginError(err));
@@ -47,6 +51,47 @@ document.addEventListener('DOMContentLoaded', function () {
             passwordInput.focus();
         }
     }
+
+    // ── Midlertidig kode (oprettet eller nulstillet under Brugere) ──
+    // Serveren afviser alt andet end kodeskiftet, til brugeren har valgt sin egen.
+    // Tokenet bliver kun i hukommelsen: lukkes fanen, er man ikke logget ind.
+    const nyKodeForm = document.getElementById('nyKodeForm');
+    const nyKode = document.getElementById('nyKode');
+    const nyKodeIgen = document.getElementById('nyKodeIgen');
+    const nyKodeBtn = document.getElementById('nyKodeBtn');
+    let midlertidigKode = null;
+
+    function visNyKode(username, password) {
+        midlertidigKode = password;
+        sessionStorage.removeItem('authToken');
+        loginForm.hidden = true;
+        nyKodeForm.hidden = false;
+        document.getElementById('nyKodeBruger').value = username;
+        document.querySelector('.login-card .subtitle').textContent = 'Vælg din egen adgangskode';
+        errorMsg.style.display = 'none';
+        nyKode.focus();
+    }
+
+    async function gemNyKode() {
+        const kode = nyKode.value;
+        if (kode.length < 8) return showError('Adgangskoden skal være mindst 8 tegn');
+        if (kode !== nyKodeIgen.value) return showError('De to adgangskoder er ikke ens');
+        if (kode === midlertidigKode) return showError('Vælg en anden kode end den midlertidige');
+
+        nyKodeBtn.disabled = true;
+        nyKodeBtn.textContent = 'Gemmer...';
+        errorMsg.style.display = 'none';
+        try {
+            await api.changeClubAdminPassword(midlertidigKode, kode);
+            window.location.href = safeRedirectTarget();
+        } catch (err) {
+            showError((err && err.message && !/^HTTP /.test(err.message)) ? err.message : 'Koden kunne ikke gemmes. Prøv igen.');
+            nyKodeBtn.disabled = false;
+            nyKodeBtn.textContent = 'Gem og fortsæt';
+        }
+    }
+
+    nyKodeForm.addEventListener('submit', e => { e.preventDefault(); gemNyKode(); });
 
     // Oversæt rå fejl til en brugervenlig besked: forkerte logins skal ikke
     // afsløre server-interne detaljer, og netværksfejl skal kunne skelnes.

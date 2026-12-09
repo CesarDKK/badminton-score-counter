@@ -97,6 +97,10 @@ async function showDeviceTokensNavIfClubAdmin() {
                 const btn = document.getElementById(id);
                 if (btn) btn.style.display = 'inline-block';
             }
+            // Brugere kun med side-rettigheden users (null = alle sider)
+            const sider = api.getPagePermissions();
+            const brugereBtn = document.getElementById('brugereNavBtn');
+            if (brugereBtn && (!sider || sider.includes('users'))) brugereBtn.style.display = 'inline-block';
             // Club admin: vis "nuværende adgangskode"-felt
             const wrap = document.getElementById('currentPasswordWrap');
             if (wrap) wrap.style.display = 'block';

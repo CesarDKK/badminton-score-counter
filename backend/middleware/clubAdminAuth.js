@@ -1,43 +1,50 @@
 const jwt = require('jsonwebtoken');
 const { klubAdminAfvist, kodeAftryk } = require('./klubAdminSession');
 
-// Klub-admin-endpoints (adgangslinks, eget kodeord). Tokenet skal være et
-// club_admin-token udstedt til DENNE klub: klubben afgøres af subdomænet, og et
-// token fra klub A må ikke give adgang til klub B's adgangslinks. Uden for
+// Klub-admin-endpoints (adgangslinks, brugere, eget kodeord). Tokenet skal være
+// et club_admin-token udstedt til DENNE klub: klubben afgøres af subdomænet, og
+// et token fra klub A må ikke give adgang til klub B's adgangslinks. Uden for
 // club-mode (lokal installation, app., admin.) findes der ingen klub at være
 // admin for, så her afvises club_admin-tokens også.
-async function clubAdminAuth(req, res, next) {
-    try {
-        const authHeader = req.headers.authorization;
-        if (!authHeader || !authHeader.startsWith('Bearer ')) {
-            return res.status(401).json({ error: 'Ingen autorisation token' });
+function lavClubAdminAuth(sessionValg = {}) {
+    return async function clubAdminAuth(req, res, next) {
+        try {
+            const authHeader = req.headers.authorization;
+            if (!authHeader || !authHeader.startsWith('Bearer ')) {
+                return res.status(401).json({ error: 'Ingen autorisation token' });
+            }
+
+            const token = authHeader.substring(7);
+            const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+            if (decoded.role !== 'club_admin') {
+                return res.status(403).json({ error: 'Kun klub admins har adgang' });
+            }
+
+            if (req.accessMode !== 'club' || decoded.clubSubdomain !== req.clubSubdomain) {
+                return res.status(403).json({ error: 'Token giver ikke adgang til denne klub' });
+            }
+
+            // Slettet admin, skiftet adgangskode eller midlertidig kode (se klubAdminSession.js)
+            const afvist = await klubAdminAfvist(decoded, sessionValg);
+            if (afvist) return res.status(401).json({ error: afvist, sessionEnded: true });
+
+            req.clubAdmin = decoded;
+            req.user = decoded; // så requirePage (side-rettigheder) kan bruges bagefter
+            next();
+        } catch (error) {
+            if (error.name === 'TokenExpiredError') {
+                return res.status(401).json({ error: 'Token udløbet', sessionExpired: true });
+            }
+            return res.status(401).json({ error: 'Ugyldig token' });
         }
-
-        const token = authHeader.substring(7);
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-        if (decoded.role !== 'club_admin') {
-            return res.status(403).json({ error: 'Kun klub admins har adgang' });
-        }
-
-        if (req.accessMode !== 'club' || decoded.clubSubdomain !== req.clubSubdomain) {
-            return res.status(403).json({ error: 'Token giver ikke adgang til denne klub' });
-        }
-
-        // Slettet admin eller skiftet adgangskode (se klubAdminSession.js)
-        const afvist = await klubAdminAfvist(decoded);
-        if (afvist) return res.status(401).json({ error: afvist, sessionEnded: true });
-
-        req.clubAdmin = decoded;
-        req.user = decoded; // så requirePage (side-rettigheder) kan bruges bagefter
-        next();
-    } catch (error) {
-        if (error.name === 'TokenExpiredError') {
-            return res.status(401).json({ error: 'Token udløbet', sessionExpired: true });
-        }
-        return res.status(401).json({ error: 'Ugyldig token' });
-    }
+    };
 }
+
+const clubAdminAuth = lavClubAdminAuth();
+// Kun til PUT /api/club-admin/password: en bruger med en midlertidig kode skal
+// kunne vælge sin egen (se klubAdminSession.js)
+const clubAdminAuthTilKodeskift = lavClubAdminAuth({ tilladKodeskift: true });
 
 // permissions: array af side-noegler brugeren maa tilgaa, eller null = alle sider.
 // passwordHash: admin'ens aktuelle hash — fingeraftrykket (pv) gør tokenet ugyldigt,
@@ -50,4 +57,4 @@ function generateClubAdminToken(adminId, username, clubSubdomain, permissions = 
     );
 }
 
-module.exports = { clubAdminAuth, generateClubAdminToken };
+module.exports = { clubAdminAuth, clubAdminAuthTilKodeskift, generateClubAdminToken };
