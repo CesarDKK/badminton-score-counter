@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="fundament.css?v=3">
     <link rel="stylesheet" href="styles.css?v=13">
     <link rel="stylesheet" href="admin-styles.css?v=46">
-    <link rel="stylesheet" href="settings-styles.css?v=6">
+    <link rel="stylesheet" href="settings-styles.css?v=7">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
 <body>
@@ -174,29 +174,53 @@
                     </div>
 
                     <!-- TV-skærme (PC og Raspberry Pi) — billederne ligger som GitHub-udgivelse
-                         (for store til vores egen server/Cloudflare); se loadTvBilleder() -->
+                         (for store til vores egen server/Cloudflare); se loadTvBilleder().
+                         PC og Pi har hver sin blok med egen knap og egen vejledning (kiosk/usb/ og
+                         kiosk/pi/VEJLEDNING.txt), så man kun læser den, man er i gang med. -->
                     <div class="setting-card" id="tv-skaerme">
                         <h3>TV-skærme (PC og Raspberry Pi)</h3>
-                        <p style="color:var(--text-muted, rgba(255, 255, 255, 0.62));font-size:0.9em;line-height:1.5;margin-bottom:12px;">
+                        <p class="tv-intro">
                             Gør en PC eller en Raspberry Pi til en TV-skærm, der starter direkte i TV-visningen og passer på sig selv
-                            (genstarter selv, hvis den fryser). Filerne er ca. 700 MB — hent dem på en computer.
+                            (genstarter selv, hvis den fryser). Filerne er ca. 800–900 MB — hent dem på en computer.
+                            Vælg det, du laver:
                         </p>
-                        <div id="tvBillederInfo" style="font-size:0.85em;color:var(--text-muted, rgba(255, 255, 255, 0.62));margin-bottom:12px;">Henter version…</div>
-                        <div id="tvBillederKnapper" style="display:flex;gap:10px;flex-wrap:wrap;">
-                            <a id="tvPcZip" class="btn-primary" style="text-decoration:none;display:inline-block;" href="https://github.com/CesarDKK/badminton-score-counter/releases" target="_blank" rel="noopener">PC: USB-nøgle (zip)</a>
-                            <a id="tvPiImg" class="btn-secondary" style="text-decoration:none;display:inline-block;" href="https://github.com/CesarDKK/badminton-score-counter/releases" target="_blank" rel="noopener">Raspberry Pi: SD-kort</a>
-                        </div>
-                        <div id="tvBillederEkstra" style="font-size:0.8em;color:var(--text-muted, rgba(255, 255, 255, 0.62));margin-top:10px;"></div>
-                        <details style="margin-top:14px;font-size:0.85em;color:var(--text-muted, rgba(255, 255, 255, 0.62));line-height:1.55;">
-                            <summary style="cursor:pointer;color:rgba(255,255,255,0.75);">Sådan sætter du en TV-skærm op</summary>
-                            <ol style="margin:10px 0 0 18px;padding:0;">
-                                <li>Opret et adgangslink til TV'et under <a href="admin.html#device-tokens" style="color:var(--color-accent);">Admin → Adgangslinks</a>, og tryk <b>Hent kiosk.conf</b> ved linket. Skriv PC'ens navn (fx tv-bane-1) og evt. hallens WiFi.</li>
-                                <li><b>PC:</b> Pak zip-filen ud på en FAT32-formateret USB-nøgle, og erstat <b>kiosk.conf</b> på nøglen med den, du hentede. Start PC'en fra nøglen (F12 på Lenovo) og vælg <b>Installer</b>. Installationen sletter PC'ens disk.</li>
-                                <li><b>Raspberry Pi:</b> Skriv filen til et SD-kort med Raspberry Pi Imager ("Use custom") eller balenaEtcher, og erstat <b>kiosk.conf</b> på kortet med den, du hentede.</li>
-                                <li>Én kiosk.conf pr. skærm — så kan hver skærm kendes på sit navn under Adgangslinks og i fejlloggen.</li>
-                                <li>Fryser en PC, kan nøglen hente dens fejllog: vælg <b>Hent fejllog fra PC'en</b> i nøglens startmenu. Se VEJLEDNING.txt på nøglen.</li>
-                            </ol>
-                        </details>
+                        <div id="tvBillederInfo" class="tv-info">Henter version…</div>
+
+                        <section class="tv-valg" aria-labelledby="tvPcTitel">
+                            <h4 id="tvPcTitel">PC <span class="tv-valg__hvad">— installeres fra en USB-nøgle</span></h4>
+                            <a id="tvPcZip" class="btn-primary" href="https://github.com/CesarDKK/badminton-score-counter/releases" target="_blank" rel="noopener">Hent USB-nøglen (zip)</a>
+                            <div id="tvPcEkstra" class="tv-valg__ekstra"></div>
+                            <details class="tv-vejledning">
+                                <summary>Sådan laver du en PC til TV-skærm</summary>
+                                <ol>
+                                    <li>Opret et adgangslink til TV'et under <a href="admin.html#device-tokens">Admin → Adgangslinks</a>, og tryk <b>Hent kiosk.conf</b> ved linket. Skriv PC'ens navn (fx tv-bane-1) og evt. hallens WiFi.</li>
+                                    <li>Pak zip-filen ud på en <b>FAT32</b>-formateret USB-nøgle, og erstat <b>kiosk.conf</b> på nøglen med den, du hentede.</li>
+                                    <li>Sæt nøglen i PC'en og tænd den. Tryk gentagne gange på <b>F12</b>, mens den starter (Lenovo — på andre PC'er ofte F11, F8 eller Esc), og vælg USB-nøglen.</li>
+                                    <li>Vælg <b>Installer Badminton TV</b>. <b>Installationen sletter alt på PC'ens disk.</b> Efter 3–5 minutter står der "FÆRDIG! Fjern USB-nøglen nu" — tag nøglen ud, så genstarter PC'en og viser TV-siden.</li>
+                                    <li>Samme nøgle kan bruges til flere PC'er: læg en ny kiosk.conf på den mellem hver PC (én pr. skærm, så hver skærm kan kendes på sit navn).</li>
+                                </ol>
+                                <p class="tv-vejledning__galt"><b>Hvis noget går galt:</b> Vælg <b>Test uden at installere</b> i nøglens startmenu for at prøve uden at røre disken. Starter PC'en ikke fra nøglen, så slå <b>Secure Boot</b> fra i BIOS (F1 på Lenovo). Fryser en installeret PC, kan nøglen hente dens fejllog: vælg <b>Hent fejllog fra PC'en</b> i startmenuen. Mere i VEJLEDNING.txt på nøglen.</p>
+                            </details>
+                        </section>
+
+                        <section class="tv-valg" aria-labelledby="tvPiTitel">
+                            <h4 id="tvPiTitel">Raspberry Pi <span class="tv-valg__hvad">— kører fra et SD-kort</span></h4>
+                            <a id="tvPiImg" class="btn-primary" href="https://github.com/CesarDKK/badminton-score-counter/releases" target="_blank" rel="noopener">Hent SD-kortet (.img.xz)</a>
+                            <div class="tv-valg__ekstra">Pi 4 eller Pi 5 anbefales (Pi 3 virker, men er langsom). SD-kort på mindst 16 GB.</div>
+                            <details class="tv-vejledning">
+                                <summary>Sådan laver du en Raspberry Pi til TV-skærm</summary>
+                                <ol>
+                                    <li>Opret et adgangslink til TV'et under <a href="admin.html#device-tokens">Admin → Adgangslinks</a>, og tryk <b>Hent kiosk.conf</b> ved linket. Skriv Pi'ens navn (fx tv-bane-1) og evt. hallens WiFi.</li>
+                                    <li>Skriv den hentede fil til SD-kortet med <b>Raspberry Pi Imager</b> ("Use custom") eller <b>balenaEtcher</b> — den skal ikke pakkes ud først. Spring Imagers "OS-tilpasning" over; den bliver ignoreret.</li>
+                                    <li>Tag SD-kortet ud og sæt det i computeren igen, og erstat <b>kiosk.conf</b> på kortet med den, du hentede.</li>
+                                    <li>Sæt kortet i Pi'en, sæt HDMI-kablet i TV'et (Pi 4: porten nærmest strømstikket), og tilslut strømmen. TV-siden vises efter et minuts tid.</li>
+                                    <li>Hver Pi har sit eget SD-kort med sin egen kiosk.conf, så hver skærm kan kendes på sit navn.</li>
+                                </ol>
+                                <p class="tv-vejledning__galt"><b>Hvis noget går galt:</b> Fejl i kiosk.conf og netværksproblemer står på skærmen. Pi'en skriver <b>diagnose.txt</b> på SD-kortet efter 1, 3 og 6 minutter — send den til den, der hjælper dig. Sort skærm: tjek HDMI-porten, og brug Raspberry Pi's egen strømforsyning. Mere i VEJLEDNING.txt på kortet.</p>
+                            </details>
+                        </section>
+
+                        <div id="tvBillederEkstra" class="tv-valg__ekstra tv-valg__fod"></div>
                     </div>
 
                     <!-- Backup & Restore (kompakt) -->
@@ -240,6 +264,6 @@
     <script src="js/api.js?v=58"></script>
     <script src="js/session-vagt.js?v=2"></script>
     <script src="js/auth-guard.js?v=4"></script>
-    <script src="settings-script.js?v=28"></script>
+    <script src="settings-script.js?v=29"></script>
 </body>
 </html>
