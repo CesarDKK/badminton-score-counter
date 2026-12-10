@@ -42,19 +42,24 @@ async function loadTvBilleder() {
             el.textContent = tekst + mb(a);
         };
         const zip = fil(/^badminton-tv-usb-.*\.zip$/), img = fil(/^badminton-tv-usb-.*\.img$/);
-        saet('tvPcZip', zip, 'PC: USB-nøgle (zip)');
-        saet('tvPiImg', fil(/^badminton-tv-pi-.*\.img\.xz$/), 'Raspberry Pi: SD-kort');
+        saet('tvPcZip', zip, 'Hent USB-nøglen (zip)');
+        saet('tvPiImg', fil(/^badminton-tv-pi-.*\.img\.xz$/), 'Hent SD-kortet (.img.xz)');
         const version = udgivelse.tag_name.replace(/^tv-usb-v/, '');
         const dato = udgivelse.published_at ? new Date(udgivelse.published_at).toLocaleDateString('da-DK') : '';
         info.textContent = `Version ${version}${dato ? ` · udgivet ${dato}` : ''}`;
+        // PC'ens blok: USB-nøglen som ét billede, til dem der hellere skriver med et værktøj
+        const pcEkstra = document.getElementById('tvPcEkstra');
+        if (pcEkstra && img) {
+            pcEkstra.innerHTML = `Eller hent den som <a href="${img.browser_download_url}">.img</a> og skriv den til nøglen med balenaEtcher/Rufus.`;
+        }
+        // Fælles for begge, nederst i kortet
         const ekstra = document.getElementById('tvBillederEkstra');
         if (ekstra) {
             const dele = [];
-            if (img) dele.push(`<a href="${img.browser_download_url}" style="color:var(--color-accent);">PC som .img</a> (til balenaEtcher/Rufus)`);
             const sum = fil(/^SHA256SUMS/);
-            if (sum) dele.push(`<a href="${sum.browser_download_url}" style="color:var(--color-accent);">kontrolsummer</a>`);
-            dele.push(`<a href="${udgivelse.html_url}" target="_blank" rel="noopener" style="color:var(--color-accent);">alle filer og ændringer</a>`);
-            ekstra.innerHTML = 'Også: ' + dele.join(' · ');
+            if (sum) dele.push(`<a href="${sum.browser_download_url}">kontrolsummer</a>`);
+            dele.push(`<a href="${udgivelse.html_url}" target="_blank" rel="noopener">alle filer og ændringer</a>`);
+            ekstra.innerHTML = 'Begge: ' + dele.join(' · ');
         }
     } catch {
         // GitHub tillader 60 opslag i timen pr. IP uden login — knapperne peger

@@ -391,3 +391,86 @@
     border-radius: 10px;
     color: #fff;
 }
+
+/* TV-skærme: PC og Raspberry Pi hver for sig — egen knap og egen vejledning */
+#tv-skaerme .tv-intro,
+#tv-skaerme .tv-info,
+#tv-skaerme .tv-valg__ekstra,
+#tv-skaerme .tv-vejledning {
+    color: var(--text-muted, rgba(255, 255, 255, 0.62));
+    line-height: 1.5;
+}
+
+#tv-skaerme .tv-intro {
+    font-size: 0.9em;
+    margin-bottom: 10px;
+}
+
+#tv-skaerme .tv-info {
+    font-size: 0.85em;
+    margin-bottom: 4px;
+}
+
+#tv-skaerme a:not(.btn-primary) {
+    color: var(--color-accent);
+}
+
+.tv-valg {
+    margin-top: 14px;
+    padding: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.tv-valg h4 {
+    margin: 0 0 10px;
+    font-size: 1em;
+    color: var(--text-primary, #eaeaea);
+}
+
+.tv-valg__hvad {
+    font-weight: 400;
+    color: var(--text-muted, rgba(255, 255, 255, 0.62));
+}
+
+.tv-valg .btn-primary {
+    display: inline-block;
+    text-decoration: none;
+}
+
+.tv-valg__ekstra {
+    font-size: 0.8em;
+    margin-top: 8px;
+}
+
+.tv-valg__ekstra:empty {
+    display: none;
+}
+
+.tv-valg__fod {
+    margin-top: 12px;
+}
+
+.tv-vejledning {
+    margin-top: 12px;
+    font-size: 0.85em;
+}
+
+.tv-vejledning summary {
+    cursor: pointer;
+    color: var(--text-secondary, rgba(255, 255, 255, 0.78));
+}
+
+.tv-vejledning ol {
+    margin: 10px 0 0 18px;
+    padding: 0;
+}
+
+.tv-vejledning li + li {
+    margin-top: 4px;
+}
+
+.tv-vejledning__galt {
+    margin: 10px 0 0;
+}
