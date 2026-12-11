@@ -174,5 +174,14 @@ echo ""
 echo "Måler diskforbruget ..."
 sh scripts/diskforbrug.sh || echo "Advarsel: diskforbruget kunne ikke måles (det er ikke farligt)."
 
+# Seneste nyhed til klubberne (Indstillinger → Nyheder). Er den gammel, og
+# kom der lige noget nyt ud, som klubberne kan se, mangler der en nyhed.
+NYHED="$(sh scripts/seneste-nyhed.sh 2>/dev/null || true)"
+if [ -n "$NYHED" ]; then
+    echo ""
+    echo "Seneste nyhed til klubberne: $NYHED"
+    echo "(Kom der noget nyt ud, som klubberne kan se, og står det ikke her? Så mangler der en nyhed.)"
+fi
+
 echo ""
 echo "Deploy færdig: version $GIT_SHA."
