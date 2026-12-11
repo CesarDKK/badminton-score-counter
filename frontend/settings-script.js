@@ -157,9 +157,6 @@ function setupEventListeners() {
     document.getElementById('restoreFileInput').addEventListener('change', onRestoreFileChosen);
     document.getElementById('restoreBtn').addEventListener('click', doRestore);
 
-    // Ryd alle banedata (flyttet hertil fra Baneoversigten i admin.html)
-    document.getElementById('clearAllDataBtn').addEventListener('click', clearAllData);
-
     // Message overlay
     document.getElementById('messageOkBtn').addEventListener('click', hideMessage);
 }
@@ -586,30 +583,6 @@ async function showConfirmTekst(title, text, ord, confirmLabel) {
     felt.remove();
     okBtn.disabled = false;
     return ok;
-}
-
-async function clearAllData() {
-    if (!await showConfirm('Ryd alle banedata?',
-        'Point og spiltilstand nulstilles på alle baner, og banerne sættes til single.', 'Ja, fortsæt')) return;
-    if (!await showConfirm('Er du helt sikker?',
-        'Igangværende kampe på alle baner bliver nulstillet. Det kan ikke fortrydes.', 'Ja, ryd alle baner')) return;
-
-    const btn = document.getElementById('clearAllDataBtn');
-    btn.disabled = true;
-    try {
-        const settings = await api.getSettings();
-        const courtCount = settings.courtCount || 4;
-        for (let i = 1; i <= courtCount; i++) {
-            await api.resetGameState(i);
-            await api.updateCourt(i, { isDoubles: false });
-        }
-        showMessage('Færdig', 'Alle baner er nulstillet og sat til single.');
-    } catch (error) {
-        console.error('Failed to clear all data:', error);
-        showMessage('Fejl', 'Kunne ikke nulstille banerne. Tjek din forbindelse.');
-    } finally {
-        btn.disabled = false;
-    }
 }
 
 function showMessage(title, text, requireReload = false) {
