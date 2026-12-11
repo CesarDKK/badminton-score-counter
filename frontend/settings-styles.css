@@ -1,6 +1,6 @@
 /* Settings & sub-page specific styles */
 
-/* ── Nyheder (js/nyheder.js) — øverst, i fuld bredde over de to kolonner ── */
+/* ── Nyheder (js/nyheder.js) — i fuld bredde, nederst eller over kolonnerne ── */
 .nyheder-kort {
     margin-top: 32px;
     animation: fadeUp 0.4s ease 0.06s both;
@@ -62,17 +62,19 @@
     color: var(--text-muted, rgba(255, 255, 255, 0.62));
 }
 
-.nyheder-kort a {
+.nyheder-kort a,
+.nyhed--handling a {
     color: var(--color-accent);
 }
 
-/* "Kræver handling" — TV-skærme, der ikke har opdateret sig selv */
+/* "Kræver handling" — TV-skærme, der ikke har opdateret sig selv. Egen boks
+   øverst på siden, over kolonnerne (og over Nyheder, når kortet er rykket op) */
 .nyhed--handling {
     display: block;
-    margin-bottom: 14px;
-    padding: 14px 16px;
+    margin-top: 32px;
+    padding: 18px 22px;
     border: 1px solid rgba(var(--color-warning-rgb, 255, 176, 46), 0.4);
-    border-radius: 10px;
+    border-radius: 16px;
     background: rgba(var(--color-warning-rgb, 255, 176, 46), 0.07);
 }
 

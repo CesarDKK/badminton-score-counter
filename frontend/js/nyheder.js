@@ -2,9 +2,10 @@
  *
  * - En prik på "Indstillinger" i admin-menuen, når der er nyheder, man ikke har
  *   set i denne browser, eller en TV-skærm, der ikke har opdateret sig selv.
- * - Kortet "Nyheder" øverst på Indstillinger: de 3–5 nyeste (flere ved usete), resten
- *   bag "Vis alle". Åbnes siden, regnes nyhederne for set, og prikken går væk.
- * - "Kræver handling" øverst i kortet, når en skærm kører en version, der er
+ * - Kortet "Nyheder" nederst på Indstillinger — øverst, når der er noget, man ikke
+ *   har set (Jesper 2026-12-11). De 3–5 nyeste (flere ved usete), resten bag
+ *   "Vis alle". Åbnes siden, regnes nyhederne for set, og prikken går væk.
+ * - "Kræver handling" altid øverst på siden, når en skærm kører en version, der er
  *   ældre end en udgivelse fra for over en uge siden (GET /api/screens/foraeldede).
  *
  * "Set" huskes i localStorage — pr. klub, fordi hver klub har sin egen adresse.
@@ -183,7 +184,11 @@
         const liste = document.getElementById('nyhederListe');
 
         if (liste) {
-            // Indstillinger: vis kortet med "Nyt" på de usete, og regn dem så for set
+            // Indstillinger: kortet står nederst. Er der noget nyt, flyttes det op
+            // over kolonnerne. "Nyt" på de usete, og så regnes de for set.
+            const kort = document.getElementById('nyheder');
+            const kolonner = document.querySelector('.settings-grid');
+            if (ulaeste && kort && kolonner) kolonner.before(kort);
             tegnListe(liste, document.getElementById('nyhederAlle'), set);
             markerSet();
             saetPrik(0, 0);
