@@ -12,6 +12,7 @@ const pcOpdatering = require('../screens/pcOpdatering');
 const pcFejllog = require('../screens/pcFejllog');
 const batteri = require('../taeller/batteri');
 const skaermSpejl = require('../screens/skaermSpejl');
+const tvForaeldet = require('../screens/tvForaeldet');
 const { bevarKlub } = require('../config/tenantPools');
 
 const tenantKey = (req) => req.clubDbName || 'direct';
@@ -94,6 +95,13 @@ router.get('/', skaermAdmin, async (req, res, next) => {
         opdatering: pcOpdatering.forSkaerm(tenant, s.tokenId, s.navn),
         fejllog: pcFejllog.forSkaerm(tenant, s.tokenId, s.navn)
     })));
+});
+
+// GET /api/screens/foraeldede — skærme, der ikke har opdateret sig selv i over en
+// uge (Nyheder: "Kræver handling"). Samme adgang som skærmlisten.
+router.get('/foraeldede', skaermAdmin, async (req, res) => {
+    const udg = await tvForaeldet.udgivelser();
+    res.json(tvForaeldet.foraeldede(liste(tenantKey(req)), udg));
 });
 
 // GET /api/screens/batterier — klubbens tablets' batteri (taeller/batteri.js).

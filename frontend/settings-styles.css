@@ -1,5 +1,107 @@
 /* Settings & sub-page specific styles */
 
+/* ── Nyheder (js/nyheder.js) — øverst, i fuld bredde over de to kolonner ── */
+.nyheder-kort {
+    margin-top: 32px;
+    animation: fadeUp 0.4s ease 0.06s both;
+}
+
+.nyheder-kort h3 {
+    margin-bottom: 14px;
+}
+
+.nyheder-liste {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.nyhed {
+    display: grid;
+    grid-template-columns: 7.5em minmax(0, 1fr);
+    gap: 4px 18px;
+    padding: 14px 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.nyheder-liste .nyhed:first-child {
+    border-top: none;
+    padding-top: 4px;
+}
+
+.nyhed__dato {
+    font-size: 0.85em;
+    color: var(--text-muted, rgba(255, 255, 255, 0.62));
+    padding-top: 2px;
+    white-space: nowrap;
+}
+
+.nyhed__top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+}
+
+.nyhed__titel {
+    font-weight: 600;
+    color: #ffffff;
+}
+
+.nyhed__tekst {
+    margin: 4px 0 0;
+    font-size: 0.92em;
+    line-height: 1.5;
+    color: var(--text-secondary, rgba(255, 255, 255, 0.78));
+    max-width: 72ch;
+}
+
+.nyhed__hvor {
+    margin: 4px 0 0;
+    font-size: 0.85em;
+    color: var(--text-muted, rgba(255, 255, 255, 0.62));
+}
+
+.nyheder-kort a {
+    color: var(--color-accent);
+}
+
+/* "Kræver handling" — TV-skærme, der ikke har opdateret sig selv */
+.nyhed--handling {
+    display: block;
+    margin-bottom: 14px;
+    padding: 14px 16px;
+    border: 1px solid rgba(var(--color-warning-rgb, 255, 176, 46), 0.4);
+    border-radius: 10px;
+    background: rgba(var(--color-warning-rgb, 255, 176, 46), 0.07);
+}
+
+.nyhed--handling[hidden] {
+    display: none;
+}
+
+.nyheder-tv {
+    margin: 6px 0 2px 1.2em;
+    padding: 0;
+    font-size: 0.92em;
+    line-height: 1.6;
+}
+
+.nyheder-alle {
+    margin-top: 10px;
+}
+
+.nyheder-alle[hidden] {
+    display: none;
+}
+
+/* Telefon: datoen over teksten */
+@media (max-width: 600px) {
+    .nyhed {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
 .settings-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
