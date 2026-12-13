@@ -22,7 +22,11 @@ const UA = 'BadmintonApp.dk statistik (+https://statistik.badmintonapp.dk)';
 // hentes automatisk igen hvis kaldene begynder at fejle.
 const DEFAULT_CONTEXT = '3E1C76F286005A1357D08419AD57AA0014A541262CDC46155C2673B67364D66DD03ADCB222A067E337848734C71C2719';
 
-let contextKey = process.env.BP_CONTEXT_KEY || DEFAULT_CONTEXT;
+// Spillerprofilen (GetPlayerProfile) hører til en anden side end holdturneringen
+// og har sin egen nøgle. Nøglerne holdes derfor pr. side, så et skift af den
+// ene ikke vælter den anden.
+const SPILLER_REFERER = 'https://www.badmintonplayer.dk/DBF/Spiller/VisSpiller/';
+const noegler = new Map([[REFERER, process.env.BP_CONTEXT_KEY || DEFAULT_CONTEXT]]);
 
 /** Minimum ventetid mellem to kald opstrøms — vi vil ikke belaste badmintonplayer. */
 const MIN_DELAY_MS = Number(process.env.BP_MIN_DELAY_MS) || 700;
@@ -32,39 +36,54 @@ let lastCall = 0;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function throttle() {
-    const wait = lastCall + MIN_DELAY_MS + Math.random() * JITTER_MS - Date.now();
-    if (wait > 0) await sleep(wait);
-    lastCall = Date.now();
+// Alle kald står i samme række. Før regnede hvert kald sin egen ventetid ud fra
+// lastCall, og det holdt kun, så længe der var én der kaldte (indsamlingen).
+// Nu henter opstillings-sitet spillerprofiler samtidig — uden rækken ville to
+// kald, der ankom på samme tid, blive sendt oven i hinanden.
+let raekke = Promise.resolve();
+
+function throttle() {
+    const tur = raekke.then(async () => {
+        const wait = lastCall + MIN_DELAY_MS + Math.random() * JITTER_MS - Date.now();
+        if (wait > 0) await sleep(wait);
+        lastCall = Date.now();
+    });
+    raekke = tur.catch(() => {});
+    return tur;
 }
 
 /** Henter en frisk contextkey fra siden hvis den vi har er blevet ugyldig. */
-async function refreshContextKey() {
-    const res = await fetch(REFERER, { headers: { 'User-Agent': UA } });
+async function refreshContextKey(referer = REFERER) {
+    await throttle();
+    const res = await fetch(referer, { headers: { 'User-Agent': UA } });
     const html = await res.text();
     const m = html.match(/CallbackContext\s*=\s*'([^']+)'/);
     if (m) {
-        contextKey = m[1];
+        noegler.set(referer, m[1]);
         return true;
     }
     return false;
 }
 
-async function post(method, payload, { retryOnAuthError = true } = {}) {
+async function post(method, payload, { retryOnAuthError = true, referer = REFERER } = {}) {
+    // Siden uden kendt nøgle (spillerprofilen): hent den første gang
+    if (!noegler.has(referer) && !(await refreshContextKey(referer))) {
+        throw new Error('badmintonplayer gav ingen nøgle til ' + method);
+    }
     await throttle();
     const res = await fetch(`${ENDPOINT}/${method}`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json; charset=utf-8',
             'User-Agent': UA,
-            'Referer': REFERER
+            'Referer': referer
         },
-        body: JSON.stringify({ callbackcontextkey: contextKey, ...payload })
+        body: JSON.stringify({ callbackcontextkey: noegler.get(referer), ...payload })
     });
 
     if (res.status === 500 && retryOnAuthError) {
         // Typisk symptom på en udløbet contextkey — hent en ny og prøv én gang til.
-        if (await refreshContextKey()) return post(method, payload, { retryOnAuthError: false });
+        if (await refreshContextKey(referer)) return post(method, payload, { retryOnAuthError: false, referer });
     }
     if (!res.ok) throw new Error(`badmintonplayer svarede ${res.status} på ${method}`);
 
@@ -102,6 +121,18 @@ async function standing({ subPage, seasonID = '', leagueGroupID = '', ageGroupID
     return d.html || '';
 }
 
+/**
+ * En spillers profil for en sæson (samme kald som VisSpiller-siden laver).
+ * Returnerer hele svaret: { playerid, playername, clubid, clubname, Html }.
+ * Parses i spillerprofil.js, som kun beholder navn, klub, række og point.
+ */
+async function playerProfile(playerId, seasonId) {
+    return post('GetPlayerProfile', {
+        seasonid: String(seasonId), playerid: String(playerId),
+        getplayerdata: true, showUserProfile: true, showheader: false
+    }, { referer: SPILLER_REFERER });
+}
+
 function decodeEntities(s) {
     // &amp; afkodes SIDST. Ellers bliver "&amp;lt;" (som betyder teksten "&lt;")
     // fejlagtigt til "<" i to trin. Hex-entiteter (&#x26;) understøttes også.
@@ -114,4 +145,4 @@ function decodeEntities(s) {
         .replace(/&amp;/g, '&');
 }
 
-module.exports = { searchClub, standing, decodeEntities, refreshContextKey, MIN_DELAY_MS };
+module.exports = { searchClub, standing, playerProfile, decodeEntities, refreshContextKey, MIN_DELAY_MS };

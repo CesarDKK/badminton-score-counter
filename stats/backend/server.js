@@ -14,6 +14,8 @@ const bp = require('./badmintonplayer');
 const { harvestClub } = require('./harvest');
 const { aggregate, aargangOversigt, filtrerAargang } = require('./aggregate');
 const cache = require('./cache');
+const profiler = require('./spillerprofil');
+const opstilling = require('./opstilling');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3002;
@@ -321,8 +323,116 @@ app.get('/api/export', (req, res) => {
     res.send('﻿' + linjer.join('\n'));
 });
 
+// ── opstilling.badmintonapp.dk ──────────────────────────────────────────────
+// Samme proces som statistikken, så de to sites deler én række af kald mod
+// badmintonplayer.dk (se docs/opstilling-site.md).
+
+/**
+ * Klubbens hold med kampe og spillere. Samme forløb som /api/stats:
+ * 200 → klar, 202 → indsamlingen er sat i gang (spørg /api/jobs/:id).
+ */
+app.get('/api/opstilling/klub', (req, res) => {
+    const clubId = String(req.query.clubId || '').trim();
+    const clubName = String(req.query.clubName || '').trim();
+    const season = String(req.query.season || '').trim();
+    if (!/^\d+$/.test(clubId) || !/^\d{4}$/.test(season) || !clubName) {
+        return res.status(400).json({ fejl: 'clubId, clubName og season skal angives.' });
+    }
+
+    const cached = cache.laes(clubId, season);
+    if (cached) {
+        if (!cached.frisk && !findJob(clubId, season) && maaStarte(klientIp(req))) {
+            opretJob({ clubId, clubName: cached.data.klub || clubName, season });
+        }
+        return res.json({
+            status: 'klar',
+            forældet: !cached.frisk,
+            alderTimer: Math.round(cached.alderMs / 3600000),
+            data: opstilling.byg(cached.data)
+        });
+    }
+
+    const igangvaerende = findJob(clubId, season);
+    if (igangvaerende) return res.status(202).json({ status: 'i gang', job: igangvaerende });
+    if (!maaStarte(klientIp(req))) {
+        return res.status(429).json({ fejl: 'Der er hentet mange klubber fra denne forbindelse den seneste time. Prøv igen senere.' });
+    }
+    const job = opretJob({ clubId, clubName, season });
+    if (!job) return res.status(503).json({ fejl: 'Der er mange indsamlinger i kø lige nu. Prøv igen om lidt.' });
+    res.status(202).json({ status: 'i gang', job });
+});
+
+// Loft pr. IP på NYE profilopslag hos badmintonplayer.dk (svar fra cachen
+// tæller ikke). 200 i timen rækker til en hel ungdomsafdeling.
+const profilTider = new Map();
+const PROFIL_MAKS = Number(process.env.PROFIL_MAKS) || 200;
+const PROFIL_PR_KALD = 30;
+
+function profilBudget(ip, antal) {
+    const nu = Date.now();
+    const liste = (profilTider.get(ip) || []).filter((t) => nu - t < START_VINDUE_MS);
+    const plads = Math.max(0, Math.min(antal, PROFIL_MAKS - liste.length));
+    for (let i = 0; i < plads; i++) liste.push(nu);
+    profilTider.set(ip, liste);
+    return plads;
+}
+
+setInterval(() => {
+    const nu = Date.now();
+    for (const [ip, liste] of profilTider) {
+        const friske = liste.filter((t) => nu - t < START_VINDUE_MS);
+        if (friske.length) profilTider.set(ip, friske);
+        else profilTider.delete(ip);
+    }
+}, 600 * 1000).unref();
+
+/**
+ * Point for en liste af spillere. Body: { season, ids: [...] }.
+ * Svarer med det samme: profiler der ligger klar, og hvilke der stadig hentes
+ * (`venter`) — klienten spørger igen, til listen er tom.
+ *   profiler  { id: { navn, klub, niveauStart, raekke, alder, bogstav, single, double, mix } }
+ *   ukendte   id'er, som badmintonplayer.dk ikke kender
+ *   afviste   id'er, der ikke blev sat i kø (loft nået eller køen fuld)
+ *   fejl      { id: tekst } — opslaget fejlede; prøves igen ved næste kald
+ */
+app.post('/api/opstilling/point', (req, res) => {
+    const season = String((req.body && req.body.season) || '').trim();
+    const ids = Array.isArray(req.body && req.body.ids) ? [...new Set(req.body.ids.map(String))] : null;
+    if (!profiler.erSaeson(season) || !ids || !ids.length || ids.length > PROFIL_PR_KALD || !ids.every(profiler.erId)) {
+        return res.status(400).json({ fejl: `Angiv season og 1–${PROFIL_PR_KALD} spiller-id'er.` });
+    }
+
+    const ud = { profiler: {}, venter: [], ukendte: [], afviste: [], fejl: {} };
+    const mangler = [];
+    for (const id of ids) {
+        const c = profiler.laes(id, season);
+        if (c && c.profil) ud.profiler[id] = { ...c.profil, hentet: c.hentet };
+        else if (c && c.frisk) { ud.ukendte.push(id); continue; }
+
+        if (profiler.venter(id, season)) { ud.venter.push(id); continue; }
+        if (c && c.frisk) continue;
+        const f = profiler.senesteFejl(id, season);
+        if (f && !(c && c.profil)) { ud.fejl[id] = f; continue; }
+        mangler.push({ id, harGammel: !!(c && c.profil) });
+    }
+
+    // Kun opslag, der faktisk rammer badmintonplayer.dk, tæller i budgettet
+    const plads = profilBudget(klientIp(req), mangler.length);
+    mangler.forEach((m, i) => {
+        if (i < plads && profiler.bestil(m.id, season)) {
+            // En forældet profil vises med det samme og opdateres i baggrunden
+            if (!m.harGammel) ud.venter.push(m.id);
+        } else if (!m.harGammel) {
+            ud.afviste.push(m.id);
+        }
+    });
+    res.json(ud);
+});
+
 app.use((req, res) => res.status(404).json({ fejl: 'Ukendt endpoint.' }));
 
-app.listen(PORT, () => {
+if (require.main === module) app.listen(PORT, () => {
     console.log(`Statistik-backend lytter på ${PORT} (cache: ${cache.DIR}, TTL ${cache.TTL_TIMER}t)`);
 });
+
+module.exports = { app };

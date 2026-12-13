@@ -1,0 +1,219 @@
+/* opstilling.badmintonapp.dk — det, der er særligt for opstillingssiden.
+   Nav, hero, paneler, tabeller og knapper kommer fra grundstil.css
+   (statistik-sitets stylesheet) og fundament.css. */
+
+.hero { padding-bottom: 34px; }
+
+.tilbage {
+    background: none;
+    border: 0;
+    color: var(--primary-soft);
+    font: inherit;
+    font-size: 0.9em;
+    padding: 0;
+    margin-bottom: 8px;
+    cursor: pointer;
+}
+.tilbage:hover { color: #fff; }
+
+.holdvalg, .autovalg { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+.holdvalg .felt { flex: 1 1 260px; min-width: 0; }
+.holdvalg .felt--smal, .autovalg .felt--smal { flex: 0 1 200px; }
+.holdvalg select, .autovalg select { padding: 10px 12px; }
+.autovalg { flex-wrap: nowrap; }
+.autovalg .knap { white-space: nowrap; }
+
+/* ── Holdliste ── */
+.aargang {
+    font-family: var(--font-display);
+    font-size: 1.5em;
+    letter-spacing: 1.2px;
+    color: #fff;
+    margin: 26px 0 12px;
+}
+.holdgitter { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.holdkort {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    text-align: left;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    color: var(--text);
+    font: inherit;
+    padding: 16px 18px;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s, transform 0.2s;
+}
+.holdkort:hover:not(:disabled) { border-color: var(--primary-light); background: rgba(74, 92, 106, 0.28); transform: translateY(-1px); }
+.holdkort:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.holdkort-navn { font-weight: 600; font-size: 1.08em; color: #fff; }
+.holdkort-raekke { font-size: 0.86em; color: var(--primary-soft); }
+.holdkort-kamp { font-size: 0.84em; color: var(--muted); }
+.holdkort--senere { opacity: 0.5; cursor: default; }
+
+/* ── Trup ── */
+.pointstatus { color: var(--primary-soft); font-size: 0.88em; max-width: 360px; text-align: right; }
+.tabel--trup td { padding: 7px 10px; vertical-align: middle; }
+.tabel--trup tr.fra td { opacity: 0.45; }
+.tabel--trup tr.fra td:first-child { opacity: 1; }
+.tabel--trup input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--red); cursor: pointer; }
+.pointfelt, .koen {
+    background: var(--bg-raise);
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    color: var(--text);
+    font: inherit;
+    padding: 6px 8px;
+}
+.pointfelt { width: 78px; text-align: right; font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
+.pointfelt::-webkit-outer-spin-button, .pointfelt::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.pointfelt:focus, .koen:focus { outline: none; border-color: var(--primary-light); }
+.pointfelt.rettet { border-color: rgba(var(--color-warning-rgb), 0.7); color: var(--color-warning); }
+.maerke {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 8px;
+    border-radius: 100px;
+    border: 1px solid var(--border-soft);
+    font-size: 0.78em;
+    color: var(--muted);
+    white-space: nowrap;
+}
+.maerke--fejl { color: var(--color-danger-text); border-color: rgba(var(--color-danger-rgb), 0.5); }
+.maerke--advarsel { color: var(--color-warning); border-color: rgba(var(--color-warning-rgb), 0.5); }
+.tekstknap {
+    background: none;
+    border: 0;
+    color: var(--primary-soft);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+    padding: 0;
+}
+.tekstknap:hover { color: #fff; }
+
+.tilfoej { display: flex; gap: 12px; align-items: flex-end; margin-top: 18px; flex-wrap: wrap; }
+.tilfoej .felt { flex: 1 1 320px; }
+.tilfoej input { padding: 10px 12px; }
+.tilfoej-note, .auto-note { margin-top: 10px; font-size: 0.9em; color: var(--muted); min-height: 1.2em; }
+.auto-note.fejl { color: var(--color-danger-text); }
+
+/* ── Auto-forslag ── */
+.forslag { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-top: 6px; }
+.forslagskort {
+    background: rgba(0, 0, 0, 0.22);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--r-lg);
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.forslagskort.valgt { border-color: rgba(var(--color-win-rgb), 0.6); }
+.forslagskort h3 { font-size: 1.02em; color: #fff; font-weight: 600; }
+.forslag-meta { font-size: 0.82em; color: var(--muted); }
+.forslag-liste, .seddel-liste { list-style: none; display: grid; gap: 4px; font-size: 0.92em; }
+.forslag-liste li, .seddel-liste li { display: grid; grid-template-columns: 84px 1fr; gap: 8px; }
+.forslag-liste span, .seddel-liste span { color: var(--muted); }
+.forslagskort .knap { align-self: flex-start; margin-top: auto; }
+
+/* ── Opstilling ── */
+.noegletal--ops { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 18px 0 6px; }
+.noegletal--ops .tal-kort { padding: 14px 16px; }
+.noegletal--ops .vaerdi { font-size: 2em; }
+.noegletal--ops .af { font-size: 0.5em; color: var(--muted); margin-left: 6px; letter-spacing: 0.5px; }
+.noegletal--ops .tal-kort.over { border-color: rgba(var(--color-danger-rgb), 0.7); }
+.noegletal--ops .tal-kort.over .vaerdi { color: var(--color-danger-text); }
+
+.pladser { display: grid; gap: 8px; margin-top: 16px; }
+.plads-raekke { display: grid; grid-template-columns: 92px minmax(0, 1fr) 56px; gap: 12px; align-items: center; }
+.plads-navn { color: var(--primary-soft); font-size: 0.92em; }
+.plads-valg { display: grid; gap: 8px; }
+.plads-valg--to { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.plads-valg select {
+    width: 100%;
+    background: var(--bg-raise);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font: inherit;
+    padding: 10px 12px;
+}
+.plads-valg select:focus { outline: none; border-color: var(--primary-light); }
+.plads-point { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 0.92em; }
+
+.fund { margin-top: 18px; }
+.status { font-weight: 600; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border-soft); }
+.status--ok { color: var(--color-win); border-color: rgba(var(--color-win-rgb), 0.5); background: rgba(var(--color-win-rgb), 0.08); }
+.status--fejl { color: var(--color-danger-text); border-color: rgba(var(--color-danger-rgb), 0.6); background: rgba(var(--color-danger-rgb), 0.1); }
+.status--tom { color: var(--muted); font-weight: 400; }
+.fundliste { list-style: none; display: grid; gap: 8px; margin-top: 12px; }
+.fundliste li { display: grid; grid-template-columns: 52px 1fr; gap: 10px; font-size: 0.92em; line-height: 1.5; }
+.fund-type { font-size: 0.74em; letter-spacing: 0.06em; text-transform: uppercase; font-weight: 600; padding-top: 3px; }
+.fund--fejl .fund-type { color: var(--color-danger-text); }
+.fund--advarsel .fund-type { color: var(--color-warning); }
+.fund--info .fund-type { color: var(--primary-soft); }
+.fund--info { color: var(--muted); }
+
+/* ── Afskrift ── */
+.seddel { margin-top: 16px; }
+.seddel-hoved { color: #fff; font-weight: 600; margin-bottom: 10px; }
+.seddel-liste { font-size: 1em; gap: 6px; }
+.seddel-liste li { grid-template-columns: 96px 1fr; }
+
+.forbehold { color: var(--muted); font-size: 0.84em; line-height: 1.6; max-width: 760px; margin: 4px 0 10px; }
+
+@media (max-width: 640px) {
+    .plads-raekke { grid-template-columns: 1fr 48px; }
+    .plads-navn { grid-column: 1 / -1; margin-bottom: -4px; }
+    .plads-valg--to { grid-template-columns: 1fr; }
+    .pointstatus { text-align: left; }
+    .panel { padding: 18px 16px; }
+}
+
+/* Udskrift: kun sedlen */
+/* ── Sæsonfordeling ── */
+.tabel--fordeling th, .tabel--fordeling td { padding: 7px 10px; white-space: nowrap; }
+.tabel--fordeling th.kamp { font-weight: 400; text-transform: none; letter-spacing: 0; line-height: 1.3; }
+.tabel--fordeling th.kamp b { display: block; color: var(--primary-soft); font-weight: 600; }
+.tabel--fordeling td.kamp { color: var(--text); font-size: 0.9em; }
+.tabel--fordeling td.kamp.ikke { color: var(--border); }
+.tabel--fordeling .plan { background: rgba(var(--color-win-rgb), 0.07); border-left: 1px solid var(--border-soft); }
+.tabel--fordeling td.plan { color: var(--color-win); }
+.tabel--fordeling tr.fra td { opacity: 0.5; }
+.tabel--fordeling .skille { border-left: 1px solid var(--border-soft); }
+
+/* ── Klubbens overblik ── */
+.ob-status { color: var(--primary-soft); font-size: 0.92em; min-height: 1.4em; margin: 4px 0 8px; }
+.ob-status.fejl { color: var(--color-danger-text); }
+.ob-dag-note { color: var(--muted); font-size: 0.9em; margin: -4px 0 12px; }
+.ob-gitter { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; }
+.ob-kort { break-inside: avoid; }
+.ob-kort h3 { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.ob-kort h3 small { font-weight: 400; color: var(--muted); font-size: 0.8em; white-space: nowrap; }
+.ob-kampe { list-style: none; font-size: 0.9em; color: var(--text); display: grid; gap: 2px; }
+.ob-kampe span { color: var(--muted); }
+.ob-linje { font-size: 0.86em; color: var(--muted); line-height: 1.5; }
+.ob-linje--fejl { color: var(--color-danger-text); }
+.ob-linje--advarsel { color: var(--color-warning); }
+.ob-linje--ok { color: var(--color-win); }
+.ob-kort a.knap { text-decoration: none; text-align: center; }
+.ob-flere { margin: 6px 0 4px; color: var(--muted); font-size: 0.9em; }
+.ob-flere summary { cursor: pointer; color: var(--primary-soft); }
+.ob-flere ul { margin: 8px 0 0 18px; line-height: 1.7; }
+
+@media print {
+    #overblik .holdvalg, #overblik .tilbage, #overblik .ob-kort .knap, #fordelingPanel { display: none !important; }
+    #overblik .forslagskort { background: none; border: 1px solid #999; }
+    #overblik h2, #overblik h3, #overblik .aargang, #overblik .ob-kampe { color: #000; }
+    #overblik .forslag-liste span, #overblik .ob-linje, #overblik .ob-kampe span, #overblik .forslag-meta { color: #444; }
+
+    body { background: #fff; color: #000; }
+    body::before, .glow, nav, .hero, footer, #holdValg, .forbehold, .eksport,
+    #holdVisning > .panel:not(#afskrift), #holdVisning > .klubhoved .holdvalg, .tilbage { display: none !important; }
+    .panel { border: 0; background: none; padding: 0; }
+    .panel h2, .klubhoved h2, .seddel-hoved { color: #000; }
+    .panel-sub, .klubhoved-sub, .seddel-liste span { color: #444; }
+}
