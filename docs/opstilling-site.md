@@ -1,0 +1,118 @@
+# opstilling.badmintonapp.dk — hjælp til holdopstilling
+
+Status: **design, ikke bygget** (december 2026).
+
+Selvstændigt site, hvor en holdleder kan sætte et lovligt hold til en holdkamp:
+vælg klub og hold, kryds af hvem der kan, og få en opstilling — i hånden eller
+med "Auto". Ingen login, alle klubber kan bruge det. Samme tilgang som
+`statistik.badmintonapp.dk` (se `docs/statistik-site.md`).
+
+Opstillingen tastes stadig i badmintonplayer.dk (§ 14 stk. 2: senest 15 min. før
+start). Derfra importeres holdkampen i klubbens Badmintonapp som i dag. Sitet
+skriver ikke til badmintonplayer.dk og starter ikke selv holdkampe.
+
+Regelgrundlag: *Fælles reglement for ungdomsholdturneringen 2026/27*
+(§ 7, 8, 9, 15, 17, 22). Voksenrækker kommer senere.
+
+---
+
+## Forløb for holdlederen
+
+1. **Find klubben** (fritekst, som på statistik-sitet) → klubbens hold i sæsonen.
+2. **Vælg hold** → rækken vises, fx "U13 A, 6400 (4 spillere)". Holdtype,
+   aldersgruppe og pointloft aflæses af rækken; loftet for bedste spiller slås
+   op i reglementets skema 1/1A.
+3. **Vælg kamp** fra holdets kampprogram (valgfrit — bruges til overskrift og dato).
+4. **Trup.** Forudfyldt med dem, der har spillet på holdet i sæsonen. Flere
+   spillere tilføjes ved søgning på navn i klubben. For hver spiller vises:
+   niveaupoint ved sæsonstart, aktuelle single-/double-/mixpoint, aldersgruppe
+   og antal holdkampe på holdet i sæsonen.
+5. **Kryds af, hvem der kan** → vælg "Auto" eller sæt selv.
+6. **Resultat:** opstillingen i samme rækkefølge som badmintonplayer.dk's
+   holdseddel, klar til at taste af efter, plus et link der kan deles.
+
+## Regeltjek
+
+Bygger videre på `frontend/js/holdkamp-formater.js` (`tjekOpstilling`), som
+allerede kender antal kampe pr. spiller, makkerreglerne i 8-kampsmodellen og
+U9-særreglerne. Nyt er alt med point:
+
+| Regel | Kilde | Fejl eller advarsel |
+|---|---|---|
+| Holdets sum (de 4 bedste) og bedste spiller under loftet | § 9, niveaupoint 1/7 | Fejl |
+| Manglende spiller tæller 20 % af holdets loft | § 22 stk. 1 e | Fejl |
+| Singler i pointorden, doubler efter parrets pointsum | § 15 stk. 2, aktuelle kategoripoint | Fejl — men se næste linje |
+| Piger, C-/C-D-/D-rækker og U9 på U11 må stilles efter vurderet styrke | § 15 stk. 3–4 | Kun advarsel |
+| Egen aldersgruppe eller én over; højst 1 ældre spiller pr. kamp | § 8 | Fejl |
+| 1. double stærkest; 4. double uden spillere fra 1.; 2.+3. nye makkere | § 15 stk. 9 | Fejl |
+| Afbud: hvilke kampe tabes | § 22 | Vises |
+
+Hver bemærkning nævner paragraffen. 6- eller 8-kampsmodel aflæses af puljens
+tidligere holdsedler (`detectFormat`); kan ændres i hånden.
+
+## Auto
+
+Søgerummet er lille (højst 8 spillere), så alle lovlige opstillinger regnes
+igennem. Der vises op til tre forslag:
+
+- **Stærkest** — højeste samlede point i de kampe, der spilles.
+- **Mest ligelig** — dem med færrest holdkampe i sæsonen spiller først.
+- **Balanceret** — midt imellem.
+
+Kun lovlige opstillinger foreslås. Kan der ikke stilles lovligt hold, forklares
+hvorfor (fx "summen er 5240, loftet er 5100").
+
+## Data fra badmintonplayer.dk
+
+| Hvad | Kald | Antal |
+|---|---|---|
+| Klubbens hold, kampprogram, spillede holdsedler | `GetLeagueStanding` (findes i `stats/backend`) | genbruger statistik-cachen |
+| Point og aldersgruppe pr. spiller | `GetPlayerProfile` | 1 pr. spiller |
+| Søg spiller i klubben | `SearchPlayer` | 1 pr. søgning |
+
+Bekræftet 13/12-2026: `GetPlayerProfile` giver uden login "Tilmeldingsniveau ved
+sæsonstart", aktuelle point for single/double/mix med række (fx U15 M) og
+spillerens holdkampe i sæsonen.
+
+**Hensyn** — samme som statistikken, og samme kø:
+
+- Sitet betjenes af den eksisterende `stats-backend`, ikke en ny container.
+  Så deler de to sites én kø og én pause (700–1100 ms) mod badmintonplayer.dk;
+  to containere ville fordoble trykket.
+- Spillerprofiler caches (forslag: 12 timer; ranglisten opdateres ugentligt).
+  En trup på 8 koster altså højst 8 kald, og kun første gang.
+- Loft pr. IP på nye opslag, som `START_MAKS` i statistikken.
+- Fra profilen gemmes kun: spiller-id, navn, klub, aldersgruppe og point.
+  Tilknyttede brugerkonti (forældre), licens og turneringer smides væk.
+
+## Opbygning
+
+```
+opstilling.badmintonapp.dk
+   │  nginx (badminton-frontend)      /usr/share/nginx/opstilling
+   └─ /api/*  →  stats-backend:3002   stats/backend (nye ruter under /api/opstilling)
+```
+
+- `opstilling/frontend/` — statisk side (HTML/CSS/JS), `robots.txt` med noindex.
+- `stats/backend/` — nye moduler: spillerprofil (hent + parse + cache),
+  pointregler (skema 1/1A som data), auto-opstilling.
+- Regelmodulet `holdkamp-formater.js` deles, så reglerne kun står ét sted.
+- **Ingen database og ingen login.** En opstilling gemmes i linket
+  (spiller-id'er og pladser), ikke på serveren.
+- DNS: `opstilling.badmintonapp.dk` oprettes i Cloudflare som de andre.
+
+## Rækkefølge
+
+1. Trup, point og regeltjek for **4 spillere / 4 piger (6 og 8 kampe)** og
+   **U9 3 spillere**, med Auto.
+2. Fordeling over sæsonen (hvem har spillet hvor meget, hvem sad over sidst).
+3. 2+2, 4+2 og 4+3 (kræver køn; 4+3 kræver ranglisten onsdag før runden, § 15 stk. 7).
+4. Voksenrækker.
+5. Evt. kobling til klubbens egen side (fx lyngby.badmintonapp.dk).
+
+## Åbne punkter
+
+- Køn bruges først i trin 3 (drenge-/pigepladser). Aldersgruppen fra ranglisten
+  rækker til trin 1.
+- `SearchPlayer` og ældre ranglisteversioner er ikke afprøvet endnu.
+- Privatlivspolitikken skal nævne sitet, når det går i drift.
