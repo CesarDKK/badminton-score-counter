@@ -28,7 +28,11 @@ function erTomt(data) {
 // er rettet. Gamle filer (v3) regnes som forældede og genhentes i baggrunden.
 // 5: kommende kampe og spillested tages med fra kampprogrammet. Gamle filer (v4)
 // har kun spillede kampe, så opstillings-sitets overblik ville være tomt.
-const DATA_VERSION = 5;
+// 6: holdfællesskaber ("GSB/LBK 1") findes nu som klubbens hold.
+const DATA_VERSION = 6;
+// Ældste version, hvis spillede kampe må genbruges ved en ny hentning: kampe og
+// deltagelser har haft samme form siden 5.
+const GENBRUG_FRA_VERSION = 5;
 
 function sikreMappe() {
     if (!fs.existsSync(DIR)) fs.mkdirSync(DIR, { recursive: true });
@@ -67,4 +71,4 @@ function skriv(clubId, season, raw) {
     return data;
 }
 
-module.exports = { laes, skriv, TTL_TIMER, DIR, DATA_VERSION };
+module.exports = { laes, skriv, TTL_TIMER, DIR, DATA_VERSION, GENBRUG_FRA_VERSION };

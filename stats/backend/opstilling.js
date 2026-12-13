@@ -45,6 +45,7 @@ function byg(raw) {
     for (const h of raw.hold || []) {
         const x = hent(h.aargang, h.navn);
         if (h.raekke && !x.raekker.includes(h.raekke)) x.raekker.push(h.raekke);
+        if (h.faellesskab) x.faellesskab = true;
     }
 
     // Deltagelser pr. kamp — til "er kampen spillet" og antal discipliner
@@ -122,6 +123,7 @@ function byg(raw) {
             noegle: x.noegle,
             hold: x.hold,
             aargang: x.aargang,
+            faellesskab: !!x.faellesskab,
             raekker: x.raekker,
             kampe: x.kampe.sort((a, b) => a.iso.localeCompare(b.iso)),
             spillere: [...x.spillere.values()]

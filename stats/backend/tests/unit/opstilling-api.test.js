@@ -104,3 +104,24 @@ test('klub: 400 uden parametre, og holdene når data ligger i cachen', async () 
     assert.equal(j.data.hold[0].noegle, 'U13 Testby 2');
     assert.equal(j.data.hold[0].spillere[0].kampe, 1);
 });
+
+test('modstander: svarer kun ud fra klubber i cachen — og aldrig med et opslag opstrøms', async () => {
+    const R = 'U13 A, 6400 (4 spillere) BD Pulje 1';
+    const delt = (nr, id, navn, d) => ({ kampnr: nr, tid: 'sø 04-10-2026 09:00', spillerId: id, navn, disciplin: d, vundet: true, wo: false, side: 'hjemme', hold: 'Andeby 1', raekke: R, aargang: 'U13' });
+    cache.skriv('88', '2026', {
+        klub: 'Andeby', clubId: '88', season: '2026',
+        hold: [{ navn: 'Andeby 1', aargang: 'U13', raekke: R }],
+        kampe: [{ kampnr: '1', tid: 'sø 04-10-2026 09:00', resultat: '6-0', hjemme: 'Andeby 1', ude: 'Testby 1', side: 'hjemme', hold: 'Andeby 1', aargang: 'U13', raekke: R }],
+        deltagelser: [delt('1', '901', 'Test Et', '1. S'), delt('1', '902', 'Test To', '2. S'), delt('1', '901', 'Test Et', '1. D'), delt('1', '902', 'Test To', '1. D')]
+    });
+    const foer = kald.length;
+    const hent = async (q) => { const r = await fetch(`${base()}/api/opstilling/modstander?${new URLSearchParams(q)}`); return { status: r.status, body: await r.json() }; };
+    assert.equal((await hent({ season: '2026', hold: 'Andeby 1' })).status, 400);
+    assert.deepEqual((await hent({ season: '2026', hold: 'Ukendt 1', raekke: R })).body, { fundet: false });
+    const r = await hent({ season: '2026', hold: 'Andeby 1', raekke: R });
+    assert.equal(r.body.fundet, true);
+    assert.equal(r.body.holdkampe, 1);
+    assert.deepEqual(r.body.spillere.find((s) => s.id === '901').pladser, { '1.S': 1, '1.D': 1 });
+    assert.deepEqual(r.body.seneste[0].pladser.map((p) => p.kode), ['1.D', '1.D', '1.S', '2.S']);
+    assert.equal(kald.length, foer);
+});

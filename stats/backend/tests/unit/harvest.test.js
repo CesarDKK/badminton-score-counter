@@ -56,3 +56,44 @@ test('ændret resultat eller andet klubnavn giver ny hentning', async () => {
     await hent({ ...rettet, klub: 'En anden klub' });
     assert.strictEqual(kald[5], 1);
 });
+
+test('findFaellesskab: tager kun holdet, når der er præcis ét at vælge', () => {
+    const { findFaellesskab } = require('../../harvest');
+    const h = (navn) => ({ navn, teamID: navn });
+    assert.strictEqual(findFaellesskab([h('Solrød 1'), h('GSB/LBK 1'), h('Hvidovre 1')], 'Lyngby 1', 'Lyngby').navn, 'GSB/LBK 1');
+    // To fællesskaber: holdnummeret afgør det
+    assert.strictEqual(findFaellesskab([h('ABC/DEF 1'), h('GSB/LBK 2')], 'Lyngby 2', 'Lyngby').navn, 'GSB/LBK 2');
+    // Samme nummer: forbogstavet afgør det
+    assert.strictEqual(findFaellesskab([h('ABC/DEF 1'), h('GSB/LBK 1')], 'Lyngby 1', 'Lyngby').navn, 'GSB/LBK 1');
+    assert.strictEqual(findFaellesskab([h('Team Slagelse/Skælskør 1'), h('ABC/DEF 1')], 'Skælskør 1', 'Skælskør').navn, 'Team Slagelse/Skælskør 1');
+    // Stadig tvetydigt, eller slet intet fællesskab: intet hold
+    assert.strictEqual(findFaellesskab([h('LAB/CDE 1'), h('GSB/LBK 1')], 'Lyngby 1', 'Lyngby'), null);
+    assert.strictEqual(findFaellesskab([h('Solrød 1'), h('Hvidovre 1')], 'Lyngby 1', 'Lyngby'), null);
+});
+
+test('holdfællesskab findes som klubbens hold, og dets spillere tælles med', async () => {
+    const gem = { 2: sider[2], 3: sider[3], 5: sider[5] };
+    resultat = '5-4';
+    sider[2] = `<table><tr><td><a href="#" onclick="${S(3, 12, '')}">Andeby 1</a></td><td><a href="#" onclick="${S(3, 11, '')}">ABC/TBK 1</a></td></tr></table>`;
+    sider[3] = () => `<table>${programRaekke(`s&#248; ${gammel} 09:00`, '9001', 'ABC/TBK 1', 'Andeby 1', resultat)}</table>`;
+    sider[5] = () => gem[5]().replace('<td>Testby 1</td>', '<td>ABC/TBK 1</td>');
+    try {
+        const r = await hent(null);
+        assert.deepStrictEqual(r.hold.map((h) => [h.navn, h.faellesskab]), [['ABC/TBK 1', true]]);
+        assert.strictEqual(r.kampe[0].side, 'hjemme');
+        assert.deepStrictEqual(r.deltagelser.map((d) => [d.spillerId, d.hold]), [['111', 'ABC/TBK 1']]);
+    } finally { Object.assign(sider, gem); }
+});
+
+test('afvisning opstrøms stopper indsamlingen i stedet for at prøve næste kamp', async () => {
+    const gem = require.cache[bpSti].exports.standing;
+    let femmere = 0;
+    require.cache[bpSti].exports.standing = async (a) => {
+        if (a.subPage === 5) { femmere++; const e = new Error('afvist'); e.afvist = true; throw e; }
+        return gem(a);
+    };
+    try {
+        await assert.rejects(() => hent(null), /afvist/);
+        assert.strictEqual(femmere, 1);
+    } finally { require.cache[bpSti].exports.standing = gem; }
+});
