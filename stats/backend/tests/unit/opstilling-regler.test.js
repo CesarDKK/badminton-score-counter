@@ -602,3 +602,73 @@ test('laesIndsat: links, numre, navne og tabeller', () => {
     assert.equal(dobbelt.ukendte.length, 1);
     assert.deepEqual(R.laesIndsat('', '', kendte), { ids: [], ukendte: [], udenLink: 0 });
 });
+
+// ── Reserver (§ 17), holdfællesskabers loft (§ 11) og 4+3-udtagelse (§ 15 stk. 7) ──
+{
+    const sp = (id, o) => ({ id, navn: `Spiller ${id}`, niveau: 1000, single: 1000, double: 1000, mix: 1000, alder: 'U13', bogstav: 'B', koen: 'M', kampe: 0, ...o });
+    const ctx4 = (spillere) => ({ format: '4spillere', alder: 'U13', bogstav: 'B', holdMax: 5600, bedsteMax: 1650, spillere: Object.fromEntries(spillere.map((s) => [s.id, s])) });
+    const tekster = (r, niveau) => r.fund.filter((f) => f.niveau === niveau).map((f) => f.tekst).join(' | ');
+
+    test('reserve på et 4-spillerhold: højst 4 spillere, og det skal fremgå af holdsedlen', () => {
+        const fem = ['1', '2', '3', '4', '5'].map((id) => sp(id, id === '5' ? { reserve: true } : {}));
+        const r5 = R.tjekHold(['1', '2', '3', '4', '5'], ctx4(fem));
+        assert.match(tekster(r5, 'fejl'), /højst bruge 4 spillere.*§ 17 stk\. 3/);
+        const r4 = R.tjekHold(['1', '2', '3', '5'], ctx4(fem));
+        assert.strictEqual(tekster(r4, 'fejl'), '');
+        assert.match(tekster(r4, 'info'), /Spiller 5 er reserve\..*§ 17 stk\. 2/);
+        // Uden reserve er fem spillere stadig i orden
+        assert.strictEqual(tekster(R.tjekHold(['1', '2', '3', '4', '5'], ctx4(fem.map((s) => ({ ...s, reserve: false })))), 'fejl'), '');
+    });
+
+    test('Auto bruger højst grundtallet, når der er en reserve blandt de valgte', () => {
+        const fem = ['1', '2', '3', '4', '5'].map((id) => sp(id, { single: 1000 - Number(id), double: 1000 - Number(id), ...(id === '5' ? { reserve: true } : {}) }));
+        const res = R.auto(ctx4(fem), { tilraadighed: ['1', '2', '3', '4', '5'], antal: 5 });
+        assert.ok(res.forslag.length);
+        for (const f of res.forslag) assert.strictEqual(f.spillere.length, 4);
+    });
+
+    test('4+3: reserven skal have lavere tilmeldingsniveau end den, der erstattes', () => {
+        const liste = [sp('1', { reserve: true, reserveFor: '9', niveau: 1500 }), sp('2', { koen: 'K' }), sp('9', { niveau: 1400 })];
+        const ctx = { format: '4plus3', alder: 'U13', spillere: Object.fromEntries(liste.map((s) => [s.id, s])) };
+        assert.match(tekster(R.tjekHold(['1', '2'], ctx), 'fejl'), /lavere tilmeldingsniveau \(§ 17 stk\. 6\)/);
+        ctx.spillere['1'].niveau = 1300;
+        assert.strictEqual(tekster(R.tjekHold(['1', '2'], ctx), 'fejl'), '');
+        ctx.spillere['1'].reserveFor = null;
+        assert.match(tekster(R.tjekHold(['1', '2'], ctx), 'advarsel'), /Vælg, hvem Spiller 1 er reserve for/);
+    });
+
+    test('2+2: reserve på en drengeplads giver højst 2 drenge', () => {
+        const liste = [sp('1'), sp('2'), sp('3', { reserve: true }), sp('4', { koen: 'K' }), sp('5', { koen: 'K' }), sp('6', { koen: 'K' })];
+        const ctx = { format: '2plus2', alder: 'U13', bogstav: 'A', holdMax: 5800, drengMax: 1800, pigeMax: 1600, spillere: Object.fromEntries(liste.map((s) => [s.id, s])) };
+        assert.match(tekster(R.tjekHold(['1', '2', '3', '4', '5', '6'], ctx), 'fejl'), /højst bruge 2 drenge, men der er 3 \(§ 17\)/);
+        // Tre piger er stadig i orden: reserven står på en drengeplads
+        assert.doesNotMatch(tekster(R.tjekHold(['1', '3', '4', '5', '6'], ctx), 'fejl'), /§ 17/);
+    });
+
+    test('holdfællesskab i 4+3: loftet fra rækkens navn tjekkes — som advarsel', () => {
+        const r = R.laesRaekke('U13 (4+3) - maks. 11500 p. holdfællesskab Pulje 1', 'U13');
+        assert.strictEqual(r.holdMax, null);
+        assert.strictEqual(r.faellesMax, 11500);
+        const liste = [1, 2, 3, 4, 5].map((n) => sp(String(n), { niveau: 2000 })).concat([6, 7, 8].map((n) => sp(String(n), { koen: 'K', niveau: 1500 })));
+        const ids = liste.map((s) => s.id);
+        const ctx = { format: '4plus3', alder: 'U13', spillere: Object.fromEntries(liste.map((s) => [s.id, s])) };
+        // Klubhold: intet loft
+        assert.doesNotMatch(tekster(R.tjekHold(ids, ctx), 'advarsel'), /Holdfællesskabets/);
+        const f = R.tjekHold(ids, { ...ctx, faellesMax: 11500 });
+        assert.strictEqual(f.sum, 4 * 2000 + 3 * 1500);
+        assert.match(tekster(f, 'advarsel'), /Holdfællesskabets niveaupoint er 12\.?500 — loftet er 11500/);
+        assert.strictEqual(tekster(f, 'fejl'), '');
+    });
+
+    test('4+3 med et højere hold i klubben: mere end 50 point over i alle kategorier giver en advarsel', () => {
+        const oppe = [sp('a', { single: 1500, double: 1500, mix: 1500 }), sp('b', { single: 1600, double: 1400, mix: 1500 })];
+        const liste = [sp('1', { single: 1700, double: 1700, mix: 1700 }), sp('2', { single: 1700, double: 1440, mix: 1700 })];
+        const ctx = { format: '4plus3', alder: 'U13', onsdag: '13-01-2027', hoejereHold: { navn: 'Testby 1', spillere: oppe }, spillere: Object.fromEntries(liste.map((s) => [s.id, s])) };
+        const r = R.tjekHold(['1', '2'], ctx);
+        const adv = tekster(r, 'advarsel');
+        assert.match(adv, /^Spiller 1 ligger mere end 50 point over sine kønsfæller på Testby 1/);
+        assert.match(adv, /onsdag 13-01-2027/);
+        assert.doesNotMatch(adv, /Spiller 2/);   // 1440 er højst 50 over 1400 i double
+        assert.match(tekster(r, 'info'), /fyldes op fra oven/);
+    });
+}
