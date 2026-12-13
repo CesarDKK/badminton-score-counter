@@ -72,3 +72,11 @@ test('isoTid', () => {
     assert.equal(O.isoTid('sø 25-10-2026 09:00'), '2026-10-25T09:00');
     assert.equal(O.isoTid(''), '');
 });
+
+test('byg: hver spillet holdkamp fortæller, hvem der spillede hvad', () => {
+    const h = O.byg(RAW).hold.find((x) => x.noegle === 'U13 Testby 2');
+    assert.deepEqual(h.kampe[0].spillere['1'], ['1.D', '2.D', '1.S']);
+    assert.deepEqual(h.kampe[0].spillere['3'], ['3.S']);
+    assert.deepEqual(h.kampe[1].spillere, { 1: ['1.S'] });
+    assert.deepEqual(h.kampe[2].spillere, {});
+});

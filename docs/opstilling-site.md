@@ -2,7 +2,7 @@
 
 Status: **alle ungdomsformater er bygget** (december 2026) — 4 spillere / 4 piger
 (6 og 8 kampe), U9 3 spillere, 2+2, 4+2 (U17/U19 og U11) og 4+3, med point,
-regeltjek og Auto. Ikke sat i drift endnu: DNS for
+regeltjek og Auto. Sæsonfordeling pr. hold og klubbens overblik er også bygget. Ikke sat i drift endnu: DNS for
 `opstilling.badmintonapp.dk` mangler, og sitet er kun afprøvet lokalt med
 testdata (ét rigtigt profilopslag er kontrolleret mod parseren).
 
@@ -109,9 +109,9 @@ opstilling.badmintonapp.dk
 
 1. Trup, point og regeltjek for **4 spillere / 4 piger (6 og 8 kampe)** og
    **U9 3 spillere**, med Auto.
-2. Fordeling over sæsonen (hvem har spillet hvor meget, hvem sad over sidst).
+2. Fordeling over sæsonen (hvem har spillet hvor meget, hvem sad over sidst) — **bygget**.
 3. **Klubbens overblik** (se nedenfor): alle klubbens kampe i en periode med
-   forslag til opstilling pr. hold.
+   forslag til opstilling pr. hold — **bygget** (første udgave).
 4. 2+2, 4+2 og 4+3 — **bygget** (se "De blandede formater").
 5. Voksenrækker.
 6. Evt. kobling til klubbens egen side (fx lyngby.badmintonapp.dk).
@@ -142,6 +142,38 @@ Belastning: en hel klub er mange spillere (Lyngby: ca. 190). Point hentes derfor
 kun for de hold, der har kamp i den valgte periode, i baggrunden gennem samme
 kø, og vises efterhånden som de kommer. Første opslag for en stor klub tager
 nogle minutter; derefter ligger det i cachen.
+
+### Sådan er overblikket bygget (første udgave)
+
+- Knappen "Klubbens overblik" på holdlisten. Periode: næste holdrunde (ugen
+  med den første kommende kamp), 30 dage, 3 måneder eller resten af sæsonen.
+  Adressen (`vis=overblik&periode=…&pri=…`) kan deles.
+- Hver spiller hører til sit **sædvanlige hold**: det, vedkommende har spillet
+  flest holdkampe for. Et hold sættes kun med sine egne spillere, så ingen kan
+  stå på to hold samme dag.
+- Auto kører pr. hold pr. spilledag. Har holdet to kampe samme dag, bruges samme
+  opstilling. Med "Jævn fordeling" tæller de, der sættes på, en holdkamp mere til
+  næste spilledag, så der skiftes mellem dem, der sidder over.
+- Hvert kort viser kampene, opstillingen, om den er lovlig, hvem der sidder
+  over, og et link, der åbner holdet i opstillingsbyggeren med forslaget sat ind.
+- CSV (semikolon, til Excel) og udskrift.
+- Spillere, der har spillet på flere hold, står i en liste øverst.
+
+**Ikke med endnu** i forhold til designet ovenfor:
+- Spillere flyttes ikke mellem hold. Kan et hold ikke stilles med sine egne
+  spillere, står årsagen på kortet, og holdet sættes i hånden.
+- Tjek af overlappende kamptider og af 4+3 "fyldes op fra oven".
+- Spillere med ukendt køn sættes ikke på blandede hold (vælges under "Åbn og ret").
+- Rettelser i opstillingsbyggeren føres ikke tilbage til overblikket.
+
+## Sæsonfordeling (pr. hold)
+
+Panelet "Sæsonfordeling" i holdvisningen: én række pr. spiller i truppen med
+holdkampe, enkeltkampe, singler, doubler (og mix), holdkampe på klubbens andre
+hold, hvad spilleren spillede i hver holdkamp, og hvad den aktuelle opstilling
+lægger oveni. Under tabellen nævnes dem med færrest holdkampe, dem der sad over
+sidst, og dem der ikke er med i den aktuelle opstilling. Data kommer fra
+`kampe[].spillere` i `/api/opstilling/klub` (ingen ekstra kald udadtil).
 
 ## De blandede formater (2+2, 4+2 og 4+3)
 

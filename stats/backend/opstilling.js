@@ -65,7 +65,15 @@ function byg(raw) {
             const delt = (prKamp.get(k.kampnr) || []).filter((d) => d.hold === navn);
             const koder = delt.map((d) => String(d.disciplin || ''));
             const numre = (re) => new Set(koder.filter((c) => re.test(c)).map((c) => c.split('.')[0])).size;
+            // Hvem spillede hvad — til sæsonfordelingen: { spillerId: ['1.S', '2.D'] }
+            const deltagere = {};
+            for (const d of delt) {
+                const kode = String(d.disciplin || '').replace(/\s+/g, '');
+                if (!deltagere[d.spillerId]) deltagere[d.spillerId] = [];
+                if (kode && !deltagere[d.spillerId].includes(kode)) deltagere[d.spillerId].push(kode);
+            }
             x.kampe.push({
+                spillere: deltagere,
                 nr: k.kampnr,
                 tid: k.tid || '',
                 iso: isoTid(k.tid),
