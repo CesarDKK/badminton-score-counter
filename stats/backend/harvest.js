@@ -47,8 +47,32 @@ function holdMatcher(klubNavn) {
  * Kører hele indsamlingen. `onProgress({fase, faerdig, total})` kaldes undervejs.
  * Returnerer rådata som aggregate.js kan regne på.
  */
-async function harvestClub({ clubId, clubName, season, onProgress = () => {} }) {
+/**
+ * `forrige` er rådata fra sidste hentning af samme klub og sæson (eller null).
+ * En kamp, der er spillet for mere end GENBRUG_DAGE dage siden, og som står med
+ * samme resultat i kampprogrammet som sidst, ændrer sig ikke: dens holdseddel
+ * tages fra `forrige` i stedet for at blive hentet igen. Det er langt de fleste
+ * kald i en indsamling. Nyere kampe hentes altid, fordi en holdseddel kan
+ * blive rettet de første dage efter kampen.
+ */
+const GENBRUG_DAGE = Number(process.env.BP_GENBRUG_DAGE) || 7;
+const kunCifre = (r) => String(r || '').replace(/\s+/g, '');
+
+async function harvestClub({ clubId, clubName, season, onProgress = () => {}, forrige = null }) {
     const erKlub = holdMatcher(clubName);
+    // Kun data for samme klubnavn genbruges — navnet afgør, hvilke hold der er klubbens
+    const gamle = new Map();
+    const gamleDelt = new Map();
+    if (forrige && forrige.klub === clubName && String(forrige.season) === String(season)) {
+        for (const k of forrige.kampe || []) {
+            if (!k.fejl && !k.kommende && /\d/.test(k.resultat || '')) gamle.set(k.kampnr, k);
+        }
+        for (const d of forrige.deltagelser || []) {
+            if (!gamleDelt.has(d.kampnr)) gamleDelt.set(d.kampnr, []);
+            gamleDelt.get(d.kampnr).push(d);
+        }
+    }
+    let genbrugt = 0;
     const rapport = (fase, faerdig, total) => onProgress({ fase, faerdig, total });
 
     // 1 — klubbens rækker
@@ -113,6 +137,7 @@ async function harvestClub({ clubId, clubName, season, onProgress = () => {} }) 
 
     // 4 — holdsedler
     const idag = new Date().toISOString().slice(0, 10);
+    const graense = new Date(Date.now() - GENBRUG_DAGE * 86400000).toISOString().slice(0, 10);
     const datoAf = (tid) => {
         const m = /(\d{2})-(\d{2})-(\d{4})/.exec(String(tid || ''));
         return m ? `${m[3]}-${m[2]}-${m[1]}` : '';
@@ -141,6 +166,15 @@ async function harvestClub({ clubId, clubName, season, onProgress = () => {} }) 
         // holdseddel. Den tages fra programmet uden et kald opstrøms.
         if (p && !p.resultat && datoAf(p.tid) > idag) {
             kampe.push(kommende(nr, p, t));
+            rapport('holdsedler', i + 1, numre.length);
+            continue;
+        }
+        const g = gamle.get(nr);
+        if (g && p && p.resultat && kunCifre(p.resultat) === kunCifre(g.resultat)
+            && datoAf(p.tid) && datoAf(p.tid) <= graense) {
+            kampe.push({ ...g, raekke: t.raekke, aargang: t.aargang, sted: p.sted });
+            for (const d of gamleDelt.get(nr) || []) deltagelser.push({ ...d, raekke: t.raekke, aargang: t.aargang });
+            genbrugt++;
             rapport('holdsedler', i + 1, numre.length);
             continue;
         }
@@ -187,7 +221,7 @@ async function harvestClub({ clubId, clubName, season, onProgress = () => {} }) 
         throw new Error(`For mange kampe fejlede (${fejlede} af ${numre.length}) — badmintonplayer svarer ustabilt. Prøv igen senere.`);
     }
 
-    return { klub: clubName, clubId, season, hold, kampe, deltagelser };
+    return { klub: clubName, clubId, season, hold, kampe, deltagelser, genbrugt };
 }
 
 /** Estimeret antal opstrømskald — bruges til at vise en realistisk ventetid. */

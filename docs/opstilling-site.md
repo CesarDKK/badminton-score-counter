@@ -101,6 +101,15 @@ Første prøve i prod (13/12-2026) viste, at kommende kampe manglede helt: de
 blev smidt væk, fordi de ikke havde en holdseddel. Klubber, der er hentet før
 rettelsen, får først kommende kampe med, når deres data fornyes (efter 24 timer).
 
+### Spillede kampes holdsedler genbruges
+
+En holdseddel pr. kamp er langt de fleste kald i en indsamling. En kamp, der er
+spillet for mere end 7 dage siden (`BP_GENBRUG_DAGE`), og som står med samme
+resultat i kampprogrammet som ved sidste hentning, hentes ikke igen: kampen og
+dens spillere tages fra de gemte data. Nyere kampe hentes altid, fordi en
+holdseddel kan blive rettet de første dage. Ændres et resultat senere, hentes
+den kamp igen. Hæves dataversionen (`DATA_VERSION`), hentes alt forfra én gang.
+
 ## Opbygning
 
 ```
