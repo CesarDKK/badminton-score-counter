@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <meta name="description" content="Hjælp til holdopstilling i ungdomsholdturneringen: vælg klub og hold, kryds af hvem der kan spille, og få en lovlig opstilling efter Badminton Danmarks regler.">
+    <title>Holdopstilling — BadmintonApp.dk</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='%23e94560' transform='translate(0 1.2)'%3E%3Cellipse cx='12' cy='7.7' rx='1.5' ry='6.8' transform='rotate(-33 12 14.5)'/%3E%3Cellipse cx='12' cy='7.7' rx='1.5' ry='6.8' transform='rotate(-14 12 14.5)'/%3E%3Cellipse cx='12' cy='7.7' rx='1.5' ry='6.8'/%3E%3Cellipse cx='12' cy='7.7' rx='1.5' ry='6.8' transform='rotate(14 12 14.5)'/%3E%3Cellipse cx='12' cy='7.7' rx='1.5' ry='6.8' transform='rotate(33 12 14.5)'/%3E%3Crect x='9.4' y='14.3' width='5.2' height='1.7' rx='0.85'/%3E%3Cpath d='M9.7 16.6h4.6v0.5a2.3 2.3 0 0 1-4.6 0z'/%3E%3C/g%3E%3C/svg%3E">
+    <link rel="stylesheet" href="fonts.css">
+    <link rel="stylesheet" href="fundament.css?v=3">
+    <!-- Grundstilen er statistik-sitets (nav, hero, paneler, tabeller) — kopieres ind af Dockerfile.frontend -->
+    <link rel="stylesheet" href="grundstil.css?v=11">
+    <link rel="stylesheet" href="styles.css?v=1">
+</head>
+<body>
+
+<div class="glow" aria-hidden="true"></div>
+
+<nav>
+    <a class="nav-brand" href="https://badmintonapp.dk">
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <g fill="#e94560" transform="translate(0 1.2)">
+                <ellipse cx="12" cy="7.7" rx="1.5" ry="6.8" transform="rotate(-33 12 14.5)"/>
+                <ellipse cx="12" cy="7.7" rx="1.5" ry="6.8" transform="rotate(-14 12 14.5)"/>
+                <ellipse cx="12" cy="7.7" rx="1.5" ry="6.8"/>
+                <ellipse cx="12" cy="7.7" rx="1.5" ry="6.8" transform="rotate(14 12 14.5)"/>
+                <ellipse cx="12" cy="7.7" rx="1.5" ry="6.8" transform="rotate(33 12 14.5)"/>
+                <rect x="9.4" y="14.3" width="5.2" height="1.7" rx="0.85"/>
+                <path d="M9.7 16.6h4.6v0.5a2.3 2.3 0 0 1-4.6 0z"/>
+            </g>
+        </svg>
+        <span class="wordmark">Badminton<span>App</span></span>
+    </a>
+    <a class="nav-cta" href="https://badmintonapp.dk">Til forsiden →</a>
+</nav>
+
+<header class="hero wrap" id="hero">
+    <span class="hero-badge">Ungdomsholdturnering · badmintonplayer.dk</span>
+    <h1>Hold&shy;opstilling</h1>
+    <p class="hero-sub">Find din klub og dit hold, kryds af hvem der kan spille, og få en lovlig opstilling — sat i hånden eller med Auto.</p>
+
+    <form class="soeg" id="soegForm" autocomplete="off">
+        <div class="felt">
+            <label for="klub">Klub</label>
+            <input type="text" id="klub" name="klub" placeholder="fx Lyngby" required minlength="2" spellcheck="false">
+        </div>
+        <button type="submit" class="knap" id="soegKnap">Find hold</button>
+    </form>
+
+    <p class="hero-note" id="besked" role="status" aria-live="polite"></p>
+</header>
+
+<main class="wrap" id="main">
+
+    <section class="panel" id="klubValg" hidden>
+        <h2>Hvilken klub?</h2>
+        <p class="panel-sub">Søgningen gav flere træf. Vælg den rigtige.</p>
+        <div class="klubliste" id="klubliste"></div>
+    </section>
+
+    <section class="panel" id="fremdrift" hidden>
+        <h2>Henter klubbens hold</h2>
+        <p class="panel-sub" id="fremdriftTekst">Kontakter badmintonplayer.dk …</p>
+        <div class="bar"><div class="bar-fill" id="barFill"></div></div>
+        <p class="fremdrift-meta" id="fremdriftMeta"></p>
+        <p class="fremdrift-hint">
+            Første gang en klub hentes, læses sæsonens holdkampe hos badmintonplayer.dk — det tager typisk
+            4–7 minutter for en stor klub. Bagefter ligger det klar med det samme. Du kan roligt lade fanen stå åben.
+        </p>
+    </section>
+
+    <!-- Trin 1: vælg hold -->
+    <section id="holdValg" hidden>
+        <div class="klubhoved">
+            <div>
+                <h2 id="klubNavn"></h2>
+                <p class="klubhoved-sub" id="klubMeta"></p>
+            </div>
+        </div>
+        <div id="holdliste"></div>
+    </section>
+
+    <!-- Trin 2: holdet -->
+    <div id="holdVisning" hidden>
+        <div class="klubhoved">
+            <div>
+                <button type="button" class="tilbage" id="tilbage">← Alle hold</button>
+                <h2 id="holdNavn"></h2>
+                <p class="klubhoved-sub" id="holdMeta"></p>
+            </div>
+            <div class="holdvalg">
+                <div class="felt felt--smal" id="modelFelt">
+                    <label for="model">Kampmodel</label>
+                    <select id="model">
+                        <option value="4">8 kampe (4 doubler)</option>
+                        <option value="2">6 kampe (2 doubler)</option>
+                    </select>
+                </div>
+                <div class="felt">
+                    <label for="kamp">Holdkamp</label>
+                    <select id="kamp"></select>
+                </div>
+            </div>
+        </div>
+
+        <section class="panel">
+            <div class="kort-hoved">
+                <div>
+                    <h2>Trup</h2>
+                    <p class="panel-sub">Kryds af, hvem der kan spille. Point hentes fra badmintonplayer.dk og kan rettes i hånden.</p>
+                </div>
+                <p class="pointstatus" id="pointStatus" role="status" aria-live="polite"></p>
+            </div>
+            <div class="tabel-hylster">
+                <table class="tabel tabel--trup">
+                    <thead>
+                        <tr>
+                            <th>Kan</th>
+                            <th>Spiller</th>
+                            <th>Række</th>
+                            <th title="Bruges til reglen om, at en pige må placeres efter vurderet styrke">Køn</th>
+                            <th class="tal" title="Tilmeldingsniveau ved sæsonstart — afgør, om holdet er lovligt (§ 9)">Niveau 1/7</th>
+                            <th class="tal" title="Aktuelle singlepoint — afgør rækkefølgen i singlerne (§ 15)">Single</th>
+                            <th class="tal" title="Aktuelle doublepoint — afgør rækkefølgen i doublerne (§ 15)">Double</th>
+                            <th class="tal" title="Holdkampe på dette hold i sæsonen">Holdkampe</th>
+                            <th>Sidst</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="trup"></tbody>
+                </table>
+            </div>
+            <form class="tilfoej" id="tilfoejForm" autocomplete="off">
+                <div class="felt">
+                    <label for="tilfoej">Tilføj spiller</label>
+                    <input type="text" id="tilfoej" list="klubSpillere" placeholder="Navn fra klubben — eller spillerens link/nummer fra badmintonplayer.dk" spellcheck="false">
+                    <datalist id="klubSpillere"></datalist>
+                </div>
+                <button type="submit" class="knap knap--sekundaer">Tilføj</button>
+            </form>
+            <p class="tilfoej-note" id="tilfoejNote" role="status" aria-live="polite"></p>
+        </section>
+
+        <section class="panel">
+            <div class="kort-hoved">
+                <div>
+                    <h2>Auto</h2>
+                    <p class="panel-sub">Regner alle lovlige opstillinger igennem for dem, der kan spille.</p>
+                </div>
+                <div class="autovalg">
+                    <div class="felt felt--smal">
+                        <label for="antal">Spillere i kampen</label>
+                        <select id="antal"></select>
+                    </div>
+                    <button type="button" class="knap" id="autoKnap">Foreslå opstilling</button>
+                </div>
+            </div>
+            <p class="auto-note" id="autoNote" role="status" aria-live="polite"></p>
+            <div class="forslag" id="forslag"></div>
+        </section>
+
+        <section class="panel">
+            <div class="kort-hoved">
+                <div>
+                    <h2>Opstilling</h2>
+                    <p class="panel-sub">I samme rækkefølge som holdsedlen på badmintonplayer.dk.</p>
+                </div>
+                <button type="button" class="knap knap--sekundaer" id="rydKnap">Ryd</button>
+            </div>
+            <div class="noegletal noegletal--ops" id="holdtal"></div>
+            <div class="pladser" id="pladser"></div>
+            <div class="fund" id="fund" role="status" aria-live="polite"></div>
+        </section>
+
+        <section class="panel" id="afskrift">
+            <div class="kort-hoved">
+                <div>
+                    <h2>Til badmintonplayer.dk</h2>
+                    <p class="panel-sub">Opstillingen skal tastes på holdsedlen senest 15 minutter før kampstart (§ 14).</p>
+                </div>
+                <div class="eksport">
+                    <button type="button" class="knap knap--sekundaer" id="kopierTekst">Kopiér tekst</button>
+                    <button type="button" class="knap knap--sekundaer" id="kopierLink">Kopiér link</button>
+                    <button type="button" class="knap knap--sekundaer" id="udskriv">Udskriv</button>
+                </div>
+            </div>
+            <div class="seddel" id="seddel"></div>
+        </section>
+
+        <p class="forbehold">
+            Vejledende. Reglerne er <em>Fælles reglement for ungdomsholdturneringen 2026/27</em> (§ 7, 8, 9, 15 og 22).
+            Brug af reserver (§ 17) og regler på tværs af klubbens hold tjekkes ikke her — det er holdlederens ansvar, at holdet er lovligt.
+        </p>
+    </div>
+</main>
+
+<footer>
+    <div class="wrap">
+        <p>
+            Data fra <a href="https://www.badmintonplayer.dk/DBF/HoldTurnering/Stilling/" rel="noopener">badmintonplayer.dk</a>
+            &nbsp;·&nbsp; © 2026 Jesper Brink Sørensen
+            &nbsp;·&nbsp; <a href="https://statistik.badmintonapp.dk">Klubstatistik</a>
+            &nbsp;·&nbsp; <a href="https://badmintonapp.dk">badmintonapp.dk</a>
+        </p>
+    </div>
+</footer>
+
+<script src="holdkamp-formater.js?v=1"></script>
+<script src="opstilling-regler.js?v=1"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>

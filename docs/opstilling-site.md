@@ -1,6 +1,9 @@
 # opstilling.badmintonapp.dk — hjælp til holdopstilling
 
-Status: **design, ikke bygget** (december 2026).
+Status: **trin 1 er bygget** (december 2026) — 4 spillere / 4 piger (6 og 8 kampe)
+og U9 3 spillere, med point, regeltjek og Auto. Ikke sat i drift endnu: DNS for
+`opstilling.badmintonapp.dk` mangler, og sitet er kun afprøvet lokalt med
+testdata (ét rigtigt profilopslag er kontrolleret mod parseren).
 
 Selvstændigt site, hvor en holdleder kan sætte et lovligt hold til en holdkamp:
 vælg klub og hold, kryds af hvem der kan, og få en opstilling — i hånden eller
@@ -139,6 +142,36 @@ kun for de hold, der har kamp i den valgte periode, i baggrunden gennem samme
 kø, og vises efterhånden som de kommer. Første opslag for en stor klub tager
 nogle minutter; derefter ligger det i cachen.
 
+## Sådan er trin 1 bygget
+
+| Del | Fil |
+|---|---|
+| Side | `opstilling/frontend/` (`index.html`, `app.js`, `styles.css`) |
+| Regler og Auto (browser + tests) | `opstilling/frontend/opstilling-regler.js` |
+| Profil: hent, parse, cache, kø | `stats/backend/spillerprofil.js` |
+| Klubbens hold til opstilling | `stats/backend/opstilling.js` |
+| Ruter | `stats/backend/server.js`: `GET /api/opstilling/klub`, `POST /api/opstilling/point` |
+| Tests | `stats/backend/tests/unit/opstilling*.test.js`, `spillerprofil.test.js` |
+
+- **Tilføj spiller** søger i klubbens egne holdkampe (ingen kald ud af huset).
+  En spiller, der ikke har spillet holdkamp i år, tilføjes med nummeret eller
+  linket til profilen. `SearchPlayer` bruges ikke.
+- **Auto** vælger blandt alle hold på det ønskede antal spillere. Hold uden
+  forbehold går forud (fx under pointloftet frem for "lovligt efter bogstav").
+  Rækkefølgen følger altid pointene; vurderet styrke må holdlederen selv sætte.
+- **Advarsel frem for fejl**, hvor reglementet giver et skøn: C-/C-D-/D-/Dx-rækker
+  (§ 15 stk. 4), en pige på et blandet hold (§ 15 stk. 3 a), U9 på U11 (§ 15
+  stk. 3 c) og breddehold over pointloftet, som kan stilles efter bogstav (§ 9
+  stk. 1 a).
+- **Ikke med:** reserver (§ 17), regler på tværs af klubbens hold og
+  holdfællesskaber (deres hold hedder ikke som klubben og findes ikke af
+  indsamlingen).
+- Kaldene mod badmintonplayer.dk står nu i én række (`throttle` i
+  `badmintonplayer.js`), så profilopslag og statistikkens indsamling ikke kan
+  sendes oven i hinanden.
+
+Lokal afprøvning: `http://opstilling.localhost` i den lokale Docker-installation.
+
 ## Åbne punkter
 
 - Køn bruges først i trin 3 (drenge-/pigepladser). Det udledes af de holdsedler,
@@ -147,5 +180,5 @@ nogle minutter; derefter ligger det i cachen.
   (4 spillere, U9) og MD siger ikke noget, så spillere uden andre kampe står
   som "ukendt" — dem vælger brugeren Dame/Herre for, og valget følger med i linket.
   Aldersgruppen fra ranglisten rækker til trin 1.
-- `SearchPlayer` og ældre ranglisteversioner er ikke afprøvet endnu.
+- Ældre ranglisteversioner (til 4+3) er ikke afprøvet endnu.
 - Privatlivspolitikken skal nævne sitet, når det går i drift.
