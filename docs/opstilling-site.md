@@ -261,4 +261,4 @@ Lokal afprøvning: `http://opstilling.localhost` i den lokale Docker-installatio
   Aldersgruppen fra ranglisten rækker til trin 1.
 - Ældre ranglisteversioner (til 4+3, § 15 stk. 7) hentes ikke; der bruges aktuelle point.
 - Reglen om, at 4+3-hold fyldes op fra oven, og holdfællesskabers pointloft er ikke med.
-- Privatlivspolitikken skal nævne sitet, når det går i drift.
+- Privatlivspolitikken (`marketing/privatliv.html`) har afsnittet "Klubstatistik og holdopstilling".
