@@ -112,7 +112,11 @@ opstilling.badmintonapp.dk
 
 ## Åbne punkter
 
-- Køn bruges først i trin 3 (drenge-/pigepladser). Aldersgruppen fra ranglisten
-  rækker til trin 1.
+- Køn bruges først i trin 3 (drenge-/pigepladser). Det udledes af de holdsedler,
+  statistikken allerede har: har spilleren spillet DS/DD, er det en pige;
+  HS/HD en dreng. "4 piger"-hold giver også piger. Single/Double uden køn
+  (4 spillere, U9) og MD siger ikke noget, så spillere uden andre kampe står
+  som "ukendt" — dem vælger brugeren Dame/Herre for, og valget følger med i linket.
+  Aldersgruppen fra ranglisten rækker til trin 1.
 - `SearchPlayer` og ældre ranglisteversioner er ikke afprøvet endnu.
 - Privatlivspolitikken skal nævne sitet, når det går i drift.
