@@ -95,6 +95,15 @@ function parseProfil(svar) {
 
 function fil(id, season) { return path.join(DIR, `p-${id}-${season}.json`); }
 
+/**
+ * U13 og yngre har fælles ranglistegrundlag for double og mixed double (Ranglistereglementet § 6,
+ * fra sæson 2026/27), og profilen viser derfor ingen mixrække for dem: mixpoint = doublepoint.
+ */
+function medMix(profil) {
+    if (!profil || profil.mix != null || profil.double == null || !['U9', 'U11', 'U13'].includes(profil.alder)) return profil;
+    return { ...profil, mix: profil.double, mixFraDouble: true };
+}
+
 function laes(id, season) {
     if (!erId(id) || !erSaeson(season)) return null;
     try {
@@ -171,6 +180,6 @@ function senesteFejl(id, season) {
 function status() { return { iKoe: koe.length, koerer }; }
 
 module.exports = {
-    parseProfil, laesRaekke, laes, skriv, bestil, venter, senesteFejl, status,
+    parseProfil, laesRaekke, medMix, laes, skriv, bestil, venter, senesteFejl, status,
     erId, erSaeson, DIR, TTL_TIMER
 };

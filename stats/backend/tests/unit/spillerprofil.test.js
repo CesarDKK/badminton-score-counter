@@ -83,3 +83,14 @@ test('cache: en ukendt spiller gemmes som tom og er frisk kort tid', () => {
     assert.equal(c.profil, null);
     assert.equal(c.frisk, true);
 });
+
+test('medMix: U13 og yngre uden mixrække får doublepoint som mixpoint', () => {
+    const { medMix } = require('../../spillerprofil');
+    assert.deepEqual(medMix({ alder: 'U13', double: 1702, mix: null }), { alder: 'U13', double: 1702, mix: 1702, mixFraDouble: true });
+    assert.equal(medMix({ alder: 'U11', double: 900 }).mix, 900);
+    // U15 og ældre har deres egen mixrangliste, og en rigtig mixværdi røres ikke
+    assert.equal(medMix({ alder: 'U15', double: 1500, mix: null }).mix, null);
+    assert.equal(medMix({ alder: 'U13', double: 1500, mix: 1400 }).mix, 1400);
+    assert.equal(medMix({ alder: 'U13', double: null, mix: null }).mix, null);
+    assert.equal(medMix(null), null);
+});

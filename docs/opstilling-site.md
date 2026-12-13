@@ -349,6 +349,11 @@ modstanderens klub ikke slået op, tilbyder panelet et link, der slår den op.
 - Har klubben et højere 4+3-hold i samme aldersgruppe, advares der om spillere, der ligger mere end 50 point over
   deres kønsfæller på det højere hold i alle kategorier (stk. 7 a).
 
+### Mixpoint for U13 og yngre
+Ranglistereglementet § 6 (2026/27): "For U13 og yngre anvendes fælles ranglistegrundlag for double og mixed double."
+Profilen har derfor ingen mixrække for dem, og `medMix` i `spillerprofil.js` bruger doublepoint som mixpoint.
+En U13-spiller, der spiller i U15, kan få en egen mixværdi; står den i profilen, bruges den.
+
 ### Overblikket: trupper og regler på tværs
 - "Trupper" viser, hvem der regnes med på hvert hold. Spillere kan flyttes, også til hold uden spillede kampe;
   det gemmes i linket (`tr`, `ud`) og på enheden.
