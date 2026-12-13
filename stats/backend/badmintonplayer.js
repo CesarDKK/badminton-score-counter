@@ -142,6 +142,8 @@ function decodeEntities(s) {
         .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
         .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
         .replace(/&nbsp;/g, ' ')
+        // Blød bindestreg (fx "Frederiksberg&shy;hallen") er kun et ombrydningstip
+        .replace(/&shy;|\u00ad/g, '')
         .replace(/&amp;/g, '&');
 }
 

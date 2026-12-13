@@ -28,3 +28,9 @@ test('tekst uden entiteter er uændret', () => {
     assert.equal(decodeEntities('Lyngby 3'), 'Lyngby 3');
     assert.equal(decodeEntities(''), '');
 });
+
+test('blød bindestreg fjernes', () => {
+    const { decodeEntities } = require('../../badmintonplayer');
+    assert.strictEqual(decodeEntities('Frederiksberg&shy;hallen'), 'Frederiksberghallen');
+    assert.strictEqual(decodeEntities('Frederiksberg&#173;hallen'), 'Frederiksberghallen');
+});
