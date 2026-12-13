@@ -371,6 +371,63 @@
         return { status, note: noter.join('; ') };
     }
 
+    const normNavn = (t) => String(t || '').toLowerCase().normalize('NFC').replace(/[^\p{L}\s-]/gu, ' ').replace(/\s+/g, ' ').trim();
+
+    /**
+     * Læser en indsat liste (fx kopieret fra en rangliste eller et regneark).
+     * html: udklipsholderens HTML, hvis den findes — her står spillerlinks med numre.
+     * kendte: [{ id, navn }] — klubbens spillere, så navne uden link kan genkendes.
+     * → { ids: [...], ukendte: [navnelignende linjer, der ikke kunne genkendes], udenLink: antal }
+     * Fandtes der links i HTML'en, kan linjerne ikke parres med dem; så tælles kun,
+     * hvor mange navnelinjer der er flere end links (udenLink), og ukendte er tom.
+     * Spillernumre med fødselsdato (010203-04) bruges og gemmes aldrig.
+     */
+    function laesIndsat(tekst, html, kendte) {
+        const ids = [];
+        const tag = (id) => { if (/^\d{1,9}$/.test(id) && !ids.includes(id)) ids.push(id); };
+        const LINK = /VisSpiller\/?(?:\?[^"'#\s]*)?#(\d{1,9})\b|[?&]playerid=(\d{1,9})\b/gi;
+        for (const kilde of [String(html || ''), String(tekst || '')]) {
+            let m;
+            LINK.lastIndex = 0;
+            while ((m = LINK.exec(kilde))) tag(m[1] || m[2]);
+        }
+        const fraHtml = ids.length;
+        const linjer = String(tekst || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        // "Navn (123)" — formatet fra sidens egen forslagsliste
+        for (const l of linjer) { const m = /\((\d{1,9})\)\s*$/.exec(l); if (m) tag(m[1]); }
+        // En ren liste af numre, ét pr. linje. Tal i en tabel (placering, point) er ikke numre.
+        if (linjer.length && linjer.every((l) => /^\d{1,9}$/.test(l))) linjer.forEach(tag);
+
+        // Navne uden link: genkend dem blandt klubbens kendte spillere
+        const efterNavn = new Map();
+        for (const k of kendte || []) {
+            const n = normNavn(k.navn);
+            if (!n) continue;
+            if (!efterNavn.has(n)) efterNavn.set(n, []);
+            efterNavn.get(n).push(String(k.id));
+        }
+        const ukendte = [];
+        let navnelinjer = 0;
+        for (const l of linjer) {
+            if (/VisSpiller|playerid=/i.test(l) || /\(\d{1,9}\)\s*$/.test(l) || /^\d{1,9}$/.test(l)) continue;
+            const celler = l.split(/\t|;|\s{2,}/).map(normNavn).filter((c) => /^\p{L}[\p{L}-]*(\s\p{L}[\p{L}-]*)+$/u.test(c));
+            if (!celler.length) continue;
+            navnelinjer++;
+            // "Efternavn, Fornavn" er blevet til "efternavn fornavn" — prøv også omvendt
+            const traef = celler.map((c) => efterNavn.get(c) || efterNavn.get(c.split(' ').reverse().join(' '))).find(Boolean);
+            if (traef && traef.length === 1) tag(traef[0]);
+            else if (!traef || traef.length > 1) {
+                // Flere celler kan ligne navne (fx klubnavn i to ord) — meld kun linjen én gang
+                const fuld = normNavn(l);
+                const iLinje = [...efterNavn.entries()].filter(([n]) => ` ${fuld} `.includes(` ${n} `));
+                if (iLinje.length === 1 && iLinje[0][1].length === 1) tag(iLinje[0][1][0]);
+                else if (ukendte.length < 200) ukendte.push(l.replace(/\b\d{6}-\d{2,4}\b/g, '').replace(/\s+/g, ' ').trim().slice(0, 80));
+            }
+        }
+        if (fraHtml) return { ids, ukendte: [], udenLink: Math.max(0, navnelinjer - fraHtml) };
+        return { ids, ukendte, udenLink: 0 };
+    }
+
     /** § 7 og § 9 for de blandede formater: antal drenge/piger og kønsopdelte lofter. */
     function tjekHoldBlandet(sp, ctx, fund) {
         const B = BLANDET[ctx.format];
@@ -993,7 +1050,7 @@
         SKEMA_1, SKEMA_1A, GRUNDTAL, MAKS_SPILLERE, ANTAL_DOUBLER, TYPE_NAVN, BLANDET,
         laesRaekke, formatFor, normAlder, tomOpstilling, seddelOrden,
         erBlandet, pladsListe, hentPlads, saetPlads, fjernSpiller,
-        ALDER_RANG, spillerStatus,
+        ALDER_RANG, spillerStatus, laesIndsat,
         brugte, tjekHold, tjek, auto
     };
 });

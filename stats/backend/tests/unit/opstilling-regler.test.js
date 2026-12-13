@@ -575,3 +575,30 @@ test('spillerStatus: alder, pointloft og køn for én spiller', () => {
     assert.equal(R.spillerStatus(bl(1, 'D', 'M', 2500, 1, 1, 1, { alder: 'U19' }), fireTre).status, 'nej');
     assert.equal(R.spillerStatus(sp(1, 'X', 900, 900, 900, { alder: 'U11' }), ctx('u9_3spillere', [], { alder: 'U9', holdMax: 3300, bedsteMax: 1100 })).status, 'nej');
 });
+
+// ── Indsat liste af spillere ─────────────────────────────────────────────────
+
+test('laesIndsat: links, numre, navne og tabeller', () => {
+    const kendte = [{ id: '11', navn: 'Anna Berg' }, { id: '12', navn: 'Bo Østergaard-Holm' }, { id: '13', navn: 'Carl Dam' }, { id: '14', navn: 'Carl Dam' }];
+    // HTML fra udklipsholderen: numrene står i linkene
+    const html = '<tr><td>1</td><td><a href="/DBF/Spiller/VisSpiller/#340971">Et Navn</a></td><td>1454</td></tr><a href="https://www.badmintonplayer.dk/DBF/Spiller/VisSpiller/#55">X</a>';
+    assert.deepEqual(R.laesIndsat('1\tEt Navn\t1454', html, []).ids, ['340971', '55']);
+    // Linjer, hvis nummer kom fra et link, meldes ikke som ukendte — kun dem, der er flere end links
+    const medLinks = R.laesIndsat('1\tEt Navn\t1454\n2\tTo Navn\t1300\n3\tTre Navn\t900', html, []);
+    assert.deepEqual(medLinks.ukendte, []);
+    assert.equal(medLinks.udenLink, 1);
+    // Ren liste af numre og links
+    assert.deepEqual(R.laesIndsat('340971\n55\n', '', []).ids, ['340971', '55']);
+    assert.deepEqual(R.laesIndsat('https://www.badmintonplayer.dk/DBF/Spiller/VisSpiller/#77\nDan (88)', '', []).ids, ['77', '88']);
+    // Tabel uden links: placering og point må ikke blive til spillernumre; navne genkendes
+    const r = R.laesIndsat('1\t010203-04\tAnna Berg\tTestby\t1454\n2\t020304-05\tØstergaard-Holm, Bo\tTestby\t1300\n3\tUkendt Person\tTestby\t900', '', kendte);
+    assert.deepEqual(r.ids, ['11', '12']);
+    assert.deepEqual(r.ukendte, ['3 Ukendt Person Testby 900']);
+    // Fødselsdatonummeret følger aldrig med ud
+    assert.ok(!JSON.stringify(R.laesIndsat('5\t010203-04\tHelt Ukendt\tBy', '', kendte)).includes('010203'));
+    // To spillere med samme navn kan ikke afgøres
+    const dobbelt = R.laesIndsat('Carl Dam', '', kendte);
+    assert.deepEqual(dobbelt.ids, []);
+    assert.equal(dobbelt.ukendte.length, 1);
+    assert.deepEqual(R.laesIndsat('', '', kendte), { ids: [], ukendte: [], udenLink: 0 });
+});

@@ -221,6 +221,24 @@ spillere" i truppen bygger en liste at vælge fra:
 - **Begrænsning:** spillere, der aldrig har spillet holdkamp for klubben (nye
   medlemmer, de yngste), findes ikke. De tilføjes med nummer eller link.
 
+### Indsæt en liste (nye spillere og klubskiftere)
+
+Ranglisterne på badmintonplayer.dk ligger bag et bot-tjek (browser-fingeraftryk,
+cookie og evt. reCAPTCHA), så siden henter dem **ikke** selv. I stedet kan
+holdlederen kopiere klubbens rangliste i sin egen browser og sætte den ind i
+feltet "Eller indsæt en liste":
+
+- `laesIndsat` i `opstilling-regler.js` finder spillernumrene i de links, der
+  følger med i udklipsholderens HTML (`…/VisSpiller/#123`). Uden links genkendes
+  navne blandt klubbens kendte spillere, og rene lister af numre eller links virker også.
+- Tal i en tabel (placering, point) og spillernumre med fødselsdato (010203-04)
+  bruges aldrig som opslag og gemmes ikke.
+- De indsatte spillere slås op enkeltvis (højst 80 ad gangen) og lægges i samme
+  liste som klubbens egne. Tre kolonner viser kilden: "Spillet i år",
+  "Sidste sæson" og "Indsat liste".
+- Ikke afprøvet mod en rigtig kopi fra ranglistesiden: om linkene dér har formen
+  `VisSpiller/#nummer`, skal ses første gang, det bruges.
+
 ## Aldersgrupper (§ 8)
 
 Spillerens aldersgruppe er den, ranglisten viser (fx "U15 M").
