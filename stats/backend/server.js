@@ -472,7 +472,7 @@ app.post('/api/opstilling/point', (req, res) => {
     const mangler = [];
     for (const id of ids) {
         const c = profiler.laes(id, season);
-        if (c && c.profil) ud.profiler[id] = { ...c.profil, hentet: c.hentet };
+        if (c && c.profil) ud.profiler[id] = { ...profiler.medMix(c.profil), hentet: c.hentet };
         else if (c && c.frisk) { ud.ukendte.push(id); continue; }
 
         if (profiler.venter(id, season)) { ud.venter.push(id); continue; }
