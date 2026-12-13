@@ -333,6 +333,44 @@
         return { fund, sum, bedste, antal };
     }
 
+    /**
+     * Må denne ene spiller overhovedet være på holdet? Bruges til listen over
+     * klubbens mulige spillere. → { status: 'ok' | 'tjek' | 'nej', note }
+     * Holdets samlede point kan først tjekkes, når holdet er sat.
+     */
+    function spillerStatus(s, ctx) {
+        const B = BLANDET[ctx.format];
+        const noter = [];
+        let status = 'ok';
+        const tjek = (t) => { if (status === 'ok') status = 'tjek'; noter.push(t); };
+        const nej = (t) => ({ status: 'nej', note: t });
+
+        if (ctx.pigehold && s.koen === 'M') return nej('holdet er kun for piger');
+        if (ctx.pigehold && s.koen !== 'K') tjek('køn ukendt — holdet er kun for piger');
+        if (B && s.koen !== 'M' && s.koen !== 'K') tjek('køn ukendt');
+
+        const ha = holdAlder(ctx.alder);
+        const r = ALDER_RANG[s.alder];
+        if (ha && r) {
+            if (r > ha.max) {
+                const enOver = r === ha.max + 1 && r <= 6;
+                if (ctx.format === 'u9_3spillere' || !enOver) return nej(`${s.alder === 'SEN' ? 'senior' : s.alder} — for gammel til holdet (§ 8)`);
+                if (B && B.ingenAeldre) tjek(`${s.alder} på ranglisten — kun lovligt for en aldersoprykket spiller (§ 8 stk. 3 e)`);
+                else noter.push(`${s.alder} — højst 1 fra aldersgruppen over pr. holdkamp (§ 8 stk. 2)`);
+            } else if (r < ha.min - 1) return nej(`${s.alder} — for ung til holdet (§ 8 stk. 1)`);
+        } else if (!r) tjek('aldersgruppe ukendt');
+
+        const loft = B ? (s.koen === 'M' ? ctx.drengMax : s.koen === 'K' ? ctx.pigeMax : null) : ctx.bedsteMax;
+        if (typeof s.niveau !== 'number') tjek('niveaupoint mangler');
+        else if (loft != null && s.niveau > loft) {
+            const tekst = `${s.niveau} niveaupoint — loftet for bedste ${B ? (s.koen === 'M' ? 'dreng' : 'pige') : 'spiller'} er ${loft} (§ 9)`;
+            // Breddehold må i stedet stilles efter bogstav (§ 9 stk. 1 a)
+            if (!B && lovligEfterBogstav([s], ctx)) tjek(`${tekst}, men spilleren kan være med efter bogstav`);
+            else return nej(tekst);
+        }
+        return { status, note: noter.join('; ') };
+    }
+
     /** § 7 og § 9 for de blandede formater: antal drenge/piger og kønsopdelte lofter. */
     function tjekHoldBlandet(sp, ctx, fund) {
         const B = BLANDET[ctx.format];
@@ -955,6 +993,7 @@
         SKEMA_1, SKEMA_1A, GRUNDTAL, MAKS_SPILLERE, ANTAL_DOUBLER, TYPE_NAVN, BLANDET,
         laesRaekke, formatFor, normAlder, tomOpstilling, seddelOrden,
         erBlandet, pladsListe, hentPlads, saetPlads, fjernSpiller,
+        ALDER_RANG, spillerStatus,
         brugte, tjekHold, tjek, auto
     };
 });

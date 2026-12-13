@@ -21,6 +21,8 @@
         tilfoejForm: $('tilfoejForm'), tilfoej: $('tilfoej'), klubSpillere: $('klubSpillere'), tilfoejNote: $('tilfoejNote'),
         antal: $('antal'), antalFelt: $('antalFelt'), mixKol: $('mixKol'), autoKnap: $('autoKnap'), autoNote: $('autoNote'), forslag: $('forslag'),
         rydKnap: $('rydKnap'), holdtal: $('holdtal'), pladser: $('pladser'), fund: $('fund'),
+        kandidatKnap: $('kandidatKnap'), kandidatNote: $('kandidatNote'), kandidatHylster: $('kandidatHylster'), kandidater: $('kandidater'),
+        kandidatFod: $('kandidatFod'), kandidatTilfoej: $('kandidatTilfoej'), kandidatAfvist: $('kandidatAfvist'),
         fordeling: $('fordeling'), fordelingNote: $('fordelingNote'),
         overblikKnap: $('overblikKnap'), overblik: $('overblik'), overblikTilbage: $('overblikTilbage'), overblikNavn: $('overblikNavn'),
         overblikMeta: $('overblikMeta'), periode: $('periode'), prioritet: $('prioritet'), overblikCsv: $('overblikCsv'),
@@ -43,6 +45,9 @@
     let pointTimer = null;
     let fraUrl = null;          // tilstand fra adressen, bruges én gang når holdet er klar
     const profilCache = new Map();   // spillerId → profil, deles mellem holdvisning og overblik
+    const forrigeSaeson = new Map();   // klubId → sidste sæsons klubdata (eller null)
+    let kandidatGen = 0;
+    let kandidatListe = [];
     let overblikAktiv = false;
     let overblikGen = 0;
     let overblikData = [];      // det viste overblik — bruges til CSV
@@ -335,6 +340,7 @@
         }
         forslag = [];
         el.autoNote.textContent = '';
+        rydKandidater();
 
         el.holdNavn.textContent = `${hold.hold}`;
         const bedst = raekke.bedsteMax ? `, bedste spiller ${nf.format(raekke.bedsteMax)}`
@@ -441,7 +447,7 @@
                 <td>${dato(s.sidst)}</td>
                 <td>${faste.has(s.id) ? '' : `<button type="button" class="tekstknap fjern" data-id="${esc(s.id)}" aria-label="Fjern ${esc(s.navn)}">Fjern</button>`}</td>
             </tr>`;
-        }).join('') || '<tr><td colspan="11" class="ingen">Ingen har spillet på holdet endnu i sæsonen. Tilføj spillere herunder.</td></tr>';
+        }).join('') || '<tr><td colspan="11" class="ingen">Ingen har spillet på holdet endnu i sæsonen. Brug "Find lovlige spillere" herunder, eller tilføj dem én ad gangen.</td></tr>';
     }
 
     function fjernFraOps(id) { R.fjernSpiller(ops, id); }
@@ -623,6 +629,150 @@
     function brug(i) {
         ops = JSON.parse(JSON.stringify(forslag[i].ops));
         tegnAlt();
+    }
+
+    // ── Klubbens mulige spillere til holdet ─────────────────────────────────
+    function rydKandidater() {
+        kandidatGen++;
+        kandidatListe = [];
+        el.kandidatNote.textContent = '';
+        el.kandidatNote.classList.remove('fejl');
+        el.kandidatKnap.disabled = false;
+        vis(el.kandidatHylster, false); vis(el.kandidatFod, false);
+    }
+
+    /** Sidste sæsons holdkampe for klubben (samme indsamling som statistikken). → data eller null */
+    async function hentForrigeSaeson(status, erAktuel) {
+        if (forrigeSaeson.has(klub.id)) return forrigeSaeson.get(klub.id);
+        const aar = String(Number(saeson) - 1);
+        const sti = `/api/opstilling/klub?clubId=${encodeURIComponent(klub.id)}&clubName=${encodeURIComponent(klub.navn)}&season=${aar}`;
+        for (let n = 0; n < 400; n++) {
+            let svar;
+            try { svar = await api(sti); } catch { return null; }
+            if (!erAktuel()) return null;
+            if (svar.status === 200) { forrigeSaeson.set(klub.id, svar.json.data); return svar.json.data; }
+            if (svar.status !== 202) { status(svar.json.fejl || 'Sidste sæson kunne ikke hentes.'); return null; }
+            // Indsamlingen kører: følg den, og spørg igen når den er færdig
+            let j = svar.json.job;
+            while (j && j.status !== 'færdig') {
+                if (j.status === 'fejlet') return null;
+                status(`Henter sidste sæsons holdkampe hos badmintonplayer.dk${j.total ? ` — ${j.faerdig} af ${j.total}` : ''} … Det tager nogle minutter første gang.`);
+                await pause(2500);
+                if (!erAktuel()) return null;
+                try { const s2 = await api(`/api/jobs/${encodeURIComponent(j.id)}`); j = s2.status === 200 ? s2.json.job : null; } catch { /* prøv igen */ }
+            }
+        }
+        return null;
+    }
+
+    async function findKandidater() {
+        const gen = ++kandidatGen;
+        const mitHold = hold;
+        const aktuel = () => gen === kandidatGen && hold === mitHold;
+        const status = (t, fejl) => { el.kandidatNote.textContent = t || ''; el.kandidatNote.classList.toggle('fejl', !!fejl); };
+        el.kandidatKnap.disabled = true;
+        vis(el.kandidatHylster, false); vis(el.kandidatFod, false);
+        status('Finder klubbens spillere …');
+
+        const forrige = await hentForrigeSaeson(status, aktuel);
+        if (!aktuel()) return;
+
+        // Hvilke årgange kan komme på tale? Egen gruppe, gruppen under og gruppen over —
+        // og for sidste sæson én gruppe længere ned, fordi spillerne kan være rykket op.
+        const rang = (a) => R.ALDER_RANG[R.normAlder(a) === 'U17/U19' ? 'U17' : R.normAlder(a)] || 0;
+        const min = raekke.alder === 'U17/U19' ? 5 : rang(raekke.alder);
+        const max = raekke.alder === 'U17/U19' ? 6 : min;
+        const iTrup = new Set(trup.map((s) => s.id));
+        const kand = new Map();
+        const tag = (liste, lav, hoej, kilde) => {
+            for (const s of liste || []) {
+                if (iTrup.has(s.id) || kand.has(s.id)) continue;
+                const passer = s.aargange.filter((a) => rang(a) >= lav && rang(a) <= hoej);
+                if (passer.length) kand.set(s.id, { id: s.id, navn: s.navn, koen: s.koen || null, kilde: `${passer.join(', ')} ${kilde}` });
+            }
+        };
+        tag(data.spillere, min - 1, max + 1, 'i år');
+        tag(forrige && forrige.spillere, min - 2, max, 'sidste sæson');
+        // Køn fra sidste sæson, når dette års kampe ikke viser det
+        for (const s of (forrige && forrige.spillere) || []) if (kand.has(s.id) && !kand.get(s.id).koen) kand.get(s.id).koen = s.koen || null;
+
+        const MAKS = 80;
+        let liste = [...kand.values()];
+        const afkortet = liste.length > MAKS;
+        liste = liste.slice(0, MAKS);
+        if (!liste.length) {
+            el.kandidatKnap.disabled = false;
+            return status(forrige ? 'Ingen andre i klubbens holdkampe passer til holdets aldersgruppe.' : 'Ingen fundet — sidste sæson kunne ikke hentes. Tilføj spillere med nummer eller link ovenfor.');
+        }
+
+        const hentet = await hentProfiler(liste.map((s) => s.id), (n, total) => { if (n < total) status(`Henter point fra badmintonplayer.dk — ${n} af ${total} spillere …`); }, aktuel);
+        if (!aktuel()) return;
+
+        const ctx = kontekst();
+        for (const s of liste) {
+            const p = profilCache.get(s.id) || null;
+            s.profil = p;
+            const t = (v) => (typeof v === 'number' ? v : null);
+            s.tjek = p ? R.spillerStatus({ navn: s.navn, koen: s.koen, alder: p.alder, bogstav: p.bogstav, niveau: t(p.niveauStart) }, ctx)
+                : { status: 'tjek', note: 'point kunne ikke hentes' };
+            // Har spilleren skiftet klub siden sidste sæson, skal holdlederen selv tage stilling
+            if (p && p.klubId && String(p.klubId) !== String(klub.id) && s.tjek.status !== 'nej') {
+                s.tjek = { status: 'tjek', note: [`står nu i ${p.klub || 'en anden klub'}`, s.tjek.note].filter(Boolean).join('; ') };
+            }
+        }
+        const orden = { ok: 0, tjek: 1 };
+        kandidatListe = liste.filter((s) => s.tjek.status !== 'nej')
+            .sort((a, b) => orden[a.tjek.status] - orden[b.tjek.status] || ((b.profil && b.profil.niveauStart) || 0) - ((a.profil && a.profil.niveauStart) || 0));
+        const afvist = liste.filter((s) => s.tjek.status === 'nej');
+
+        const v = (x) => (typeof x === 'number' ? x : '–');
+        el.kandidater.innerHTML = `<thead><tr><th>Vælg</th><th>Spiller</th><th>Række</th><th>Køn</th>
+            <th class="tal">Niveau 1/7</th><th class="tal">Single</th><th class="tal">Double</th>${blandet() ? '<th class="tal">Mix</th>' : ''}
+            <th>Spillede</th><th>Bemærkning</th></tr></thead><tbody>${kandidatListe.map((s) => {
+            const p = s.profil || {};
+            return `<tr class="${s.tjek.status}">
+                <td><input type="checkbox" class="kan" data-id="${esc(s.id)}" aria-label="Vælg ${esc(s.navn)}"></td>
+                <td class="navn"><a class="spiller-link" href="${esc(profilUrl(s.id))}" target="_blank" rel="noopener">${esc(s.navn)}<span class="ud" aria-hidden="true">↗</span></a></td>
+                <td>${esc(p.raekke || '–')}</td>
+                <td>${s.koen === 'K' ? 'Pige' : s.koen === 'M' ? 'Dreng' : '?'}</td>
+                <td class="tal">${v(p.niveauStart)}</td><td class="tal">${v(p.single)}</td><td class="tal">${v(p.double)}</td>${blandet() ? `<td class="tal">${v(p.mix)}</td>` : ''}
+                <td>${esc(s.kilde)}</td>
+                <td class="note">${esc(s.tjek.note)}</td>
+            </tr>`;
+        }).join('')}</tbody>`;
+        el.kandidatAfvist.innerHTML = afvist.length
+            ? `<summary>${afvist.length} ${afvist.length === 1 ? 'spiller må' : 'spillere må'} ikke spille på holdet</summary><ul>${afvist.map((s) => `<li>${esc(s.navn)}: ${esc(s.tjek.note)}</li>`).join('')}</ul>` : '';
+        vis(el.kandidatAfvist, afvist.length > 0);
+        vis(el.kandidatHylster, kandidatListe.length > 0);
+        vis(el.kandidatFod, kandidatListe.length > 0 || afvist.length > 0);
+        vis(el.kandidatTilfoej, kandidatListe.length > 0);
+        el.kandidatKnap.disabled = false;
+        status(hentet.afvist ? 'Der er hentet mange spillere fra denne forbindelse — nogle point mangler. Prøv igen om lidt.'
+            : `${kandidatListe.length} ${kandidatListe.length === 1 ? 'spiller' : 'spillere'} kan komme på tale. Holdets samlede point tjekkes, når holdet er sat.`
+              + (afkortet ? ` Listen er afkortet til ${MAKS} spillere.` : '')
+              + (forrige ? '' : ' Sidste sæson kunne ikke hentes, så listen bygger kun på dette års holdkampe.'), hentet.afvist);
+    }
+
+    function tilfoejKandidater() {
+        const valgte = [...el.kandidater.querySelectorAll('input.kan:checked')].map((c) => c.dataset.id);
+        if (!valgte.length) { el.kandidatNote.textContent = 'Kryds de spillere af, der skal med i truppen.'; return; }
+        const iAar = new Map(data.spillere.map((s) => [s.id, s]));
+        for (const id of valgte) {
+            const k = kandidatListe.find((s) => s.id === id);
+            if (!k || trup.some((s) => s.id === id) || trup.length >= 30) continue;
+            const kendt = iAar.get(id);
+            const manuel = {};
+            // Køn, der kun kendes fra sidste sæson, skal med i linket
+            if (k.koen && !(kendt && kendt.koen)) manuel.koen = k.koen;
+            trup.push({ id, navn: k.navn, kampe: 0, sidst: '', koen: kendt ? kendt.koen : null, kan: true, profil: k.profil, manuel, status: k.profil ? 'klar' : 'henter' });
+        }
+        kandidatListe = kandidatListe.filter((s) => !valgte.includes(s.id));
+        el.kandidater.querySelectorAll('input.kan:checked').forEach((c) => c.closest('tr').remove());
+        if (!kandidatListe.length) { vis(el.kandidatHylster, false); vis(el.kandidatTilfoej, false); }
+        el.kandidatNote.textContent = `${valgte.length} ${valgte.length === 1 ? 'spiller' : 'spillere'} er lagt i truppen.`;
+        forslag = [];
+        tegnAlt();
+        hentPoint();
     }
 
     // ── Sæsonfordeling ──────────────────────────────────────────────────────
@@ -1015,6 +1165,8 @@
     el.antal.addEventListener('change', () => { forslag = []; tegnForslag(); });
     el.autoKnap.addEventListener('click', koerAuto);
     el.rydKnap.addEventListener('click', () => { ops = R.tomOpstilling(format); tegnAlt(); });
+    el.kandidatKnap.addEventListener('click', findKandidater);
+    el.kandidatTilfoej.addEventListener('click', tilfoejKandidater);
     el.overblikKnap.addEventListener('click', visOverblik);
     el.overblikTilbage.addEventListener('click', () => { skrivUrlEfter(() => visHoldliste()); window.scrollTo({ top: 0 }); });
     el.periode.addEventListener('change', beregnOverblik);

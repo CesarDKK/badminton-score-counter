@@ -202,6 +202,25 @@ sidst, og dem der ikke er med i den aktuelle opstilling. Data kommer fra
   bruger de aktuelle point og skriver det som en note.
 - Links til de blandede formater bruger `o=` (pladserne) i stedet for `s=`/`d=`.
 
+## Klubbens spillere til holdet (sæsonstart)
+
+Når ingen har spillet på holdet endnu, er truppen tom. Knappen "Find lovlige
+spillere" i truppen bygger en liste at vælge fra:
+
+- Kilder: klubbens holdkampe i **denne sæson** (alle hold) og i **sidste sæson**
+  (`/api/opstilling/klub` med forrige sæson — samme indsamling som statistikken,
+  nogle minutter første gang pr. klub, derefter i cachen).
+- Kun spillere fra årgange, der kan komme på tale, slås op: i år gruppen under,
+  egen gruppe og gruppen over; sidste sæson to grupper under til egen gruppe
+  (de kan være rykket op). Højst 80 opslag.
+- Point og aldersgruppe hentes for den aktuelle sæson, og `spillerStatus` i
+  `opstilling-regler.js` sorterer i: må spille, skal tjekkes (køn ukendt, kan
+  være med efter bogstav, har skiftet klub, point ikke hentet) og må ikke
+  (for ung, for gammel, over loftet for bedste spiller, dreng på pigehold).
+- Holdets samlede point tjekkes først, når holdet er sat.
+- **Begrænsning:** spillere, der aldrig har spillet holdkamp for klubben (nye
+  medlemmer, de yngste), findes ikke. De tilføjes med nummer eller link.
+
 ## Aldersgrupper (§ 8)
 
 Spillerens aldersgruppe er den, ranglisten viser (fx "U15 M").
