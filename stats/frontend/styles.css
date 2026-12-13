@@ -47,6 +47,18 @@ body::before {
     z-index: 0;
 }
 
+/* Smal stribe øverst med links mellem BadmintonApps sider (deles med opstilling-sitet) */
+.sitebar { position: relative; z-index: 2; border-bottom: 1px solid rgba(255, 255, 255, 0.08); font-size: 0.8em; padding: 0; display: block; }
+.sitebar-inner { max-width: 1120px; margin: 0 auto; padding: 9px 24px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 22px; }
+.sitebar span { color: var(--muted); opacity: 0.7; margin-right: auto; }
+.sitebar a { color: var(--muted); text-decoration: none; font-weight: 500; transition: color 0.2s; }
+.sitebar a:hover, .sitebar a:focus-visible, .sitebar a[aria-current] { color: #fff; }
+@media (max-width: 700px) {
+    .sitebar span { display: none; }
+    .sitebar-inner { justify-content: center; gap: 6px 14px; padding: 9px 12px; }
+}
+@media print { .sitebar { display: none; } }
+
 .glow {
     position: fixed;
     inset: 0;

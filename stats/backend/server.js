@@ -62,6 +62,8 @@ function opretJob({ clubId, clubName, season }) {
 
     // Køen er fuld — afvis frem for at vokse uhæmmet.
     if (koe.length >= KOE_MAKS) return null;
+    // badmintonplayer har afvist os: ingen nye indsamlinger, før pausen er slut
+    if (bp.pause()) return null;
 
     const job = {
         id: `j${++jobTaeller}`,
@@ -82,6 +84,8 @@ function opretJob({ clubId, clubName, season }) {
     return job;
 }
 
+const ingenJobTekst = () => (bp.pause() ? bp.pauseTekst() : 'Der er mange indsamlinger i kø lige nu. Prøv igen om lidt.');
+
 async function behandlKoe() {
     if (koerer) return;
     const job = koe.shift();
@@ -98,7 +102,7 @@ async function behandlKoe() {
             clubId: job.clubId,
             clubName: job.clubName,
             season: job.season,
-            forrige: sidst && (sidst.data.version || 1) >= cache.DATA_VERSION ? sidst.data : null,
+            forrige: sidst && (sidst.data.version || 1) >= cache.GENBRUG_FRA_VERSION ? sidst.data : null,
             onProgress: ({ fase, faerdig, total }) => {
                 job.fase = fase; job.faerdig = faerdig; job.total = total;
             }
@@ -233,7 +237,7 @@ app.get('/api/stats', (req, res) => {
     }
     const job = opretJob({ clubId, clubName, season });
     if (!job) {
-        return res.status(503).json({ fejl: 'Der er mange indsamlinger i kø lige nu. Prøv igen om lidt.' });
+        return res.status(503).json({ fejl: ingenJobTekst() });
     }
     res.status(202).json({ status: 'i gang', job });
 });
@@ -362,8 +366,66 @@ app.get('/api/opstilling/klub', (req, res) => {
         return res.status(429).json({ fejl: 'Der er hentet mange klubber fra denne forbindelse den seneste time. Prøv igen senere.' });
     }
     const job = opretJob({ clubId, clubName, season });
-    if (!job) return res.status(503).json({ fejl: 'Der er mange indsamlinger i kø lige nu. Prøv igen om lidt.' });
+    if (!job) return res.status(503).json({ fejl: ingenJobTekst() });
     res.status(202).json({ status: 'i gang', job });
+});
+
+/**
+ * Modstanderens hold — KUN ud fra klubber, der allerede ligger i cachen. Der
+ * hentes aldrig noget hos badmintonplayer for at svare her.
+ * Query: season, hold ("Gentofte 1"), raekke (rækkens fulde navn).
+ */
+let modIndeks = { tid: 0, kort: new Map() };
+function modstanderIndeks() {
+    if (Date.now() - modIndeks.tid < 5 * 60 * 1000) return modIndeks.kort;
+    const kort = new Map();
+    let filer = [];
+    try { filer = require('fs').readdirSync(cache.DIR).filter((f) => /^klub-\d+-\d{4}\.json$/.test(f)); } catch { /* ingen cache endnu */ }
+    for (const f of filer) {
+        const [, clubId, season] = /^klub-(\d+)-(\d{4})\.json$/.exec(f);
+        const c = cache.laes(clubId, season);
+        if (!c) continue;
+        for (const h of c.data.hold || []) kort.set(`${season}|${h.raekke}|${h.navn}`, clubId);
+    }
+    modIndeks = { tid: Date.now(), kort };
+    return kort;
+}
+
+app.get('/api/opstilling/modstander', (req, res) => {
+    const season = String(req.query.season || '').trim();
+    const holdNavn = String(req.query.hold || '').trim();
+    const raekke = String(req.query.raekke || '').trim();
+    if (!/^\d{4}$/.test(season) || !holdNavn || !raekke || holdNavn.length > 80 || raekke.length > 160) {
+        return res.status(400).json({ fejl: 'season, hold og raekke skal angives.' });
+    }
+    const clubId = modstanderIndeks().get(`${season}|${raekke}|${holdNavn}`);
+    const cached = clubId ? cache.laes(clubId, season) : null;
+    if (!cached) return res.json({ fundet: false });
+
+    const klub = opstilling.byg(cached.data);
+    const h = klub.hold.find((x) => x.hold === holdNavn && x.raekker.includes(raekke));
+    if (!h) return res.json({ fundet: false });
+    const navne = new Map(h.spillere.map((s) => [s.id, s.navn]));
+    const spillede = h.kampe.filter((k) => k.spillet && Object.keys(k.spillere).length);
+    // Hvor har hver spiller stået: { '1.S': 2, '2.D': 1 }
+    const pladser = new Map();
+    for (const k of spillede) for (const [id, koder] of Object.entries(k.spillere)) {
+        if (!pladser.has(id)) pladser.set(id, {});
+        for (const kode of koder) pladser.get(id)[kode] = (pladser.get(id)[kode] || 0) + 1;
+    }
+    res.json({
+        fundet: true,
+        klub: klub.klub,
+        hold: h.hold,
+        alderTimer: Math.round(cached.alderMs / 3600000),
+        holdkampe: spillede.length,
+        spillere: h.spillere.map((s) => ({ id: s.id, navn: s.navn, kampe: s.kampe, sidst: s.sidst, pladser: pladser.get(s.id) || {} })),
+        seneste: spillede.slice(-3).reverse().map((k) => ({
+            tid: k.tid, hjemme: k.hjemme, ude: k.ude, resultat: k.resultat,
+            pladser: Object.entries(k.spillere).flatMap(([id, koder]) => koder.map((kode) => ({ kode, navn: navne.get(id) || id })))
+                .sort((a, b) => a.kode.localeCompare(b.kode, 'da', { numeric: true }))
+        }))
+    });
 });
 
 // Loft pr. IP på NYE profilopslag hos badmintonplayer.dk (svar fra cachen

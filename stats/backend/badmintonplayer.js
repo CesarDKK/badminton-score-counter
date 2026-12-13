@@ -52,6 +52,34 @@ function throttle() {
     return tur;
 }
 
+// ── Pause ved afvisning ─────────────────────────────────────────────────────
+// Svarer badmintonplayer med noget, der ligner en spærring (403, 429 eller en
+// bot-side i stedet for data), stopper ALLE kald i en time. Vi prøver ikke
+// igen og går ikke udenom — hellere gamle tal end at blive ved med at banke på.
+const PAUSE_MS = (Number(process.env.BP_PAUSE_MINUTTER) || 60) * 60 * 1000;
+let pauseTil = 0;
+
+class Afvist extends Error {
+    constructor(tekst) { super(tekst); this.afvist = true; }
+}
+
+/** Tidspunktet (ms) pausen varer til — eller 0, hvis der ikke er pause. */
+function pause() { return pauseTil > Date.now() ? pauseTil : 0; }
+
+function pauseTekst() {
+    const kl = new Date(pauseTil).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Copenhagen' });
+    return `badmintonplayer.dk afviser vores opslag lige nu. Der hentes ikke noget nyt før kl. ${kl}.`;
+}
+
+function startPause(grund) {
+    pauseTil = Date.now() + PAUSE_MS;
+    console.warn(`badmintonplayer afviste et kald (${grund}) — alle kald holder pause til ${new Date(pauseTil).toISOString()}`);
+    return new Afvist(pauseTekst());
+}
+
+/** Kun til tests. */
+function nulstilPause() { pauseTil = 0; }
+
 /** Henter en frisk contextkey fra siden hvis den vi har er blevet ugyldig. */
 async function refreshContextKey(referer = REFERER) {
     await throttle();
@@ -66,6 +94,7 @@ async function refreshContextKey(referer = REFERER) {
 }
 
 async function post(method, payload, { retryOnAuthError = true, referer = REFERER } = {}) {
+    if (pause()) throw new Afvist(pauseTekst());
     // Siden uden kendt nøgle (spillerprofilen): hent den første gang
     if (!noegler.has(referer) && !(await refreshContextKey(referer))) {
         throw new Error('badmintonplayer gav ingen nøgle til ' + method);
@@ -85,9 +114,16 @@ async function post(method, payload, { retryOnAuthError = true, referer = REFERE
         // Typisk symptom på en udløbet contextkey — hent en ny og prøv én gang til.
         if (await refreshContextKey(referer)) return post(method, payload, { retryOnAuthError: false, referer });
     }
+    if (res.status === 403 || res.status === 429) throw startPause(`HTTP ${res.status} på ${method}`);
     if (!res.ok) throw new Error(`badmintonplayer svarede ${res.status} på ${method}`);
 
-    const json = await res.json();
+    const tekst = await res.text();
+    let json;
+    try { json = JSON.parse(tekst); } catch {
+        // En HTML-side i stedet for data: bot-tjekket har taget kaldet
+        if (/captcha|protection|access denied|forbidden/i.test(tekst)) throw startPause(`bot-side på ${method}`);
+        throw new Error(`badmintonplayer gav et ulæseligt svar på ${method}`);
+    }
     return json.d || {};
 }
 
@@ -147,4 +183,4 @@ function decodeEntities(s) {
         .replace(/&amp;/g, '&');
 }
 
-module.exports = { searchClub, standing, playerProfile, decodeEntities, refreshContextKey, MIN_DELAY_MS };
+module.exports = { searchClub, standing, playerProfile, decodeEntities, refreshContextKey, MIN_DELAY_MS, pause, pauseTekst, nulstilPause, Afvist };

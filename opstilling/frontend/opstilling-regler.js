@@ -91,6 +91,8 @@
             bogstav: bogstav || (raekke && raekke.bogstav) || null,
             // 4+3 og U11 4+2: tallet i rækkenavnet er loftet for holdfællesskaber, ikke for klubhold
             holdMax: udenLoft(type, alder) ? null : (iNavn != null ? iNavn : (raekke ? raekke.holdMax : null)),
+            // … og det gælder kun, når holdet ER et holdfællesskab (sættes af kalderen)
+            faellesMax: udenLoft(type, alder) ? (iNavn != null ? iNavn : (raekke ? raekke.holdMax : null)) : null,
             bedsteMax: raekke && raekke.bedsteMax != null ? raekke.bedsteMax : null,
             drengMax: raekke && raekke.drengMax != null ? raekke.drengMax : null,
             pigeMax: raekke && raekke.pigeMax != null ? raekke.pigeMax : null,
@@ -145,6 +147,10 @@
             regel: 'højst 2 kampe i to forskellige kategorier (§ 7 stk. 5 d)'
         }
     };
+    // Holdtypens grundtal af drenge og piger — det antal, der højst må bruges, når
+    // der er sat en reserve på (§ 17 stk. 4, 5 og 7)
+    const GRUND_KOEN = { '2plus2': { M: 2, K: 2 }, '4plus2': { M: 4, K: 2 }, '4plus2_u11': { M: 4, K: 2 }, '4plus3': { M: 4, K: 3 } };
+
     // Pr. kategori: hvem der må stå på hver plads, og hvilke point der afgør rækkefølgen
     const KAT = {
         MD: { saeder: ['M', 'K'], felt: 'mix', navn: 'MD' },
@@ -297,6 +303,8 @@
             }
         }
 
+        tjekReserver(sp, ctx, fund);
+        if (ctx.format === '4plus3') tjekUdtagelse(sp, ctx, fund);
         if (BLANDET[ctx.format]) return tjekHoldBlandet(sp, ctx, fund);
 
         // § 9 — niveaupoint ved sæsonstart. De bedste tæller (4, i U9 3 spillere 3).
@@ -331,6 +339,75 @@
         if (ctx.holdMax == null) fund.push({ niveau: 'info', tekst: 'Pointloftet for rækken er ukendt — vælg rækken, så holdets point kan tjekkes.' });
 
         return { fund, sum, bedste, antal };
+    }
+
+    /**
+     * § 17 — reserver. En reserve er en spiller, der i samme spillerunde også
+     * spiller på sit eget hold. `reserve` og `reserveFor` sættes af holdlederen.
+     */
+    function tjekReserver(sp, ctx, fund) {
+        const res = sp.filter((s) => s.reserve);
+        if (!res.length) return;
+        const navne = (l) => l.map((s) => s.navn).join(', ');
+        const G = GRUND_KOEN[ctx.format];
+        if (G) {
+            for (const k of ['M', 'K']) {
+                if (!res.some((s) => s.koen === k)) continue;
+                const n = sp.filter((s) => s.koen === k).length;
+                if (n > G[k]) {
+                    fund.push({ niveau: 'fejl', tekst: `Der er sat en reserve på en ${k === 'M' ? 'drenge' : 'pige'}plads (${navne(res.filter((s) => s.koen === k))}) — så må holdet højst bruge ${G[k]} ${k === 'M' ? 'drenge' : 'piger'}, men der er ${n} (§ 17).` });
+                }
+            }
+            const uden = res.filter((s) => s.koen !== 'M' && s.koen !== 'K');
+            if (uden.length) fund.push({ niveau: 'advarsel', tekst: `Køn mangler for reserven ${navne(uden)} — antallet af spillere kan ikke tjekkes (§ 17).` });
+        } else {
+            const grund = GRUNDTAL[ctx.format] || 4;
+            if (sp.length > grund) {
+                fund.push({ niveau: 'fejl', tekst: `Der er sat reserve på (${navne(res)}) — så må holdet højst bruge ${grund} spillere, men der er ${sp.length} (§ 17 stk. 3).` });
+            }
+        }
+        for (const r of res) {
+            const for_ = r.reserveFor ? ctx.spillere[r.reserveFor] : null;
+            if (ctx.format === '4plus3') {
+                if (!for_) {
+                    fund.push({ niveau: 'advarsel', tekst: `Vælg, hvem ${r.navn} er reserve for — i 4+3 skal reserven have lavere tilmeldingsniveau end den, der erstattes (§ 17 stk. 6).` });
+                } else if (typeof r.niveau === 'number' && typeof for_.niveau === 'number' && r.niveau >= for_.niveau) {
+                    fund.push({ niveau: 'fejl', tekst: `${r.navn} (${r.niveau}) er reserve for ${for_.navn} (${for_.niveau}) — i 4+3 skal reserven have lavere tilmeldingsniveau (§ 17 stk. 6).` });
+                } else if (typeof r.niveau !== 'number' || typeof for_.niveau !== 'number') {
+                    fund.push({ niveau: 'advarsel', tekst: `Tilmeldingsniveau mangler for ${r.navn} eller ${for_.navn} — reservens niveau kan ikke tjekkes (§ 17 stk. 6).` });
+                }
+            }
+            fund.push({ niveau: 'info', tekst: `${r.navn} er reserve${for_ ? ` for ${for_.navn}` : ''}. Det skal fremgå af holdsedlen og resultatindberetningen, at spilleren er reserve, og for hvem (§ 17 stk. 2). Reserver må kun bruges, hvis holdet ellers ikke kan stille op.` });
+        }
+    }
+
+    /**
+     * § 15 stk. 7 a — klubber med flere 4+3-hold i samme aldersgruppe. Holdene
+     * fyldes op fra oven, og en spiller på det lavere hold skal i mindst én
+     * kategori ligge lavere end — eller højst 50 point over — spillerne af samme
+     * køn på det højere hold. `ctx.hoejereHold` = { navn, spillere: [...] } sættes
+     * af kalderen. Reglen bruger ranglisten onsdag før runden; her er det de
+     * hentede point, så det er altid kun en advarsel.
+     */
+    function tjekUdtagelse(sp, ctx, fund) {
+        const H = ctx.hoejereHold;
+        if (!H || !H.spillere || !H.spillere.length) return;
+        const felter = ['single', 'double', 'mix'];
+        const hvornaar = ctx.onsdag ? ` Reglen bruger ranglisten onsdag ${ctx.onsdag}; her er brugt de point, der er hentet nu.` : ' Reglen bruger ranglisten onsdag før spillerunden; her er brugt de point, der er hentet nu.';
+        const forHoeje = [];
+        for (const s of sp) {
+            if (s.koen !== 'M' && s.koen !== 'K') continue;
+            const oppe = H.spillere.filter((x) => x.koen === s.koen);
+            if (!oppe.length) continue;
+            const kendte = felter.filter((f) => typeof s[f] === 'number' && oppe.some((x) => typeof x[f] === 'number'));
+            if (!kendte.length) continue;
+            const lovlig = kendte.some((f) => s[f] <= Math.min(...oppe.filter((x) => typeof x[f] === 'number').map((x) => x[f])) + 50);
+            if (!lovlig) forHoeje.push(s.navn);
+        }
+        if (forHoeje.length) {
+            fund.push({ niveau: 'advarsel', tekst: `${forHoeje.join(', ')} ligger mere end 50 point over ${forHoeje.length === 1 ? 'sine' : 'deres'} kønsfæller på ${H.navn} i alle kategorier og hører efter § 15 stk. 7 a til på det højere hold.${hvornaar}` });
+        }
+        fund.push({ niveau: 'info', tekst: `Klubben har også ${H.navn} i samme aldersgruppe: 4+3-holdene skal fyldes op fra oven, så ${H.navn} skal kunne stille fuldtalligt først (§ 15 stk. 7 a).` });
     }
 
     /**
@@ -441,12 +518,24 @@
         const d = top(drenge), p = top(piger);
         const ud = { fund, antal: sp.length, bedste: Math.max(d[0] || 0, p[0] || 0), bedsteDreng: d[0] || 0, bedstePige: p[0] || 0, sum: 0 };
         const udenNiveau = sp.filter((s) => typeof s.niveau !== 'number');
+        const sumAf = (liste, n) => liste.slice(0, n).reduce((a, b) => a + b, 0);
         if (!B.taeller) {
+            if (ctx.faellesMax) {
+                // Holdfællesskab: skema 1A har et loft, men § 9 siger ikke, hvem der
+                // tæller. Vi regner med holdtypens grundtal — derfor kun en advarsel.
+                const G = GRUND_KOEN[ctx.format];
+                ud.sum = sumAf(d, G.M) + sumAf(p, G.K);
+                ud.loft = ctx.faellesMax;
+                if (ud.sum > ctx.faellesMax) {
+                    fund.push({ niveau: 'advarsel', tekst: `Holdfællesskabets niveaupoint er ${fmt(ud.sum)} — loftet er ${ctx.faellesMax} (§ 11, skema 1A). Her er de ${G.M} bedste drenge og ${G.K} bedste piger talt med; tjek med turneringslederen, hvordan loftet regnes.` });
+                }
+                if (udenNiveau.length) fund.push({ niveau: 'advarsel', tekst: `Tilmeldingsniveau mangler for ${udenNiveau.map((s) => s.navn).join(', ')} — holdfællesskabets point kan ikke tjekkes helt.` });
+                return ud;
+            }
             // Intet pointloft for rene klubhold — summen vises kun til orientering
             ud.sum = d.concat(p).reduce((a, b) => a + b, 0);
             return ud;
         }
-        const sumAf = (liste, n) => liste.slice(0, n).reduce((a, b) => a + b, 0);
         const mangler = Math.max(0, B.taeller.M - drenge.length) + Math.max(0, B.taeller.K - piger.length);
         ud.sum = sumAf(d, B.taeller.M) + sumAf(p, B.taeller.K) + (ctx.holdMax ? mangler * 0.2 * ctx.holdMax : 0);
 
@@ -725,6 +814,8 @@
 
         let k = Number(valg.antal) || grundtal;
         k = Math.max(2, Math.min(k, alle.length, MAKS_SPILLERE[format]));
+        // Med en reserve på holdet må der højst bruges grundtallet (§ 17 stk. 3)
+        if (alle.some((s) => s.reserve)) k = Math.min(k, grundtal);
 
         const LOFT = 4000000;
         let afbrudt = false;
@@ -877,7 +968,7 @@
             pl.forEach((p, i) => { if (p.felt === felt) pladser[i].forEach((id) => { if (id && S(id) && typeof S(id)[felt] !== 'number') uden.add(id); }); });
             if (uden.size) fund.push({ niveau: 'advarsel', tekst: `${feltNavn[felt][0].toUpperCase()}${feltNavn[felt].slice(1)} mangler for ${[...uden].map(navn).join(', ')} — rækkefølgen kan ikke tjekkes helt.` });
         }
-        if (ctx.format === '4plus3') fund.push({ niveau: 'info', tekst: 'I 4+3 gælder ranglisten fra onsdagen før spillerunden (§ 15 stk. 7). Pointene her er de aktuelle.' });
+        if (ctx.format === '4plus3') fund.push({ niveau: 'info', tekst: `I 4+3 afgør ranglisten ${ctx.onsdag ? 'onsdag ' + ctx.onsdag : 'onsdag før spillerunden'}, hvem der må udtages til holdet (§ 15 stk. 7). Rækkefølgen i kampene følger de aktuelle point på kampdagen.` });
 
         const tomme = pl.filter((_, i) => !fuld(i)).length;
         if (tomme) fund.push({ niveau: 'info', tekst: `${tomme} ${tomme === 1 ? 'kamp er' : 'kampe er'} ikke besat. Kampe uden spillere tabes og noteres "Ikke fremmødt" (§ 22).` });
@@ -912,6 +1003,8 @@
         for (const k of ['M', 'K']) {
             const n = alle.filter((s) => s.koen === k).length;
             if (n > B.maks[k]) return intet(`${n} ${k === 'M' ? 'drenge' : 'piger'} er krydset af — holdet må højst have ${B.maks[k]} pr. holdkamp (§ 7). Fjern krydset ved dem, der ikke skal med.`);
+            const G = GRUND_KOEN[ctx.format][k];
+            if (n > G && alle.some((s) => s.reserve && s.koen === k)) return intet(`Der er en reserve blandt ${k === 'M' ? 'drengene' : 'pigerne'} — så må holdet højst bruge ${G} ${k === 'M' ? 'drenge' : 'piger'} (§ 17), men ${n} er krydset af. Fjern krydset ved dem, der ikke skal med.`);
         }
 
         const N = alle.length;
@@ -1047,7 +1140,7 @@
     }
 
     return {
-        SKEMA_1, SKEMA_1A, GRUNDTAL, MAKS_SPILLERE, ANTAL_DOUBLER, TYPE_NAVN, BLANDET,
+        SKEMA_1, SKEMA_1A, GRUNDTAL, MAKS_SPILLERE, ANTAL_DOUBLER, TYPE_NAVN, BLANDET, GRUND_KOEN,
         laesRaekke, formatFor, normAlder, tomOpstilling, seddelOrden,
         erBlandet, pladsListe, hentPlads, saetPlads, fjernSpiller,
         ALDER_RANG, spillerStatus, laesIndsat,

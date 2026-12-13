@@ -10,12 +10,23 @@
     <link rel="stylesheet" href="fonts.css">
     <link rel="stylesheet" href="fundament.css?v=3">
     <!-- Grundstilen er statistik-sitets (nav, hero, paneler, tabeller) — kopieres ind af Dockerfile.frontend -->
-    <link rel="stylesheet" href="grundstil.css?v=11">
-    <link rel="stylesheet" href="styles.css?v=7">
+    <link rel="stylesheet" href="grundstil.css?v=12">
+    <link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
 
 <div class="glow" aria-hidden="true"></div>
+
+<nav class="sitebar" aria-label="Andre sider">
+    <div class="sitebar-inner">
+        <span>BadmintonApp</span>
+        <a href="https://badmintonapp.dk">Forside</a>
+        <a href="https://statistik.badmintonapp.dk">Klubstatistik</a>
+        <a href="https://opstilling.badmintonapp.dk" aria-current="page">Holdopstilling</a>
+        <a href="https://planner.badmintonapp.dk">Tidsplanlægger</a>
+        <a href="https://footballapp.dk">FootballApp</a>
+    </div>
+</nav>
 
 <nav>
     <a class="nav-brand" href="https://badmintonapp.dk">
@@ -49,6 +60,7 @@
     </form>
 
     <p class="hero-note" id="besked" role="status" aria-live="polite"></p>
+    <p class="hero-note" id="husket" hidden></p>
 </header>
 
 <main class="wrap" id="main">
@@ -114,11 +126,12 @@
             </div>
         </div>
         <p class="ob-status" id="overblikStatus" role="status" aria-live="polite"></p>
+        <details class="ob-trupper" id="trupper" hidden></details>
         <div id="overblikIndhold"></div>
-        <p class="forbehold">
-            Vejledende forslag. Hver spiller regnes med på det hold, vedkommende har spillet flest holdkampe for, og sættes
-            kun på ét hold pr. dag. Forslag længere ude end næste runde bygger på dagens point, som ændrer sig fra uge til uge.
-            Reserver (§ 17) og holdfællesskaber er ikke med.
+        <p class="forbehold" id="obForbehold">
+            Vejledende forslag. Hver spiller regnes med på ét hold — se "Trupper" — og Auto sætter kun en spiller på ét hold pr. dag.
+            En opstilling, du selv har sat til kampen under "Åbn og ret", bruges i stedet for Auto på denne enhed.
+            Forslag længere ude end næste runde bygger på dagens point, som ændrer sig fra uge til uge.
         </p>
     </div>
 
@@ -167,6 +180,7 @@
                             <th class="tal" id="mixKol" hidden title="Aktuelle mixpoint — afgør rækkefølgen i mixdoublerne (§ 15)">Mix</th>
                             <th class="tal" title="Holdkampe på dette hold i sæsonen">Holdkampe</th>
                             <th>Sidst</th>
+                            <th title="En reserve spiller også på sit eget hold i samme spillerunde (§ 17). Vælg, hvem spilleren er reserve for, hvis den erstattede står i truppen uden kryds.">Reserve</th>
                             <th></th>
                         </tr>
                     </thead>
@@ -248,9 +262,20 @@
                 </div>
                 <button type="button" class="knap knap--sekundaer" id="rydKnap">Ryd</button>
             </div>
+            <div id="afbud" hidden></div>
             <div class="noegletal noegletal--ops" id="holdtal"></div>
             <div class="pladser" id="pladser"></div>
             <div class="fund" id="fund" role="status" aria-live="polite"></div>
+        </section>
+
+        <section class="panel" id="modstanderPanel" hidden>
+            <div class="kort-hoved">
+                <div>
+                    <h2>Modstanderen</h2>
+                    <p class="panel-sub" id="modstanderSub"></p>
+                </div>
+            </div>
+            <div id="modstander"></div>
         </section>
 
         <section class="panel" id="afskrift">
@@ -260,6 +285,7 @@
                     <p class="panel-sub">Opstillingen skal tastes på holdsedlen senest 15 minutter før kampstart (§ 14).</p>
                 </div>
                 <div class="eksport">
+                    <button type="button" class="knap knap--sekundaer" id="delHold" title="En besked til spillere og forældre: tid, sted, hvem der er med og opstillingen — uden point">Del med holdet</button>
                     <button type="button" class="knap knap--sekundaer" id="kopierTekst">Kopiér tekst</button>
                     <button type="button" class="knap knap--sekundaer" id="kopierLink">Kopiér link</button>
                     <button type="button" class="knap knap--sekundaer" id="udskriv">Udskriv</button>
@@ -269,8 +295,8 @@
         </section>
 
         <p class="forbehold">
-            Vejledende. Reglerne er <em>Fælles reglement for ungdomsholdturneringen 2026/27</em> (§ 7, 8, 9, 15 og 22).
-            Brug af reserver (§ 17) og regler på tværs af klubbens hold tjekkes ikke her — det er holdlederens ansvar, at holdet er lovligt.
+            Vejledende. Reglerne er <em>Fælles reglement for ungdomsholdturneringen 2026/27</em> (§ 7, 8, 9, 11, 15, 17 og 22).
+            Siden ved ikke selv, hvem der er reserve — det markerer du i truppen. Det er holdlederens ansvar, at holdet er lovligt.
         </p>
     </div>
 </main>
@@ -283,12 +309,13 @@
             &nbsp;·&nbsp; <a href="https://statistik.badmintonapp.dk">Klubstatistik</a>
             &nbsp;·&nbsp; <a href="https://badmintonapp.dk">badmintonapp.dk</a>
             &nbsp;·&nbsp; <a href="https://badmintonapp.dk/privatliv.html">Privatliv</a>
+            &nbsp;·&nbsp; <a href="#" id="glem" title="Sletter den klub, de trupper og de opstillinger, siden husker i denne browser">Glem på denne enhed</a>
         </p>
     </div>
 </footer>
 
 <script src="holdkamp-formater.js?v=1"></script>
-<script src="opstilling-regler.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="opstilling-regler.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

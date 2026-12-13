@@ -309,6 +309,56 @@ over sin klassifikation) ikke.
 
 Lokal afprøvning: `http://opstilling.localhost` i den lokale Docker-installation.
 
+## Udvidelser efter første udgave
+
+### Holdfællesskaber (§ 11)
+- Et hold med skråstreg i navnet (fx "GSB/LBK 1") regnes som klubbens, når det står i en af klubbens rækker, og der
+  kun er én kandidat efter filtrering på holdnummer og klubbens forbogstav (`findFaellesskab` i `harvest.js`).
+  Er der flere kandidater, tages ingen — hellere et manglende hold end et forkert.
+- Holdet mærkes "holdfællesskab", og fællesskabets loft (skema 1A: U11 4+2 8500, U13 4+3 11500, U15 14000, U17 16500)
+  tjekkes som advarsel. Summen regnes af de bedste drenge og piger op til holdets grundtal; reglementet siger ikke
+  entydigt, hvem der tælles, så teksten beder holdlederen tjekke med turneringslederen.
+- Fællesholdets spillere fra de andre klubber vises under klubben — også i statistikken.
+
+### Reserver (§ 17)
+- Truppen har en kolonne "Reserve": Nej, Ja eller "for <spiller>" (en, der står i truppen uden kryds).
+- Med en reserve på holdet må der højst være grundtallet af spillere (3/4 spillere), og i de blandede formater
+  højst grundtallet for det køn, reserven har (stk. 3, 4, 5 og 7). I 4+3 skal reserven have lavere tilmeldingsniveau
+  end den, der erstattes (stk. 6) — tjekkes kun, når det er valgt, hvem reserven er for.
+- Afskriften skriver "(reserve)" ved navnet (stk. 2). Siden ved ikke selv, hvem der er reserve.
+
+### Afbud med ét tryk
+Fjernes krydset for en spiller, der er sat, vises en boks med "Sæt holdet om med Auto". Bagefter står der, hvilke
+pladser der ændrede sig.
+
+### Husk i browseren
+`localStorage`-nøglen `opstilling.v1` holder sidste klub, flyttede trupper og den sidste opstilling pr. hold og pr.
+kamp. Linket går altid forud for det gemte. "Glem på denne enhed" i sidefoden sletter det hele.
+
+### Del med holdet
+En tekst til spillere og forældre: dato, tid, modstander, sted, hvem der er med, og opstillingen — uden point.
+Deles med telefonens delefunktion eller kopieres.
+
+### Modstanderens hold
+`GET /api/opstilling/modstander` svarer kun ud fra mellemlageret og henter aldrig hos badmintonplayer.dk. Er
+modstanderens klub ikke slået op, tilbyder panelet et link, der slår den op.
+
+### 4+3: udtagelse (§ 15 stk. 7)
+- Ranglisten fra onsdagen før runden kan ikke hentes: spillerprofilen giver kun dagens point, og ældre versioner
+  ligger kun på den beskyttede ranglisteside. Siden skriver derfor onsdagens dato og bruger dagens point.
+- Har klubben et højere 4+3-hold i samme aldersgruppe, advares der om spillere, der ligger mere end 50 point over
+  deres kønsfæller på det højere hold i alle kategorier (stk. 7 a).
+
+### Overblikket: trupper og regler på tværs
+- "Trupper" viser, hvem der regnes med på hvert hold. Spillere kan flyttes, også til hold uden spillede kampe;
+  det gemmes i linket (`tr`, `ud`) og på enheden.
+- En opstilling, der er sat i byggeren til kampen på samme enhed, bruges i stedet for Auto.
+- Står en spiller på to hold i samme uge, advares der (§ 17), og på samme dag vises begge kamptider.
+
+### Pause ved afvisning
+Svarer badmintonplayer.dk 403, 429 eller med en side, der ligner en spærring, stopper alle opslag i 60 minutter
+(`BP_PAUSE_MINUTTER`). Gemte data vises stadig.
+
 ## Åbne punkter
 
 - Køn bruges til drenge-/pigepladserne i de blandede formater. Det udledes af de holdsedler,
@@ -317,6 +367,7 @@ Lokal afprøvning: `http://opstilling.localhost` i den lokale Docker-installatio
   (4 spillere, U9) og MD siger ikke noget, så spillere uden andre kampe står
   som "ukendt" — dem vælger brugeren Dame/Herre for, og valget følger med i linket.
   Aldersgruppen fra ranglisten rækker til trin 1.
-- Ældre ranglisteversioner (til 4+3, § 15 stk. 7) hentes ikke; der bruges aktuelle point.
-- Reglen om, at 4+3-hold fyldes op fra oven, og holdfællesskabers pointloft er ikke med.
+- Ældre ranglisteversioner (til 4+3, § 15 stk. 7) kan ikke hentes; der bruges aktuelle point.
+- Holdfællesskabers loft og 4+3-udtagelsen er advarsler, ikke fejl (se "Udvidelser efter første udgave").
+- Advarslerne på tværs af hold i overblikket er ikke prøvet i en browser med et rigtigt tilfælde.
 - Privatlivspolitikken (`marketing/privatliv.html`) har afsnittet "Klubstatistik og holdopstilling".

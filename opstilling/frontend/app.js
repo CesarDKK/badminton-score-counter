@@ -28,7 +28,10 @@
         overblikKnap: $('overblikKnap'), overblik: $('overblik'), overblikTilbage: $('overblikTilbage'), overblikNavn: $('overblikNavn'),
         overblikMeta: $('overblikMeta'), periode: $('periode'), prioritet: $('prioritet'), overblikCsv: $('overblikCsv'),
         overblikUdskriv: $('overblikUdskriv'), overblikStatus: $('overblikStatus'), overblikIndhold: $('overblikIndhold'),
-        seddel: $('seddel'), kopierTekst: $('kopierTekst'), kopierLink: $('kopierLink'), udskriv: $('udskriv')
+        seddel: $('seddel'), kopierTekst: $('kopierTekst'), kopierLink: $('kopierLink'), udskriv: $('udskriv'),
+        delHold: $('delHold'), afbud: $('afbud'), husket: $('husket'), glem: $('glem'),
+        modstanderPanel: $('modstanderPanel'), modstander: $('modstander'), modstanderSub: $('modstanderSub'),
+        trupper: $('trupper'), obForbehold: $('obForbehold')
     };
 
     // ── Tilstand ────────────────────────────────────────────────────────────
@@ -54,6 +57,24 @@
     let overblikAktiv = false;
     let overblikGen = 0;
     let overblikData = [];      // det viste overblik — bruges til CSV
+    let beroert = false;        // holdlederen har ændret noget — først da gemmes holdet i browseren
+    let afbud = null;           // { navn, foer, efter, grund } — sidste afbud, til "sæt holdet om"
+    let modGen = 0;
+    let saedvanlig = null;      // spillerId → { noegle, kampe } for klubbens ungdomshold
+    const tildelt = new Map();  // overblikket: spillerId → holdnøgle ('' = ikke på noget hold)
+    let trupperAaben = false;
+
+    // ── Husk i browseren ────────────────────────────────────────────────────
+    // Kun på denne enhed: sidste klub, sidste stand pr. hold og den opstilling,
+    // holdlederen har sat til en bestemt kamp. Intet af det sendes til serveren.
+    const LAGER = 'opstilling.v1';
+    const lager = {
+        laes() { try { return JSON.parse(localStorage.getItem(LAGER)) || {}; } catch { return {}; } },
+        skriv(f) { try { const d = this.laes(); f(d); localStorage.setItem(LAGER, JSON.stringify(d)); } catch { /* privat tilstand eller fuldt lager */ } },
+        ryd() { try { localStorage.removeItem(LAGER); } catch { /* intet at rydde */ } }
+    };
+    const klubNoegle = () => `${klub.id}|${saeson}`;
+    const lagerHold = (noegle) => (lager.laes().hold || {})[`${klubNoegle()}|${noegle}`] || null;
 
     const nf = new Intl.NumberFormat('da-DK');
     const esc = (s) => String(s == null ? '' : s)
@@ -93,18 +114,55 @@
                 niveau: tal(s, 'niveau'), single: tal(s, 'single'), double: tal(s, 'double'), mix: tal(s, 'mix'),
                 alder: s.profil ? s.profil.alder : null,
                 bogstav: s.profil ? s.profil.bogstav : null,
-                koen: koen(s), kampe: s.kampe || 0
+                koen: koen(s), kampe: s.kampe || 0,
+                reserve: !!s.reserve, reserveFor: s.reserve && s.reserve !== 'ja' ? s.reserve : null
             };
         }
-        return {
+        const ctx = {
             format, alder: raekke.alder, bogstav: raekke.bogstav, pigehold: raekke.pigehold,
-            holdMax: raekke.holdMax, bedsteMax: raekke.bedsteMax, drengMax: raekke.drengMax, pigeMax: raekke.pigeMax, spillere
+            holdMax: raekke.holdMax, bedsteMax: raekke.bedsteMax, drengMax: raekke.drengMax, pigeMax: raekke.pigeMax, spillere,
+            faellesMax: hold.faellesskab ? raekke.faellesMax : null
         };
+        if (format === '4plus3') {
+            const k = valgtKamp();
+            if (k && k.iso) ctx.onsdag = onsdagFoer(k.iso);
+            const h = hoejereHold();
+            if (h) {
+                ctx.hoejereHold = {
+                    navn: h.hold,
+                    spillere: h.spillere.map((x) => ({ ...(profilCache.get(x.id) || {}), navn: x.navn, koen: x.koen })).filter((x) => x.koen)
+                };
+            }
+        }
+        return ctx;
     }
 
+    /** Onsdagen før kampen ("17-01-2027" for en søndag d. 21.) — § 15 stk. 7 a. */
+    function onsdagFoer(iso) {
+        const d = new Date(`${iso.slice(0, 10)}T12:00:00Z`);
+        do d.setUTCDate(d.getUTCDate() - 1); while (d.getUTCDay() !== 3);
+        const t = d.toISOString();
+        return `${t.slice(8, 10)}-${t.slice(5, 7)}-${t.slice(0, 4)}`;
+    }
+
+    const holdNr = (h) => Number((/(\d+)\s*$/.exec(h.hold) || [])[1]) || 0;
+
+    /** Klubbens nærmeste højere 4+3-hold i samme aldersgruppe (eller null). */
+    function hoejereHold() {
+        if (!hold || format !== '4plus3') return null;
+        const mit = holdNr(hold);
+        return data.hold.filter((h) => h.noegle !== hold.noegle && h.aargang === hold.aargang && holdRaekke(h).type === '4+3' && holdNr(h) < mit)
+            .sort((a, b) => holdNr(b) - holdNr(a))[0] || null;
+    }
+
+    /** Holdets pointloft — for et holdfællesskab er det loftet i rækkens navn. */
+    const loftFor = (h, r) => r.holdMax || (h.faellesskab ? r.faellesMax : null);
+
     // ── Adressen ────────────────────────────────────────────────────────────
-    function laesUrl() {
-        const q = new URLSearchParams(location.search);
+    function laesUrl() { return laesQuery(location.search); }
+
+    function laesQuery(soegning) {
+        const q = new URLSearchParams(soegning);
         const liste = (n) => (q.get(n) || '').split('.').filter(Boolean);
         return {
             klubId: q.get('klub'), klubNavn: q.get('navn'), hold: q.get('hold'), model: q.get('m'), kamp: q.get('kamp'),
@@ -113,7 +171,9 @@
             doubler: q.has('d') ? q.get('d').split('.').map((p) => p.split('-').map((x) => (x === '0' || !x ? null : x))) : null,
             pladser: q.has('o') ? q.get('o').split('.').map((p) => p.split('-').map((x) => (x === '0' || !x ? null : x))) : null,
             manuel: liste('p').map((x) => x.split(':')), koen: liste('g').map((x) => x.split(':')),
-            vis: q.get('vis'), periode: q.get('periode'), prioritet: q.get('pri')
+            reserver: liste('r').map((x) => x.split(':')),
+            vis: q.get('vis'), periode: q.get('periode'), prioritet: q.get('pri'),
+            tildelt: q.get('tr'), uden: liste('ud'), soeg: q.get('soeg')
         };
     }
 
@@ -128,8 +188,13 @@
     function skrivUrl() {
         const q = new URLSearchParams();
         if (klub) { q.set('klub', klub.id); q.set('navn', klub.navn); }
-        if (overblikAktiv) { q.set('vis', 'overblik'); q.set('periode', el.periode.value); q.set('pri', el.prioritet.value); }
-        else if (hold) {
+        if (overblikAktiv) {
+            q.set('vis', 'overblik'); q.set('periode', el.periode.value); q.set('pri', el.prioritet.value);
+            const pr = new Map(), uden = [];
+            for (const [id, n] of tildelt) { if (!n) uden.push(id); else { if (!pr.has(n)) pr.set(n, []); pr.get(n).push(id); } }
+            if (pr.size) q.set('tr', [...pr.entries()].map(([n, ids]) => `${n}:${ids.join('.')}`).join('~'));
+            if (uden.length) q.set('ud', uden.join('.'));
+        } else if (hold) {
             q.set('hold', hold.noegle);
             if (format === '4spillere' || format === '4spillere8') q.set('m', format === '4spillere' ? '2' : '4');
             if (el.kamp.value) q.set('kamp', el.kamp.value);
@@ -145,14 +210,41 @@
             if (man.length) q.set('p', man.join('.'));
             const kn = trup.filter((s) => s.manuel && s.manuel.koen).map((s) => `${s.id}:${s.manuel.koen}`);
             if (kn.length) q.set('g', kn.join('.'));
+            const rs = trup.filter((s) => s.reserve).map((s) => `${s.id}:${s.reserve === 'ja' ? '' : s.reserve}`);
+            if (rs.length) q.set('r', rs.join('.'));
         }
         const ny = q.toString();
         history.replaceState(null, '', ny ? `?${ny}` : location.pathname);
+        if (hold && beroert) gemHold(ny);
+    }
+
+    /** Gemmer holdets stand på enheden — og opstillingen til den valgte kamp, så overblikket kan bruge den. */
+    function gemHold(q) {
+        const n = `${klubNoegle()}|${hold.noegle}`;
+        const brugt = R.brugte(ops);
+        lager.skriv((d) => {
+            d.hold = d.hold || {};
+            const h = d.hold[n] || { kampe: {} };
+            h.q = q;
+            const nr = el.kamp.value;
+            if (nr) {
+                if (brugt.length) {
+                    const med = trup.filter((s) => brugt.includes(s.id));
+                    h.kampe[nr] = {
+                        fmt: format, ops: JSON.parse(JSON.stringify(ops)), gemt: new Date().toISOString(),
+                        navne: Object.fromEntries(med.map((s) => [s.id, s.navn])),
+                        koen: Object.fromEntries(med.filter((s) => koen(s)).map((s) => [s.id, koen(s)])),
+                        reserver: Object.fromEntries(med.filter((s) => s.reserve).map((s) => [s.id, s.reserve]))
+                    };
+                } else delete h.kampe[nr];
+            }
+            d.hold[n] = h;
+        });
     }
 
     // ── Klub ────────────────────────────────────────────────────────────────
     async function soeg(e) {
-        e.preventDefault();
+        if (e) e.preventDefault();
         const q = el.klub.value.trim();
         if (q.length < 2) return;
         el.soegKnap.disabled = true;
@@ -197,6 +289,9 @@
             vis(el.fremdrift, false);
             data = svar.json.data;
             klub.navn = data.klub || klub.navn;
+            saedvanlig = null;
+            lager.skriv((d) => { d.klub = { id: klub.id, navn: klub.navn }; });
+            vis(el.husket, false);
             skrivUrl();
             return visHoldliste(svar.json);
         }
@@ -267,15 +362,15 @@
             if (!grupper.has(h.aargang)) grupper.set(h.aargang, []);
             grupper.get(h.aargang).push(h);
         }
-        const nr = (h) => Number((/(\d+)\s*$/.exec(h.hold) || [])[1]) || 0;
+        const nr = holdNr;
         el.holdliste.innerHTML = [...grupper.entries()].sort((a, b) => a[0].localeCompare(b[0], 'da', { numeric: true })).map(([aargang, liste]) => `
             <h3 class="aargang">${esc(aargang)}</h3>
             <div class="holdgitter">${liste.sort((a, b) => nr(a) - nr(b)).map((h) => {
                 const r = holdRaekke(h);
                 const k = naesteKamp(h);
-                const loft = r.holdMax ? ` · loft ${nf.format(r.holdMax)}` : '';
+                const loft = loftFor(h, r) ? ` · loft ${nf.format(loftFor(h, r))}` : '';
                 return `<button type="button" class="holdkort${r.understoettet ? '' : ' holdkort--senere'}" data-noegle="${esc(h.noegle)}" ${r.understoettet ? '' : 'disabled'}>
-                    <span class="holdkort-navn">${esc(h.hold)}</span>
+                    <span class="holdkort-navn">${esc(h.hold)}${h.faellesskab ? ' <span class="maerke">holdfællesskab</span>' : ''}</span>
                     <span class="holdkort-raekke">${esc([r.alder, r.bogstav].filter(Boolean).join(' ') || h.aargang)} · ${esc(r.typeNavn || 'ukendt holdtype')}${loft}</span>
                     <span class="holdkort-kamp">${r.understoettet
                         ? (k ? `Næste: ${esc(k.tid)} mod ${esc(k.hjemme === h.hold ? k.ude : k.hjemme)}` : `${h.kampe.filter((x) => x.spillet).length} spillede kampe`)
@@ -288,8 +383,9 @@
         if (fraUrl && fraUrl.vis === 'overblik' && !el.overblikKnap.disabled) {
             if ([...el.periode.options].some((o) => o.value === fraUrl.periode)) el.periode.value = fraUrl.periode;
             if (fraUrl.prioritet === 'staerkest' || fraUrl.prioritet === 'ligelig') el.prioritet.value = fraUrl.prioritet;
+            const f = fraUrl;
             fraUrl = null;
-            visOverblik();
+            visOverblik(f);
         } else if (fraUrl && fraUrl.hold && data.hold.some((h) => h.noegle === fraUrl.hold && holdRaekke(h).understoettet)) vaelgHold(fraUrl.hold);
         else fraUrl = null;
     }
@@ -308,9 +404,17 @@
     function vaelgHold(noegle) {
         hold = data.hold.find((h) => h.noegle === noegle);
         if (!hold) return;
-        const u = fraUrl && fraUrl.hold === noegle ? fraUrl : null;
+        let u = fraUrl && fraUrl.hold === noegle ? fraUrl : null;
         fraUrl = null;
         raekke = holdRaekke(hold);
+        // Ingen opstilling i adressen: fortsæt, hvor holdlederen slap på denne enhed
+        const gemt = lagerHold(noegle);
+        if (gemt && gemt.q && (!u || (!u.singler && !u.pladser && !u.ekstra.length))) {
+            const g = laesQuery(gemt.q);
+            u = { ...g, kamp: (u && u.kamp) || g.kamp };
+        }
+        beroert = false;
+        afbud = null;
 
         const harModel = raekke.type === '4spillere' || raekke.type === '4piger';
         vis(el.modelFelt, harModel);
@@ -329,13 +433,18 @@
             if (x) for (const f of ['niveau', 'single', 'double', 'mix']) if (x[f] !== '' && x[f] != null && Number.isFinite(Number(x[f]))) m[f] = Number(x[f]);
             if (['K', 'M'].includes(kn.get(s.id))) m.koen = kn.get(s.id);
             const profil = profilCache.get(String(s.id)) || null;
-            return { id: String(s.id), navn: s.navn, kampe: s.kampe || 0, sidst: s.sidst || '', koen: s.koen || null, kan: !fra.has(String(s.id)), profil, manuel: m, status: profil ? 'klar' : 'henter' };
+            return { id: String(s.id), navn: s.navn, kampe: s.kampe || 0, sidst: s.sidst || '', koen: s.koen || null, kan: !fra.has(String(s.id)), profil, manuel: m, status: profil ? 'klar' : 'henter', reserve: '' };
         };
         trup = hold.spillere.map(lav);
         for (const id of (u ? u.ekstra : [])) {
             if (!/^\d{1,9}$/.test(id) || trup.some((s) => s.id === id)) continue;
             const kendt = data.spillere.find((s) => s.id === id);
             trup.push(lav({ id, navn: kendt ? kendt.navn : `Spiller ${id}`, kampe: 0, sidst: '', koen: kendt ? kendt.koen : null }));
+        }
+
+        for (const [id, for_] of (u ? u.reserver : [])) {
+            const s = trup.find((x) => x.id === id);
+            if (s) s.reserve = for_ && trup.some((x) => x.id === for_) ? for_ : 'ja';
         }
 
         ops = R.tomOpstilling(format);
@@ -354,7 +463,8 @@
         const bedst = raekke.bedsteMax ? `, bedste spiller ${nf.format(raekke.bedsteMax)}`
             : (raekke.drengMax ? `, bedste dreng ${nf.format(raekke.drengMax)}, bedste pige ${nf.format(raekke.pigeMax)}` : '');
         const loft = raekke.holdMax ? ` · holdets loft ${nf.format(raekke.holdMax)}${bedst}`
-            : (blandet() ? ' · intet pointloft for klubhold' : '');
+            : (hold.faellesskab && raekke.faellesMax ? ` · holdfællesskab, loft ${nf.format(raekke.faellesMax)}`
+                : (blandet() ? ' · intet pointloft for klubhold' : ''));
         el.holdMeta.textContent = `${hold.raekker[hold.raekker.length - 1] || hold.aargang}${loft}`;
 
         const naeste = naesteKamp(hold);
@@ -368,6 +478,13 @@
         vis(el.holdVisning, true);
         tegnAlt();
         hentPoint();
+        hentModstander();
+        // 4+3: det højere holds point skal bruges til § 15 stk. 7 a
+        const oppe = hoejereHold();
+        if (oppe) {
+            const h = hold;
+            hentProfiler(oppe.spillere.map((x) => x.id), () => {}, () => hold === h).then(() => { if (hold === h) tegnAlt(); });
+        }
         window.scrollTo({ top: el.holdVisning.offsetTop - 10, behavior: 'smooth' });
     }
 
@@ -435,15 +552,22 @@
                 data-id="${esc(s.id)}" data-felt="${f}" value="${v == null ? '' : v}" placeholder="${pladsholder}"
                 aria-label="${navn} for ${esc(s.navn)}"${rettet ? ' title="Rettet i hånden — slet tallet for at bruge det hentede"' : ''}>`;
         };
+        const vant = saedvanligt();
+        const fravaerende = trup.filter((x) => !x.kan);
         el.trup.innerHTML = trup.map((s) => {
             const k = koen(s);
+            const v = vant.get(s.id);
+            const andetHold = v && v.noegle !== hold.noegle ? ` <span class="maerke" title="Har spillet flest holdkampe for ${esc(v.noegle)}. Spiller spilleren på begge hold i samme runde, er det som reserve (§ 17).">normalt ${esc(v.noegle)}</span>` : '';
+            const res = `<select class="reserve" data-id="${esc(s.id)}" aria-label="Reserve: ${esc(s.navn)}">
+                <option value="">Nej</option><option value="ja"${s.reserve === 'ja' ? ' selected' : ''}>Ja</option>
+                ${fravaerende.filter((x) => x.id !== s.id).map((x) => `<option value="${esc(x.id)}"${s.reserve === x.id ? ' selected' : ''}>for ${esc(x.navn)}</option>`).join('')}</select>`;
             const rk = s.profil && s.profil.raekke ? esc(s.profil.raekke) : (s.status === 'henter' ? '…' : '–');
             const note = s.status === 'ukendt' ? ' <span class="maerke maerke--fejl">ukendt hos badmintonplayer</span>'
                 : (s.status === 'fejl' || s.status === 'afvist') ? ' <span class="maerke maerke--advarsel">point ikke hentet</span>' : '';
             const klubNote = s.profil && s.profil.klub && klub && s.profil.klub !== klub.navn ? ` <span class="maerke">${esc(s.profil.klub)}</span>` : '';
             return `<tr class="${s.kan ? '' : 'fra'}">
                 <td><input type="checkbox" class="kan" data-id="${esc(s.id)}" ${s.kan ? 'checked' : ''} aria-label="${esc(s.navn)} kan spille"></td>
-                <td class="navn"><a class="spiller-link" href="${esc(profilUrl(s.id))}" target="_blank" rel="noopener">${esc(s.navn)}<span class="ud" aria-hidden="true">↗</span></a>${klubNote}${note}</td>
+                <td class="navn"><a class="spiller-link" href="${esc(profilUrl(s.id))}" target="_blank" rel="noopener">${esc(s.navn)}<span class="ud" aria-hidden="true">↗</span></a>${klubNote}${andetHold}${note}</td>
                 <td>${rk}</td>
                 <td><select class="koen" data-id="${esc(s.id)}" aria-label="Køn for ${esc(s.navn)}">
                     <option value=""${!k ? ' selected' : ''}>?</option><option value="K"${k === 'K' ? ' selected' : ''}>Pige</option><option value="M"${k === 'M' ? ' selected' : ''}>Dreng</option></select></td>
@@ -453,12 +577,19 @@
                 ${blandet() ? `<td class="tal">${felt(s, 'mix', 'Mixpoint')}</td>` : ''}
                 <td class="tal">${s.kampe}</td>
                 <td>${dato(s.sidst)}</td>
+                <td>${res}</td>
                 <td>${faste.has(s.id) ? '' : `<button type="button" class="tekstknap fjern" data-id="${esc(s.id)}" aria-label="Fjern ${esc(s.navn)}">Fjern</button>`}</td>
             </tr>`;
-        }).join('') || '<tr><td colspan="11" class="ingen">Ingen har spillet på holdet endnu i sæsonen. Brug "Find lovlige spillere" herunder, eller tilføj dem én ad gangen.</td></tr>';
+        }).join('') || '<tr><td colspan="12" class="ingen">Ingen har spillet på holdet endnu i sæsonen. Brug "Find lovlige spillere" herunder, eller tilføj dem én ad gangen.</td></tr>';
     }
 
     function fjernFraOps(id) { R.fjernSpiller(ops, id); }
+
+    /** spillerId → det ungdomshold, spilleren har spillet flest holdkampe for. */
+    function saedvanligt() {
+        if (!saedvanlig) saedvanlig = saedvanligeHold().bedst;
+        return saedvanlig;
+    }
 
     function trupAendret(e) {
         const t = e.target;
@@ -466,9 +597,20 @@
         if (!s) return;
         if (t.classList.contains('kan')) {
             s.kan = t.checked;
-            if (!s.kan) fjernFraOps(s.id);
+            if (!s.kan) {
+                // Afbud fra en, der står på holdet: husk opstillingen, så holdet kan sættes om med ét tryk
+                afbud = R.brugte(ops).includes(s.id) ? { navn: s.navn, foer: linjer(ops), efter: null, grund: null } : afbud;
+                fjernFraOps(s.id);
+            } else {
+                for (const x of trup) if (x.reserve === s.id) x.reserve = 'ja';
+            }
             forslag = [];
             return tegnAlt();
+        }
+        if (t.classList.contains('reserve')) {
+            s.reserve = t.value;
+            forslag = [];
+            return tegnAlt({ behold: t });
         }
         if (t.classList.contains('koen')) {
             if (t.value && t.value !== s.koen) s.manuel.koen = t.value; else delete s.manuel.koen;
@@ -506,7 +648,7 @@
         if (trup.some((s) => s.id === id)) { el.tilfoejNote.textContent = 'Spilleren er allerede i truppen.'; el.tilfoej.value = ''; return; }
         if (trup.length >= 30) { el.tilfoejNote.textContent = 'Truppen kan højst have 30 spillere.'; return; }
         const kendt = data.spillere.find((s) => s.id === id);
-        trup.push({ id, navn: kendt ? kendt.navn : `Spiller ${id}`, kampe: 0, sidst: '', koen: kendt ? kendt.koen : null, kan: true, profil: null, manuel: {}, status: 'henter' });
+        trup.push({ id, navn: kendt ? kendt.navn : `Spiller ${id}`, kampe: 0, sidst: '', koen: kendt ? kendt.koen : null, kan: true, profil: null, manuel: {}, status: 'henter', reserve: '' });
         el.tilfoej.value = '';
         forslag = [];
         tegnAlt();
@@ -556,7 +698,7 @@
         const andel = (v, max) => (max ? `<span class="af">/ ${nf.format(max)}</span>` : '');
         const over = (v, max) => (max && v > max ? ' over' : '');
         el.holdtal.innerHTML = brugt ? `
-            <div class="tal-kort${over(r.sum, raekke.holdMax)}"><span class="vaerdi">${nf.format(Math.round(r.sum))}${andel(r.sum, raekke.holdMax)}</span><span class="etiket">Holdets niveaupoint</span></div>
+            <div class="tal-kort${over(r.sum, loftFor(hold, raekke))}"><span class="vaerdi">${nf.format(Math.round(r.sum))}${andel(r.sum, loftFor(hold, raekke))}</span><span class="etiket">Holdets niveaupoint</span></div>
             ${blandet()
                 ? `<div class="tal-kort${over(r.bedsteDreng, raekke.drengMax)}"><span class="vaerdi">${nf.format(r.bedsteDreng || 0)}${andel(r.bedsteDreng, raekke.drengMax)}</span><span class="etiket">Bedste dreng</span></div>
             <div class="tal-kort${over(r.bedstePige, raekke.pigeMax)}"><span class="vaerdi">${nf.format(r.bedstePige || 0)}${andel(r.bedstePige, raekke.pigeMax)}</span><span class="etiket">Bedste pige</span></div>`
@@ -577,6 +719,34 @@
         el.fund.innerHTML = status + (r.fund.length
             ? `<ul class="fundliste">${r.fund.map((f) => `<li class="fund--${f.niveau}"><span class="fund-type">${ikon[f.niveau]}</span><span>${esc(f.tekst)}</span></li>`).join('')}</ul>` : '');
         return r;
+    }
+
+    // ── Afbud ───────────────────────────────────────────────────────────────
+    function tegnAfbud() {
+        if (!afbud) { el.afbud.hidden = true; el.afbud.innerHTML = ''; return; }
+        const aendret = afbud.efter ? afbud.efter.map((l, i) => ({ plads: l.plads, foer: afbud.foer[i] ? afbud.foer[i].navne : '', efter: l.navne })).filter((x) => x.foer !== x.efter) : [];
+        el.afbud.hidden = false;
+        el.afbud.innerHTML = `<div class="afbud-boks">
+            <p><strong>${esc(afbud.navn)} er taget ud af opstillingen.</strong>
+                ${afbud.efter ? (aendret.length ? 'Holdet er sat om:' : 'Auto gav samme opstilling på de øvrige pladser.') : (afbud.grund ? esc(afbud.grund) : 'Pladserne står tomme, til du sætter en anden på.')}</p>
+            ${aendret.length ? `<ul class="afbud-liste">${aendret.map((x) => `<li><span>${esc(x.plads)}</span>${esc(x.foer)} → <strong>${esc(x.efter)}</strong></li>`).join('')}</ul>` : ''}
+            <div class="eksport">
+                ${afbud.efter ? '' : '<button type="button" class="knap" id="afbudAuto">Sæt holdet om med Auto</button>'}
+                <button type="button" class="knap knap--sekundaer" id="afbudLuk">Luk</button>
+            </div></div>`;
+        const a = $('afbudAuto');
+        if (a) a.addEventListener('click', saetOm);
+        $('afbudLuk').addEventListener('click', () => { afbud = null; tegnAfbud(); });
+    }
+
+    function saetOm() {
+        const res = R.auto(kontekst(), { tilraadighed: trup.filter((s) => s.kan).map((s) => s.id), antal: Number(el.antal.value) });
+        if (!res.forslag.length) { afbud.grund = res.grund || 'Auto kunne ikke finde en lovlig opstilling med dem, der er tilbage.'; return tegnAfbud(); }
+        forslag = res.forslag;
+        ops = JSON.parse(JSON.stringify(forslag[0].ops));
+        afbud.efter = linjer(ops);
+        afbud.grund = null;
+        tegnAlt();
     }
 
     // ── Auto ────────────────────────────────────────────────────────────────
@@ -613,9 +783,10 @@
         }, 30);
     }
 
-    function linjer(o) {
+    function linjer(o, medReserve) {
         const S = Object.fromEntries(trup.map((s) => [s.id, s]));
-        const n = (id) => (id && S[id] ? S[id].navn : 'Ikke fremmødt');
+        const mrk = (s) => (!medReserve || !s.reserve ? '' : (s.reserve !== 'ja' && S[s.reserve] ? ` (reserve for ${S[s.reserve].navn})` : ' (reserve)'));
+        const n = (id) => (id && S[id] ? S[id].navn + mrk(S[id]) : 'Ikke fremmødt');
         return R.pladsListe(format).map((p, i) => {
             const ids = R.hentPlads(o, format, i);
             return { plads: p.navn, navne: ids.some(Boolean) ? ids.map(n).join(' / ') : 'Ikke fremmødt' };
@@ -825,7 +996,7 @@
             const manuel = {};
             // Køn, der kun kendes fra sidste sæson, skal med i linket
             if (k.koen && !(kendt && kendt.koen)) manuel.koen = k.koen;
-            trup.push({ id, navn: k.navn, kampe: 0, sidst: '', koen: kendt ? kendt.koen : null, kan: true, profil: k.profil, manuel, status: k.profil ? 'klar' : 'henter' });
+            trup.push({ id, navn: k.navn, kampe: 0, sidst: '', koen: kendt ? kendt.koen : null, kan: true, profil: k.profil, manuel, status: k.profil ? 'klar' : 'henter', reserve: '' });
         }
         kandidatListe = kandidatListe.filter((s) => !valgte.includes(s.id));
         valgte.forEach((id) => kandidatMap.delete(id));
@@ -978,17 +1149,21 @@
         return { bedst, alle };
     }
 
-    function kontekstFor(r, fmt, liste) {
+    function kontekstFor(r, fmt, liste, h) {
         const spillere = {};
         for (const s of liste) {
             const p = s.profil || {};
             const t = (v) => (typeof v === 'number' ? v : null);
             spillere[s.id] = {
                 id: s.id, navn: s.navn, niveau: t(p.niveauStart), single: t(p.single), double: t(p.double), mix: t(p.mix),
-                alder: p.alder || null, bogstav: p.bogstav || null, koen: s.koen || null, kampe: s.kampe || 0
+                alder: p.alder || null, bogstav: p.bogstav || null, koen: s.koen || null, kampe: s.kampe || 0,
+                reserve: !!s.reserve, reserveFor: s.reserve && s.reserve !== 'ja' ? s.reserve : null
             };
         }
-        return { format: fmt, alder: r.alder, bogstav: r.bogstav, pigehold: r.pigehold, holdMax: r.holdMax, bedsteMax: r.bedsteMax, drengMax: r.drengMax, pigeMax: r.pigeMax, spillere };
+        return {
+            format: fmt, alder: r.alder, bogstav: r.bogstav, pigehold: r.pigehold, holdMax: r.holdMax, bedsteMax: r.bedsteMax, drengMax: r.drengMax, pigeMax: r.pigeMax, spillere,
+            faellesMax: h && h.faellesskab ? r.faellesMax : null
+        };
     }
 
     /** Forslag til ét hold på én dag ud fra holdets sædvanlige spillere. */
@@ -998,7 +1173,7 @@
         const model = harModel ? gaetModel(h) : 1;
         const fmt = R.formatFor(r.type, model, r.alder);
         const ud = { h, r, fmt, model, ukendtKoen: [], forslag: null, tjek: null, grund: null, over: [], udenPoint: spillere.filter((s) => !s.profil).map((s) => s.navn) };
-        if (spillere.length < 2) { ud.grund = spillere.length ? 'Kun én spiller har spillet på holdet — sæt holdet i opstillingsbyggeren.' : 'Ingen har spillet på holdet endnu — sæt holdet i opstillingsbyggeren.'; ud.over = spillere; return ud; }
+        if (spillere.length < 2) { ud.grund = spillere.length ? 'Kun én spiller hører til holdet — flyt flere hertil under "Trupper" øverst.' : 'Ingen har spillet på holdet endnu — flyt spillere hertil under "Trupper" øverst.'; ud.over = spillere; return ud; }
 
         // Hold antallet nede på det, Auto og holdtypen kan rumme
         const efter = (a, b) => (prioritet === 'ligelig' ? a.kampe - b.kampe : 0) || ((b.profil && b.profil.niveauStart) || 0) - ((a.profil && a.profil.niveauStart) || 0);
@@ -1013,7 +1188,7 @@
             med = med.filter((s) => !(s.koen === 'M' || s.koen === 'K') || ++taget[s.koen] <= maks[s.koen]);
         } else med = med.slice(0, 12);
 
-        const ctx = kontekstFor(r, fmt, med);
+        const ctx = kontekstFor(r, fmt, med, h);
         const res = R.auto(ctx, { tilraadighed: med.map((s) => s.id), antal: R.GRUNDTAL[fmt] });
         if (!res.forslag.length) { ud.grund = res.grund || 'Der kunne ikke findes en lovlig opstilling.'; ud.over = spillere; return ud; }
         ud.forslag = res.forslag.find((f) => f.typer.includes(prioritet)) || res.forslag[0];
@@ -1036,11 +1211,98 @@
         q.set('klub', klub.id); q.set('navn', klub.navn); q.set('hold', x.h.noegle);
         if (x.fmt === '4spillere' || x.fmt === '4spillere8') q.set('m', x.fmt === '4spillere' ? '2' : '4');
         q.set('kamp', x.kampe[0].nr);
+        // En gemt opstilling ligger på enheden: byggeren finder den selv frem
+        if (x.gemt) return `?${q.toString()}`;
+        const har = new Set(x.h.spillere.map((s) => s.id));
+        const ekstra = (x.fastIds || []).filter((id) => !har.has(id));
+        if (ekstra.length) q.set('t', ekstra.join('.'));
+        const fra = x.h.spillere.filter((s) => !(x.fastIds || []).includes(s.id)).map((s) => s.id);
+        if (fra.length) q.set('fra', fra.join('.'));
         if (x.forslag) opsTilQuery(q, x.forslag.ops);
         return `?${q.toString()}`;
     }
 
-    function visOverblik() {
+    const gemTildelt = () => lager.skriv((d) => { d.tildelt = d.tildelt || {}; d.tildelt[klubNoegle()] = Object.fromEntries(tildelt); });
+
+    /** Et gemt hold til en kamp → samme form som et Auto-forslag, tjekket mod reglerne. */
+    function fraGemt(h, g, fastListe, info, taeller) {
+        const r = holdRaekke(h);
+        const ids = R.brugte(g.ops);
+        const kendt = new Map(fastListe.map((s) => [s.id, s]));
+        const liste = ids.map((id) => {
+            const k = kendt.get(id) || info.get(id) || {};
+            return {
+                id, navn: (g.navne || {})[id] || k.navn || `Spiller ${id}`, koen: (g.koen || {})[id] || k.koen || null,
+                kampe: taeller.get(id) || 0, profil: profilCache.get(id) || null, reserve: (g.reserver || {})[id] || ''
+            };
+        });
+        return {
+            h, r, fmt: g.fmt, gemt: g, ukendtKoen: [], grund: null,
+            forslag: { ops: g.ops, spillere: ids },
+            tjek: R.tjek(g.ops, kontekstFor(r, g.fmt, liste, h)),
+            over: fastListe.filter((s) => !ids.includes(s.id)),
+            udenPoint: liste.filter((s) => !s.profil).map((s) => s.navn),
+            navne: new Map(liste.map((s) => [s.id, s.navn]))
+        };
+    }
+
+    /** Samme spiller på to hold i samme runde: kun lovligt som reserve (§ 17). */
+    function tjekPaaTvaers(resultat) {
+        const brug = new Map();
+        for (const d of resultat) for (const x of d.hold) {
+            x.tvaers = [];
+            if (!x.forslag) continue;
+            for (const id of x.forslag.spillere) {
+                const n = `${mandag(d.dag)}|${id}`;
+                if (!brug.has(n)) brug.set(n, []);
+                brug.get(n).push({ x, d, id });
+            }
+        }
+        const kl = (x) => x.kampe.map((k) => (/\d{1,2}:\d{2}$/.exec(k.tid) || [''])[0]).join(' og ');
+        for (const liste of brug.values()) {
+            if (new Set(liste.map((e) => e.x.h.noegle)).size < 2) continue;
+            for (const e of liste) {
+                const andre = liste.filter((o) => o.x.h.noegle !== e.x.h.noegle);
+                const sammeDag = andre.filter((o) => o.d.dag === e.d.dag);
+                const erReserve = !!(e.x.gemt && (e.x.gemt.reserver || {})[e.id]);
+                const hvor = [...new Set(andre.map((o) => `${o.x.h.aargang} ${o.x.h.hold}`))].join(' og ');
+                e.x.tvaers.push({
+                    niveau: erReserve && !sammeDag.length ? 'info' : 'advarsel',
+                    tekst: `${e.x.navne.get(e.id) || e.id} er også sat på ${hvor} i samme runde`
+                        + (sammeDag.length ? ` — samme dag: kl. ${kl(e.x)} her og kl. ${sammeDag.map((o) => kl(o.x)).join(', ')} dér. Tjek, at tiderne kan nås` : '')
+                        + (erReserve ? ' og står som reserve her.' : '. Det er kun lovligt, hvis spilleren står som reserve på det ene hold (§ 17).')
+                });
+            }
+        }
+    }
+
+    function tegnTrupper(holdMed, fast, holdFor) {
+        const unge = data.spillere.filter((sp) => sp.aargange.some((a) => /^U\d/.test(a)));
+        el.trupper.hidden = false;
+        el.trupper.innerHTML = `<summary>Trupper — hvem hører til hvilket hold${tildelt.size ? ` · ${tildelt.size} flyttet` : ''}</summary>
+            <p class="panel-sub">Hver spiller regnes med på ét hold: det, vedkommende har spillet flest holdkampe for. Flyt en spiller, hvis det ikke passer — fx til et hold, hvor ingen har spillet endnu. Det, du flytter, huskes i linket og på denne enhed. Spillere, der aldrig har spillet holdkamp for klubben, tilføjes under "Åbn og ret".</p>
+            ${holdMed.map((h) => `<div class="trup-raekke">
+                <h4>${esc(h.aargang)} ${esc(h.hold)}</h4>
+                <div class="chips">${fast(h).map((x) => `<span class="chip${tildelt.has(x.id) ? ' chip--flyttet' : ''}">${esc(x.navn)}<button type="button" data-ud="${esc(x.id)}" aria-label="Tag ${esc(x.navn)} af ${esc(h.hold)}">✕</button></span>`).join('') || '<span class="ingen">Ingen spillere</span>'}</div>
+                <select data-til="${esc(h.noegle)}" aria-label="Flyt en spiller til ${esc(h.hold)}">
+                    <option value="">Flyt spiller hertil …</option>
+                    ${unge.filter((x) => holdFor(x.id) !== h.noegle).map((x) => `<option value="${esc(x.id)}">${esc(x.navn)} (${esc(holdFor(x.id) || 'intet hold')})</option>`).join('')}
+                </select></div>`).join('')}
+            ${tildelt.size ? '<button type="button" class="knap knap--sekundaer" id="trupNulstil">Nulstil det, jeg har flyttet</button>' : ''}`;
+    }
+
+    function visOverblik(f) {
+        tildelt.clear();
+        if (f && (f.tildelt || (f.uden && f.uden.length))) {
+            for (const del of String(f.tildelt || '').split('~').filter(Boolean)) {
+                const i = del.lastIndexOf(':');
+                if (i < 1) continue;
+                for (const id of del.slice(i + 1).split('.')) if (/^\d{1,9}$/.test(id)) tildelt.set(id, del.slice(0, i));
+            }
+            for (const id of f.uden || []) if (/^\d{1,9}$/.test(id)) tildelt.set(id, '');
+        } else {
+            for (const [id, n] of Object.entries((lager.laes().tildelt || {})[klubNoegle()] || {})) tildelt.set(id, n);
+        }
         overblikAktiv = true;
         hold = null; ops = null; trup = []; clearTimeout(pointTimer);
         vis(el.holdValg, false); vis(el.holdVisning, false); vis(el.overblik, true);
@@ -1059,6 +1321,7 @@
 
         const kampe = kommendeKampe();
         if (!kampe.length) {
+            el.trupper.hidden = true;
             el.overblikMeta.textContent = `Sæson ${saeson}/${Number(saeson) + 1}`;
             return status('Klubbens ungdomshold har ingen kommende holdkampe på badmintonplayer.dk i perioden.'
                 + (opdateres ? ' Bemærk: ' + OPDATERES + '.' : ''));
@@ -1068,8 +1331,25 @@
         el.overblikMeta.textContent = `${kampe.length} ${kampe.length === 1 ? 'holdkamp' : 'holdkampe'} · ${holdMed.length} hold · ${dage.length} ${dage.length === 1 ? 'spilledag' : 'spilledage'}`;
 
         const { bedst, alle } = saedvanligeHold();
-        const fast = (h) => h.spillere.filter((s) => bedst.get(s.id).noegle === h.noegle);
-        const ids = [...new Set(holdMed.flatMap((h) => fast(h).map((s) => s.id)))];
+        const info = new Map(data.spillere.map((sp) => [sp.id, sp]));
+        const kendteHold = new Set(data.hold.map((h) => h.noegle));
+        for (const [id, n] of [...tildelt]) if (n && !kendteHold.has(n)) tildelt.delete(id);
+        const holdFor = (id) => (tildelt.has(id) ? tildelt.get(id) : ((bedst.get(id) || {}).noegle || ''));
+        // Holdets spillere: dem, der hører til her — plus dem, klublederen har flyttet hertil
+        const fast = (h) => {
+            const har = new Set(h.spillere.map((x) => x.id));
+            return h.spillere.filter((x) => holdFor(x.id) === h.noegle).concat(
+                [...tildelt].filter(([id, n]) => n === h.noegle && !har.has(id)).map(([id]) => {
+                    const k = info.get(id);
+                    return { id, navn: k ? k.navn : `Spiller ${id}`, koen: k ? k.koen : null, kampe: 0, sidst: '' };
+                }));
+        };
+        tegnTrupper(holdMed, fast, holdFor);
+        // Opstillinger, holdlederne har sat i byggeren på denne enhed, går forud for Auto
+        const gemte = lager.laes().hold || {};
+        const gemtFor = (h, liste) => liste.map((k) => ((gemte[`${klubNoegle()}|${h.noegle}`] || {}).kampe || {})[k.nr]).find(Boolean) || null;
+        const ids = [...new Set(holdMed.flatMap((h) => fast(h).map((x) => x.id))
+            .concat(kampe.flatMap((x) => { const g = gemtFor(x.h, [x.k]); return g ? R.brugte(g.ops) : []; })))];
 
         const hentet = await hentProfiler(ids, (n, total) => { if (n < total) status(`Henter point fra badmintonplayer.dk — ${n} af ${total} spillere …`); }, aktuel);
         if (!aktuel()) return;
@@ -1085,20 +1365,30 @@
             const idag = kampe.filter((x) => x.dag === dag);
             const holdIdag = [...new Map(idag.map((x) => [x.h.noegle, x.h])).values()];
             const dagRes = { dag, tid: idag[0].k.tid.replace(/\s+\d{1,2}:\d{2}$/, ''), hold: [] };
+            // De, der står på en gemt opstilling denne dag, er optaget og sættes ikke også på deres eget hold
+            const kampeFor = (h) => idag.filter((y) => y.h.noegle === h.noegle).map((y) => y.k);
+            const optaget = new Map();
+            for (const h of holdIdag) { const g = gemtFor(h, kampeFor(h)); if (g) for (const id of R.brugte(g.ops)) optaget.set(id, h.noegle); }
             for (const h of holdIdag) {
                 status(`Sætter hold ${++lavet} af ${iAlt} …`);
                 await pause(0);
                 if (!aktuel()) return;
-                const spillere = fast(h).map((s) => ({ id: s.id, navn: s.navn, koen: s.koen, kampe: taeller.get(s.id) || 0, profil: profilCache.get(s.id) || null }));
-                const x = saetHold(h, spillere, prioritet);
-                x.kampe = idag.filter((y) => y.h.noegle === h.noegle).map((y) => y.k);
-                x.navne = new Map(spillere.map((s) => [s.id, s.navn]));
+                const alleFast = fast(h);
+                const spillere = alleFast.filter((s) => !optaget.has(s.id) || optaget.get(s.id) === h.noegle)
+                    .map((s) => ({ id: s.id, navn: s.navn, koen: s.koen, kampe: taeller.get(s.id) || 0, profil: profilCache.get(s.id) || null }));
+                const g = gemtFor(h, kampeFor(h));
+                const x = g ? fraGemt(h, g, spillere, info, taeller) : saetHold(h, spillere, prioritet);
+                x.kampe = kampeFor(h);
+                x.fastIds = alleFast.map((s) => s.id);
+                x.optaget = alleFast.filter((s) => optaget.has(s.id) && optaget.get(s.id) !== h.noegle).map((s) => `${s.navn} (${optaget.get(s.id)})`);
+                if (!x.navne) x.navne = new Map(spillere.map((s) => [s.id, s.navn]));
                 if (x.forslag) for (const id of x.forslag.spillere) taeller.set(id, (taeller.get(id) || 0) + x.kampe.length);
                 dagRes.hold.push(x);
             }
             resultat.push(dagRes);
         }
         if (!aktuel()) return;
+        tjekPaaTvaers(resultat);
         overblikData = resultat;
 
         const flere = [...alle.entries()].filter(([, l]) => l.length > 1)
@@ -1124,7 +1414,10 @@
                         <h3>${esc(x.h.aargang)} ${esc(x.h.hold)} <small>${esc([x.r.bogstav, x.r.typeNavn].filter(Boolean).join(' · '))}</small></h3>
                         <ul class="ob-kampe">${x.kampe.map((k) => `<li><span>${esc((/\d{1,2}:\d{2}$/.exec(k.tid) || [''])[0])}</span> ${esc(k.hjemme)} – ${esc(k.ude)} <span>· ${k.hjemme === x.h.hold ? 'hjemme' : 'ude'}${k.sted ? ' · ' + esc(k.sted) : ''}</span></li>`).join('')}</ul>
                         ${x.forslag ? `<ol class="forslag-liste">${linjerFor(x.fmt, x.forslag.ops, x.navne).map((l) => `<li><span>${esc(l.plads)}</span>${esc(l.navne)}</li>`).join('')}</ol>` : ''}
+                        ${x.gemt ? `<p class="ob-linje ob-linje--gemt">Din gemte opstilling fra denne enhed · <button type="button" class="tekstknap" data-glem="${esc(x.h.noegle)}" data-kampe="${esc(x.kampe.map((k) => k.nr).join(','))}">Brug Auto i stedet</button></p>` : ''}
                         ${statusLinje}
+                        ${(x.tvaers || []).map((t) => `<p class="ob-linje ob-linje--${t.niveau === 'info' ? 'ok' : 'advarsel'}">${esc(t.tekst)}</p>`).join('')}
+                        ${x.optaget && x.optaget.length ? `<p class="ob-linje">Spiller på et andet hold denne dag: ${esc(x.optaget.join(', '))}</p>` : ''}
                         ${x.forslag && x.over.length ? `<p class="ob-linje">Sidder over: ${esc(x.over.map((s) => s.navn).join(', '))}</p>` : ''}
                         ${x.ukendtKoen.length ? `<p class="ob-linje ob-linje--advarsel">Køn er ukendt for ${esc(x.ukendtKoen.join(', '))} — ikke sat på. Vælg Pige eller Dreng under "Åbn og ret".</p>` : ''}
                         ${x.udenPoint.length ? `<p class="ob-linje ob-linje--advarsel">Point mangler for ${esc(x.udenPoint.join(', '))} — regnet som 0.</p>` : ''}
@@ -1163,13 +1456,79 @@
         const k = valgtKamp();
         const hoved = k ? `${esc(k.hjemme)} – ${esc(k.ude)} · ${esc(k.tid)} · kamp ${esc(k.nr)}` : esc(hold.hold);
         el.seddel.innerHTML = `<p class="seddel-hoved">${hoved}</p>
-            <ol class="seddel-liste">${linjer(ops).map((l) => `<li><span>${esc(l.plads)}</span>${esc(l.navne)}</li>`).join('')}</ol>`;
+            <ol class="seddel-liste">${linjer(ops, true).map((l) => `<li><span>${esc(l.plads)}</span>${esc(l.navne)}</li>`).join('')}</ol>`;
     }
 
     function seddelTekst() {
         const k = valgtKamp();
         const top = k ? `${k.hjemme} – ${k.ude}, ${k.tid} (kamp ${k.nr})` : hold.hold;
-        return [`Opstilling ${hold.hold}`, top, '', ...linjer(ops).map((l) => `${l.plads}: ${l.navne}`)].join('\n');
+        return [`Opstilling ${hold.hold}`, top, '', ...linjer(ops, true).map((l) => `${l.plads}: ${l.navne}`)].join('\n');
+    }
+
+    // ── Besked til holdet ───────────────────────────────────────────────────
+    const UGEDAG = { ma: 'mandag', ti: 'tirsdag', on: 'onsdag', to: 'torsdag', fr: 'fredag', 'lø': 'lørdag', 'sø': 'søndag' };
+
+    /** Tekst til spillere og forældre: hvornår, hvor, hvem og hvilke kampe — uden point. */
+    function holdTekst() {
+        const k = valgtKamp();
+        const S = Object.fromEntries(trup.map((s) => [s.id, s]));
+        const med = R.brugte(ops).map((id) => S[id]).filter(Boolean);
+        const ud = [];
+        if (k) {
+            const m = /^(\S+)\s+(\d{2}-\d{2}-\d{4})/.exec(k.tid) || [];
+            ud.push(`${hold.aargang} ${hold.hold} — ${UGEDAG[m[1]] || m[1] || ''} ${m[2] || k.tid}`.replace(/\s+/g, ' ').trim());
+            for (const x of hold.kampe.filter((y) => y.iso.slice(0, 10) === k.iso.slice(0, 10))) {
+                const kl = (/\d{1,2}:\d{2}$/.exec(x.tid) || [''])[0];
+                const hjemme = x.hjemme === hold.hold;
+                ud.push(`Kl. ${kl} mod ${hjemme ? x.ude : x.hjemme} (${hjemme ? 'hjemme' : 'ude'})${x.sted ? ` — ${x.sted}` : ''}`);
+            }
+        } else ud.push(`${hold.aargang} ${hold.hold}`);
+        ud.push('', `Holdet: ${med.map((s) => s.navn).join(', ') || 'ikke sat endnu'}`);
+        const over = trup.filter((s) => s.kan && !med.includes(s));
+        if (over.length) ud.push(`Sidder over: ${over.map((s) => s.navn).join(', ')}`);
+        if (med.length) ud.push('', 'Opstilling', ...linjer(ops).map((l) => `${l.plads}: ${l.navne}`));
+        return ud.join('\n');
+    }
+
+    async function delMedHoldet() {
+        const tekst = holdTekst();
+        if (navigator.share) {
+            try { await navigator.share({ title: `${hold.aargang} ${hold.hold}`, text: tekst }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+        }
+        kopier(tekst, el.delHold);
+    }
+
+    // ── Modstanderen ────────────────────────────────────────────────────────
+    async function hentModstander() {
+        const gen = ++modGen;
+        const k = hold ? valgtKamp() : null;
+        if (!k) { vis(el.modstanderPanel, false); return; }
+        const navn = k.hjemme === hold.hold ? k.ude : k.hjemme;
+        vis(el.modstanderPanel, true);
+        el.modstanderSub.textContent = `${navn} — ud fra holdets egne holdsedler i sæsonen.`;
+        el.modstander.innerHTML = '<p class="ingen">Henter …</p>';
+        let svar;
+        try { svar = await api(`/api/opstilling/modstander?${new URLSearchParams({ season: saeson, hold: navn, raekke: k.raekke })}`); } catch { svar = null; }
+        if (gen !== modGen) return;
+        const j = svar && svar.status === 200 ? svar.json : null;
+        if (!j || !j.fundet) {
+            const klubNavn = navn.replace(/\s*\d+\s*$/, '');
+            const link = navn.includes('/') ? '' : ` <a href="?soeg=${encodeURIComponent(klubNavn)}" target="_blank" rel="noopener">Slå ${esc(klubNavn)} op</a> — det tager et par minutter første gang, og bagefter vises holdet her.`;
+            el.modstander.innerHTML = `<p class="ingen">${esc(navn)} er ikke slået op her endnu, så deres holdsedler er ikke hentet.${link}</p>`;
+            return;
+        }
+        if (!j.holdkampe) { el.modstander.innerHTML = `<p class="ingen">${esc(navn)} har ikke spillet nogen holdkampe med holdseddel endnu.</p>`; return; }
+        const orden = (a, b) => a.localeCompare(b, 'da', { numeric: true });
+        el.modstander.innerHTML = `<div class="tabel-hylster"><table class="tabel">
+            <thead><tr><th>Spiller</th><th class="tal">Holdkampe</th><th>Har stået</th><th>Sidst</th></tr></thead>
+            <tbody>${j.spillere.map((s) => `<tr><td class="navn"><a class="spiller-link" href="${esc(profilUrl(s.id))}" target="_blank" rel="noopener">${esc(s.navn)}<span class="ud" aria-hidden="true">↗</span></a></td>
+                <td class="tal">${s.kampe} af ${j.holdkampe}</td>
+                <td>${Object.keys(s.pladser).sort(orden).map((kode) => `${esc(kode)}${s.pladser[kode] > 1 ? ` ×${s.pladser[kode]}` : ''}`).join(', ')}</td>
+                <td>${dato(s.sidst)}</td></tr>`).join('')}</tbody></table></div>
+            <details class="ob-flere"><summary>Holdets seneste ${j.seneste.length === 1 ? 'holdkamp' : `${j.seneste.length} holdkampe`}</summary>
+            ${j.seneste.map((x) => `<p class="mod-kamp"><strong>${esc(x.tid)}</strong> · ${esc(x.hjemme)} – ${esc(x.ude)} ${esc(x.resultat)}</p>
+                <ol class="forslag-liste">${[...new Set(x.pladser.map((p) => p.kode))].map((kode) => `<li><span>${esc(kode)}</span>${esc(x.pladser.filter((p) => p.kode === kode).map((p) => p.navn).join(' / '))}</li>`).join('')}</ol>`).join('')}
+            </details>`;
     }
 
     async function kopier(tekst, knap) {
@@ -1188,6 +1547,7 @@
         tegnPointStatus();
         tegnAntal();
         tegnPladser();
+        tegnAfbud();
         tegnFordeling();
         tegnFund();
         tegnForslag();
@@ -1224,7 +1584,18 @@
         el.autoNote.textContent = '';
         tegnAlt();
     });
-    el.kamp.addEventListener('change', () => { tegnSeddel(); skrivUrl(); });
+    el.kamp.addEventListener('change', () => { tegnAlt(); hentModstander(); });
+    el.delHold.addEventListener('click', delMedHoldet);
+    // Alt, holdlederen selv ændrer i holdvisningen, gør holdet "berørt" — først da gemmes det på enheden
+    const roer = (e) => { if (!e.target.closest('#tilbage, #kopierTekst, #kopierLink, #udskriv, #delHold, a')) beroert = true; };
+    el.holdVisning.addEventListener('change', roer, true);
+    el.holdVisning.addEventListener('click', (e) => { if (e.target.closest('button')) roer(e); }, true);
+    el.glem.addEventListener('click', (e) => {
+        e.preventDefault();
+        lager.ryd(); tildelt.clear(); beroert = false;
+        el.glem.textContent = 'Glemt på denne enhed';
+        vis(el.husket, false);
+    });
     el.antal.addEventListener('change', () => { forslag = []; tegnForslag(); });
     el.autoKnap.addEventListener('click', koerAuto);
     el.rydKnap.addEventListener('click', () => { ops = R.tomOpstilling(format); tegnAlt(); });
@@ -1237,7 +1608,30 @@
         indsatHtml = (indsatHtml + (h || '')).slice(-400000);
     });
     el.indsaet.addEventListener('input', () => { if (!el.indsaet.value.trim()) indsatHtml = ''; });
-    el.overblikKnap.addEventListener('click', visOverblik);
+    el.overblikKnap.addEventListener('click', () => visOverblik());
+    el.trupper.addEventListener('change', (e) => {
+        const t = e.target.closest('select[data-til]');
+        if (!t || !t.value) return;
+        const vant = saedvanligt().get(t.value);
+        if (vant && vant.noegle === t.dataset.til) tildelt.delete(t.value); else tildelt.set(t.value, t.dataset.til);
+        gemTildelt(); beregnOverblik();
+    });
+    el.trupper.addEventListener('click', (e) => {
+        const ud = e.target.closest('[data-ud]');
+        if (ud) tildelt.set(ud.dataset.ud, '');
+        else if (e.target.closest('#trupNulstil')) tildelt.clear();
+        else return;
+        gemTildelt(); beregnOverblik();
+    });
+    el.overblikIndhold.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-glem]');
+        if (!b) return;
+        lager.skriv((d) => {
+            const h = (d.hold || {})[`${klubNoegle()}|${b.dataset.glem}`];
+            if (h && h.kampe) for (const nr of b.dataset.kampe.split(',')) delete h.kampe[nr];
+        });
+        beregnOverblik();
+    });
     el.overblikTilbage.addEventListener('click', () => { skrivUrlEfter(() => visHoldliste()); window.scrollTo({ top: 0 }); });
     el.periode.addEventListener('change', beregnOverblik);
     el.prioritet.addEventListener('change', beregnOverblik);
@@ -1263,6 +1657,17 @@
             klub = { id: u.klubId, navn: u.klubNavn };
             el.klub.value = u.klubNavn;
             hentKlub();
+        } else if (u.soeg) {
+            el.klub.value = u.soeg.slice(0, 60);
+            soeg();
+        } else {
+            // Sidste klub på denne enhed: ét tryk i stedet for at søge igen
+            const sidst = lager.laes().klub;
+            if (sidst && /^\d+$/.test(String(sidst.id)) && sidst.navn) {
+                el.husket.innerHTML = `<button type="button" class="tekstknap">Fortsæt med ${esc(sidst.navn)} →</button>`;
+                el.husket.querySelector('button').addEventListener('click', () => vaelgKlub(sidst));
+                vis(el.husket, true);
+            }
         }
     })();
 })();

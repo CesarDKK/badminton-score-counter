@@ -48,6 +48,30 @@ function holdMatcher(klubNavn) {
  * Returnerer rådata som aggregate.js kan regne på.
  */
 /**
+ * Klubben står i en række, men intet hold dér bærer klubbens navn: så spiller
+ * den i et holdfællesskab, som hedder noget med skråstreg ("GSB/LBK 1",
+ * "Team Slagelse/Skælskør 1"). Vi tager kun holdet, når der er præcis ét at
+ * vælge — først blandt dem med samme holdnummer som klubbens hold i oversigten,
+ * så blandt dem, hvor en af delene begynder med klubbens forbogstav.
+ * Er det stadig tvetydigt, tages intet hold: hellere mangle end gætte forkert.
+ */
+function findFaellesskab(puljeHold, klubHold, klubNavn) {
+    const nr = (navn) => (/(\d+)\s*$/.exec(String(navn || '').trim()) || [])[1] || '';
+    let kand = puljeHold.filter((t) => t.navn.includes('/'));
+    if (kand.length > 1) {
+        const samme = kand.filter((t) => nr(t.navn) === nr(klubHold));
+        if (samme.length) kand = samme;
+    }
+    if (kand.length > 1) {
+        const bogstav = klubNavn.trim().charAt(0).toLowerCase();
+        const passer = kand.filter((t) => t.navn.replace(/\s*\d+\s*$/, '').split('/')
+            .some((del) => del.trim().replace(/^team\s+/i, '').charAt(0).toLowerCase() === bogstav));
+        if (passer.length) kand = passer;
+    }
+    return kand.length === 1 ? kand[0] : null;
+}
+
+/**
  * `forrige` er rådata fra sidste hentning af samme klub og sæson (eller null).
  * En kamp, der er spillet for mere end GENBRUG_DAGE dage siden, og som står med
  * samme resultat i kampprogrammet som sidst, ændrer sig ikke: dens holdseddel
@@ -59,7 +83,11 @@ const GENBRUG_DAGE = Number(process.env.BP_GENBRUG_DAGE) || 7;
 const kunCifre = (r) => String(r || '').replace(/\s+/g, '');
 
 async function harvestClub({ clubId, clubName, season, onProgress = () => {}, forrige = null }) {
-    const erKlub = holdMatcher(clubName);
+    // Et holdfællesskab bærer ikke klubbens navn ("GSB/LBK 1"). Når det er fundet
+    // i en af klubbens rækker, regnes det som klubbens hold resten af vejen.
+    const egetNavn = holdMatcher(clubName);
+    const faelles = new Set();
+    const erKlub = (navn) => egetNavn(navn) || faelles.has(String(navn || '').trim());
     // Kun data for samme klubnavn genbruges — navnet afgør, hvilke hold der er klubbens
     const gamle = new Map();
     const gamleDelt = new Map();
@@ -94,7 +122,12 @@ async function harvestClub({ clubId, clubName, season, onProgress = () => {}, fo
         // Stillingstabellen står på samme side — den tager vi med, nu hvor vi
         // alligevel har hentet den.
         const stilling = P.parsePoolStandings(html);
-        for (const t of P.parsePoolTeams(html, erKlub)) {
+        let fundet = P.parsePoolTeams(html, erKlub);
+        if (!fundet.length) {
+            const f = findFaellesskab(P.parsePoolTeams(html, () => true), r.hold, clubName);
+            if (f) { faelles.add(f.navn.trim()); fundet = [{ ...f, faellesskab: true }]; }
+        }
+        for (const t of fundet) {
             if (setteHold.has(t.teamID)) continue;
             setteHold.add(t.teamID);
             const egen = stilling.find((s) => s.hold === t.navn) || null;
@@ -108,6 +141,7 @@ async function harvestClub({ clubId, clubName, season, onProgress = () => {}, fo
                 leagueGroupID: r.leagueGroupID,
                 ageGroupID: r.ageGroupID,
                 regionID: r.regionID,
+                ...(t.faellesskab || faelles.has(t.navn.trim()) ? { faellesskab: true } : {}),
                 placering: egen ? { ...egen, antalHold: stilling.length } : null
             });
         }
@@ -207,6 +241,8 @@ async function harvestClub({ clubId, clubName, season, onProgress = () => {}, fo
                 }
             }
         } catch (e) {
+            // Afvisning: stop med det samme i stedet for at prøve næste kamp
+            if (e && e.afvist) throw e;
             // En enkelt kamp der fejler må ikke vælte hele indsamlingen.
             fejlede++;
             kampe.push({ kampnr: nr, fejl: String(e.message || e), hold: t.navn, raekke: t.raekke, aargang: t.aargang });
@@ -229,4 +265,4 @@ function estimerKald(antalRaekker) {
     return 1 + antalRaekker * 2 + antalRaekker * 6;
 }
 
-module.exports = { harvestClub, AARGANG, AARGANG_ORDEN, holdMatcher, estimerKald };
+module.exports = { harvestClub, AARGANG, AARGANG_ORDEN, holdMatcher, findFaellesskab, estimerKald };
