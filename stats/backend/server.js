@@ -431,8 +431,22 @@ app.post('/api/opstilling/point', (req, res) => {
 
 app.use((req, res) => res.status(404).json({ fejl: 'Ukendt endpoint.' }));
 
-if (require.main === module) app.listen(PORT, () => {
-    console.log(`Statistik-backend lytter på ${PORT} (cache: ${cache.DIR}, TTL ${cache.TTL_TIMER}t)`);
-});
+if (require.main === module) {
+    const server = app.listen(PORT, () => {
+        console.log(`Statistik-backend lytter på ${PORT} (cache: ${cache.DIR}, TTL ${cache.TTL_TIMER}t)`);
+    });
+    // Nedlukning ved deploy. Node er proces 1 i containeren, og proces 1 dør
+    // ikke af SIGTERM af sig selv — uden dette venter Docker 10 s og slår så
+    // processen ihjel, hver gang containeren skiftes ud. Cachen skrives kun
+    // som hele filer, så der er intet at gemme først.
+    const luk = (signal) => {
+        console.log(`${signal} modtaget — lukker ned`);
+        server.close(() => process.exit(0));
+        if (server.closeAllConnections) server.closeAllConnections();
+        setTimeout(() => process.exit(0), 3000).unref();
+    };
+    process.on('SIGTERM', () => luk('SIGTERM'));
+    process.on('SIGINT', () => luk('SIGINT'));
+}
 
 module.exports = { app };
