@@ -202,6 +202,43 @@ sidst, og dem der ikke er med i den aktuelle opstilling. Data kommer fra
   bruger de aktuelle point og skriver det som en note.
 - Links til de blandede formater bruger `o=` (pladserne) i stedet for `s=`/`d=`.
 
+## Klubbens spillere til holdet (sæsonstart)
+
+Når ingen har spillet på holdet endnu, er truppen tom. Knappen "Find lovlige
+spillere" i truppen bygger en liste at vælge fra:
+
+- Kilder: klubbens holdkampe i **denne sæson** (alle hold) og i **sidste sæson**
+  (`/api/opstilling/klub` med forrige sæson — samme indsamling som statistikken,
+  nogle minutter første gang pr. klub, derefter i cachen).
+- Kun spillere fra årgange, der kan komme på tale, slås op: i år gruppen under,
+  egen gruppe og gruppen over; sidste sæson to grupper under til egen gruppe
+  (de kan være rykket op). Højst 80 opslag.
+- Point og aldersgruppe hentes for den aktuelle sæson, og `spillerStatus` i
+  `opstilling-regler.js` sorterer i: må spille, skal tjekkes (køn ukendt, kan
+  være med efter bogstav, har skiftet klub, point ikke hentet) og må ikke
+  (for ung, for gammel, over loftet for bedste spiller, dreng på pigehold).
+- Holdets samlede point tjekkes først, når holdet er sat.
+- **Begrænsning:** spillere, der aldrig har spillet holdkamp for klubben (nye
+  medlemmer, de yngste), findes ikke. De tilføjes med nummer eller link.
+
+### Indsæt en liste (nye spillere og klubskiftere)
+
+Ranglisterne på badmintonplayer.dk ligger bag et bot-tjek (browser-fingeraftryk,
+cookie og evt. reCAPTCHA), så siden henter dem **ikke** selv. I stedet kan
+holdlederen kopiere klubbens rangliste i sin egen browser og sætte den ind i
+feltet "Eller indsæt en liste":
+
+- `laesIndsat` i `opstilling-regler.js` finder spillernumrene i de links, der
+  følger med i udklipsholderens HTML (`…/VisSpiller/#123`). Uden links genkendes
+  navne blandt klubbens kendte spillere, og rene lister af numre eller links virker også.
+- Tal i en tabel (placering, point) og spillernumre med fødselsdato (010203-04)
+  bruges aldrig som opslag og gemmes ikke.
+- De indsatte spillere slås op enkeltvis (højst 80 ad gangen) og lægges i samme
+  liste som klubbens egne. Tre kolonner viser kilden: "Spillet i år",
+  "Sidste sæson" og "Indsat liste".
+- Ikke afprøvet mod en rigtig kopi fra ranglistesiden: om linkene dér har formen
+  `VisSpiller/#nummer`, skal ses første gang, det bruges.
+
 ## Aldersgrupper (§ 8)
 
 Spillerens aldersgruppe er den, ranglisten viser (fx "U15 M").
@@ -261,4 +298,4 @@ Lokal afprøvning: `http://opstilling.localhost` i den lokale Docker-installatio
   Aldersgruppen fra ranglisten rækker til trin 1.
 - Ældre ranglisteversioner (til 4+3, § 15 stk. 7) hentes ikke; der bruges aktuelle point.
 - Reglen om, at 4+3-hold fyldes op fra oven, og holdfællesskabers pointloft er ikke med.
-- Privatlivspolitikken skal nævne sitet, når det går i drift.
+- Privatlivspolitikken (`marketing/privatliv.html`) har afsnittet "Klubstatistik og holdopstilling".

@@ -542,3 +542,63 @@ test('§ 8: 2+2 tillader én ældre spiller; Auto bruger højst én', () => {
         assert.ok(f.spillere.filter((id) => id === '1' || id === '2').length <= 1, f.titel);
     }
 });
+
+// ── Klubbens mulige spillere til et hold ─────────────────────────────────────
+
+test('spillerStatus: alder, pointloft og køn for én spiller', () => {
+    const c = ctx('4spillere', []);   // U13 A, bedste spiller 1900
+    const st = (ekstra) => R.spillerStatus({ ...sp(1, 'X', 1500, 1500, 1500), ...ekstra }, c);
+    assert.equal(st({}).status, 'ok');
+    assert.equal(st({ alder: 'U11' }).status, 'ok');
+    assert.equal(st({ alder: 'U9' }).status, 'nej');
+    assert.equal(st({ alder: 'U15' }).status, 'ok');
+    assert.match(st({ alder: 'U15' }).note, /højst 1/);
+    assert.equal(st({ alder: 'U17' }).status, 'nej');
+    assert.equal(st({ niveau: 1901 }).status, 'nej');
+    assert.equal(st({ niveau: null }).status, 'tjek');
+    assert.equal(st({ alder: null }).status, 'tjek');
+    // C-række: over loftet, men C-spiller i aldersgruppen kan være med efter bogstav
+    const cRaekke = ctx('4spillere', [], { bogstav: 'C', holdMax: 5100, bedsteMax: 1450 });
+    assert.equal(R.spillerStatus({ ...sp(1, 'X', 1500, 1500, 1500), bogstav: 'C' }, cRaekke).status, 'tjek');
+    assert.equal(R.spillerStatus({ ...sp(1, 'X', 1500, 1500, 1500), bogstav: 'B' }, cRaekke).status, 'nej');
+    // 4 piger
+    const pigehold = ctx('4spillere', [], { pigehold: true });
+    assert.equal(R.spillerStatus(sp(1, 'X', 1000, 1000, 1000), pigehold).status, 'nej');
+    assert.equal(R.spillerStatus(sp(1, 'X', 1000, 1000, 1000, { koen: 'K' }), pigehold).status, 'ok');
+    // 2+2: kønsopdelte lofter; 4+3: ingen ældre, men én gruppe over kan være oprykket
+    const toTo = bctx('2plus2', []);   // dreng 2000, pige 1700
+    assert.equal(R.spillerStatus(bl(1, 'D', 'M', 1900, 1, 1, 1), toTo).status, 'ok');
+    assert.equal(R.spillerStatus(bl(1, 'P', 'K', 1900, 1, 1, 1), toTo).status, 'nej');
+    assert.equal(R.spillerStatus(bl(1, 'U', null, 1500, 1, 1, 1), toTo).status, 'tjek');
+    const fireTre = bctx('4plus3', [], { holdMax: null, drengMax: null, pigeMax: null });
+    assert.equal(R.spillerStatus(bl(1, 'D', 'M', 2500, 1, 1, 1, { alder: 'U17' }), fireTre).status, 'tjek');
+    assert.equal(R.spillerStatus(bl(1, 'D', 'M', 2500, 1, 1, 1, { alder: 'U19' }), fireTre).status, 'nej');
+    assert.equal(R.spillerStatus(sp(1, 'X', 900, 900, 900, { alder: 'U11' }), ctx('u9_3spillere', [], { alder: 'U9', holdMax: 3300, bedsteMax: 1100 })).status, 'nej');
+});
+
+// ── Indsat liste af spillere ─────────────────────────────────────────────────
+
+test('laesIndsat: links, numre, navne og tabeller', () => {
+    const kendte = [{ id: '11', navn: 'Anna Berg' }, { id: '12', navn: 'Bo Østergaard-Holm' }, { id: '13', navn: 'Carl Dam' }, { id: '14', navn: 'Carl Dam' }];
+    // HTML fra udklipsholderen: numrene står i linkene
+    const html = '<tr><td>1</td><td><a href="/DBF/Spiller/VisSpiller/#340971">Et Navn</a></td><td>1454</td></tr><a href="https://www.badmintonplayer.dk/DBF/Spiller/VisSpiller/#55">X</a>';
+    assert.deepEqual(R.laesIndsat('1\tEt Navn\t1454', html, []).ids, ['340971', '55']);
+    // Linjer, hvis nummer kom fra et link, meldes ikke som ukendte — kun dem, der er flere end links
+    const medLinks = R.laesIndsat('1\tEt Navn\t1454\n2\tTo Navn\t1300\n3\tTre Navn\t900', html, []);
+    assert.deepEqual(medLinks.ukendte, []);
+    assert.equal(medLinks.udenLink, 1);
+    // Ren liste af numre og links
+    assert.deepEqual(R.laesIndsat('340971\n55\n', '', []).ids, ['340971', '55']);
+    assert.deepEqual(R.laesIndsat('https://www.badmintonplayer.dk/DBF/Spiller/VisSpiller/#77\nDan (88)', '', []).ids, ['77', '88']);
+    // Tabel uden links: placering og point må ikke blive til spillernumre; navne genkendes
+    const r = R.laesIndsat('1\t010203-04\tAnna Berg\tTestby\t1454\n2\t020304-05\tØstergaard-Holm, Bo\tTestby\t1300\n3\tUkendt Person\tTestby\t900', '', kendte);
+    assert.deepEqual(r.ids, ['11', '12']);
+    assert.deepEqual(r.ukendte, ['3 Ukendt Person Testby 900']);
+    // Fødselsdatonummeret følger aldrig med ud
+    assert.ok(!JSON.stringify(R.laesIndsat('5\t010203-04\tHelt Ukendt\tBy', '', kendte)).includes('010203'));
+    // To spillere med samme navn kan ikke afgøres
+    const dobbelt = R.laesIndsat('Carl Dam', '', kendte);
+    assert.deepEqual(dobbelt.ids, []);
+    assert.equal(dobbelt.ukendte.length, 1);
+    assert.deepEqual(R.laesIndsat('', '', kendte), { ids: [], ukendte: [], udenLink: 0 });
+});
