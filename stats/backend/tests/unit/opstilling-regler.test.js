@@ -427,6 +427,10 @@ test('4+3 og U11 4+2: ingen ældre spillere og intet pointloft', () => {
     sp7[0].alder = 'U17';
     const c = bctx('4plus3', sp7, { holdMax: null, drengMax: null, pigeMax: null });
     const o = { pladser: [['1', '11'], [null, null], [null], [null], [null], [null], [null, null], [null, null], [null, null]] };
+    // Én aldersgruppe over på ranglisten kan være en aldersoprykket spiller (§ 8 stk. 3 e) → skal tjekkes
+    assert.deepEqual(fejl(R.tjek(o, c)), []);
+    assert.ok(advarsler(R.tjek(o, c)).some((t) => /§ 8 stk\. 3 a.*aldersoprykket/.test(t)));
+    sp7[0].alder = 'U19';   // to grupper over kan ikke forklares med oprykning
     assert.ok(fejl(R.tjek(o, c)).some((t) => /§ 8 stk\. 3 a/.test(t)));
     sp7[0].alder = 'U15';
     assert.deepEqual(fejl(R.tjek(o, c)), []);
@@ -492,4 +496,49 @@ test('Auto blandet: holder holdet under pointloftet ved at lade en spiller sidde
     const res = R.auto(c, { tilraadighed: spl.map((s) => s.id) });
     assert.ok(res.forslag.length >= 1, res.grund);
     for (const f of res.forslag) { assert.deepEqual(fejl(R.tjek(f.ops, c)), []); assert.ok(!f.spillere.includes('1')); }
+});
+
+// ── § 8: yngre og ældre spillere på holdet ───────────────────────────────────
+
+test('§ 8: yngre spillere — aldersgruppen under er lovlig, to under er en fejl', () => {
+    const o = { singler: ['1', '2', '3', '4'], doubler: [['1', '2'], ['3', '4']] };
+    const medU11 = FIRE.map((s, i) => (i === 3 ? { ...s, alder: 'U11' } : s));
+    const r = R.tjek(o, ctx('4spillere', medU11));
+    assert.deepEqual(fejl(r), []);
+    assert.deepEqual(advarsler(r), []);
+    const medU9 = FIRE.map((s, i) => (i === 3 ? { ...s, alder: 'U9' } : s));
+    assert.match(fejl(R.tjek(o, ctx('4spillere', medU9))).join(' '), /Dan er U9-spiller og kan ikke spille på et U13-hold.*§ 8 stk\. 1/);
+    // U13 på U17/U19-hold: to grupper under; U15 er lovlig
+    const u17 = FIRE.map((s) => ({ ...s, alder: 'U17' }));
+    u17[3].alder = 'U15';
+    assert.deepEqual(fejl(R.tjek(o, ctx('4spillere', u17, { alder: 'U17/U19', holdMax: 9600, bedsteMax: 2900 }))), []);
+    u17[3].alder = 'U13';
+    assert.match(fejl(R.tjek(o, ctx('4spillere', u17, { alder: 'U17/U19', holdMax: 9600, bedsteMax: 2900 }))).join(' '), /§ 8 stk\. 1/);
+});
+
+test('§ 8: en U15-spiller på et U13-hold er lovlig, når pointene holder — og tæller med i loftet', () => {
+    const o = { singler: ['1', '2', '3', '4'], doubler: [['1', '2'], ['3', '4']] };
+    const medU15 = FIRE.map((s, i) => (i === 0 ? { ...s, alder: 'U15' } : s));   // 1800 + 1600 + 1500 + 1400 = 6300
+    const r = R.tjek(o, ctx('4spillere', medU15));
+    assert.deepEqual(fejl(r), []);
+    assert.ok(r.fund.some((f) => f.niveau === 'info' && /Anna \(U15\).*§ 8 stk\. 2/.test(f.tekst)));
+    assert.equal(r.sum, 6300);
+    // Samme hold over loftet eller med for stærk bedste spiller er ulovligt, også med kun én ældre
+    assert.match(fejl(R.tjek(o, ctx('4spillere', medU15, { holdMax: 6200 }))).join(' '), /loftet er 6200/);
+    assert.match(fejl(R.tjek(o, ctx('4spillere', medU15, { bedsteMax: 1700 }))).join(' '), /Anna \(1800\)/);
+    // U19 på U15-hold er aldrig lovligt (§ 8 stk. 3 f)
+    const medU19 = FIRE.map((s, i) => ({ ...s, alder: i === 0 ? 'U19' : 'U15' }));
+    assert.match(fejl(R.tjek(o, ctx('4spillere', medU19, { alder: 'U15', holdMax: 7200, bedsteMax: 2100 }))).join(' '), /for gammel til et U15-hold/);
+});
+
+test('§ 8: 2+2 tillader én ældre spiller; Auto bruger højst én', () => {
+    const spl = drenge(3, { alder: 'U13' }).concat(piger(2, { alder: 'U13' }));
+    spl[0].alder = 'U15'; spl[1].alder = 'U15';
+    const c = bctx('2plus2', spl, { alder: 'U13', holdMax: 9999, drengMax: 9999, pigeMax: 9999 });
+    const res = R.auto(c, { tilraadighed: spl.map((s) => s.id) });
+    assert.ok(res.forslag.length >= 1, res.grund);
+    for (const f of res.forslag) {
+        assert.deepEqual(fejl(R.tjek(f.ops, c)), []);
+        assert.ok(f.spillere.filter((id) => id === '1' || id === '2').length <= 1, f.titel);
+    }
 });

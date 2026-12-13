@@ -202,6 +202,25 @@ sidst, og dem der ikke er med i den aktuelle opstilling. Data kommer fra
   bruger de aktuelle point og skriver det som en note.
 - Links til de blandede formater bruger `o=` (pladserne) i stedet for `s=`/`d=`.
 
+## Aldersgrupper (§ 8)
+
+Spillerens aldersgruppe er den, ranglisten viser (fx "U15 M").
+
+| Spiller i forhold til holdet | Resultat |
+|---|---|
+| Samme aldersgruppe | lovligt |
+| Aldersgruppen under (fx U11 på U13-hold) | lovligt, uden loft på antal (stk. 1) |
+| To eller flere grupper under (fx U9 på U13-hold) | fejl (stk. 1) |
+| Aldersgruppen over (fx U15 på U13-hold) | højst 1 pr. holdkamp (stk. 2); pointene tæller med i loftet |
+| To grupper over, U19 på U15-hold, senior | fejl (stk. 3 f-g) |
+| Ældre på U9-hold | fejl (stk. 3 c) |
+| Én gruppe over på 4+3 eller U11 4+2 | advarsel: kun lovligt for en aldersoprykket spiller, der efter fødselsår hører til holdets årgang (stk. 3 a, b og e) |
+
+På et U17/U19-hold er både U17 og U19 egen aldersgruppe, og U15 er gruppen under.
+Ranglisten viser ikke fødselsår, så en aldersoprykket spiller kan ikke kendes fra
+en ældre. Derfor tjekkes stk. 3 d (en oprykket spiller må ikke spille i gruppen
+over sin klassifikation) ikke.
+
 ## Sådan er trin 1 bygget
 
 | Del | Fil |

@@ -272,7 +272,13 @@
                 if (!r) continue;
                 if (r > ha.max) {
                     if (BLANDET[ctx.format] && BLANDET[ctx.format].ingenAeldre) {
-                        fund.push({ niveau: 'fejl', tekst: `${s.navn} er ${s.alder === 'SEN' ? 'seniorspiller' : s.alder + '-spiller'} — på dette hold kan der ikke deltage ældre spillere (${BLANDET[ctx.format].ingenAeldre}).` });
+                        // Ranglisten viser den klassifikation, spilleren er rykket op til — ikke fødselsåret.
+                        // En aldersoprykket spiller må stadig spille på højeste niveau i sin egen årgang (§ 8 stk. 3 e).
+                        if (r === ha.max + 1 && r <= 6) {
+                            fund.push({ niveau: 'advarsel', tekst: `${s.navn} står som ${s.alder}-spiller på ranglisten. På dette hold kan der ikke deltage ældre spillere (${BLANDET[ctx.format].ingenAeldre}) — det er kun lovligt, hvis spilleren er aldersoprykket og efter fødselsår er ${ctx.alder}-spiller (§ 8 stk. 3 e).` });
+                        } else {
+                            fund.push({ niveau: 'fejl', tekst: `${s.navn} er ${s.alder === 'SEN' ? 'seniorspiller' : s.alder + '-spiller'} — på dette hold kan der ikke deltage ældre spillere (${BLANDET[ctx.format].ingenAeldre}).` });
+                        }
                     } else if (ctx.format === 'u9_3spillere') {
                         fund.push({ niveau: 'fejl', tekst: `${s.navn} er ${s.alder}-spiller — i U9 kan der ikke deltage ældre spillere (§ 8 stk. 3 c).` });
                     } else if (r === ha.max + 1 && r <= 6) {
@@ -281,13 +287,13 @@
                         fund.push({ niveau: 'fejl', tekst: `${s.navn} er ${s.alder === 'SEN' ? 'seniorspiller' : s.alder + '-spiller'} og for gammel til et ${ctx.alder}-hold (§ 8).` });
                     }
                 } else if (r < ha.min - 1) {
-                    fund.push({ niveau: 'advarsel', tekst: `${s.navn} er ${s.alder}-spiller — man kan kun spille i egen aldersgruppe og aldersgruppen over (§ 8 stk. 1).` });
+                    fund.push({ niveau: 'fejl', tekst: `${s.navn} er ${s.alder}-spiller og kan ikke spille på et ${ctx.alder}-hold — man kan kun spille i egen aldersgruppe og aldersgruppen over (§ 8 stk. 1).` });
                 }
             }
             if (aeldre.length > 1) {
                 fund.push({ niveau: 'fejl', tekst: `${aeldre.map((s) => s.navn).join(' og ')} er fra aldersgruppen over — der må højst deltage 1 (§ 8 stk. 2).` });
             } else if (aeldre.length === 1) {
-                fund.push({ niveau: 'info', tekst: `${aeldre[0].navn} er holdets ene spiller fra aldersgruppen over (§ 8 stk. 2).` });
+                fund.push({ niveau: 'info', tekst: `${aeldre[0].navn} (${aeldre[0].alder}) er holdets ene spiller fra aldersgruppen over (§ 8 stk. 2). Spillerens point tæller med i holdets niveaupoint.` });
             }
         }
 
