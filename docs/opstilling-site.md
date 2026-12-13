@@ -106,9 +106,38 @@ opstilling.badmintonapp.dk
 1. Trup, point og regeltjek for **4 spillere / 4 piger (6 og 8 kampe)** og
    **U9 3 spillere**, med Auto.
 2. Fordeling over sæsonen (hvem har spillet hvor meget, hvem sad over sidst).
-3. 2+2, 4+2 og 4+3 (kræver køn; 4+3 kræver ranglisten onsdag før runden, § 15 stk. 7).
-4. Voksenrækker.
-5. Evt. kobling til klubbens egen side (fx lyngby.badmintonapp.dk).
+3. **Klubbens overblik** (se nedenfor): alle klubbens kampe i en periode med
+   forslag til opstilling pr. hold.
+4. 2+2, 4+2 og 4+3 (kræver køn; 4+3 kræver ranglisten onsdag før runden, § 15 stk. 7).
+5. Voksenrækker.
+6. Evt. kobling til klubbens egen side (fx lyngby.badmintonapp.dk).
+
+## Klubbens overblik (til ungdomsformand/klubleder)
+
+Én side for hele klubben: vælg periode — **næste holdrunde**, **de næste
+måneder** eller **hele sæsonen** — og få alle klubbens kampe i datoorden med
+hold, modstander, sted og tid. Kampprogrammet har statistikken allerede.
+
+For hver runde vises holdene side om side med et forslag til opstilling, og
+her kommer de regler, som kun kan ses på tværs af hold:
+
+- samme spiller sat på to hold i samme spillerunde (kun lovligt som reserve, § 17)
+- to kampe samme dag, hvor tiderne overlapper
+- 4+3-hold skal fyldes op fra oven (§ 15 stk. 7) — først når 4+3 er med
+- hvem der ikke er sat på noget hold i runden
+
+Auto fordeler her spillerne mellem holdene: hver spiller starter på det hold,
+vedkommende plejer at spille på, og flyttes kun, hvis et hold ellers ikke kan
+stilles lovligt. Forslag længere ude end næste runde er vejledende, fordi
+kategoripointene ændrer sig fra uge til uge.
+
+Kan skrives ud og hentes som CSV. Hvert hold kan åbnes i den almindelige
+opstillingsbygger og rettes.
+
+Belastning: en hel klub er mange spillere (Lyngby: ca. 190). Point hentes derfor
+kun for de hold, der har kamp i den valgte periode, i baggrunden gennem samme
+kø, og vises efterhånden som de kommer. Første opslag for en stor klub tager
+nogle minutter; derefter ligger det i cachen.
 
 ## Åbne punkter
 
