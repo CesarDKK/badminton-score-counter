@@ -85,7 +85,9 @@ function filtrerAargang(raw, aargang) {
 }
 
 function aggregate(raw) {
-    const { deltagelser = [], kampe = [], hold = [] } = raw;
+    const { deltagelser = [], hold = [] } = raw;
+    // Kommende kampe (fra kampprogrammet) er kun til opstillings-sitet.
+    const kampe = (raw.kampe || []).filter((k) => !k.kommende);
 
     const navne = new Map();
     const spillerKampe = new Map();     // spillerId -> Set(kampnr)

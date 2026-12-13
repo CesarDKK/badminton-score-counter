@@ -92,6 +92,7 @@ async function harvestClub({ clubId, clubName, season, onProgress = () => {} }) 
 
     // 3 — kampnumre pr. hold
     const kampRef = new Map(); // kampnr -> hold
+    const program = new Map(); // kampnr -> række i kampprogrammet
     for (let i = 0; i < hold.length; i++) {
         const t = hold[i];
         const html = await bp.standing({
@@ -102,10 +103,32 @@ async function harvestClub({ clubId, clubName, season, onProgress = () => {} }) 
         for (const nr of P.parseTeamMatches(html)) {
             if (!kampRef.has(nr)) kampRef.set(nr, t);
         }
+        // Programmet har tid, hold og spillested for alle kampe — også dem der
+        // ikke er spillet og derfor ikke har nogen holdseddel at hente.
+        for (const p of P.parseTeamProgram(html)) {
+            if (!program.has(p.kampnr)) program.set(p.kampnr, p);
+        }
         rapport('kampprogram', i + 1, hold.length);
     }
 
     // 4 — holdsedler
+    const idag = new Date().toISOString().slice(0, 10);
+    const datoAf = (tid) => {
+        const m = /(\d{2})-(\d{2})-(\d{4})/.exec(String(tid || ''));
+        return m ? `${m[3]}-${m[2]}-${m[1]}` : '';
+    };
+    // Kommende kamp ud fra programmet. Mærket `kommende`, så statistikken kan
+    // holde den ude af sine tal — den handler kun om spillede kampe.
+    const kommende = (nr, p, t) => {
+        const hj = erKlub(p.hjemme), ud = erKlub(p.ude);
+        const side = hj && ud ? 'begge' : hj ? 'hjemme' : ud ? 'ude' : null;
+        return {
+            kampnr: nr, tid: p.tid, resultat: '', hjemme: p.hjemme, ude: p.ude, side,
+            hold: side === 'hjemme' ? p.hjemme : side === 'ude' ? p.ude
+                : side === 'begge' ? `${p.hjemme} / ${p.ude}` : t.navn,
+            raekke: t.raekke, aargang: t.aargang, sted: p.sted, kommende: true
+        };
+    };
     const kampe = [];
     const deltagelser = [];
     const numre = [...kampRef.keys()];
@@ -113,9 +136,18 @@ async function harvestClub({ clubId, clubName, season, onProgress = () => {} }) 
     for (let i = 0; i < numre.length; i++) {
         const nr = numre[i];
         const t = kampRef.get(nr);
+        const p = program.get(nr);
+        // En kamp uden resultat, der først spilles en senere dag, har ingen
+        // holdseddel. Den tages fra programmet uden et kald opstrøms.
+        if (p && !p.resultat && datoAf(p.tid) > idag) {
+            kampe.push(kommende(nr, p, t));
+            rapport('holdsedler', i + 1, numre.length);
+            continue;
+        }
         try {
             const html = await bp.standing({ subPage: 5, seasonID: season, leagueMatchID: nr, clubID: clubId });
             const kamp = P.parseMatch(html, erKlub);
+            if (!kamp && p && !p.resultat) kampe.push(kommende(nr, p, t));
             if (kamp) {
                 const eget = kamp.side === 'hjemme' ? kamp.hjemme
                     : kamp.side === 'ude' ? kamp.ude
@@ -124,6 +156,7 @@ async function harvestClub({ clubId, clubName, season, onProgress = () => {} }) 
                 kampe.push({
                     kampnr: nr, tid: kamp.tid, resultat: kamp.resultat,
                     hjemme: kamp.hjemme, ude: kamp.ude, side: kamp.side,
+                    sted: p ? p.sted : '',
                     hold: eget, raekke: t.raekke, aargang: t.aargang
                 });
                 for (const s of kamp.spillere) {

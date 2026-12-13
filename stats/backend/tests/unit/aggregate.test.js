@@ -85,3 +85,17 @@ test('tomt input giver tomme lister og null-procent, ikke fejl', () => {
     assert.deepEqual(a.hold, []);
     assert.equal(a.noegletal.sejrspct, null);
 });
+
+test('kommende kampe tæller ikke med i statistikkens tal', () => {
+    const { aggregate } = require('../../aggregate');
+    const d = aggregate({
+        klub: 'Testby', clubId: '1', season: '2026', hold: [],
+        kampe: [
+            { kampnr: '1', tid: 'sø 04-10-2026 09:00', resultat: '4-2', hold: 'Testby 1', aargang: 'U13' },
+            { kampnr: '2', tid: 'sø 17-01-2027 11:00', resultat: '', hold: 'Testby 1', aargang: 'U13', kommende: true }
+        ],
+        deltagelser: []
+    });
+    assert.strictEqual(d.noegletal.kampeFundet, 1);
+    assert.deepStrictEqual(d.perMaaned.map((m) => m.maaned), ['2026-10']);
+});
