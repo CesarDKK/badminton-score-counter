@@ -59,7 +59,7 @@
 .tabel--trup tr.fra td { opacity: 0.45; }
 .tabel--trup tr.fra td:first-child { opacity: 1; }
 .tabel--trup input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--red); cursor: pointer; }
-.pointfelt, .koen {
+.pointfelt, .koen, select.reserve, .trup-raekke select {
     background: var(--bg-raise);
     border: 1px solid var(--border-soft);
     border-radius: 8px;
@@ -69,7 +69,7 @@
 }
 .pointfelt { width: 78px; text-align: right; font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
 .pointfelt::-webkit-outer-spin-button, .pointfelt::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.pointfelt:focus, .koen:focus { outline: none; border-color: var(--primary-light); }
+.pointfelt:focus, .koen:focus, select.reserve:focus, .trup-raekke select:focus { outline: none; border-color: var(--primary-light); }
 .pointfelt.rettet { border-color: rgba(var(--color-warning-rgb), 0.7); color: var(--color-warning); }
 .maerke {
     display: inline-block;
@@ -242,3 +242,29 @@
     .panel h2, .klubhoved h2, .seddel-hoved { color: #000; }
     .panel-sub, .klubhoved-sub, .seddel-liste span { color: #444; }
 }
+
+/* ── Reserver, afbud, modstander og trupper ── */
+select.reserve { width: auto; max-width: 150px; text-align: left; }
+.afbud-boks {
+    margin-bottom: 16px; padding: 12px 14px; border-radius: 10px;
+    border: 1px solid rgba(var(--color-warning-rgb), 0.45); background: rgba(var(--color-warning-rgb), 0.08);
+}
+.afbud-boks p { font-size: 0.9em; line-height: 1.5; }
+.afbud-liste { margin: 8px 0 10px 18px; font-size: 0.88em; color: var(--muted); line-height: 1.6; }
+.mod-kamp { margin-top: 12px; font-size: 0.86em; color: var(--muted); line-height: 1.6; }
+.mod-kamp strong { color: #fff; font-weight: 600; }
+.ob-trupper { margin: 4px 0 18px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 12px; padding: 12px 16px; }
+.ob-trupper > summary { cursor: pointer; font-weight: 600; color: #fff; }
+.ob-trupper .panel-sub { margin: 10px 0 6px; }
+.trup-raekke { padding: 10px 0; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.trup-raekke h4 { color: #fff; font-size: 0.92em; font-weight: 600; margin-bottom: 6px; }
+.trup-raekke .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.trup-raekke .chip { display: inline-flex; align-items: center; gap: 4px; cursor: default; }
+.trup-raekke .chip--flyttet { border-color: rgba(var(--color-warning-rgb), 0.6); }
+.trup-raekke .chip button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 0.9em; padding: 0 2px; }
+.trup-raekke .chip button:hover { color: #fff; }
+.trup-raekke select { width: auto; max-width: 100%; text-align: left; }
+.ob-linje--gemt { color: #fff; }
+#husket .tekstknap, #husket button { margin-left: 6px; }
+@media print { .ob-trupper, #modstanderPanel, #afbud { display: none !important; } }
+.afbud-liste span { display: inline-block; min-width: 6.5em; color: #fff; }
