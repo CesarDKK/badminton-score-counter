@@ -243,13 +243,18 @@
         return h.kampe.find((k) => !k.spillet && k.iso >= nu) || h.kampe.find((k) => !k.spillet) || null;
     }
 
+    // Serveren viser gamle data med det samme og henter nye i baggrunden
+    let opdateres = false;
+    const OPDATERES = 'kampene hentes forfra fra badmintonplayer.dk lige nu — genindlæs siden om 5–10 minutter';
+
     function visHoldliste(svar) {
         vis(el.holdVisning, false); vis(el.overblik, false);
         overblikAktiv = false; overblikGen++;
         el.overblikKnap.disabled = !data.hold.some((h) => erUngdom(h) && holdRaekke(h).understoettet);
         el.klubNavn.textContent = data.klub;
         const alder = svar && svar.alderTimer != null ? ` · kampdata hentet for ${svar.alderTimer < 1 ? 'under en time' : svar.alderTimer + ' timer'} siden` : '';
-        el.klubMeta.textContent = `Sæson ${saeson}/${Number(saeson) + 1}${alder}`;
+        if (svar) opdateres = !!svar['forældet'];
+        el.klubMeta.textContent = `Sæson ${saeson}/${Number(saeson) + 1}${alder}${opdateres ? ' · ' + OPDATERES : ''}`;
 
         const ungdom = data.hold.filter(erUngdom);
         if (!ungdom.length) {
@@ -1055,7 +1060,8 @@
         const kampe = kommendeKampe();
         if (!kampe.length) {
             el.overblikMeta.textContent = `Sæson ${saeson}/${Number(saeson) + 1}`;
-            return status('Klubbens ungdomshold har ingen kommende holdkampe på badmintonplayer.dk i perioden.');
+            return status('Klubbens ungdomshold har ingen kommende holdkampe på badmintonplayer.dk i perioden.'
+                + (opdateres ? ' Bemærk: ' + OPDATERES + '.' : ''));
         }
         const dage = [...new Set(kampe.map((x) => x.dag))];
         const holdMed = [...new Map(kampe.map((x) => [x.h.noegle, x.h])).values()];

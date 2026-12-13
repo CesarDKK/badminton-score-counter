@@ -26,7 +26,9 @@ function erTomt(data) {
  */
 // 4: interne klubkampe tæller nu begge holds spillere, og entitets-afkodningen
 // er rettet. Gamle filer (v3) regnes som forældede og genhentes i baggrunden.
-const DATA_VERSION = 4;
+// 5: kommende kampe og spillested tages med fra kampprogrammet. Gamle filer (v4)
+// har kun spillede kampe, så opstillings-sitets overblik ville være tomt.
+const DATA_VERSION = 5;
 
 function sikreMappe() {
     if (!fs.existsSync(DIR)) fs.mkdirSync(DIR, { recursive: true });
