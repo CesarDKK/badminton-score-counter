@@ -89,6 +89,18 @@ spillerens holdkampe i sæsonen.
 - Fra profilen gemmes kun: spiller-id, navn, klub, aldersgruppe og point.
   Tilknyttede brugerkonti (forældre), licens og turneringer smides væk.
 
+### Kommende kampe
+
+Kampprogrammet (subPage 3) har tid, hold og spillested for alle holdets kampe.
+En kamp uden resultat, der først spilles en senere dag, har ingen holdseddel og
+tages direkte fra programmet — uden et kald opstrøms. Den mærkes `kommende` i
+rådata, så statistikken holder den ude af sine tal. En kamp med resultat, men
+uden holdseddel (walkover), regnes som spillet.
+
+Første prøve i prod (13/12-2026) viste, at kommende kampe manglede helt: de
+blev smidt væk, fordi de ikke havde en holdseddel. Klubber, der er hentet før
+rettelsen, får først kommende kampe med, når deres data fornyes (efter 24 timer).
+
 ## Opbygning
 
 ```

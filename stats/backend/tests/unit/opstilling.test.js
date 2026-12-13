@@ -80,3 +80,23 @@ test('byg: hver spillet holdkamp fortæller, hvem der spillede hvad', () => {
     assert.deepEqual(h.kampe[1].spillere, { 1: ['1.S'] });
     assert.deepEqual(h.kampe[2].spillere, {});
 });
+
+test('kommende kampe og walkover: kommende er ikke spillet, resultat uden holdseddel er', () => {
+    const { byg } = require('../../opstilling');
+    const fn = byg || require('../../opstilling').bygKlub || Object.values(require('../../opstilling')).find((f) => typeof f === 'function');
+    const d = fn({
+        klub: 'Testby', clubId: '1', season: '2026',
+        hold: [{ navn: 'Testby 1', aargang: 'U13', raekke: 'U13 A, 6400 (4 spillere)' }],
+        kampe: [
+            { kampnr: '1', tid: 'sø 04-10-2026 09:00', resultat: '8-0', hjemme: 'Testby 1', ude: 'Andeby 1', side: 'hjemme', hold: 'Testby 1', aargang: 'U13', raekke: 'U13 A, 6400 (4 spillere)' },
+            { kampnr: '2', tid: 'sø 17-01-2027 11:00', resultat: '', hjemme: 'Andeby 1', ude: 'Testby 1', side: 'ude', hold: 'Testby 1', aargang: 'U13', raekke: 'U13 A, 6400 (4 spillere)', sted: 'Andebyhallen', kommende: true }
+        ],
+        deltagelser: []
+    });
+    const k = d.hold.find((h) => h.hold === 'Testby 1').kampe;
+    assert.strictEqual(k.length, 2);
+    assert.strictEqual(k[0].spillet, true);
+    assert.strictEqual(k[1].spillet, false);
+    assert.strictEqual(k[1].sted, 'Andebyhallen');
+    assert.strictEqual(k[1].iso, '2027-01-17T11:00');
+});

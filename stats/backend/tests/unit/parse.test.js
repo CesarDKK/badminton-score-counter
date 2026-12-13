@@ -101,3 +101,17 @@ test('attr() læser både enkelt-, dobbelt- og ucitererede attributter', () => {
 test('markup uden resultat-skema giver null', () => {
     assert.equal(P.parseMatch('<table class="matchinfo"></table>', erLyngby), null);
 });
+
+test('parseTeamProgram: tager både spillede og kommende kampe med', () => {
+    const { parseTeamProgram } = require('../../parse');
+    const raekke = (tid, nr, hj, ud, res) => `<tr><td class='time'>${tid}</td><td class='matchno'><a href="#" onclick="return ShowStanding('5', '2026', '100', '4', '8', '', '${nr}', '1', '');">${nr}</a></td><td class='team'><a href="#" onclick="return ShowStanding('3', '2026', '100', '4', '8', '11', '', '1', '');">${hj}</a></td><td class='team'><a href="#" onclick="return ShowStanding('3', '2026', '100', '4', '8', '12', '', '1', '');">${ud}</a></td><td class='team'>Testby</td><td class='venue'>Testhallen 1-3</td><td class='score'>${res}</td><td class='points'>-</td><td class='wo'></td><td class='livescore'></td></tr>`;
+    const html = `<table class='matchlist'><tr class='headerrow'><td class='time'>Tid</td><td class='matchno'>#</td><td>Hjemmehold</td><td>Udehold</td><td>Arrang&#248;r</td><td>Spillested</td><td>Resultat</td><td>Point</td><td></td><td></td></tr>`
+        + raekke('s&#248; 25&#8209;10&#8209;2026 09:00', '9001', 'Testby 1', 'Andeby 1', '5-4')
+        + raekke('s&#248; 17&#8209;01&#8209;2027 11:00', '9002', 'Andeby 1', 'Testby 1', '-')
+        + '</table>';
+    const p = parseTeamProgram(html);
+    assert.strictEqual(p.length, 2);
+    assert.deepStrictEqual(p[0], { kampnr: '9001', tid: 'sø 25-10-2026 09:00', hjemme: 'Testby 1', ude: 'Andeby 1', arrangoer: 'Testby', sted: 'Testhallen 1-3', resultat: '5-4' });
+    assert.strictEqual(p[1].resultat, '');
+    assert.strictEqual(p[1].tid, 'sø 17-01-2027 11:00');
+});

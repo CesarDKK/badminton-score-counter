@@ -260,7 +260,7 @@ app.get('/api/matches', (req, res) => {
     }
 
     const kampe = (cached.data.kampe || [])
-        .filter((k) => !k.fejl)
+        .filter((k) => !k.fejl && !k.kommende)
         .map((k) => ({
             nr: k.kampnr,
             tid: k.tid || '',

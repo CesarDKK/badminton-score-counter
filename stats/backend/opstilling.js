@@ -81,7 +81,9 @@ function byg(raw) {
                 ude: k.ude || '',
                 resultat: k.resultat || '',
                 raekke: k.raekke || '',
-                spillet: delt.length > 0,
+                sted: k.sted || '',
+                // Walkover: resultat uden holdseddel er også en spillet kamp
+                spillet: delt.length > 0 || /\d/.test(k.resultat || ''),
                 singler: numre(/^\d+\.\s*(S|HS|DS)\b/i),
                 doubler: numre(/^\d+\.\s*(D|HD|DD)\b/i)
             });

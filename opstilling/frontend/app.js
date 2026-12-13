@@ -1116,7 +1116,7 @@
                         : `<p class="ob-linje ob-linje--ok">Lovlig opstilling${x.tjek && x.tjek.tomme ? ` — ${x.tjek.tomme} ${x.tjek.tomme === 1 ? 'kamp' : 'kampe'} uden spillere` : ''}</p>`;
                     return `<div class="forslagskort ob-kort">
                         <h3>${esc(x.h.aargang)} ${esc(x.h.hold)} <small>${esc([x.r.bogstav, x.r.typeNavn].filter(Boolean).join(' · '))}</small></h3>
-                        <ul class="ob-kampe">${x.kampe.map((k) => `<li><span>${esc((/\d{1,2}:\d{2}$/.exec(k.tid) || [''])[0])}</span> ${esc(k.hjemme)} – ${esc(k.ude)} <span>· ${k.hjemme === x.h.hold ? 'hjemme' : 'ude'}</span></li>`).join('')}</ul>
+                        <ul class="ob-kampe">${x.kampe.map((k) => `<li><span>${esc((/\d{1,2}:\d{2}$/.exec(k.tid) || [''])[0])}</span> ${esc(k.hjemme)} – ${esc(k.ude)} <span>· ${k.hjemme === x.h.hold ? 'hjemme' : 'ude'}${k.sted ? ' · ' + esc(k.sted) : ''}</span></li>`).join('')}</ul>
                         ${x.forslag ? `<ol class="forslag-liste">${linjerFor(x.fmt, x.forslag.ops, x.navne).map((l) => `<li><span>${esc(l.plads)}</span>${esc(l.navne)}</li>`).join('')}</ol>` : ''}
                         ${statusLinje}
                         ${x.forslag && x.over.length ? `<p class="ob-linje">Sidder over: ${esc(x.over.map((s) => s.navn).join(', '))}</p>` : ''}

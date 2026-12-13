@@ -188,6 +188,38 @@ function parseTeamMatches(html) {
     return [...numre];
 }
 
+/**
+ * Hele kampprogrammet, også de kampe der ikke er spillet endnu:
+ * → [{ kampnr, tid, hjemme, ude, arrangoer, sted, resultat }]
+ * En uspillet kamp har "-" som resultat på badmintonplayer; her bliver det ''.
+ * Datoen står med hårde bindestreger (U+2011) og laves om til almindelige, så
+ * den har samme form som tiden på holdsedlen.
+ */
+function parseTeamProgram(html) {
+    const kampe = [];
+    const set = new Set();
+    for (const tabel of extractTables(html)) {
+        for (const row of extractRows(tabel.inner)) {
+            const kald = showStandingArgs(row).find((x) => x.subPage === '5' && x.leagueMatchID);
+            if (!kald || set.has(kald.leagueMatchID)) continue;
+            const c = extractCells(row);
+            if (c.length < 7) continue;
+            set.add(kald.leagueMatchID);
+            const resultat = text(c[6]);
+            kampe.push({
+                kampnr: kald.leagueMatchID,
+                tid: text(c[0]).replace(/[\u2010-\u2015]/g, '-'),
+                hjemme: text(c[2]),
+                ude: text(c[3]),
+                arrangoer: text(c[4]),
+                sted: text(c[5]),
+                resultat: /\d/.test(resultat) ? resultat : ''
+            });
+        }
+    }
+    return kampe;
+}
+
 // ── subPage 5: holdseddel → spillere ─────────────────────────────────────────
 /**
  * → { kampnr, tid, resultat, hjemme, ude, side, spillere: [{ id, navn, disciplin }] }
@@ -292,5 +324,5 @@ function afgoerRaekke(celler, hjemme, ude) {
 
 module.exports = {
     extractTables, extractRows, extractCells, text, links, showStandingArgs, attr,
-    parseClubOverview, parsePoolTeams, parseTeamMatches, parseMatch, parsePoolStandings
+    parseClubOverview, parsePoolTeams, parseTeamMatches, parseTeamProgram, parseMatch, parsePoolStandings
 };
