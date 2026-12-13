@@ -20,6 +20,7 @@
         filter: $('filter'), tabelTom: $('tabelTom'), kilde: $('kilde'),
         filterbjaelke: $('filterbjaelke'), filterTekst: $('filterTekst'), filterRyd: $('filterRyd'),
         aargangFilter: $('aargangFilter'),
+        opdatering: $('opdatering'), opdateringTekst: $('opdateringTekst'), opdateringFill: $('opdateringFill'),
         csvSpillere: $('csvSpillere'), csvSpillerHold: $('csvSpillerHold'),
         csvMakkere: $('csvMakkere'), csvHold: $('csvHold')
     };
@@ -32,6 +33,8 @@
     let kampeHenter = null;     // igangværende hentning af kampe
     let sorter = { felt: 'kampe', ned: true };
     let groft = null;           // aktivt filter sat ved klik i en graf
+    let udenFaelles = false;    // true = kun klubbens egne hold; holdfællesskaber tages ud på serveren
+    let opdTimer = null;        // følger en genhentning i baggrunden
     let aargangFilter = null;   // valgt årgang — styrer hele siden; serveren filtrerer før aggregering
     let startAargang = null;    // årgang fra URL'en ved opstart, bruges én gang ved første klubvalg
     let pollTimer = null;
@@ -79,6 +82,7 @@
         const p = new URLSearchParams(location.search);
         if (p.get('saeson') && seasons.some((s) => s.id === p.get('saeson'))) el.saeson.value = p.get('saeson');
         startAargang = p.get('aargang') || null;
+        udenFaelles = p.get('faelles') === '0';
         if (p.get('klub')) { el.klub.value = p.get('klub'); el.form.requestSubmit(); }
     }
 
@@ -134,6 +138,8 @@
         url.searchParams.set('saeson', season);
         if (aargangFilter) url.searchParams.set('aargang', aargangFilter);
         else url.searchParams.delete('aargang');
+        if (udenFaelles) url.searchParams.set('faelles', '0');
+        else url.searchParams.delete('faelles');
         history.replaceState(null, '', url);
     }
 
@@ -146,6 +152,7 @@
     async function hentStatistik(klub, season, gen = ++hentGen) {
         let q = `clubId=${encodeURIComponent(klub.id)}&clubName=${encodeURIComponent(klub.navn)}&season=${encodeURIComponent(season)}`;
         if (aargangFilter) q += `&aargang=${encodeURIComponent(aargangFilter)}`;
+        if (udenFaelles) q += '&faelles=0';
         const { ok, status, json } = await hentJson('/api/stats?' + q);
         if (gen !== hentGen) return; // en nyere hentning er startet — kassér dette svar
 
@@ -161,9 +168,39 @@
         data = json.data;
         // Serveren ignorerer ukendte årgange stille — følg dens svar, så knapper og URL ikke lyver.
         aargangFilter = data.aargangFilter || null;
+        if (!(data.faelles && data.faelles.hold.length)) udenFaelles = false;
         aktuel = { klub, season };
         opdaterUrl(klub, season);
         render(json, sammeKlub);
+        foelgOpdatering(json.job, klub, season, gen);
+    }
+
+    /**
+     * Gamle tal vises med det samme, mens friske hentes i baggrunden. Her vises,
+     * hvor langt den hentning er — og tallene skiftes ud, når den er færdig.
+     */
+    function foelgOpdatering(job, klub, season, gen) {
+        clearTimeout(opdTimer);
+        if (!job) { vis(el.opdatering, false); return; }
+        const tegn = (j) => {
+            const f = FASER[j.fase] || { tekst: j.fase, vaegt: 0, andel: 0 };
+            const pct = Math.min(99, Math.round((f.vaegt + f.andel * (j.total ? j.faerdig / j.total : 0)) * 100));
+            el.opdateringFill.style.width = pct + '%';
+            el.opdateringTekst.textContent = j.status === 'venter'
+                ? 'Friske tal hentes hos badmintonplayer.dk — venter i kø …'
+                : `Friske tal hentes hos badmintonplayer.dk — ${f.tekst.replace(/ …$/, '').toLowerCase()}${j.total ? `, ${nf.format(j.faerdig)} af ${nf.format(j.total)}` : ''} · ${pct} %`;
+        };
+        vis(el.opdatering, true);
+        tegn(job);
+        const tik = async () => {
+            const { ok, json } = await hentJson('/api/jobs/' + encodeURIComponent(job.id));
+            if (gen !== hentGen) return;
+            if (!ok || json.job.status === 'fejlet') { vis(el.opdatering, false); return; }
+            if (json.job.status === 'færdig') { vis(el.opdatering, false); return hentStatistik(klub, season); }
+            tegn(json.job);
+            opdTimer = setTimeout(tik, 2500);
+        };
+        opdTimer = setTimeout(tik, 2500);
     }
 
     const FASER = {
@@ -235,7 +272,11 @@
             ? ` · hentet for ${svar.alderTimer} timer siden`
             : (svar.alderTimer ? ` · opdateret for ${svar.alderTimer} timer siden` : ' · lige hentet');
         const kun = aargangFilter ? ` · kun ${aargangFilter}` : '';
-        el.klubMeta.textContent = `Sæson ${sæsonNavn(season)}${kun}${alder}`;
+        const fh = (data.faelles && data.faelles.hold) || [];
+        const faelles = !fh.length ? '' : (udenFaelles
+            ? ` · uden ${fh.length} ${fh.length === 1 ? 'holdfællesskab' : 'holdfællesskaber'}`
+            : ` · ${fh.length} ${fh.length === 1 ? 'holdfællesskab tæller' : 'holdfællesskaber tæller'} med, også spillere fra de andre klubber`);
+        el.klubMeta.textContent = `Sæson ${sæsonNavn(season)}${kun}${alder}${faelles}`;
 
         navneKort = new Map(data.spillere.map((s) => [s.id, s.navn]));
 
@@ -263,6 +304,7 @@
 
         let q = `clubId=${encodeURIComponent(klub.id)}&season=${encodeURIComponent(season)}`;
         if (aargangFilter) q += `&aargang=${encodeURIComponent(aargangFilter)}`;
+        if (udenFaelles) q += '&faelles=0';
         el.csvSpillere.href = `/api/export?${q}&type=spillere`;
         el.csvSpillerHold.href = `/api/export?${q}&type=spiller-hold`;
         el.csvMakkere.href = `/api/export?${q}&type=makkere`;
@@ -287,7 +329,13 @@
     function tegnAargangFilter() {
         const node = el.aargangFilter;
         const aargange = data.aargange || [];
-        if (aargange.length < 2) { node.innerHTML = ''; vis(node, false); return; }
+        const fh = (data.faelles && data.faelles.hold) || [];
+        // Holdfællesskaber med andre klubber kan tages ud af alle tal med ét tryk
+        const faellesKnap = fh.length
+            ? `<button type="button" class="aargang-knap faelles-knap${udenFaelles ? ' aktiv' : ''}" data-faelles aria-pressed="${udenFaelles}"
+                title="${esc(fh.join(', '))} — fællesholdene har også spillere fra de andre klubber">Uden holdfællesskaber</button>`
+            : '';
+        if (aargange.length < 2) { node.innerHTML = faellesKnap; vis(node, !!faellesKnap); return; }
 
         const knap = (vaerdi, tekst, titel) => {
             const aktiv = (vaerdi || null) === aargangFilter;
@@ -297,11 +345,17 @@
 
         node.innerHTML = '<span class="etiket">Vis</span>'
             + knap('', 'Alle', 'Hele klubben')
-            + aargange.map((a) => knap(a.aargang, a.aargang, `${a.aargang} — ${a.kampe} kampe, ${a.spillere} spillere`)).join('');
+            + aargange.map((a) => knap(a.aargang, a.aargang, `${a.aargang} — ${a.kampe} kampe, ${a.spillere} spillere`)).join('')
+            + faellesKnap;
         vis(node, true);
     }
 
     el.aargangFilter.addEventListener('click', (e) => {
+        if (e.target.closest('[data-faelles]') && aktuel) {
+            udenFaelles = !udenFaelles;
+            opdaterUrl(aktuel.klub, aktuel.season);
+            return hentStatistik(aktuel.klub, aktuel.season);
+        }
         const knap = e.target.closest('[data-aargang]');
         if (knap) vaelgAargang(knap.dataset.aargang || null);
     });
@@ -658,7 +712,7 @@
 
         el.holdTabel.tBodies[0].innerHTML = raekker.map((h) => `<tr class="hold" data-noegle="${esc(h.noegle)}">
             <td>${esc(h.aargang)}</td>
-            <td>${esc(h.hold)}</td>
+            <td>${esc(h.hold)}${h.faellesskab ? ' <span class="maerke" title="Holdet spilles sammen med andre klubber og har også deres spillere">holdfællesskab</span>' : ''}</td>
             <td class="navn">${esc(h.raekker.join(' · '))}</td>
             <td class="navn">${placeringTekst(h.placeringer)}</td>
             <td class="tal">${h.spillere}</td>
@@ -774,7 +828,7 @@
         });
 
         el.spillerTabel.tBodies[0].innerHTML = raekker.map((s) => `<tr class="spiller" data-id="${esc(s.id)}">
-            <td class="navn">${spillerLink(s.id, s.navn)}</td>
+            <td class="navn">${spillerLink(s.id, s.navn)}${s.kunFaelles ? ' <span class="maerke" title="Har kun spillet på et holdfællesskab — kan være fra en af de andre klubber">kun holdfællesskab</span>' : ''}</td>
             <td class="tal">${s.kampe}</td>
             <td class="tal">${s.antalHold}</td>
             <td class="tal">${s.single}</td>

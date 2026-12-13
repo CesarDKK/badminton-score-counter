@@ -10,8 +10,8 @@
     <link rel="stylesheet" href="fonts.css">
     <link rel="stylesheet" href="fundament.css?v=3">
     <!-- Grundstilen er statistik-sitets (nav, hero, paneler, tabeller) — kopieres ind af Dockerfile.frontend -->
-    <link rel="stylesheet" href="grundstil.css?v=12">
-    <link rel="stylesheet" href="styles.css?v=8">
+    <link rel="stylesheet" href="grundstil.css?v=13">
+    <link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
 
@@ -71,6 +71,11 @@
         <div class="klubliste" id="klubliste"></div>
     </section>
 
+    <div class="opdatering" id="opdatering" role="status" hidden>
+        <p id="opdateringTekst"></p>
+        <div class="bar bar--lille"><div class="bar-fill" id="opdateringFill"></div></div>
+    </div>
+
     <section class="panel" id="fremdrift" hidden>
         <h2>Henter klubbens hold</h2>
         <p class="panel-sub" id="fremdriftTekst">Kontakter badmintonplayer.dk …</p>
@@ -121,11 +126,13 @@
                 </div>
                 <div class="eksport">
                     <button type="button" class="knap knap--sekundaer" id="overblikCsv" disabled>Hent CSV</button>
+                    <button type="button" class="knap knap--sekundaer" id="overblikKalender" disabled title="Kampene i perioden som en fil til telefonens eller computerens kalender">Kalenderfil</button>
                     <button type="button" class="knap knap--sekundaer" id="overblikUdskriv">Udskriv</button>
                 </div>
             </div>
         </div>
         <p class="ob-status" id="overblikStatus" role="status" aria-live="polite"></p>
+        <div class="bar bar--lille" id="overblikBar" hidden><div class="bar-fill"></div></div>
         <details class="ob-trupper" id="trupper" hidden></details>
         <div id="overblikIndhold"></div>
         <p class="forbehold" id="obForbehold">
@@ -166,6 +173,7 @@
                 </div>
                 <p class="pointstatus" id="pointStatus" role="status" aria-live="polite"></p>
             </div>
+            <div class="bar bar--lille" id="pointBar" hidden><div class="bar-fill"></div></div>
             <div class="tabel-hylster">
                 <table class="tabel tabel--trup">
                     <thead>
@@ -213,6 +221,7 @@
                     <button type="button" class="knap knap--sekundaer" id="indsaetKnap">Tjek listen</button>
                 </div>
                 <p class="tilfoej-note" id="kandidatNote" role="status" aria-live="polite"></p>
+                <div class="bar bar--lille" id="kandidatBar" hidden><div class="bar-fill"></div></div>
                 <div class="tabel-hylster" id="kandidatHylster" hidden>
                     <table class="tabel tabel--trup tabel--kandidater" id="kandidater"></table>
                 </div>
@@ -234,6 +243,23 @@
                 <table class="tabel tabel--fordeling" id="fordeling"></table>
             </div>
             <p class="tilfoej-note" id="fordelingNote"></p>
+        </section>
+
+        <section class="panel" id="planPanel">
+            <div class="kort-hoved">
+                <div>
+                    <h2>Sæsonplan</h2>
+                    <p class="panel-sub">Fordeler holdets resterende holdkampe, så dem, der er krydset af i truppen, får nogenlunde lige mange.</p>
+                </div>
+                <div class="eksport">
+                    <button type="button" class="knap" id="planKnap">Lav sæsonplan</button>
+                    <button type="button" class="knap knap--sekundaer" id="kalenderKnap" title="Holdets kommende kampe som en fil til telefonens eller computerens kalender">Kalenderfil</button>
+                </div>
+            </div>
+            <div class="tabel-hylster" id="planHylster" hidden>
+                <table class="tabel tabel--fordeling tabel--plan" id="plan"></table>
+            </div>
+            <p class="tilfoej-note" id="planNote"></p>
         </section>
 
         <section class="panel">
@@ -315,7 +341,7 @@
 </footer>
 
 <script src="holdkamp-formater.js?v=1"></script>
-<script src="opstilling-regler.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<script src="opstilling-regler.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

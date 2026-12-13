@@ -99,3 +99,27 @@ test('kommende kampe tæller ikke med i statistikkens tal', () => {
     assert.strictEqual(d.noegletal.kampeFundet, 1);
     assert.deepStrictEqual(d.perMaaned.map((m) => m.maaned), ['2026-10']);
 });
+
+test('holdfællesskaber kan tages ud, og spillere kun derfra mærkes', () => {
+    const { aggregate: agg, filtrerFaelles, maerkFaelles } = require('../../aggregate');
+    const d = (kampnr, spillerId, navn, hold) => ({ kampnr, tid: 'lø 14-11-2026 10:00', spillerId, navn, disciplin: '1. HS', vundet: true, side: 'hjemme', hold, raekke: 'R', aargang: 'U13' });
+    const k = (kampnr, hold) => ({ kampnr, tid: 'lø 14-11-2026 10:00', resultat: '5-3', hjemme: hold, ude: 'X 1', side: 'hjemme', hold, raekke: 'R', aargang: 'U13' });
+    const raw = {
+        klub: 'Lyngby', clubId: '1', season: '2026',
+        hold: [{ teamID: '1', navn: 'Lyngby 1', raekke: 'R', aargang: 'U13' }, { teamID: '2', navn: 'GSB/LBK 1', raekke: 'R', aargang: 'U13', faellesskab: true }],
+        kampe: [k('1', 'Lyngby 1'), k('2', 'GSB/LBK 1')],
+        deltagelser: [d('1', '10', 'Egen', 'Lyngby 1'), d('2', '10', 'Egen', 'GSB/LBK 1'), d('2', '20', 'Gæst', 'GSB/LBK 1')]
+    };
+    const alle = agg(raw);
+    assert.deepEqual(maerkFaelles(alle, raw), ['U13 GSB/LBK 1']);
+    assert.equal(alle.hold.find((h) => h.noegle === 'U13 GSB/LBK 1').faellesskab, true);
+    assert.equal(alle.spillere.find((s) => s.id === '20').kunFaelles, true);
+    assert.equal(alle.spillere.find((s) => s.id === '10').kunFaelles, undefined);
+
+    const egne = agg(filtrerFaelles(raw, true));
+    assert.deepEqual(egne.spillere.map((s) => s.id), ['10']);
+    assert.equal(egne.spillere[0].kampe, 1);
+    assert.deepEqual(egne.hold.map((h) => h.noegle), ['U13 Lyngby 1']);
+    // Uden fælleshold i data ændrer filteret intet
+    assert.equal(filtrerFaelles({ hold: [{ navn: 'A', aargang: 'U13' }] }, true).hold.length, 1);
+});

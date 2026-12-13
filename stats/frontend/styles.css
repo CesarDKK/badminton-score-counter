@@ -571,3 +571,14 @@ footer p { color: var(--muted); font-size: 0.88em; text-align: center; }
     .hero { padding-top: 30px; }
     .klubhoved { align-items: flex-start; }
 }
+
+/* Genhentning i baggrunden og mærker for holdfællesskaber */
+.opdatering { margin: 0 0 18px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: rgba(255,255,255,0.03); }
+.opdatering p { font-size: 0.86em; color: var(--muted); margin-bottom: 8px; }
+.bar--lille { height: 6px; }
+.maerke {
+    display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 100px;
+    border: 1px solid var(--border); color: var(--muted); font-size: 0.72em; font-weight: 500;
+    letter-spacing: 0.02em; white-space: nowrap; vertical-align: middle;
+}
+.faelles-knap { margin-left: 10px; }

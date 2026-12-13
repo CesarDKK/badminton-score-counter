@@ -12,7 +12,7 @@
 const express = require('express');
 const bp = require('./badmintonplayer');
 const { harvestClub } = require('./harvest');
-const { aggregate, aargangOversigt, filtrerAargang } = require('./aggregate');
+const { aggregate, aargangOversigt, filtrerAargang, filtrerFaelles, maerkFaelles } = require('./aggregate');
 const cache = require('./cache');
 const profiler = require('./spillerprofil');
 const opstilling = require('./opstilling');
@@ -216,15 +216,21 @@ app.get('/api/stats', (req, res) => {
             opretJob({ clubId, clubName: cached.data.klub || clubName, season });
         }
         const aargang = aargangFra(req, cached.data);
-        const data = aggregate(filtrerAargang(cached.data, aargang));
+        // faelles=0: kun klubbens egne hold — holdfællesskaber med andre klubber tages ud
+        const udenFaelles = req.query.faelles === '0';
+        const grundlag = filtrerFaelles(cached.data, udenFaelles);
+        const data = aggregate(filtrerAargang(grundlag, aargang));
+        data.faelles = { hold: maerkFaelles(data, cached.data), udeladt: udenFaelles };
         // Filteret må ikke fjerne selve valgmulighederne: klubbens fulde liste af
         // årgange sendes altid med, så filterknapperne og årgangsgrafen viser dem alle.
-        data.aargange = aargangOversigt(cached.data.deltagelser || []);
+        data.aargange = aargangOversigt(grundlag.deltagelser || []);
         data.aargangFilter = aargang;
         return res.json({
             status: 'klar',
             forældet: !cached.frisk,
             alderTimer: Math.round(cached.alderMs / 3600000),
+            // En genhentning i baggrunden: klienten kan vise, hvor langt den er
+            job: cached.frisk ? undefined : (findJob(clubId, season) || undefined),
             data
         });
     }
@@ -292,7 +298,7 @@ app.get('/api/export', (req, res) => {
     if (!cached) return res.status(404).json({ fejl: 'Ingen data at eksportere endnu.' });
 
     const aargang = aargangFra(req, cached.data);
-    const data = aggregate(filtrerAargang(cached.data, aargang));
+    const data = aggregate(filtrerAargang(filtrerFaelles(cached.data, req.query.faelles === '0'), aargang));
     // CSV-injektion: et navn fra badmintonplayer der starter med = + - @ ville
     // ellers blive udført som en formel når filen åbnes i Excel. Vi sætter en
     // apostrof foran, så det altid læses som tekst.
@@ -356,6 +362,7 @@ app.get('/api/opstilling/klub', (req, res) => {
             status: 'klar',
             forældet: !cached.frisk,
             alderTimer: Math.round(cached.alderMs / 3600000),
+            job: cached.frisk ? undefined : (findJob(clubId, season) || undefined),
             data: opstilling.byg(cached.data)
         });
     }
