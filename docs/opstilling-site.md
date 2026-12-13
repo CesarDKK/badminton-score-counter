@@ -1,7 +1,8 @@
 # opstilling.badmintonapp.dk — hjælp til holdopstilling
 
-Status: **trin 1 er bygget** (december 2026) — 4 spillere / 4 piger (6 og 8 kampe)
-og U9 3 spillere, med point, regeltjek og Auto. Ikke sat i drift endnu: DNS for
+Status: **alle ungdomsformater er bygget** (december 2026) — 4 spillere / 4 piger
+(6 og 8 kampe), U9 3 spillere, 2+2, 4+2 (U17/U19 og U11) og 4+3, med point,
+regeltjek og Auto. Ikke sat i drift endnu: DNS for
 `opstilling.badmintonapp.dk` mangler, og sitet er kun afprøvet lokalt med
 testdata (ét rigtigt profilopslag er kontrolleret mod parseren).
 
@@ -111,7 +112,7 @@ opstilling.badmintonapp.dk
 2. Fordeling over sæsonen (hvem har spillet hvor meget, hvem sad over sidst).
 3. **Klubbens overblik** (se nedenfor): alle klubbens kampe i en periode med
    forslag til opstilling pr. hold.
-4. 2+2, 4+2 og 4+3 (kræver køn; 4+3 kræver ranglisten onsdag før runden, § 15 stk. 7).
+4. 2+2, 4+2 og 4+3 — **bygget** (se "De blandede formater").
 5. Voksenrækker.
 6. Evt. kobling til klubbens egen side (fx lyngby.badmintonapp.dk).
 
@@ -141,6 +142,33 @@ Belastning: en hel klub er mange spillere (Lyngby: ca. 190). Point hentes derfor
 kun for de hold, der har kamp i den valgte periode, i baggrunden gennem samme
 kø, og vises efterhånden som de kommer. Første opslag for en stor klub tager
 nogle minutter; derefter ligger det i cachen.
+
+## De blandede formater (2+2, 4+2 og 4+3)
+
+| Format | Kampe | Pr. spiller | Hold | Pointloft |
+|---|---|---|---|---|
+| 2+2 | 2 MD, 2 DS, 2 HS, 1 DD, 1 HD | højst 3, kun 1 i hver kategori | 2–4 drenge, 2–4 piger | skema 1A: holdet (2 bedste drenge + 2 bedste piger), bedste dreng, bedste pige |
+| 4+2 U17/U19 | 1 MD, 1 DS, 3 HS, 1 DD, 2 HD | højst 2, den ene en ren double | 4–8 drenge, 2–4 piger | skema 1A (4 bedste drenge + 2 bedste piger) |
+| 4+2 U11 | 2 MD, 2 DS, 4 singler, 1 DD, 2 doubler | højst 3: én MD, én DS/single, én DD/double | 2–6 drenge, 2–4 piger | intet for klubhold |
+| 4+3 | 2 MD, 2 DS, 2 HS, 1 DD, 2 HD | højst 2, i to kategorier | 4–5 drenge, 3–4 piger | intet for klubhold |
+
+- Opstillingen er en liste af pladser i holdsedlens rækkefølge (`pladsListe`,
+  `ops.pladser`). De gamle formater bruger stadig `singler`/`doubler`; siden går
+  gennem `pladsListe`/`hentPlads`/`saetPlads` for alle formater.
+- En plads viser kun spillere af det rigtige køn (og dem med ukendt køn).
+  Mixpoint har fået sin egen kolonne i truppen.
+- Rækkefølgen tjekkes pr. kategori: single- og doublepoint som før, mixdouble
+  efter parrets mixpoint. I U11 4+2 må en pige placeres efter vurderet styrke i
+  de åbne singler og doubler (advarsel, ikke fejl).
+- 4+3 og U11 4+2 tillader ingen ældre spillere (§ 8 stk. 3). Tallet i rækkens
+  navn ("maks. 14000 p. holdfællesskab") gælder kun holdfællesskaber og bruges ikke.
+- **Auto** sætter alle, der er krydset af, og giver to forslag: *Stærkest* og
+  *Alle spiller* (alle kommer på banen, kampene fordeles jævnt). Er der færre
+  spillere end pladser, står de laveste kampe tomme (§ 22). Køn skal være valgt
+  for alle, og der må ikke være krydset flere af end holdet må have.
+- 4+3: ranglisten fra onsdagen før runden (§ 15 stk. 7) hentes ikke — siden
+  bruger de aktuelle point og skriver det som en note.
+- Links til de blandede formater bruger `o=` (pladserne) i stedet for `s=`/`d=`.
 
 ## Sådan er trin 1 bygget
 
@@ -174,11 +202,12 @@ Lokal afprøvning: `http://opstilling.localhost` i den lokale Docker-installatio
 
 ## Åbne punkter
 
-- Køn bruges først i trin 3 (drenge-/pigepladser). Det udledes af de holdsedler,
+- Køn bruges til drenge-/pigepladserne i de blandede formater. Det udledes af de holdsedler,
   statistikken allerede har: har spilleren spillet DS/DD, er det en pige;
   HS/HD en dreng. "4 piger"-hold giver også piger. Single/Double uden køn
   (4 spillere, U9) og MD siger ikke noget, så spillere uden andre kampe står
   som "ukendt" — dem vælger brugeren Dame/Herre for, og valget følger med i linket.
   Aldersgruppen fra ranglisten rækker til trin 1.
-- Ældre ranglisteversioner (til 4+3) er ikke afprøvet endnu.
+- Ældre ranglisteversioner (til 4+3, § 15 stk. 7) hentes ikke; der bruges aktuelle point.
+- Reglen om, at 4+3-hold fyldes op fra oven, og holdfællesskabers pointloft er ikke med.
 - Privatlivspolitikken skal nævne sitet, når det går i drift.

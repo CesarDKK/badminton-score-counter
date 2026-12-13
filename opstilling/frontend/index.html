@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="fundament.css?v=3">
     <!-- Grundstilen er statistik-sitets (nav, hero, paneler, tabeller) — kopieres ind af Dockerfile.frontend -->
     <link rel="stylesheet" href="grundstil.css?v=11">
-    <link rel="stylesheet" href="styles.css?v=1">
+    <link rel="stylesheet" href="styles.css?v=2">
 </head>
 <body>
 
@@ -119,10 +119,11 @@
                             <th>Kan</th>
                             <th>Spiller</th>
                             <th>Række</th>
-                            <th title="Bruges til reglen om, at en pige må placeres efter vurderet styrke">Køn</th>
+                            <th title="Afgør, hvem der må stå på drenge- og pigepladser, og hvornår en pige må placeres efter vurderet styrke">Køn</th>
                             <th class="tal" title="Tilmeldingsniveau ved sæsonstart — afgør, om holdet er lovligt (§ 9)">Niveau 1/7</th>
                             <th class="tal" title="Aktuelle singlepoint — afgør rækkefølgen i singlerne (§ 15)">Single</th>
                             <th class="tal" title="Aktuelle doublepoint — afgør rækkefølgen i doublerne (§ 15)">Double</th>
+                            <th class="tal" id="mixKol" hidden title="Aktuelle mixpoint — afgør rækkefølgen i mixdoublerne (§ 15)">Mix</th>
                             <th class="tal" title="Holdkampe på dette hold i sæsonen">Holdkampe</th>
                             <th>Sidst</th>
                             <th></th>
@@ -149,7 +150,7 @@
                     <p class="panel-sub">Regner alle lovlige opstillinger igennem for dem, der kan spille.</p>
                 </div>
                 <div class="autovalg">
-                    <div class="felt felt--smal">
+                    <div class="felt felt--smal" id="antalFelt">
                         <label for="antal">Spillere i kampen</label>
                         <select id="antal"></select>
                     </div>
@@ -207,7 +208,7 @@
 </footer>
 
 <script src="holdkamp-formater.js?v=1"></script>
-<script src="opstilling-regler.js?v=1"></script>
-<script src="app.js?v=1"></script>
+<script src="opstilling-regler.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

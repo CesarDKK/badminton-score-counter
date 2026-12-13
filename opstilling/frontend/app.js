@@ -19,7 +19,7 @@
         modelFelt: $('modelFelt'), model: $('model'), kamp: $('kamp'),
         trup: $('trup'), pointStatus: $('pointStatus'),
         tilfoejForm: $('tilfoejForm'), tilfoej: $('tilfoej'), klubSpillere: $('klubSpillere'), tilfoejNote: $('tilfoejNote'),
-        antal: $('antal'), autoKnap: $('autoKnap'), autoNote: $('autoNote'), forslag: $('forslag'),
+        antal: $('antal'), antalFelt: $('antalFelt'), mixKol: $('mixKol'), autoKnap: $('autoKnap'), autoNote: $('autoNote'), forslag: $('forslag'),
         rydKnap: $('rydKnap'), holdtal: $('holdtal'), pladser: $('pladser'), fund: $('fund'),
         seddel: $('seddel'), kopierTekst: $('kopierTekst'), kopierLink: $('kopierLink'), udskriv: $('udskriv')
     };
@@ -30,9 +30,9 @@
     let data = null;            // svaret fra /api/opstilling/klub
     let hold = null;            // det valgte hold
     let raekke = null;          // R.laesRaekke(...) for holdet
-    let format = null;          // '4spillere' | '4spillere8' | 'u9_3spillere'
+    let format = null;          // '4spillere' | '4spillere8' | 'u9_3spillere' | '2plus2' | '4plus2' | '4plus2_u11' | '4plus3'
     let trup = [];              // [{ id, navn, kampe, sidst, koen, kan, profil, manuel, status }]
-    let ops = null;             // { singler, doubler }
+    let ops = null;             // { singler, doubler } — eller { pladser } i de blandede formater
     let forslag = [];
     let hentGen = 0;            // svar fra en ældre hentning kasseres
     let pollTimer = null;
@@ -61,18 +61,20 @@
     const tal = (s, felt) => {
         const m = s.manuel && s.manuel[felt];
         if (typeof m === 'number') return m;
-        const kilde = { niveau: 'niveauStart', single: 'single', double: 'double' }[felt];
-        const v = s.profil ? s.profil[kilde] : null;
+        const v = s.profil ? s.profil[KILDE[felt]] : null;
         return typeof v === 'number' ? v : null;
     };
     const koen = (s) => (s.manuel && s.manuel.koen) || s.koen || null;
+    const KILDE = { niveau: 'niveauStart', single: 'single', double: 'double', mix: 'mix' };
+    const blandet = () => R.erBlandet(format);
+    const talFelter = () => (blandet() ? ['niveau', 'single', 'double', 'mix'] : ['niveau', 'single', 'double']);
 
     function kontekst() {
         const spillere = {};
         for (const s of trup) {
             spillere[s.id] = {
                 id: s.id, navn: s.navn,
-                niveau: tal(s, 'niveau'), single: tal(s, 'single'), double: tal(s, 'double'),
+                niveau: tal(s, 'niveau'), single: tal(s, 'single'), double: tal(s, 'double'), mix: tal(s, 'mix'),
                 alder: s.profil ? s.profil.alder : null,
                 bogstav: s.profil ? s.profil.bogstav : null,
                 koen: koen(s), kampe: s.kampe || 0
@@ -80,7 +82,7 @@
         }
         return {
             format, alder: raekke.alder, bogstav: raekke.bogstav, pigehold: raekke.pigehold,
-            holdMax: raekke.holdMax, bedsteMax: raekke.bedsteMax, spillere
+            holdMax: raekke.holdMax, bedsteMax: raekke.bedsteMax, drengMax: raekke.drengMax, pigeMax: raekke.pigeMax, spillere
         };
     }
 
@@ -93,6 +95,7 @@
             ekstra: liste('t'), fra: liste('fra'),
             singler: q.has('s') ? q.get('s').split('.').map((x) => (x === '0' || !x ? null : x)) : null,
             doubler: q.has('d') ? q.get('d').split('.').map((p) => p.split('-').map((x) => (x === '0' || !x ? null : x))) : null,
+            pladser: q.has('o') ? q.get('o').split('.').map((p) => p.split('-').map((x) => (x === '0' || !x ? null : x))) : null,
             manuel: liste('p').map((x) => x.split(':')), koen: liste('g').map((x) => x.split(':'))
         };
     }
@@ -102,7 +105,7 @@
         if (klub) { q.set('klub', klub.id); q.set('navn', klub.navn); }
         if (hold) {
             q.set('hold', hold.noegle);
-            if (format !== 'u9_3spillere') q.set('m', format === '4spillere' ? '2' : '4');
+            if (format === '4spillere' || format === '4spillere8') q.set('m', format === '4spillere' ? '2' : '4');
             if (el.kamp.value) q.set('kamp', el.kamp.value);
             const faste = new Set(hold.spillere.map((s) => s.id));
             const ekstra = trup.filter((s) => !faste.has(s.id)).map((s) => s.id);
@@ -110,11 +113,15 @@
             const fra = trup.filter((s) => !s.kan).map((s) => s.id);
             if (fra.length) q.set('fra', fra.join('.'));
             if (ops && R.brugte(ops).length) {
-                q.set('s', ops.singler.map((x) => x || '0').join('.'));
-                q.set('d', ops.doubler.map((p) => `${p[0] || '0'}-${p[1] || '0'}`).join('.'));
+                if (ops.pladser) q.set('o', ops.pladser.map((p) => p.map((x) => x || '0').join('-')).join('.'));
+                else {
+                    q.set('s', ops.singler.map((x) => x || '0').join('.'));
+                    q.set('d', ops.doubler.map((p) => `${p[0] || '0'}-${p[1] || '0'}`).join('.'));
+                }
             }
-            const man = trup.filter((s) => s.manuel && ['niveau', 'single', 'double'].some((f) => typeof s.manuel[f] === 'number'))
-                .map((s) => [s.id, ...['niveau', 'single', 'double'].map((f) => (typeof s.manuel[f] === 'number' ? s.manuel[f] : ''))].join(':'));
+            const FELTER = ['niveau', 'single', 'double', 'mix'];
+            const man = trup.filter((s) => s.manuel && FELTER.some((f) => typeof s.manuel[f] === 'number'))
+                .map((s) => [s.id, ...FELTER.map((f) => (typeof s.manuel[f] === 'number' ? s.manuel[f] : ''))].join(':').replace(/:+$/, ''));
             if (man.length) q.set('p', man.join('.'));
             const kn = trup.filter((s) => s.manuel && s.manuel.koen).map((s) => `${s.id}:${s.manuel.koen}`);
             if (kn.length) q.set('g', kn.join('.'));
@@ -245,7 +252,7 @@
                     <span class="holdkort-raekke">${esc([r.alder, r.bogstav].filter(Boolean).join(' ') || h.aargang)} · ${esc(r.typeNavn || 'ukendt holdtype')}${loft}</span>
                     <span class="holdkort-kamp">${r.understoettet
                         ? (k ? `Næste: ${esc(k.tid)} mod ${esc(k.hjemme === h.hold ? k.ude : k.hjemme)}` : `${h.kampe.filter((x) => x.spillet).length} spillede kampe`)
-                        : 'Kommer senere'}</span>
+                        : 'Holdtypen kan ikke læses af rækkens navn'}</span>
                 </button>`;
             }).join('')}</div>`).join('');
         el.holdliste.querySelectorAll('.holdkort:not([disabled])').forEach((b) => b.addEventListener('click', () => vaelgHold(b.dataset.noegle)));
@@ -273,19 +280,21 @@
         fraUrl = null;
         raekke = holdRaekke(hold);
 
-        const erU9 = raekke.type === '3spillere';
-        vis(el.modelFelt, !erU9);
-        const model = erU9 ? 1 : (u && (u.model === '2' || u.model === '4') ? Number(u.model) : gaetModel(hold));
+        const harModel = raekke.type === '4spillere' || raekke.type === '4piger';
+        vis(el.modelFelt, harModel);
+        const model = !harModel ? 1 : (u && (u.model === '2' || u.model === '4') ? Number(u.model) : gaetModel(hold));
         el.model.value = String(model);
-        format = R.formatFor(raekke.type, model);
+        format = R.formatFor(raekke.type, model, raekke.alder);
+        vis(el.antalFelt, !blandet());
+        vis(el.mixKol, blandet());
 
-        const man = new Map((u ? u.manuel : []).map(([id, n, s, d]) => [id, { niveau: n, single: s, double: d }]));
+        const man = new Map((u ? u.manuel : []).map(([id, n, s, d, x]) => [id, { niveau: n, single: s, double: d, mix: x }]));
         const kn = new Map(u ? u.koen : []);
         const fra = new Set(u ? u.fra : []);
         const lav = (s) => {
             const m = {};
             const x = man.get(s.id);
-            if (x) for (const f of ['niveau', 'single', 'double']) if (x[f] !== '' && x[f] != null && Number.isFinite(Number(x[f]))) m[f] = Number(x[f]);
+            if (x) for (const f of ['niveau', 'single', 'double', 'mix']) if (x[f] !== '' && x[f] != null && Number.isFinite(Number(x[f]))) m[f] = Number(x[f]);
             if (['K', 'M'].includes(kn.get(s.id))) m.koen = kn.get(s.id);
             return { id: String(s.id), navn: s.navn, kampe: s.kampe || 0, sidst: s.sidst || '', koen: s.koen || null, kan: !fra.has(String(s.id)), profil: null, manuel: m, status: 'henter' };
         };
@@ -297,8 +306,10 @@
         }
 
         ops = R.tomOpstilling(format);
-        if (u && u.singler && u.doubler) {
-            const iTrup = (id) => (id && trup.some((s) => s.id === id) ? id : null);
+        const iTrup = (id) => (id && trup.some((s) => s.id === id) ? id : null);
+        if (u && u.pladser && ops.pladser) {
+            ops.pladser = ops.pladser.map((p, i) => p.map((_, j) => iTrup((u.pladser[i] || [])[j])));
+        } else if (u && u.singler && u.doubler && ops.singler) {
             ops.singler = ops.singler.map((_, i) => iTrup(u.singler[i]));
             ops.doubler = ops.doubler.map((_, i) => [iTrup((u.doubler[i] || [])[0]), iTrup((u.doubler[i] || [])[1])]);
         }
@@ -306,7 +317,10 @@
         el.autoNote.textContent = '';
 
         el.holdNavn.textContent = `${hold.hold}`;
-        const loft = raekke.holdMax ? ` · holdets loft ${nf.format(raekke.holdMax)}${raekke.bedsteMax ? `, bedste spiller ${nf.format(raekke.bedsteMax)}` : ''}` : '';
+        const bedst = raekke.bedsteMax ? `, bedste spiller ${nf.format(raekke.bedsteMax)}`
+            : (raekke.drengMax ? `, bedste dreng ${nf.format(raekke.drengMax)}, bedste pige ${nf.format(raekke.pigeMax)}` : '');
+        const loft = raekke.holdMax ? ` · holdets loft ${nf.format(raekke.holdMax)}${bedst}`
+            : (blandet() ? ' · intet pointloft for klubhold' : '');
         el.holdMeta.textContent = `${hold.raekker[hold.raekker.length - 1] || hold.aargang}${loft}`;
 
         const naeste = naesteKamp(hold);
@@ -401,17 +415,15 @@
                 <td class="tal">${felt(s, 'niveau', 'Niveau')}</td>
                 <td class="tal">${felt(s, 'single', 'Singlepoint')}</td>
                 <td class="tal">${felt(s, 'double', 'Doublepoint')}</td>
+                ${blandet() ? `<td class="tal">${felt(s, 'mix', 'Mixpoint')}</td>` : ''}
                 <td class="tal">${s.kampe}</td>
                 <td>${dato(s.sidst)}</td>
                 <td>${faste.has(s.id) ? '' : `<button type="button" class="tekstknap fjern" data-id="${esc(s.id)}" aria-label="Fjern ${esc(s.navn)}">Fjern</button>`}</td>
             </tr>`;
-        }).join('') || '<tr><td colspan="10" class="ingen">Ingen har spillet på holdet endnu i sæsonen. Tilføj spillere herunder.</td></tr>';
+        }).join('') || '<tr><td colspan="11" class="ingen">Ingen har spillet på holdet endnu i sæsonen. Tilføj spillere herunder.</td></tr>';
     }
 
-    function fjernFraOps(id) {
-        ops.singler = ops.singler.map((x) => (x === id ? null : x));
-        ops.doubler = ops.doubler.map((p) => p.map((x) => (x === id ? null : x)));
-    }
+    function fjernFraOps(id) { R.fjernSpiller(ops, id); }
 
     function trupAendret(e) {
         const t = e.target;
@@ -426,13 +438,13 @@
         if (t.classList.contains('koen')) {
             if (t.value && t.value !== s.koen) s.manuel.koen = t.value; else delete s.manuel.koen;
             if (!t.value) s.koen = null;
+            forslag = [];
             return tegnAlt({ behold: t });
         }
         if (t.classList.contains('pointfelt')) {
             const f = t.dataset.felt;
             const v = t.value.trim() === '' ? null : Math.max(0, Math.min(9999, Math.round(Number(t.value))));
-            const kilde = { niveau: 'niveauStart', single: 'single', double: 'double' }[f];
-            const hentet = s.profil ? s.profil[kilde] : null;
+            const hentet = s.profil ? s.profil[KILDE[f]] : null;
             if (v == null || !Number.isFinite(v) || v === hentet) delete s.manuel[f]; else s.manuel[f] = v;
             forslag = [];
             tegnAlt();
@@ -467,30 +479,29 @@
     }
 
     // ── Opstilling ──────────────────────────────────────────────────────────
+    const SAEDE_NAVN = { M: 'dreng', K: 'pige' };
+
     function tegnPladser() {
         const kan = trup.filter((s) => s.kan);
-        const valg = (valgt, felt) => {
-            const liste = kan.slice().sort((a, b) => (tal(b, felt) || 0) - (tal(a, felt) || 0));
+        // Kun spillere, der må stå på pladsen (ukendt køn vises, så det kan rettes i truppen)
+        const valg = (valgt, felt, saede) => {
+            const liste = kan.filter((s) => !saede || !koen(s) || koen(s) === saede || s.id === valgt)
+                .sort((a, b) => (tal(b, felt) || 0) - (tal(a, felt) || 0));
             return '<option value="">— Ikke fremmødt —</option>' + liste.map((s) => {
                 const p = tal(s, felt);
                 return `<option value="${esc(s.id)}"${s.id === valgt ? ' selected' : ''}>${esc(s.navn)}${p == null ? '' : ` (${p})`}</option>`;
             }).join('');
         };
         const S = Object.fromEntries(trup.map((s) => [s.id, s]));
-        el.pladser.innerHTML = R.seddelOrden(format).map(({ type, nr }) => {
-            if (type === 'S') {
-                const id = ops.singler[nr - 1];
-                return `<div class="plads-raekke"><span class="plads-navn">${nr}. single</span>
-                    <div class="plads-valg"><select data-type="S" data-nr="${nr}" aria-label="${nr}. single">${valg(id, 'single')}</select></div>
-                    <span class="plads-point">${id && S[id] && tal(S[id], 'single') != null ? tal(S[id], 'single') : ''}</span></div>`;
-            }
-            const p = ops.doubler[nr - 1];
-            const sum = p[0] && p[1] && S[p[0]] && S[p[1]] ? (tal(S[p[0]], 'double') || 0) + (tal(S[p[1]], 'double') || 0) : null;
-            return `<div class="plads-raekke"><span class="plads-navn">${nr}. double</span>
-                <div class="plads-valg plads-valg--to">
-                    <select data-type="D" data-nr="${nr}" data-i="0" aria-label="${nr}. double, første spiller">${valg(p[0], 'double')}</select>
-                    <select data-type="D" data-nr="${nr}" data-i="1" aria-label="${nr}. double, anden spiller">${valg(p[1], 'double')}</select>
-                </div>
+        el.pladser.innerHTML = R.pladsListe(format).map((p, i) => {
+            const ids = R.hentPlads(ops, format, i);
+            const fuld = ids.every((id) => id && S[id]);
+            const sum = fuld && ids.some((id) => tal(S[id], p.felt) != null) ? ids.reduce((n, id) => n + (tal(S[id], p.felt) || 0), 0) : null;
+            return `<div class="plads-raekke"><span class="plads-navn">${esc(p.navn)}</span>
+                <div class="plads-valg${ids.length === 2 ? ' plads-valg--to' : ''}">${ids.map((id, j) => {
+                    const hvem = ids.length === 2 ? (p.saeder[j] ? `, ${SAEDE_NAVN[p.saeder[j]]}` : `, ${j ? 'anden' : 'første'} spiller`) : '';
+                    return `<select data-p="${i}" data-j="${j}" aria-label="${esc(p.navn)}${hvem}">${valg(id, p.felt, p.saeder[j])}</select>`;
+                }).join('')}</div>
                 <span class="plads-point">${sum == null ? '' : sum}</span></div>`;
         }).join('');
     }
@@ -498,29 +509,30 @@
     function pladsAendret(e) {
         const t = e.target;
         if (t.tagName !== 'SELECT') return;
-        const nr = Number(t.dataset.nr) - 1;
-        if (t.dataset.type === 'S') ops.singler[nr] = t.value || null;
-        else ops.doubler[nr][Number(t.dataset.i)] = t.value || null;
+        R.saetPlads(ops, format, Number(t.dataset.p), Number(t.dataset.j), t.value || null);
         tegnAlt({ behold: t });
     }
 
     function tegnFund() {
         const r = R.tjek(ops, kontekst());
         const brugt = R.brugte(ops).length;
-        const tomme = ops.singler.filter((x) => !x).length + ops.doubler.filter((p) => !p[0] || !p[1]).length;
+        const tomme = R.pladsListe(format).filter((_, i) => R.hentPlads(ops, format, i).some((id) => !id)).length;
 
         const andel = (v, max) => (max ? `<span class="af">/ ${nf.format(max)}</span>` : '');
         const over = (v, max) => (max && v > max ? ' over' : '');
         el.holdtal.innerHTML = brugt ? `
             <div class="tal-kort${over(r.sum, raekke.holdMax)}"><span class="vaerdi">${nf.format(Math.round(r.sum))}${andel(r.sum, raekke.holdMax)}</span><span class="etiket">Holdets niveaupoint</span></div>
-            <div class="tal-kort${over(r.bedste, raekke.bedsteMax)}"><span class="vaerdi">${nf.format(r.bedste)}${andel(r.bedste, raekke.bedsteMax)}</span><span class="etiket">Bedste spiller</span></div>
+            ${blandet()
+                ? `<div class="tal-kort${over(r.bedsteDreng, raekke.drengMax)}"><span class="vaerdi">${nf.format(r.bedsteDreng || 0)}${andel(r.bedsteDreng, raekke.drengMax)}</span><span class="etiket">Bedste dreng</span></div>
+            <div class="tal-kort${over(r.bedstePige, raekke.pigeMax)}"><span class="vaerdi">${nf.format(r.bedstePige || 0)}${andel(r.bedstePige, raekke.pigeMax)}</span><span class="etiket">Bedste pige</span></div>`
+                : `<div class="tal-kort${over(r.bedste, raekke.bedsteMax)}"><span class="vaerdi">${nf.format(r.bedste)}${andel(r.bedste, raekke.bedsteMax)}</span><span class="etiket">Bedste spiller</span></div>`}
             <div class="tal-kort"><span class="vaerdi">${r.antal}</span><span class="etiket">Spillere i kampen</span></div>` : '';
 
         const fejl = r.fund.filter((f) => f.niveau === 'fejl');
         let status = '';
         if (!brugt) status = '<p class="status status--tom">Sæt spillere på pladserne — eller brug Auto.</p>';
         else if (fejl.length) status = `<p class="status status--fejl">Ikke lovlig: ${fejl.length} fejl</p>`;
-        else if (tomme && r.antal >= R.GRUNDTAL[format]) status = `<p class="status status--tom">Ingen fejl indtil videre — ${tomme} ${tomme === 1 ? 'plads' : 'pladser'} er tomme.</p>`;
+        else if (tomme && (blandet() || r.antal >= R.GRUNDTAL[format])) status = `<p class="status status--tom">Ingen fejl indtil videre — ${tomme} ${tomme === 1 ? 'plads' : 'pladser'} er tomme.</p>`;
         else {
             const tjek = r.fund.filter((f) => f.niveau === 'advarsel').length;
             status = `<p class="status status--ok">Lovlig opstilling${tjek ? ` — med ${tjek} forbehold, du selv skal tjekke` : ''}</p>`;
@@ -535,6 +547,7 @@
     // ── Auto ────────────────────────────────────────────────────────────────
     function tegnAntal() {
         const kan = trup.filter((s) => s.kan).length;
+        if (blandet()) { el.autoKnap.disabled = kan < 2; return; }
         const grund = R.GRUNDTAL[format];
         const maks = Math.min(kan, R.MAKS_SPILLERE[format]);
         const foer = Number(el.antal.value) || 0;
@@ -555,7 +568,7 @@
             const res = R.auto(kontekst(), { tilraadighed: trup.filter((s) => s.kan).map((s) => s.id), antal: Number(el.antal.value) });
             forslag = res.forslag;
             el.autoKnap.disabled = false;
-            const mangler = trup.filter((s) => s.kan && (tal(s, 'niveau') == null || tal(s, 'single') == null || tal(s, 'double') == null)).length;
+            const mangler = trup.filter((s) => s.kan && talFelter().some((f) => tal(s, f) == null)).length;
             el.autoNote.textContent = res.grund
                 || (mangler ? `${mangler} ${mangler === 1 ? 'spiller mangler' : 'spillere mangler'} point og er regnet som 0 — tast tallene i truppen for et sikkert resultat.` : '')
                 || (res.afbrudt ? 'Der er rigtig mange muligheder — forslagene er de bedste af dem, der blev regnet igennem.' : '');
@@ -568,9 +581,10 @@
     function linjer(o) {
         const S = Object.fromEntries(trup.map((s) => [s.id, s]));
         const n = (id) => (id && S[id] ? S[id].navn : 'Ikke fremmødt');
-        return R.seddelOrden(format).map(({ type, nr }) => (type === 'S'
-            ? { plads: `${nr}. single`, navne: n(o.singler[nr - 1]) }
-            : { plads: `${nr}. double`, navne: o.doubler[nr - 1][0] || o.doubler[nr - 1][1] ? `${n(o.doubler[nr - 1][0])} / ${n(o.doubler[nr - 1][1])}` : 'Ikke fremmødt' }));
+        return R.pladsListe(format).map((p, i) => {
+            const ids = R.hentPlads(o, format, i);
+            return { plads: p.navn, navne: ids.some(Boolean) ? ids.map(n).join(' / ') : 'Ikke fremmødt' };
+        });
     }
 
     function tegnForslag() {
@@ -617,7 +631,7 @@
     function tegnAlt(valg = {}) {
         if (!hold) return;
         // Et felt, brugeren står i, må ikke miste fokus ved gentegning
-        const fokus = valg.behold ? { type: valg.behold.dataset.type, nr: valg.behold.dataset.nr, i: valg.behold.dataset.i, id: valg.behold.dataset.id, klasse: valg.behold.className } : null;
+        const fokus = valg.behold ? { p: valg.behold.dataset.p, j: valg.behold.dataset.j, id: valg.behold.dataset.id, klasse: valg.behold.className } : null;
         tegnTrup();
         tegnPointStatus();
         tegnAntal();
@@ -627,8 +641,8 @@
         tegnSeddel();
         skrivUrl();
         if (fokus) {
-            const s = fokus.type
-                ? el.pladser.querySelector(`select[data-type="${fokus.type}"][data-nr="${fokus.nr}"]${fokus.i != null ? `[data-i="${fokus.i}"]` : ''}`)
+            const s = fokus.p != null
+                ? el.pladser.querySelector(`select[data-p="${fokus.p}"][data-j="${fokus.j}"]`)
                 : el.trup.querySelector(`.${fokus.klasse.split(' ')[0]}[data-id="${fokus.id}"]`);
             if (s) s.focus();
         }
@@ -649,7 +663,7 @@
     el.tilfoejForm.addEventListener('submit', tilfoejSpiller);
     el.pladser.addEventListener('change', pladsAendret);
     el.model.addEventListener('change', () => {
-        format = R.formatFor(raekke.type, Number(el.model.value));
+        format = R.formatFor(raekke.type, Number(el.model.value), raekke.alder);
         const gammel = ops;
         ops = R.tomOpstilling(format);
         ops.singler = gammel.singler.slice();

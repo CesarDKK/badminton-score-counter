@@ -41,7 +41,15 @@ test('laesRaekke: rækkenavne fra badmintonplayer.dk', () => {
     assert.equal(u15.holdMax, 7200); assert.equal(u15.bedsteMax, 2100);
 
     const toPlusTo = R.laesRaekke('U15 UGE 38 - U15 M, 7800 (2+2) Pulje 1', 'U15');
-    assert.equal(toPlusTo.type, '2+2'); assert.equal(toPlusTo.understoettet, false);
+    assert.equal(toPlusTo.type, '2+2'); assert.equal(toPlusTo.understoettet, true);
+    assert.equal(toPlusTo.holdMax, 7800); assert.equal(toPlusTo.drengMax, 2200); assert.equal(toPlusTo.pigeMax, 1800);
+
+    // 4+3 og U11 4+2: tallet i navnet gælder kun holdfællesskaber (§ 9 stk. 3 d-e)
+    const firePlusTre = R.laesRaekke('U15 (4+3) - maks. 14000 p. holdfællesskab Pulje 1', 'U15');
+    assert.equal(firePlusTre.type, '4+3'); assert.equal(firePlusTre.holdMax, null);
+    assert.equal(R.laesRaekke('U11 (4+2) Pulje 1', 'U11').holdMax, null);
+    const m = R.laesRaekke('U17/U19 M, 14000 (4+2) Pulje 1', 'U17/U19');
+    assert.equal(m.holdMax, 14000); assert.equal(m.drengMax, 2900); assert.equal(m.pigeMax, 2400);
 
     assert.equal(R.laesRaekke('U17/U19 C-D, 5500 (4 spillere)', 'U17/U19').bedsteMax, 1550);
 });
@@ -50,7 +58,16 @@ test('formatFor og seddelOrden', () => {
     assert.equal(R.formatFor('4spillere', 4), '4spillere8');
     assert.equal(R.formatFor('4piger', 2), '4spillere');
     assert.equal(R.formatFor('3spillere', 1), 'u9_3spillere');
-    assert.equal(R.formatFor('2+2', 3), null);
+    assert.equal(R.formatFor('2+2', 3), '2plus2');
+    assert.equal(R.formatFor('4+3', 3, 'U15'), '4plus3');
+    assert.equal(R.formatFor('4+2', 3, 'U17/U19'), '4plus2');
+    assert.equal(R.formatFor('4+2', 3, 'U11'), '4plus2_u11');
+    assert.equal(R.formatFor('ukendt', 3), null);
+    assert.deepEqual(R.pladsListe('2plus2').map((x) => x.kat + x.nr), ['MD1', 'MD2', 'DS1', 'DS2', 'HS1', 'HS2', 'DD1', 'HD1']);
+    assert.equal(R.pladsListe('4plus2').length, 8);
+    assert.equal(R.pladsListe('4plus2_u11').length, 11);
+    assert.equal(R.pladsListe('4plus3').length, 9);
+    assert.deepEqual(R.pladsListe('4spillere').map((x) => x.navn), ['1. single', '2. single', '3. single', '4. single', '1. double', '2. double']);
     assert.deepEqual(R.seddelOrden('4spillere8').map((x) => x.type + x.nr), ['D1', 'D4', 'D2', 'D3', 'S1', 'S2', 'S3', 'S4']);
     assert.deepEqual(R.seddelOrden('4spillere').map((x) => x.type + x.nr), ['S1', 'S2', 'S3', 'S4', 'D1', 'D2']);
     assert.deepEqual(R.seddelOrden('u9_3spillere').map((x) => x.type + x.nr), ['S1', 'S2', 'S3', 'S4', 'D1']);
@@ -325,4 +342,154 @@ test('Auto: et hold under pointloftet går forud for et, der kun er lovligt efte
     const res = R.auto(c, { tilraadighed: ['1', '2', '3', '4', '5'], antal: 4 });
     alleLovlige(res, c);
     for (const f of res.forslag) assert.ok(f.spillere.includes('5'), f.titel);
+});
+
+// ── Blandede formater: 2+2, 4+2 og 4+3 ───────────────────────────────────────
+
+const bl = (id, navn, koen, niveau, single, double, mix, ekstra = {}) =>
+    ({ id: String(id), navn, koen, niveau, single, double, mix, alder: 'U15', bogstav: 'A', kampe: 0, ...ekstra });
+// Drenge 1-…, piger 11-…; faldende styrke
+const drenge = (n, ekstra) => Array.from({ length: n }, (_, i) => bl(i + 1, `Dreng${i + 1}`, 'M', 1700 - i * 60, 1750 - i * 70, 1700 - i * 50, 1650 - i * 40, ekstra));
+const piger = (n, ekstra) => Array.from({ length: n }, (_, i) => bl(i + 11, `Pige${i + 1}`, 'K', 1500 - i * 60, 1550 - i * 70, 1500 - i * 50, 1450 - i * 40, ekstra));
+const bctx = (format, spillere, ekstra = {}) => ({
+    format, alder: 'U15', bogstav: 'A', holdMax: 6800, drengMax: 2000, pigeMax: 1700,
+    spillere: Object.fromEntries(spillere.map((s) => [s.id, s])), ...ekstra
+});
+// 2+2 med 2 drenge og 2 piger: MD, MD, DS, DS, HS, HS, DD, HD
+const TOTO = { pladser: [['1', '11'], ['2', '12'], ['11'], ['12'], ['1'], ['2'], ['11', '12'], ['1', '2']] };
+
+test('2+2: fuldt hold på 2 drenge og 2 piger er lovligt', () => {
+    const c = bctx('2plus2', drenge(2).concat(piger(2)));
+    const r = R.tjek(TOTO, c);
+    assert.deepEqual(fejl(r), []);
+    assert.equal(r.sum, 1700 + 1640 + 1500 + 1440);
+    assert.equal(r.bedsteDreng, 1700); assert.equal(r.bedstePige, 1500);
+    assert.equal(r.tomme, 0);
+});
+
+test('2+2: dreng på pigeplads og omvendt er en fejl', () => {
+    const c = bctx('2plus2', drenge(2).concat(piger(2)));
+    const o = JSON.parse(JSON.stringify(TOTO));
+    o.pladser[2] = ['1'];   // dreng i damesingle
+    assert.ok(fejl(R.tjek(o, c)).some((t) => /pladsen er til en pige/.test(t)));
+    o.pladser[2] = ['11']; o.pladser[0] = ['11', '1'];   // byttet om i mix
+    assert.ok(fejl(R.tjek(o, c)).some((t) => /pladsen er til en dreng/.test(t)));
+});
+
+test('2+2: højst 1 kamp i hver kategori og rigtig styrkeorden', () => {
+    const c = bctx('2plus2', drenge(2).concat(piger(2)));
+    const o = JSON.parse(JSON.stringify(TOTO));
+    o.pladser[1] = ['1', '12'];   // Dreng1 i to mixdoubler
+    assert.ok(fejl(R.tjek(o, c)).some((t) => /Dreng1.*kun 1 i hver kategori/.test(t)));
+    const o2 = JSON.parse(JSON.stringify(TOTO));
+    o2.pladser[4] = ['2']; o2.pladser[5] = ['1'];   // svageste dreng i 1. HS
+    assert.ok(fejl(R.tjek(o2, c)).some((t) => /2\. HS.*stærkere end 1\. HS/.test(t)));
+    assert.ok(advarsler(R.tjek(o2, { ...c, bogstav: 'C' })).some((t) => /§ 15 stk\. 4/.test(t)));
+});
+
+test('2+2: pointlofter fra skema 1A — holdet og bedste dreng/pige', () => {
+    const sp2 = drenge(2).concat(piger(2));
+    assert.ok(fejl(R.tjek(TOTO, bctx('2plus2', sp2, { holdMax: 6000 }))).some((t) => /loftet er 6000/.test(t)));
+    assert.ok(fejl(R.tjek(TOTO, bctx('2plus2', sp2, { drengMax: 1650 }))).some((t) => /Dreng1 \(1700\).*bedste dreng/.test(t)));
+    assert.ok(fejl(R.tjek(TOTO, bctx('2plus2', sp2, { pigeMax: 1450 }))).some((t) => /Pige1 \(1500\).*bedste pige/.test(t)));
+    // Kun de 2 bedste drenge og 2 bedste piger tæller (§ 9 stk. 2 c)
+    const fem = drenge(3).concat(piger(2));
+    const o = JSON.parse(JSON.stringify(TOTO)); o.pladser[5] = ['3'];
+    assert.equal(R.tjek(o, bctx('2plus2', fem)).sum, 1700 + 1640 + 1500 + 1440);
+});
+
+test('2+2: mangler en pige — de laveste kampe tabes, og 20 % lægges til', () => {
+    const c = bctx('2plus2', drenge(2).concat(piger(1)));
+    const o = { pladser: [['1', '11'], [null, null], ['11'], [null], ['1'], ['2'], [null, null], ['1', '2']] };
+    const r = R.tjek(o, c);
+    assert.deepEqual(fejl(r), []);
+    assert.equal(r.tomme, 3);
+    assert.equal(r.sum, 1700 + 1640 + 1500 + 0.2 * 6800);
+    o.pladser[2] = [null]; o.pladser[3] = ['11'];   // tom 1. DS over udfyldt 2. DS
+    assert.ok(fejl(R.tjek(o, c)).some((t) => /§ 22/.test(t)));
+});
+
+test('4+2 U17/U19: to kampe kræver en ren double', () => {
+    const sp4 = drenge(4, { alder: 'U17' }).concat(piger(2, { alder: 'U17' }));
+    const c = bctx('4plus2', sp4, { alder: 'U17/U19', bogstav: 'M', holdMax: 14000, drengMax: 2900, pigeMax: 2400 });
+    // MD, DS, HS, HS, HS, DD, HD, HD
+    const ok = { pladser: [['4', '12'], ['11'], ['1'], ['2'], ['3'], ['11', '12'], ['1', '2'], ['3', '4']] };
+    assert.deepEqual(fejl(R.tjek(ok, c)), []);
+    const galt = { pladser: [['1', '12'], ['11'], ['1'], ['2'], ['3'], ['11', '12'], ['2', '3'], [null, null]] };
+    assert.ok(fejl(R.tjek(galt, c)).some((t) => /Dreng1.*ren double/.test(t)));
+    const tre = { pladser: [['4', '12'], ['11'], ['1'], ['2'], ['3'], ['11', '12'], ['1', '2'], ['3', '4']] };
+    tre.pladser[1] = ['12'];   // Pige2: MD + DS + DD = 3 kampe
+    assert.ok(fejl(R.tjek(tre, c)).some((t) => /Pige2.*højst 2 kampe/.test(t)));
+});
+
+test('4+3 og U11 4+2: ingen ældre spillere og intet pointloft', () => {
+    const sp7 = drenge(4).concat(piger(3));
+    sp7[0].alder = 'U17';
+    const c = bctx('4plus3', sp7, { holdMax: null, drengMax: null, pigeMax: null });
+    const o = { pladser: [['1', '11'], [null, null], [null], [null], [null], [null], [null, null], [null, null], [null, null]] };
+    assert.ok(fejl(R.tjek(o, c)).some((t) => /§ 8 stk\. 3 a/.test(t)));
+    sp7[0].alder = 'U15';
+    assert.deepEqual(fejl(R.tjek(o, c)), []);
+    // 4+3: højst 5 drenge
+    const seks = bctx('4plus3', drenge(6).concat(piger(3)), { holdMax: null });
+    assert.ok(fejl(R.tjekHold(['1', '2', '3', '4', '5', '6', '11'], seks)).some((t) => /højst have 5 drenge/.test(t)));
+});
+
+test('U11 4+2: åbne singler og doubler må spilles af begge køn; én DS/single og én DD/double', () => {
+    const sp6 = drenge(4, { alder: 'U11' }).concat(piger(2, { alder: 'U11' }));
+    const c = bctx('4plus2_u11', sp6, { alder: 'U11', holdMax: null, drengMax: null, pigeMax: null });
+    // MD, MD, DS, DS, S×4, DD, D, D
+    const o = { pladser: [['1', '11'], ['2', '12'], ['11'], ['12'], ['1'], ['2'], ['3'], ['4'], ['11', '12'], ['1', '2'], ['3', '4']] };
+    assert.deepEqual(fejl(R.tjek(o, c)), []);
+    o.pladser[7] = ['11'];   // Pige1 i både DS og åben single
+    assert.ok(fejl(R.tjek(o, c)).some((t) => /Pige1.*DS\/single/.test(t)));
+});
+
+test('Auto blandet: alle formater giver lovlige forslag med fuldt hold', () => {
+    const sager = [
+        ['2plus2', 2, 2, 'U15', {}], ['2plus2', 4, 4, 'U15', { holdMax: 9999 }],
+        ['4plus3', 4, 3, 'U15', { holdMax: null }], ['4plus3', 5, 4, 'U15', { holdMax: null }],
+        ['4plus2', 4, 2, 'U17', { alder: 'U17/U19', holdMax: 14000, drengMax: 2900, pigeMax: 2400 }],
+        ['4plus2', 8, 4, 'U17', { alder: 'U17/U19', holdMax: 14000, drengMax: 2900, pigeMax: 2400 }],
+        ['4plus2_u11', 4, 2, 'U11', { alder: 'U11', holdMax: null }], ['4plus2_u11', 6, 4, 'U11', { alder: 'U11', holdMax: null }]
+    ];
+    for (const [format, m, k, alder, ekstra] of sager) {
+        const spl = drenge(m, { alder }).concat(piger(k, { alder }));
+        const c = bctx(format, spl, ekstra);
+        const start = Date.now();
+        const res = R.auto(c, { tilraadighed: spl.map((s) => s.id) });
+        assert.ok(Date.now() - start < 10000, `${format} tog ${Date.now() - start} ms`);
+        assert.ok(res.forslag.length >= 1, `${format} ${m}+${k}: ${res.grund}`);
+        for (const f of res.forslag) {
+            const t = R.tjek(f.ops, c);
+            assert.deepEqual(fejl(t), [], `${format} ${m}+${k} ${f.titel}`);
+            assert.equal(t.tomme, 0, `${format} ${m}+${k} ${f.titel}`);
+        }
+        // "Alle spiller" bruger hele truppen
+        const alleMed = res.forslag.find((f) => f.typer.includes('ligelig'));
+        assert.equal(alleMed.spillere.length, m + k, `${format} ${m}+${k}`);
+    }
+});
+
+test('Auto blandet: ukendt køn, for mange drenge og manglende spillere', () => {
+    const spl = drenge(2).concat(piger(2));
+    spl[0].koen = null;
+    assert.match(R.auto(bctx('2plus2', spl), { tilraadighed: spl.map((s) => s.id) }).grund, /Vælg Pige eller Dreng for Dreng1/);
+    const mange = drenge(5).concat(piger(2));
+    assert.match(R.auto(bctx('2plus2', mange), { tilraadighed: mange.map((s) => s.id) }).grund, /højst have 4/);
+    // 2 drenge + 1 pige: de laveste pigekampe står tomme
+    const tre = drenge(2).concat(piger(1));
+    const c = bctx('2plus2', tre);
+    const res = R.auto(c, { tilraadighed: tre.map((s) => s.id) });
+    assert.equal(res.forslag.length, 1);
+    assert.deepEqual(res.forslag[0].ops.pladser, [['1', '11'], [null, null], ['11'], [null], ['1'], ['2'], [null, null], ['1', '2']]);
+});
+
+test('Auto blandet: holder holdet under pointloftet ved at lade en spiller sidde over', () => {
+    // De 2 bedste drenge + 2 bedste piger = 6280 > 6200, men uden Dreng1 går det
+    const spl = drenge(3).concat(piger(2));
+    const c = bctx('2plus2', spl, { holdMax: 6200 });
+    const res = R.auto(c, { tilraadighed: spl.map((s) => s.id) });
+    assert.ok(res.forslag.length >= 1, res.grund);
+    for (const f of res.forslag) { assert.deepEqual(fejl(R.tjek(f.ops, c)), []); assert.ok(!f.spillere.includes('1')); }
 });
