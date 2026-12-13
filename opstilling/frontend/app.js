@@ -30,6 +30,9 @@
         overblikUdskriv: $('overblikUdskriv'), overblikStatus: $('overblikStatus'), overblikIndhold: $('overblikIndhold'),
         seddel: $('seddel'), kopierTekst: $('kopierTekst'), kopierLink: $('kopierLink'), udskriv: $('udskriv'),
         delHold: $('delHold'), afbud: $('afbud'), husket: $('husket'), glem: $('glem'),
+        opdatering: $('opdatering'), opdateringTekst: $('opdateringTekst'), opdateringFill: $('opdateringFill'),
+        pointBar: $('pointBar'), overblikBar: $('overblikBar'), kandidatBar: $('kandidatBar'), overblikKalender: $('overblikKalender'),
+        planKnap: $('planKnap'), kalenderKnap: $('kalenderKnap'), planHylster: $('planHylster'), plan: $('plan'), planNote: $('planNote'),
         modstanderPanel: $('modstanderPanel'), modstander: $('modstander'), modstanderSub: $('modstanderSub'),
         trupper: $('trupper'), obForbehold: $('obForbehold')
     };
@@ -80,6 +83,20 @@
     const esc = (s) => String(s == null ? '' : s)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const vis = (node, synlig) => { node.hidden = !synlig; };
+    /** Lille fremdriftsbjælke: vises mens noget hentes, og skjules når alt er hentet. */
+    function bar(node, faerdig, total) {
+        const i_gang = total > 0 && faerdig < total;
+        node.hidden = !i_gang;
+        node.firstElementChild.style.width = `${i_gang ? Math.max(3, Math.round((faerdig / total) * 100)) : 0}%`;
+    }
+    function hentFil(navn, indhold, type) {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([indhold], { type }));
+        a.download = navn;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }
+    const filNavn = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9æøå]+/g, '-').replace(/^-|-$/g, '');
     const profilUrl = (id) => `https://www.badmintonplayer.dk/DBF/Spiller/VisSpiller/#${encodeURIComponent(id)}`;
 
     function besked(tekst, erFejl) {
@@ -278,6 +295,7 @@
     async function hentKlub() {
         const gen = ++hentGen;
         clearTimeout(pollTimer);
+        foelgOpdatering(null);
         besked('');
         vis(el.holdValg, false); vis(el.holdVisning, false); vis(el.overblik, false);
         const sti = `/api/opstilling/klub?clubId=${encodeURIComponent(klub.id)}&clubName=${encodeURIComponent(klub.navn)}&season=${saeson}`;
@@ -293,7 +311,8 @@
             lager.skriv((d) => { d.klub = { id: klub.id, navn: klub.navn }; });
             vis(el.husket, false);
             skrivUrl();
-            return visHoldliste(svar.json);
+            visHoldliste(svar.json);
+            return foelgOpdatering(svar.json.job, gen);
         }
         if (svar.status === 202) return foelgJob(svar.json.job, gen);
         vis(el.fremdrift, false);
@@ -302,16 +321,59 @@
 
     const FASER = { 'i kø': 'Venter i kø', starter: 'Starter', raekker: 'Finder klubbens rækker', hold: 'Finder holdene', kampprogram: 'Henter kampprogrammer', holdsedler: 'Læser holdsedler' };
 
+    /** Hvor langt en indsamling er, 0–100: faserne vægtes efter, hvor længe de plejer at tage. */
+    function jobProcent(j) {
+        const andel = j.total ? j.faerdig / j.total : 0;
+        const vaegt = { raekker: [0, 0.02], hold: [0.02, 0.15], kampprogram: [0.15, 0.3], holdsedler: [0.3, 1] }[j.fase] || [0, 0];
+        return Math.round((vaegt[0] + (vaegt[1] - vaegt[0]) * andel) * 100);
+    }
+
+    /**
+     * Gamle kampdata vises med det samme, mens friske hentes i baggrunden. Her vises, hvor
+     * langt den hentning er. Står man på holdlisten, skiftes data ud, når den er færdig.
+     */
+    let opdTimer = null;
+    function foelgOpdatering(job, gen) {
+        clearTimeout(opdTimer);
+        if (!job) { vis(el.opdatering, false); return; }
+        const tegn = (j) => {
+            const pct = Math.min(99, jobProcent(j));
+            el.opdateringFill.style.width = `${Math.max(3, pct)}%`;
+            el.opdateringTekst.textContent = j.status === 'venter'
+                ? 'Friske kampe hentes hos badmintonplayer.dk — venter i kø …'
+                : `Friske kampe hentes hos badmintonplayer.dk — ${(FASER[j.fase] || j.fase).toLowerCase()}${j.total ? `, ${j.faerdig} af ${j.total}` : ''} · ${pct} %`;
+        };
+        vis(el.opdatering, true);
+        tegn(job);
+        const spoerg = async () => {
+            let svar;
+            try { svar = await api(`/api/jobs/${encodeURIComponent(job.id)}`); } catch { opdTimer = setTimeout(spoerg, 5000); return; }
+            if (gen !== hentGen) return;
+            const j = svar.status === 200 ? svar.json.job : null;
+            if (!j || j.status === 'fejlet') { vis(el.opdatering, false); return; }
+            if (j.status === 'færdig') {
+                // På holdlisten forstyrrer det ingen at skifte data ud; midt i et hold spørges der først
+                if (!el.holdValg.hidden) return hentKlub();
+                el.opdateringFill.style.width = '100%';
+                el.opdateringTekst.innerHTML = 'Friske kampe er hentet. <button type="button" class="tekstknap" id="indlaes">Indlæs dem</button> — din opstilling følger med i linket.';
+                $('indlaes').addEventListener('click', () => location.reload());
+                return;
+            }
+            tegn(j);
+            opdTimer = setTimeout(spoerg, 2500);
+        };
+        opdTimer = setTimeout(spoerg, 2500);
+    }
+
     function foelgJob(job, gen) {
         vis(el.fremdrift, true);
         const tegn = (j) => {
             el.fremdriftTekst.textContent = j.status === 'venter' && j.koePlads
                 ? `Venter i kø — ${j.koePlads} foran.`
                 : `${FASER[j.fase] || j.fase} …`;
-            const andel = j.total ? j.faerdig / j.total : 0;
-            const vaegt = { raekker: [0, 0.02], hold: [0.02, 0.15], kampprogram: [0.15, 0.3], holdsedler: [0.3, 1] }[j.fase] || [0, 0];
-            el.barFill.style.width = `${Math.round((vaegt[0] + (vaegt[1] - vaegt[0]) * andel) * 100)}%`;
-            el.fremdriftMeta.textContent = j.total ? `${j.faerdig} af ${j.total}` : '';
+            const pct = jobProcent(j);
+            el.barFill.style.width = `${pct}%`;
+            el.fremdriftMeta.textContent = j.total ? `${j.faerdig} af ${j.total} · ${pct} %` : '';
         };
         tegn(job);
         const spoerg = async () => {
@@ -340,7 +402,7 @@
 
     // Serveren viser gamle data med det samme og henter nye i baggrunden
     let opdateres = false;
-    const OPDATERES = 'kampene hentes forfra fra badmintonplayer.dk lige nu — genindlæs siden om 5–10 minutter';
+    const OPDATERES = 'kampene hentes forfra fra badmintonplayer.dk lige nu — se fremdriften øverst';
 
     function visHoldliste(svar) {
         vis(el.holdVisning, false); vis(el.overblik, false);
@@ -415,6 +477,7 @@
         }
         beroert = false;
         afbud = null;
+        plan = null; vis(el.planHylster, false); el.planNote.textContent = '';
 
         const harModel = raekke.type === '4spillere' || raekke.type === '4piger';
         vis(el.modelFelt, harModel);
@@ -529,8 +592,9 @@
     function tegnPointStatus() {
         const henter = trup.filter((s) => s.status === 'henter').length;
         const fejl = trup.filter((s) => s.status === 'fejl' || s.status === 'afvist').length;
+        bar(el.pointBar, trup.length - henter, trup.length);
         el.pointStatus.innerHTML = henter
-            ? `Henter point for ${henter} ${henter === 1 ? 'spiller' : 'spillere'} …`
+            ? `Henter point — ${trup.length - henter} af ${trup.length} spillere …`
             : (fejl ? `Point kunne ikke hentes for ${fejl}. <button type="button" class="tekstknap" id="igen">Prøv igen</button>` : '');
         const igen = $('igen');
         if (igen) igen.addEventListener('click', () => {
@@ -566,21 +630,21 @@
                 : (s.status === 'fejl' || s.status === 'afvist') ? ' <span class="maerke maerke--advarsel">point ikke hentet</span>' : '';
             const klubNote = s.profil && s.profil.klub && klub && s.profil.klub !== klub.navn ? ` <span class="maerke">${esc(s.profil.klub)}</span>` : '';
             return `<tr class="${s.kan ? '' : 'fra'}">
-                <td><input type="checkbox" class="kan" data-id="${esc(s.id)}" ${s.kan ? 'checked' : ''} aria-label="${esc(s.navn)} kan spille"></td>
+                <td class="c-kan"><input type="checkbox" class="kan" data-id="${esc(s.id)}" ${s.kan ? 'checked' : ''} aria-label="${esc(s.navn)} kan spille"></td>
                 <td class="navn"><a class="spiller-link" href="${esc(profilUrl(s.id))}" target="_blank" rel="noopener">${esc(s.navn)}<span class="ud" aria-hidden="true">↗</span></a>${klubNote}${andetHold}${note}</td>
-                <td>${rk}</td>
-                <td><select class="koen" data-id="${esc(s.id)}" aria-label="Køn for ${esc(s.navn)}">
+                <td data-l="Række">${rk}</td>
+                <td data-l="Køn"><select class="koen" data-id="${esc(s.id)}" aria-label="Køn for ${esc(s.navn)}">
                     <option value=""${!k ? ' selected' : ''}>?</option><option value="K"${k === 'K' ? ' selected' : ''}>Pige</option><option value="M"${k === 'M' ? ' selected' : ''}>Dreng</option></select></td>
-                <td class="tal">${felt(s, 'niveau', 'Niveau')}</td>
-                <td class="tal">${felt(s, 'single', 'Singlepoint')}</td>
-                <td class="tal">${felt(s, 'double', 'Doublepoint')}</td>
-                ${blandet() ? `<td class="tal">${felt(s, 'mix', 'Mixpoint')}</td>` : ''}
-                <td class="tal">${s.kampe}</td>
-                <td>${dato(s.sidst)}</td>
-                <td>${res}</td>
-                <td>${faste.has(s.id) ? '' : `<button type="button" class="tekstknap fjern" data-id="${esc(s.id)}" aria-label="Fjern ${esc(s.navn)}">Fjern</button>`}</td>
+                <td class="tal" data-l="Niveau 1/7">${felt(s, 'niveau', 'Niveau')}</td>
+                <td class="tal" data-l="Single">${felt(s, 'single', 'Singlepoint')}</td>
+                <td class="tal" data-l="Double">${felt(s, 'double', 'Doublepoint')}</td>
+                ${blandet() ? `<td class="tal" data-l="Mix">${felt(s, 'mix', 'Mixpoint')}</td>` : ''}
+                <td class="tal" data-l="Holdkampe">${s.kampe}</td>
+                <td class="c-sidst" data-l="Sidst">${dato(s.sidst)}</td>
+                <td data-l="Reserve">${res}</td>
+                <td class="c-fjern">${faste.has(s.id) ? '' : `<button type="button" class="tekstknap fjern" data-id="${esc(s.id)}" aria-label="Fjern ${esc(s.navn)}">Fjern</button>`}</td>
             </tr>`;
-        }).join('') || '<tr><td colspan="12" class="ingen">Ingen har spillet på holdet endnu i sæsonen. Brug "Find lovlige spillere" herunder, eller tilføj dem én ad gangen.</td></tr>';
+        }).join('') || '<tr class="tom"><td colspan="12" class="ingen">Ingen har spillet på holdet endnu i sæsonen. Brug "Find lovlige spillere" herunder, eller tilføj dem én ad gangen.</td></tr>';
     }
 
     function fjernFraOps(id) { R.fjernSpiller(ops, id); }
@@ -833,13 +897,14 @@
             let svar;
             try { svar = await api(sti); } catch { return null; }
             if (!erAktuel()) return null;
-            if (svar.status === 200) { forrigeSaeson.set(klub.id, svar.json.data); return svar.json.data; }
-            if (svar.status !== 202) { status(svar.json.fejl || 'Sidste sæson kunne ikke hentes.'); return null; }
+            if (svar.status === 200) { bar(el.kandidatBar, 1, 1); forrigeSaeson.set(klub.id, svar.json.data); return svar.json.data; }
+            if (svar.status !== 202) { bar(el.kandidatBar, 1, 1); status(svar.json.fejl || 'Sidste sæson kunne ikke hentes.'); return null; }
             // Indsamlingen kører: følg den, og spørg igen når den er færdig
             let j = svar.json.job;
             while (j && j.status !== 'færdig') {
                 if (j.status === 'fejlet') return null;
                 status(`Henter sidste sæsons holdkampe hos badmintonplayer.dk${j.total ? ` — ${j.faerdig} af ${j.total}` : ''} … Det tager nogle minutter første gang.`);
+                bar(el.kandidatBar, Math.max(1, jobProcent(j)), 100);
                 await pause(2500);
                 if (!erAktuel()) return null;
                 try { const s2 = await api(`/api/jobs/${encodeURIComponent(j.id)}`); j = s2.status === 200 ? s2.json.job : null; } catch { /* prøv igen */ }
@@ -935,7 +1000,8 @@
     /** Henter point for alle på listen, vurderer dem mod holdet og tegner tabellen. */
     async function visKandidater(aktuel, ekstra) {
         const liste = [...kandidatMap.values()];
-        const hentet = await hentProfiler(liste.map((s) => s.id), (n, total) => { if (n < total) kandStatus(`Henter point fra badmintonplayer.dk — ${n} af ${total} spillere …`); }, aktuel);
+        const hentet = await hentProfiler(liste.map((s) => s.id), (n, total) => { bar(el.kandidatBar, n, total); if (n < total) kandStatus(`Henter point fra badmintonplayer.dk — ${n} af ${total} spillere …`); }, aktuel);
+        bar(el.kandidatBar, 1, 1);
         if (!aktuel()) return;
 
         const ctx = kontekst();
@@ -1167,11 +1233,11 @@
     }
 
     /** Forslag til ét hold på én dag ud fra holdets sædvanlige spillere. */
-    function saetHold(h, spillere, prioritet) {
+    function saetHold(h, spillere, prioritet, fmtValg) {
         const r = holdRaekke(h);
         const harModel = r.type === '4spillere' || r.type === '4piger';
         const model = harModel ? gaetModel(h) : 1;
-        const fmt = R.formatFor(r.type, model, r.alder);
+        const fmt = fmtValg || R.formatFor(r.type, model, r.alder);
         const ud = { h, r, fmt, model, ukendtKoen: [], forslag: null, tjek: null, grund: null, over: [], udenPoint: spillere.filter((s) => !s.profil).map((s) => s.navn) };
         if (spillere.length < 2) { ud.grund = spillere.length ? 'Kun én spiller hører til holdet — flyt flere hertil under "Trupper" øverst.' : 'Ingen har spillet på holdet endnu — flyt spillere hertil under "Trupper" øverst.'; ud.over = spillere; return ud; }
 
@@ -1316,6 +1382,8 @@
         const status = (t, fejl) => { el.overblikStatus.textContent = t || ''; el.overblikStatus.classList.toggle('fejl', !!fejl); };
         skrivUrl();
         el.overblikCsv.disabled = true;
+        el.overblikKalender.disabled = true;
+        bar(el.overblikBar, 1, 1);
         overblikData = [];
         el.overblikIndhold.innerHTML = '';
 
@@ -1351,8 +1419,9 @@
         const ids = [...new Set(holdMed.flatMap((h) => fast(h).map((x) => x.id))
             .concat(kampe.flatMap((x) => { const g = gemtFor(x.h, [x.k]); return g ? R.brugte(g.ops) : []; })))];
 
-        const hentet = await hentProfiler(ids, (n, total) => { if (n < total) status(`Henter point fra badmintonplayer.dk — ${n} af ${total} spillere …`); }, aktuel);
+        const hentet = await hentProfiler(ids, (n, total) => { if (aktuel()) bar(el.overblikBar, n, total); if (n < total) status(`Henter point fra badmintonplayer.dk — ${n} af ${total} spillere …`); }, aktuel);
         if (!aktuel()) return;
+        bar(el.overblikBar, 1, 1);
 
         // Regn dag for dag. De, der sættes på, tæller en holdkamp mere til næste dag, så der skiftes.
         const taeller = new Map();
@@ -1390,6 +1459,7 @@
         if (!aktuel()) return;
         tjekPaaTvaers(resultat);
         overblikData = resultat;
+        el.overblikKalender.disabled = false;
 
         const flere = [...alle.entries()].filter(([, l]) => l.length > 1)
             .map(([id, l]) => `${esc(l[0].navn)}: ${l.sort((a, b) => b.kampe - a.kampe).map((x) => `${esc(x.noegle)} (${x.kampe})`).join(', ')} — regnes med på ${esc(bedst.get(id).noegle)}`);
@@ -1447,6 +1517,109 @@
         a.download = `opstillinger-${(klub.navn || 'klub').toLowerCase().replace(/[^a-z0-9æøå]+/g, '-')}.csv`;
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }
+
+    // ── Kalenderfil ─────────────────────────────────────────────────────────
+    const kalenderPost = (h, k) => ({
+        id: `${saeson}-${k.nr}`,
+        iso: k.iso,
+        titel: `${h.aargang} ${h.hold}: ${k.hjemme} – ${k.ude}`,
+        sted: k.sted || '',
+        beskrivelse: `${k.raekke || h.raekker[h.raekker.length - 1] || ''}\nHoldkamp ${k.nr} på badmintonplayer.dk. Tid og sted kan blive ændret — tjek dér.`
+    });
+    const idagIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    const kommendeFor = (h) => h.kampe.filter((k) => !k.spillet && k.iso && k.iso.slice(0, 10) >= idagIso());
+
+    function holdKalender() {
+        const kampe = kommendeFor(hold);
+        if (!kampe.length) { el.planNote.textContent = 'Holdet har ingen kommende holdkampe på badmintonplayer.dk, så der er ikke noget at lægge i kalenderen.'; return; }
+        hentFil(`holdkampe-${filNavn(`${hold.aargang} ${hold.hold}`)}.ics`, R.kalender(kampe.map((k) => kalenderPost(hold, k)), `${hold.aargang} ${hold.hold}`), 'text/calendar;charset=utf-8');
+    }
+
+    function overblikKalender() {
+        const poster = overblikData.flatMap((d) => d.hold.flatMap((x) => x.kampe.map((k) => kalenderPost(x.h, k))));
+        if (poster.length) hentFil(`holdkampe-${filNavn(klub.navn)}.ics`, R.kalender(poster, `${klub.navn} — holdkampe`), 'text/calendar;charset=utf-8');
+    }
+
+    // ── Sæsonplan for ét hold ───────────────────────────────────────────────
+    let plan = null;
+
+    /**
+     * Går holdets resterende spilledage igennem i rækkefølge. Hver dag sættes holdet med Auto,
+     * så dem med færrest holdkampe spiller først — og de, der sættes på, tæller med til næste dag.
+     * En opstilling, der allerede er sat til en kamp på denne enhed, bruges som den er.
+     */
+    function lavPlan() {
+        const kampe = kommendeFor(hold);
+        const med = trup.filter((s) => s.kan);
+        if (!kampe.length) { plan = null; vis(el.planHylster, false); el.planNote.textContent = 'Holdet har ingen kommende holdkampe på badmintonplayer.dk.'; return; }
+        if (med.length < 2) { plan = null; vis(el.planHylster, false); el.planNote.textContent = 'Kryds mindst to spillere af i truppen først.'; return; }
+        const spillede = hold.kampe.filter((k) => k.spillet);
+        const foer = new Map(trup.map((s) => [s.id, spillede.filter((k) => k.spillere && k.spillere[s.id]).length]));
+        const taeller = new Map(foer);
+        const gemte = (lagerHold(hold.noegle) || {}).kampe || {};
+        const dage = [...new Set(kampe.map((k) => k.iso.slice(0, 10)))].sort();
+        const dageUd = dage.map((dag) => {
+            const idag = kampe.filter((k) => k.iso.slice(0, 10) === dag);
+            const g = idag.map((k) => gemte[k.nr]).find((x) => x && x.fmt === format && x.ops);
+            let x;
+            if (g) x = { fmt: g.fmt, gemt: true, forslag: { ops: g.ops, spillere: R.brugte(g.ops) }, grund: null, tjek: null };
+            else {
+                x = saetHold(hold, med.map((s) => ({
+                    id: s.id, navn: s.navn, koen: koen(s), kampe: taeller.get(s.id) || 0, reserve: s.reserve,
+                    profil: s.profil || s.manuel ? { ...(s.profil || {}), niveauStart: tal(s, 'niveau'), single: tal(s, 'single'), double: tal(s, 'double'), mix: tal(s, 'mix') } : null
+                })), 'ligelig', format);
+            }
+            if (x.forslag) for (const id of x.forslag.spillere) taeller.set(id, (taeller.get(id) || 0) + idag.length);
+            return { dag, kampe: idag, x };
+        });
+        plan = { dage: dageUd, foer, efter: taeller };
+        tegnPlan();
+    }
+
+    function tegnPlan() {
+        if (!plan) { vis(el.planHylster, false); return; }
+        const modstander = (k) => (k.hjemme === hold.hold ? k.ude : k.hjemme);
+        const pladserFor = (x, id) => (x.forslag
+            ? R.pladsListe(x.fmt).map((p, i) => (R.hentPlads(x.forslag.ops, x.fmt, i).includes(id) ? kortPlads(p.navn) : null)).filter(Boolean)
+            : []);
+        const raekker = trup.filter((s) => s.kan || plan.dage.some((d) => d.x.forslag && d.x.forslag.spillere.includes(s.id)));
+        el.plan.innerHTML = `<thead><tr>
+            <th>Spiller</th>
+            <th class="tal" title="Holdkampe på holdet indtil nu">Før</th>
+            ${plan.dage.map((d, i) => `<th class="kamp${i ? '' : ' skille'}${d.x.forslag ? '' : ' plan-fejl'}" title="${esc(d.kampe.map((k) => `${k.tid} — ${k.hjemme} – ${k.ude}`).join(' · '))}">
+                <b>${esc(dato(d.dag))}</b>${esc(d.kampe.map(modstander).join(', '))}
+                ${d.x.forslag ? `<button type="button" class="tekstknap" data-plan="${i}" title="Sæt denne opstilling ind i opstillingsbyggeren">${d.x.gemt ? 'Gemt · åbn' : 'Åbn'}</button>` : ''}</th>`).join('')}
+            <th class="tal" title="Holdkampe, planen lægger til">Plan</th>
+            <th class="tal" title="Holdkampe i alt efter planen">I alt</th>
+        </tr></thead><tbody>${raekker.map((s) => {
+            const f = plan.foer.get(s.id) || 0, e = plan.efter.get(s.id) || 0;
+            return `<tr><td class="navn">${esc(s.navn)}</td><td class="tal">${f}</td>
+                ${plan.dage.map((d, i) => { const p = pladserFor(d.x, s.id); return `<td class="kamp${p.length ? '' : ' ikke'}${i ? '' : ' skille'}">${p.length ? esc(p.join(' ')) : '–'}</td>`; }).join('')}
+                <td class="tal">${e - f ? '+' + (e - f) : ''}</td><td class="tal"><b>${e}</b></td></tr>`;
+        }).join('')}</tbody>`;
+        vis(el.planHylster, true);
+
+        const noter = [];
+        for (const d of plan.dage) {
+            if (!d.x.forslag) noter.push(`${dato(d.dag)}: ${d.x.grund}`);
+            else if (d.x.tjek && d.x.tjek.fund.some((f) => f.niveau === 'advarsel')) noter.push(`${dato(d.dag)}: lovlig med forbehold — ${d.x.tjek.fund.find((f) => f.niveau === 'advarsel').tekst}`);
+        }
+        const tal2 = raekker.map((s) => plan.efter.get(s.id) || 0);
+        if (tal2.length) noter.unshift(`Efter planen har spillerne mellem ${Math.min(...tal2)} og ${Math.max(...tal2)} holdkampe på holdet.`);
+        noter.push('Planen bygger på dagens point og på dem, der er krydset af nu. Tryk "Lav sæsonplan" igen, når noget ændrer sig.');
+        el.planNote.textContent = noter.join(' ');
+    }
+
+    function aabnPlan(i) {
+        const d = plan && plan.dage[i];
+        if (!d || !d.x.forslag) return;
+        el.kamp.value = d.kampe[0].nr;
+        ops = JSON.parse(JSON.stringify(d.x.forslag.ops));
+        beroert = true;
+        tegnAlt();
+        hentModstander();
+        el.pladser.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
     // ── Afskrift til badmintonplayer.dk ─────────────────────────────────────
@@ -1586,6 +1759,10 @@
     });
     el.kamp.addEventListener('change', () => { tegnAlt(); hentModstander(); });
     el.delHold.addEventListener('click', delMedHoldet);
+    el.planKnap.addEventListener('click', lavPlan);
+    el.kalenderKnap.addEventListener('click', holdKalender);
+    el.overblikKalender.addEventListener('click', overblikKalender);
+    el.plan.addEventListener('click', (e) => { const b = e.target.closest('[data-plan]'); if (b) aabnPlan(Number(b.dataset.plan)); });
     // Alt, holdlederen selv ændrer i holdvisningen, gør holdet "berørt" — først da gemmes det på enheden
     const roer = (e) => { if (!e.target.closest('#tilbage, #kopierTekst, #kopierLink, #udskriv, #delHold, a')) beroert = true; };
     el.holdVisning.addEventListener('change', roer, true);

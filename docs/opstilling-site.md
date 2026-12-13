@@ -364,6 +364,33 @@ En U13-spiller, der spiller i U15, kan få en egen mixværdi; står den i profil
 Svarer badmintonplayer.dk 403, 429 eller med en side, der ligner en spærring, stopper alle opslag i 60 minutter
 (`BP_PAUSE_MINUTTER`). Gemte data vises stadig.
 
+### Sæsonplan for ét hold
+Panelet "Sæsonplan" i holdvisningen går holdets resterende spilledage igennem i rækkefølge. Hver dag sættes holdet
+med Auto ("jævn fordeling") blandt dem, der er krydset af i truppen, og de, der sættes på, tæller med til næste dag.
+En opstilling, der allerede er sat til en kamp på enheden, bruges som den er. "Åbn" sætter dagens forslag ind i byggeren.
+Planen gemmes ikke; den regnes forfra ved hvert tryk.
+
+### Kalenderfil
+`R.kalender` laver en iCalendar-fil (.ics) i browseren: holdets kommende kampe fra holdvisningen, eller alle kampe i
+perioden fra overblikket. Tiderne er dansk tid (`TZID=Europe/Copenhagen`), og hver kamp er sat til 2 timer, fordi
+badmintonplayer.dk kun oplyser starttidspunktet. Filen er et øjebliksbillede og opdateres ikke, hvis en kamp flyttes.
+
+### Fremdrift
+- Første hentning af en klub har den store bjælke (som før).
+- Er klubbens data over 24 timer gamle, vises de med det samme, og svaret har `job` med. En stribe øverst viser,
+  hvor langt genhentningen er. På holdlisten skiftes data ud af sig selv; inde i et hold eller overblikket tilbydes "Indlæs dem".
+- Point for truppen, overblikket og "Find lovlige spillere" har hver en lille bjælke.
+- Statistiksiden viser samme stribe og skifter tallene ud, når hentningen er færdig.
+
+### Telefon
+Under 640 px vises truppen som kort (én spiller pr. blok) i stedet for en tabel med 12 kolonner. Sæsonfordeling og
+sæsonplan ruller stadig sidelæns, men spillerens navn bliver stående. Felter er 16 px, så iPhone ikke zoomer ind.
+
+### Statistik: holdfællesskaber
+Fælleshold og spillere, der kun har spillet på et fælleshold, mærkes. Knappen "Uden holdfællesskaber" (`faelles=0`)
+tager fællesholdene, deres kampe og deltagelser ud af alle tal og CSV-filer. Siden kan ikke se, hvilken klub en
+spiller på et fælleshold kommer fra, så filteret fjerner også klubbens egne spilleres kampe på fællesholdet.
+
 ## Åbne punkter
 
 - Køn bruges til drenge-/pigepladserne i de blandede formater. Det udledes af de holdsedler,

@@ -1139,7 +1139,60 @@
         return { forslag: forslag.map(({ noegle, ...rest }) => rest), grund: null, afbrudt };
     }
 
+    /**
+     * Kalenderfil (iCalendar) med holdkampe. Tiderne er dansk tid, som de står på badmintonplayer.dk.
+     * begivenheder: [{ id, iso: 'YYYY-MM-DDTHH:MM' (eller kun dato), titel, sted, beskrivelse, minutter }]
+     */
+    function kalender(begivenheder, navn, nu) {
+        const t = (s) => String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+        // Linjer må højst være 75 oktetter — æ, ø og å fylder to, så der tælles i oktetter
+        const okt = (c) => { const k = c.codePointAt(0); return k < 0x80 ? 1 : k < 0x800 ? 2 : k < 0x10000 ? 3 : 4; };
+        const fold = (l) => {
+            const ud = [];
+            let linje = '', n = 0;
+            for (const c of l) {
+                const o = okt(c);
+                if (n + o > 73) { ud.push(linje); linje = ' '; n = 1; }
+                linje += c; n += o;
+            }
+            ud.push(linje);
+            return ud.join('\r\n');
+        };
+        const to = (n) => String(n).padStart(2, '0');
+        const lokal = (d) => `${d.getUTCFullYear()}${to(d.getUTCMonth() + 1)}${to(d.getUTCDate())}T${to(d.getUTCHours())}${to(d.getUTCMinutes())}00`;
+        const stempel = (nu || new Date()).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+        const linjer = [
+            'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//BadmintonApp.dk//Holdopstilling//DA', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+            `X-WR-CALNAME:${t(navn || 'Holdkampe')}`, 'X-WR-TIMEZONE:Europe/Copenhagen',
+            'BEGIN:VTIMEZONE', 'TZID:Europe/Copenhagen',
+            'BEGIN:STANDARD', 'DTSTART:19701025T030000', 'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU', 'TZOFFSETFROM:+0200', 'TZOFFSETTO:+0100', 'TZNAME:CET', 'END:STANDARD',
+            'BEGIN:DAYLIGHT', 'DTSTART:19700329T020000', 'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU', 'TZOFFSETFROM:+0100', 'TZOFFSETTO:+0200', 'TZNAME:CEST', 'END:DAYLIGHT',
+            'END:VTIMEZONE'
+        ];
+        for (const b of begivenheder) {
+            const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(b.iso || '');
+            if (!m) continue;
+            linjer.push('BEGIN:VEVENT', `UID:${t(b.id)}@opstilling.badmintonapp.dk`, `DTSTAMP:${stempel}`);
+            if (m[4] == null) {
+                const dag = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+                const naeste = new Date(dag.getTime() + 86400000);
+                linjer.push(`DTSTART;VALUE=DATE:${lokal(dag).slice(0, 8)}`, `DTEND;VALUE=DATE:${lokal(naeste).slice(0, 8)}`);
+            } else {
+                const start = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]));
+                const slut = new Date(start.getTime() + (b.minutter || 120) * 60000);
+                linjer.push(`DTSTART;TZID=Europe/Copenhagen:${lokal(start)}`, `DTEND;TZID=Europe/Copenhagen:${lokal(slut)}`);
+            }
+            linjer.push(`SUMMARY:${t(b.titel)}`);
+            if (b.sted) linjer.push(`LOCATION:${t(b.sted)}`);
+            if (b.beskrivelse) linjer.push(`DESCRIPTION:${t(b.beskrivelse)}`);
+            linjer.push('END:VEVENT');
+        }
+        linjer.push('END:VCALENDAR');
+        return linjer.map(fold).join('\r\n') + '\r\n';
+    }
+
     return {
+        kalender,
         SKEMA_1, SKEMA_1A, GRUNDTAL, MAKS_SPILLERE, ANTAL_DOUBLER, TYPE_NAVN, BLANDET, GRUND_KOEN,
         laesRaekke, formatFor, normAlder, tomOpstilling, seddelOrden,
         erBlandet, pladsListe, hentPlads, saetPlads, fjernSpiller,

@@ -268,3 +268,61 @@ select.reserve { width: auto; max-width: 150px; text-align: left; }
 #husket .tekstknap, #husket button { margin-left: 6px; }
 @media print { .ob-trupper, #modstanderPanel, #afbud { display: none !important; } }
 .afbud-liste span { display: inline-block; min-width: 6.5em; color: #fff; }
+
+/* ── Fremdrift, sæsonplan ── */
+.opdatering { margin: 0 0 18px; padding: 10px 14px; border: 1px solid var(--border-soft); border-radius: 12px; background: rgba(255, 255, 255, 0.03); }
+.opdatering p { font-size: 0.86em; color: var(--muted); margin-bottom: 8px; }
+.bar--lille { height: 6px; margin-top: 8px; }
+.opdatering .bar--lille { margin-top: 0; }
+.tabel--plan th.kamp .tekstknap { display: block; margin: 4px 0 0; font-size: 0.95em; }
+.tabel--plan th.plan-fejl b { color: var(--color-danger-text); }
+@media print { .opdatering, #planPanel .eksport { display: none !important; } }
+
+/* ── Telefon ── */
+@media (max-width: 640px) {
+    /* Truppen som kort: én spiller pr. blok, så point og køn kan ses og rettes uden at rulle sidelæns */
+    .tabel--trup:not(.tabel--kandidater) thead { display: none; }
+    .tabel--trup:not(.tabel--kandidater), .tabel--trup:not(.tabel--kandidater) tbody { display: block; width: 100%; }
+    .tabel--trup:not(.tabel--kandidater) tr {
+        display: grid; grid-template-columns: 30px repeat(3, minmax(0, 1fr)); gap: 8px 10px;
+        padding: 14px 0; border-bottom: 1px solid var(--border-soft);
+    }
+    .tabel--trup:not(.tabel--kandidater) td { display: block; padding: 0; border: 0; text-align: left; min-width: 0; }
+    .tabel--trup:not(.tabel--kandidater) td[data-l]::before {
+        content: attr(data-l); display: block; margin-bottom: 3px;
+        font-size: 0.68em; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
+    }
+    .tabel--trup:not(.tabel--kandidater) td.c-kan { grid-column: 1; grid-row: 1 / span 5; padding-top: 2px; }
+    .tabel--trup:not(.tabel--kandidater) td.c-kan input { width: 24px; height: 24px; }
+    .tabel--trup:not(.tabel--kandidater) td.navn { grid-column: 2 / -1; font-size: 1.02em; }
+    .tabel--trup:not(.tabel--kandidater) td.c-sidst { display: none; }
+    .tabel--trup:not(.tabel--kandidater) td.c-fjern:empty { display: none; }
+    .tabel--trup:not(.tabel--kandidater) td.c-fjern { align-self: end; }
+    .tabel--trup:not(.tabel--kandidater) tr.tom { display: block; }
+    .tabel--trup:not(.tabel--kandidater) .pointfelt,
+    .tabel--trup:not(.tabel--kandidater) .koen,
+    .tabel--trup:not(.tabel--kandidater) select.reserve { width: 100%; max-width: none; text-align: left; padding: 9px 8px; font-size: 16px; }
+
+    /* Brede tabeller ruller stadig sidelæns, men navnet bliver stående */
+    .tabel--fordeling th:first-child, .tabel--fordeling td.navn,
+    .tabel--kandidater th:nth-child(2), .tabel--kandidater td.navn { position: sticky; left: 0; z-index: 1; background: #101c26; }
+    .tabel--fordeling th, .tabel--fordeling td { padding: 7px 8px; }
+    .tabel--fordeling td.navn { max-width: 120px; white-space: normal; }
+
+    /* Fingervenlige felter og knapper; 16px forhindrer, at iPhone zoomer ind ved tryk */
+    .holdvalg select, .autovalg select, .plads-valg select, .trup-raekke select, #klub, #tilfoej, #indsaet { font-size: 16px; }
+    .plads-valg select { padding: 11px 10px; }
+    .kort-hoved { flex-direction: column; align-items: stretch; gap: 12px; }
+    .eksport { display: flex; flex-wrap: wrap; gap: 8px; }
+    .eksport .knap { flex: 1 1 auto; text-align: center; }
+    .holdvalg, .autovalg { flex-direction: column; align-items: stretch; }
+    .holdvalg select, .autovalg select { width: 100%; }
+    .holdvalg .felt, .holdvalg .felt--smal, .autovalg .felt, .autovalg .felt--smal { flex: 0 0 auto; }
+    .tekstknap { padding: 6px 2px; }
+    .trup-raekke .chip { padding: 6px 10px; }
+    .trup-raekke .chip button { padding: 4px 6px; font-size: 1em; }
+    .trup-raekke select { width: 100%; }
+    .afbud-liste span { display: block; }
+    .forslagskort .knap, #planKnap, #autoKnap { width: 100%; }
+    .ob-gitter { grid-template-columns: 1fr; }
+}

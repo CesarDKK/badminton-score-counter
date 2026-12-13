@@ -259,4 +259,36 @@ function aggregate(raw) {
     };
 }
 
-module.exports = { aggregate, holdNoegle, datoAf, disciplinType, aargangOversigt, filtrerAargang };
+/** Nøglerne ("U13 GSB/LBK 1") for de hold, klubben spiller i fællesskab med andre klubber. */
+function faellesHold(raw) {
+    return new Set((raw.hold || []).filter((h) => h.faellesskab).map((h) => `${h.aargang} ${h.navn}`));
+}
+
+/**
+ * Uden holdfællesskaber: fællesholdene, deres kampe og deltagelser tages ud før
+ * aggregeringen, så tallene kun dækker klubbens egne hold. Et fælleshold har også
+ * spillere fra de andre klubber, og dem kan klubben ikke skille fra i holdsedlerne.
+ */
+function filtrerFaelles(raw, uden) {
+    const f = faellesHold(raw);
+    if (!uden || !f.size) return raw;
+    const egen = (x) => !f.has(`${x.aargang} ${x.hold}`);
+    return {
+        ...raw,
+        deltagelser: (raw.deltagelser || []).filter(egen),
+        kampe: (raw.kampe || []).filter(egen),
+        hold: (raw.hold || []).filter((h) => !h.faellesskab)
+    };
+}
+
+/** Mærker fælleshold og de spillere, der kun har spillet på fælleshold, i det aggregerede svar. */
+function maerkFaelles(data, raw) {
+    const f = faellesHold(raw);
+    for (const h of data.hold || []) if (f.has(h.noegle)) h.faellesskab = true;
+    for (const s of data.spillere || []) {
+        if (s.hold && s.hold.length && s.hold.every((h) => f.has(h.navn))) s.kunFaelles = true;
+    }
+    return [...f].sort((a, b) => a.localeCompare(b, 'da'));
+}
+
+module.exports = { aggregate, holdNoegle, datoAf, disciplinType, aargangOversigt, filtrerAargang, faellesHold, filtrerFaelles, maerkFaelles };

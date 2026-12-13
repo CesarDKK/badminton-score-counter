@@ -672,3 +672,28 @@ test('laesIndsat: links, numre, navne og tabeller', () => {
         assert.match(tekster(r, 'info'), /fyldes op fra oven/);
     });
 }
+
+test('kalender: holdkampe som iCalendar med dansk tid, sted og foldede linjer', () => {
+    const ics = R.kalender([
+        { id: 'k1', iso: '2027-01-16T10:00', titel: 'U13 Lyngby 2: Lyngby 2 – Greve 1', sted: 'Lyngby Hallen; bane 1, 2', beskrivelse: 'Række A' },
+        { id: 'k2', iso: '2027-01-16T23:30', titel: 'Sen kamp', minutter: 60 },
+        { id: 'k3', iso: '2027-03-07', titel: 'Uden tid' },
+        { id: 'k4', iso: '', titel: 'Uden dato' }
+    ], 'U13 Lyngby 2', new Date('2026-12-13T12:00:00Z'));
+    const l = ics.split('\r\n');
+    assert.equal(l[0], 'BEGIN:VCALENDAR');
+    assert.equal(l[l.length - 2], 'END:VCALENDAR');
+    assert.equal(l.filter((x) => x === 'BEGIN:VEVENT').length, 3);
+    assert.ok(l.includes('DTSTART;TZID=Europe/Copenhagen:20270116T100000'));
+    assert.ok(l.includes('DTEND;TZID=Europe/Copenhagen:20270116T120000'));
+    // Over midnat ruller datoen
+    assert.ok(l.includes('DTEND;TZID=Europe/Copenhagen:20270117T003000'));
+    assert.ok(l.includes('DTSTART;VALUE=DATE:20270307') && l.includes('DTEND;VALUE=DATE:20270308'));
+    assert.ok(l.includes('LOCATION:Lyngby Hallen\\; bane 1\\, 2'));
+    assert.ok(l.includes('DTSTAMP:20261213T120000Z'));
+    assert.ok(l.includes('UID:k1@opstilling.badmintonapp.dk'));
+    assert.ok(l.every((x) => Buffer.byteLength(x) <= 75), 'ingen linje over 75 oktetter');
+    const lang = R.kalender([{ id: 'x', iso: '2027-01-16T10:00', titel: 'æ'.repeat(100) }], 'n', new Date(0));
+    assert.ok(lang.split('\r\n').every((x) => Buffer.byteLength(x) <= 75));
+    assert.ok(lang.includes('\r\n æ'));
+});
