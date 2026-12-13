@@ -91,10 +91,14 @@ async function behandlKoe() {
     job.startet = new Date().toISOString();
     job.fase = 'starter';
     try {
+        // Sidste hentning i samme dataformat: spillede kampes holdsedler
+        // genbruges derfra, så de ikke hentes hos badmintonplayer igen.
+        const sidst = cache.laes(job.clubId, job.season);
         const raw = await harvestClub({
             clubId: job.clubId,
             clubName: job.clubName,
             season: job.season,
+            forrige: sidst && (sidst.data.version || 1) >= cache.DATA_VERSION ? sidst.data : null,
             onProgress: ({ fase, faerdig, total }) => {
                 job.fase = fase; job.faerdig = faerdig; job.total = total;
             }
