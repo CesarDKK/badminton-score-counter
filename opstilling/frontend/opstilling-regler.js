@@ -577,6 +577,22 @@
      *          spillere: { id: { id, navn, niveau, single, double, alder, bogstav, koen, kampe } } }
      * → { fund, sum, bedste, antal, lovlig }
      */
+    /**
+     * Som tjek(), men hvert fund får `pladser`: numrene (i pladsListe-rækkefølge) på de pladser,
+     * fundets tekst nævner — så siden kan markere fejlen ved selve pladsen.
+     */
+    function tjekMedPladser(ops, ctx) {
+        const r = tjek(ops, ctx);
+        const navne = pladsListe(ctx.format).map((x) => x.navn);
+        const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const moenstre = navne.map((n) => new RegExp(`(^|[^0-9a-zæøå])${esc(n)}(?![a-zæøå])`, 'i'));
+        r.fund = r.fund.map((f) => {
+            const traef = moenstre.map((m, i) => ({ i, pos: f.tekst.search(m) })).filter((x) => x.pos >= 0).sort((x, y) => x.pos - y.pos);
+            return { ...f, pladser: traef.map((x) => x.i) };
+        });
+        return r;
+    }
+
     function tjek(ops, ctx) {
         if (BLANDET[ctx.format]) return tjekBlandet(ops, ctx);
         const ids = brugte(ops);
@@ -1197,6 +1213,6 @@
         laesRaekke, formatFor, normAlder, tomOpstilling, seddelOrden,
         erBlandet, pladsListe, hentPlads, saetPlads, fjernSpiller,
         ALDER_RANG, spillerStatus, laesIndsat,
-        brugte, tjekHold, tjek, auto
+        brugte, tjekHold, tjek: tjekMedPladser, auto
     };
 });

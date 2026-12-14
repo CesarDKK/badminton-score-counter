@@ -143,6 +143,14 @@
 }
 .plads-valg select:focus { outline: none; border-color: var(--primary-light); }
 .plads-point { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 0.92em; }
+.plads--fejl .plads-valg select { border-color: rgba(var(--color-danger-rgb), 0.8); }
+.plads--advarsel .plads-valg select { border-color: rgba(var(--color-warning-rgb), 0.7); }
+.plads--fejl .plads-navn { color: var(--color-danger-text); }
+.plads--advarsel .plads-navn { color: var(--color-warning); }
+.plads-fund { grid-column: 2 / -1; font-size: 0.84em; line-height: 1.45; margin-top: -4px; }
+.plads-fund--fejl { color: var(--color-danger-text); }
+.plads-fund--advarsel { color: var(--color-warning); }
+.fund-henvis { margin-top: 10px; font-size: 0.86em; color: var(--muted); }
 
 .fund { margin-top: 18px; }
 .status { font-weight: 600; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border-soft); }
@@ -237,7 +245,8 @@
 
     body { background: #fff; color: #000; }
     body::before, .glow, nav, .hero, footer, #holdValg, .forbehold, .eksport,
-    #holdVisning > .panel:not(#afskrift), #holdVisning > .klubhoved .holdvalg, .tilbage { display: none !important; }
+    #holdVisning .panel:not(#afskrift), #holdVisning > .klubhoved .holdvalg, .tilbage, .trinbar, .videre, .hjaelp-knap { display: none !important; }
+    #f-del { display: block !important; }
     .panel { border: 0; background: none; padding: 0; }
     .panel h2, .klubhoved h2, .seddel-hoved { color: #000; }
     .panel-sub, .klubhoved-sub, .seddel-liste span { color: #444; }
@@ -287,32 +296,126 @@ select.reserve { width: auto; max-width: 150px; text-align: left; }
 .opdatering .bar--lille { margin-top: 0; }
 .tabel--plan th.kamp .tekstknap { display: block; margin: 4px 0 0; font-size: 0.95em; }
 .tabel--plan th.plan-fejl b { color: var(--color-danger-text); }
-@media print { .opdatering, #planPanel .eksport { display: none !important; } }
+@media print { .opdatering { display: none !important; } }
+
+/* ── Holdsiden i trin: faner, fast status, slank trup ── */
+.trinbar {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; justify-content: space-between;
+    margin: 6px 0 18px; padding: 10px 12px;
+    background: var(--bg-raise); border: 1px solid var(--border-soft); border-radius: 14px;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+}
+.faner { display: flex; gap: 4px; flex: 1 1 auto; min-width: 0; }
+.fane {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 9px 14px; border-radius: 10px; border: 1px solid transparent; background: none;
+    color: var(--muted); font: inherit; font-size: 0.94em; font-weight: 600; cursor: pointer; white-space: nowrap;
+    flex: 0 1 auto;
+}
+.fane:hover { color: #fff; }
+.fane:focus-visible, .holdstatus:focus-visible, .valg-knap:focus-visible, .hjaelp-knap:focus-visible { outline: 2px solid var(--primary-light); outline-offset: 2px; }
+.fane.valgt { color: #fff; background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.14); }
+.fane-nr {
+    display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+    font-size: 0.78em; background: rgba(255, 255, 255, 0.1); color: var(--primary-soft);
+}
+.fane.valgt .fane-nr { background: var(--red); color: #fff; }
+.fane--ekstra { margin-left: 10px; }
+.holdstatus {
+    display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 14px;
+    padding: 7px 12px; border-radius: 10px; border: 1px solid var(--border-soft); background: rgba(0, 0, 0, 0.2);
+    color: #fff; font: inherit; font-size: 0.9em; cursor: pointer; text-align: left;
+}
+.holdstatus strong { font-weight: 600; }
+.hs-prik { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+.holdstatus--ok .hs-prik { background: var(--color-win); }
+.holdstatus--ok strong { color: var(--color-win); }
+.holdstatus--advarsel .hs-prik { background: var(--color-warning); }
+.holdstatus--advarsel strong { color: var(--color-warning); }
+.holdstatus--fejl { border-color: rgba(var(--color-danger-rgb), 0.6); }
+.holdstatus--fejl .hs-prik { background: var(--color-danger-text); }
+.holdstatus--fejl strong { color: var(--color-danger-text); }
+.hs-tal { color: var(--muted); font-variant-numeric: tabular-nums; }
+.hs-tal.over { color: var(--color-danger-text); }
+
+.videre { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin: -4px 0 22px; }
+
+.titel { display: flex; align-items: center; gap: 10px; }
+.hjaelp-knap {
+    width: 22px; height: 22px; border-radius: 50%; flex: none; padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.25); background: none; color: var(--muted);
+    font: inherit; font-size: 0.8em; font-weight: 600; cursor: pointer; line-height: 1;
+}
+.hjaelp-knap:hover, .hjaelp-knap[aria-expanded="true"] { color: #fff; border-color: #fff; }
+.titel + .panel-sub { margin-top: 8px; max-width: 70ch; }
+
+.tabel--trup td.c-ret { text-align: right; white-space: nowrap; }
+.tabel--trup tr.aaben td { border-bottom-color: transparent; }
+.tabel--trup tr.detalje td { padding-top: 0; padding-bottom: 14px; }
+.tabel--trup tr.detalje.fra td { opacity: 1; }
+.detalje-felter {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px 14px; align-items: end;
+    padding: 12px 14px; border-radius: 10px; background: rgba(0, 0, 0, 0.2); border: 1px solid var(--border-soft);
+}
+.detalje-felter label {
+    display: grid; gap: 4px; font-size: 0.7em; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
+}
+.detalje-felter .pointfelt, .detalje-felter .koen, .detalje-felter select.reserve {
+    width: 100%; max-width: none; text-align: left; font-size: 1.3em; letter-spacing: 0; text-transform: none;
+}
+.detalje-info { grid-column: 1 / -1; font-size: 0.84em; color: var(--muted); }
+.detalje-felter .fjern { grid-column: 1 / -1; justify-self: start; }
+
+.flere { margin-top: 18px; }
+.flere > summary {
+    display: inline-block; cursor: pointer; list-style: none; padding: 9px 16px; border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.2); color: #fff; font-size: 0.9em; font-weight: 600;
+}
+.flere > summary::-webkit-details-marker { display: none; }
+.flere > summary::after { content: ' +'; color: var(--muted); }
+.flere[open] > summary::after { content: ' –'; }
+.flere .kandidater { margin-top: 16px; }
+
+.ops-gitter { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr); gap: 24px; align-items: start; margin-top: 14px; }
+.ops-gitter .pladser { margin-top: 0; }
+.ops-side .noegletal--ops { margin: 0 0 12px; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+.ops-side .noegletal--ops .vaerdi { font-size: 1.5em; }
+.ops-side .fund { margin-top: 0; }
+@media (max-width: 900px) { .ops-gitter { grid-template-columns: 1fr; } }
+
+#forslag.forslag { display: block; margin-top: 4px; }
+.valg { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(0, 0, 0, 0.25); border: 1px solid var(--border-soft); }
+.valg-knap {
+    padding: 8px 16px; border-radius: 9px; border: 0; background: none; color: var(--muted);
+    font: inherit; font-size: 0.9em; font-weight: 600; cursor: pointer;
+}
+.valg-knap:hover { color: #fff; }
+.valg-knap.valgt { background: rgba(var(--color-win-rgb), 0.18); color: #fff; }
+#forslag .forslag-meta { margin: 8px 0 4px; }
+
 
 /* ── Telefon ── */
 @media (max-width: 640px) {
-    /* Truppen som kort: én spiller pr. blok, så point og køn kan ses og rettes uden at rulle sidelæns */
-    .tabel--trup:not(.tabel--kandidater) thead { display: none; }
-    .tabel--trup:not(.tabel--kandidater), .tabel--trup:not(.tabel--kandidater) tbody { display: block; width: 100%; }
-    .tabel--trup:not(.tabel--kandidater) tr {
-        display: grid; grid-template-columns: 30px repeat(3, minmax(0, 1fr)); gap: 8px 10px;
-        padding: 14px 0; border-bottom: 1px solid var(--border-soft);
-    }
-    .tabel--trup:not(.tabel--kandidater) td { display: block; padding: 0; border: 0; text-align: left; min-width: 0; }
-    .tabel--trup:not(.tabel--kandidater) td[data-l]::before {
-        content: attr(data-l); display: block; margin-bottom: 3px;
-        font-size: 0.68em; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
-    }
-    .tabel--trup:not(.tabel--kandidater) td.c-kan { grid-column: 1; grid-row: 1 / span 5; padding-top: 2px; }
+    /* Truppen: kun det vigtigste i rækken; resten ligger under "Ret" */
+    .tabel--trup:not(.tabel--kandidater) .sd { display: none; }
+    .tabel--trup:not(.tabel--kandidater) th, .tabel--trup:not(.tabel--kandidater) td { padding: 9px 6px; }
+    .tabel--trup:not(.tabel--kandidater) td.navn { white-space: normal; }
+    .tabel--trup:not(.tabel--kandidater) th { white-space: normal; letter-spacing: 0.02em; font-size: 0.68em; }
+    .tabel--trup:not(.tabel--kandidater) th.tal { max-width: 72px; }
     .tabel--trup:not(.tabel--kandidater) td.c-kan input { width: 24px; height: 24px; }
-    .tabel--trup:not(.tabel--kandidater) td.navn { grid-column: 2 / -1; font-size: 1.02em; }
-    .tabel--trup:not(.tabel--kandidater) td.c-sidst { display: none; }
-    .tabel--trup:not(.tabel--kandidater) td.c-fjern:empty { display: none; }
-    .tabel--trup:not(.tabel--kandidater) td.c-fjern { align-self: end; }
-    .tabel--trup:not(.tabel--kandidater) tr.tom { display: block; }
-    .tabel--trup:not(.tabel--kandidater) .pointfelt,
-    .tabel--trup:not(.tabel--kandidater) .koen,
-    .tabel--trup:not(.tabel--kandidater) select.reserve { width: 100%; max-width: none; text-align: left; padding: 9px 8px; font-size: 16px; }
+    .detalje-felter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .detalje-felter .pointfelt, .detalje-felter .koen, .detalje-felter select.reserve { font-size: 16px; padding: 9px 8px; }
+
+    .trinbar { margin-left: -16px; margin-right: -16px; padding: 8px 16px; border-radius: 0; }
+    .faner { width: 100%; gap: 2px; }
+    .fane { flex: 1 1 auto; min-width: 0; padding: 9px 4px; font-size: 0.84em; }
+    .fane--ekstra { margin-left: 0; }
+    .holdstatus { width: 100%; }
+    .fane-nr { display: none; }
+    .holdstatus { font-size: 0.84em; }
+    .ops-gitter { grid-template-columns: 1fr; }
+    .videre .knap { flex: 1 1 auto; }
 
     /* Brede tabeller ruller stadig sidelæns, men navnet bliver stående */
     .tabel--fordeling th:first-child, .tabel--fordeling td.navn,
@@ -334,6 +437,8 @@ select.reserve { width: auto; max-width: 150px; text-align: left; }
     .trup-raekke .chip button { padding: 4px 6px; font-size: 1em; }
     .trup-raekke select { width: 100%; }
     .afbud-liste span { display: block; }
-    .forslagskort .knap, #planKnap, #autoKnap { width: 100%; }
+    .forslagskort .knap, #planKnap, #autoKnap, #rydKnap { width: 100%; }
+    .valg { display: flex; }
+    .valg-knap { flex: 1 1 0; padding: 10px 6px; }
     .ob-gitter { grid-template-columns: 1fr; }
 }

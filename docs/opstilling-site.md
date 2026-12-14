@@ -388,13 +388,35 @@ badmintonplayer.dk kun oplyser starttidspunktet. Filen er et øjebliksbillede og
 - Statistiksiden viser samme stribe og skifter tallene ud, når hentningen er færdig.
 
 ### Telefon
-Under 640 px vises truppen som kort (én spiller pr. blok) i stedet for en tabel med 12 kolonner. Sæsonfordeling og
-sæsonplan ruller stadig sidelæns, men spillerens navn bliver stående. Felter er 16 px, så iPhone ikke zoomer ind.
+Under 640 px er truppen en tabel uden single/double-kolonnen; resten ligger under "Ret". Fanerne fylder hele
+bredden uden trinnumre. Sæsonfordeling og sæsonplan ruller sidelæns, men spillerens navn bliver stående. Felter er
+16 px, så iPhone ikke zoomer ind.
 
 ### Statistik: holdfællesskaber
 Fælleshold og spillere, der kun har spillet på et fælleshold, mærkes. Knappen "Uden holdfællesskaber" (`faelles=0`)
 tager fællesholdene, deres kampe og deltagelser ud af alle tal og CSV-filer. Siden kan ikke se, hvilken klub en
 spiller på et fælleshold kommer fra, så filteret fjerner også klubbens egne spilleres kampe på fællesholdet.
+
+### Holdsiden i trin
+Holdsiden er delt i faner, så den følger det, holdlederen laver:
+
+| Fane | Indhold |
+|---|---|
+| 1 Spillere | Truppen, "Tilføj spiller" og — bag "Tilføj flere spillere" — "Find lovlige spillere" og "Indsæt en liste" |
+| 2 Opstilling | Auto, pladserne og regeltjekket |
+| 3 Del | Afskrift til badmintonplayer.dk, del med holdet, link, kalenderfil og udskrift |
+| Sæsonen | Sæsonfordeling, sæsonplan og modstanderen |
+
+- **Start:** et hold med opstilling åbner på Opstilling, ellers på Spillere. Fanen ligger ikke i linket.
+- **Statuslinjen** (`#holdstatus`) står i den faste linje med fanerne og viser lovlig/ikke lovlig, holdets point mod
+  loftet og antal satte pladser. Et tryk går til Opstilling.
+- **Truppen** viser kryds, navn, niveau, single/double (og mix), holdkampe og "Ret". "Ret" slår en række ud med køn,
+  point, reserve og "Fjern fra truppen". Mangler køn på et hold med drenge- og pigepladser, er rækken slået ud fra start.
+- **Auto** sætter første forslag ind med det samme. Er der flere, skiftes der mellem dem med en vælger over pladserne.
+- **Regeltjek ved pladsen:** `R.tjek` giver hvert fund `pladser` — numrene på de pladser, teksten nævner. Fejl og
+  forbehold med en plads vises under den første af dem og giver farvet kant på alle; resten står i listen til højre.
+- **Hjælpetekster** ligger bag "?" ved overskriften.
+- Udskrift viser altid afskriften, uanset hvilken fane der er åben.
 
 ## Åbne punkter
 
