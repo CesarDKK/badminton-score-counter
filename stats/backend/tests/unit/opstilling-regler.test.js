@@ -697,3 +697,20 @@ test('kalender: holdkampe som iCalendar med dansk tid, sted og foldede linjer', 
     assert.ok(lang.split('\r\n').every((x) => Buffer.byteLength(x) <= 75));
     assert.ok(lang.includes('\r\n æ'));
 });
+
+test('fund får numrene på de pladser, teksten nævner', () => {
+    const navne = R.pladsListe('4spillere8').map((p) => p.navn);
+    // 1. og 2. single byttet om, og 3. double mangler en makker
+    const r = R.tjek({ singler: [2, 1, 3, 4], doubler: [[1, 2], [3, 4], [3, null], [2, 4]] }, ctx('4spillere8', FIRE));
+    const orden = r.fund.find((f) => /2\. single .* har flere singlepoint end 1\. single/.test(f.tekst));
+    assert.ok(orden, 'ordensfejlen findes');
+    assert.deepEqual(orden.pladser.map((i) => navne[i]), ['2. single', '1. single']);
+    const makker = r.fund.find((f) => /mangler en makker/.test(f.tekst));
+    assert.deepEqual(makker.pladser.map((i) => navne[i]), ['3. double']);
+    // Fund uden en bestemt plads har en tom liste
+    assert.ok(r.fund.every((f) => Array.isArray(f.pladser)));
+    assert.ok(r.fund.some((f) => f.pladser.length === 0));
+    // "1. double" må ikke ramme "11. double" eller "1. herredouble"
+    const b = R.tjek(R.tomOpstilling('4plus3'), { format: '4plus3', alder: 'U13', spillere: {} });
+    assert.ok(b.fund.every((f) => Array.isArray(f.pladser)));
+});

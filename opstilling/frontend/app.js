@@ -29,7 +29,7 @@
         overblikMeta: $('overblikMeta'), periode: $('periode'), prioritet: $('prioritet'), overblikCsv: $('overblikCsv'),
         overblikUdskriv: $('overblikUdskriv'), overblikStatus: $('overblikStatus'), overblikIndhold: $('overblikIndhold'),
         seddel: $('seddel'), kopierTekst: $('kopierTekst'), kopierLink: $('kopierLink'), udskriv: $('udskriv'),
-        delHold: $('delHold'), afbud: $('afbud'), aendringDialog: $('aendringDialog'), aendringTitel: $('aendringTitel'), aendringTekst: $('aendringTekst'), aendringJa: $('aendringJa'), aendringNej: $('aendringNej'), husket: $('husket'), glem: $('glem'),
+        delHold: $('delHold'), afbud: $('afbud'), holdstatus: $('holdstatus'), flereSpillere: $('flereSpillere'), aendringDialog: $('aendringDialog'), aendringTitel: $('aendringTitel'), aendringTekst: $('aendringTekst'), aendringJa: $('aendringJa'), aendringNej: $('aendringNej'), husket: $('husket'), glem: $('glem'),
         opdatering: $('opdatering'), opdateringTekst: $('opdateringTekst'), opdateringFill: $('opdateringFill'),
         pointBar: $('pointBar'), overblikBar: $('overblikBar'), kandidatBar: $('kandidatBar'), overblikKalender: $('overblikKalender'),
         planKnap: $('planKnap'), kalenderKnap: $('kalenderKnap'), planHylster: $('planHylster'), plan: $('plan'), planNote: $('planNote'),
@@ -47,6 +47,8 @@
     let trup = [];              // [{ id, navn, kampe, sidst, koen, kan, profil, manuel, status }]
     let ops = null;             // { singler, doubler } — eller { pladser } i de blandede formater
     let forslag = [];
+    let fane = 'trup';          // trup | hold | del | saeson
+    const aabne = new Set();    // spillere, hvis detaljer ("Ret") er slået ud
     let hentGen = 0;            // svar fra en ældre hentning kasseres
     let pollTimer = null;
     let pointTimer = null;
@@ -485,7 +487,8 @@
         el.model.value = String(model);
         format = R.formatFor(raekke.type, model, raekke.alder);
         vis(el.antalFelt, !blandet());
-        vis(el.mixKol, blandet());
+        el.mixKol.textContent = blandet() ? 'Single / double / mix' : 'Single / double';
+        aabne.clear();
 
         const man = new Map((u ? u.manuel : []).map(([id, n, s, d, x]) => [id, { niveau: n, single: s, double: d, mix: x }]));
         const kn = new Map(u ? u.koen : []);
@@ -539,6 +542,10 @@
 
         vis(el.holdValg, false);
         vis(el.holdVisning, true);
+        // Køn, der mangler på et hold med drenge- og pigepladser, skal vælges: slå de spillere ud
+        if (blandet()) trup.forEach((x) => { if (!koen(x)) aabne.add(x.id); });
+        el.flereSpillere.open = trup.length === 0;
+        gaaTil(R.brugte(ops).length ? 'hold' : 'trup');
         tegnAlt();
         hentPoint();
         hentModstander();
@@ -629,22 +636,31 @@
             const note = s.status === 'ukendt' ? ' <span class="maerke maerke--fejl">ukendt hos badmintonplayer</span>'
                 : (s.status === 'fejl' || s.status === 'afvist') ? ' <span class="maerke maerke--advarsel">point ikke hentet</span>' : '';
             const klubNote = s.profil && s.profil.klub && klub && s.profil.klub !== klub.navn ? ` <span class="maerke">${esc(s.profil.klub)}</span>` : '';
-            return `<tr class="${s.kan ? '' : 'fra'}">
+            const p = (f) => { const v = tal(s, f); return v == null ? (s.status === 'henter' ? '…' : '–') : nf.format(v); };
+            const aaben = aabne.has(s.id);
+            const rettet = s.manuel && ['niveau', 'single', 'double', 'mix'].some((f) => typeof s.manuel[f] === 'number');
+            const maerker = (blandet() && !k ? ' <span class="maerke maerke--advarsel">vælg køn</span>' : '')
+                + (s.reserve ? ' <span class="maerke">reserve</span>' : '')
+                + (rettet ? ' <span class="maerke" title="Point er rettet i hånden">rettet</span>' : '');
+            return `<tr class="${s.kan ? '' : 'fra'}${aaben ? ' aaben' : ''}">
                 <td class="c-kan"><input type="checkbox" class="kan" data-id="${esc(s.id)}" ${s.kan ? 'checked' : ''} aria-label="${esc(s.navn)} kan spille"></td>
-                <td class="navn"><a class="spiller-link" href="${esc(profilUrl(s.id))}" target="_blank" rel="noopener">${esc(s.navn)}<span class="ud" aria-hidden="true">↗</span></a>${klubNote}${andetHold}${note}</td>
-                <td data-l="Række">${rk}</td>
-                <td data-l="Køn"><select class="koen" data-id="${esc(s.id)}" aria-label="Køn for ${esc(s.navn)}">
-                    <option value=""${!k ? ' selected' : ''}>?</option><option value="K"${k === 'K' ? ' selected' : ''}>Pige</option><option value="M"${k === 'M' ? ' selected' : ''}>Dreng</option></select></td>
-                <td class="tal" data-l="Niveau 1/7">${felt(s, 'niveau', 'Niveau')}</td>
-                <td class="tal" data-l="Single">${felt(s, 'single', 'Singlepoint')}</td>
-                <td class="tal" data-l="Double">${felt(s, 'double', 'Doublepoint')}</td>
-                ${blandet() ? `<td class="tal" data-l="Mix">${felt(s, 'mix', 'Mixpoint')}</td>` : ''}
-                <td class="tal" data-l="Holdkampe">${s.kampe}</td>
-                <td class="c-sidst" data-l="Sidst">${dato(s.sidst)}</td>
-                <td data-l="Reserve">${res}</td>
-                <td class="c-fjern">${faste.has(s.id) ? '' : `<button type="button" class="tekstknap fjern" data-id="${esc(s.id)}" aria-label="Fjern ${esc(s.navn)}">Fjern</button>`}</td>
-            </tr>`;
-        }).join('') || '<tr class="tom"><td colspan="12" class="ingen">Ingen har spillet på holdet endnu i sæsonen. Brug "Find lovlige spillere" herunder, eller tilføj dem én ad gangen.</td></tr>';
+                <td class="navn"><a class="spiller-link" href="${esc(profilUrl(s.id))}" target="_blank" rel="noopener">${esc(s.navn)}<span class="ud" aria-hidden="true">↗</span></a>${klubNote}${andetHold}${note}${maerker}</td>
+                <td class="tal">${p('niveau')}</td>
+                <td class="tal sd">${p('single')} / ${p('double')}${blandet() ? ` / ${p('mix')}` : ''}</td>
+                <td class="tal">${s.kampe}</td>
+                <td class="c-ret"><button type="button" class="tekstknap ret" data-id="${esc(s.id)}" aria-expanded="${aaben}" aria-label="Ret ${esc(s.navn)}">${aaben ? 'Luk' : 'Ret'}</button></td>
+            </tr>${aaben ? `<tr class="detalje${s.kan ? '' : ' fra'}"><td></td><td colspan="5"><div class="detalje-felter">
+                <label>Køn<select class="koen" data-id="${esc(s.id)}" aria-label="Køn for ${esc(s.navn)}">
+                    <option value=""${!k ? ' selected' : ''}>?</option><option value="K"${k === 'K' ? ' selected' : ''}>Pige</option><option value="M"${k === 'M' ? ' selected' : ''}>Dreng</option></select></label>
+                <label>Niveau 1/7${felt(s, 'niveau', 'Niveau')}</label>
+                <label>Single${felt(s, 'single', 'Singlepoint')}</label>
+                <label>Double${felt(s, 'double', 'Doublepoint')}</label>
+                ${blandet() ? `<label>Mix${felt(s, 'mix', 'Mixpoint')}</label>` : ''}
+                <label title="En reserve spiller også på sit eget hold i samme spillerunde (§ 17). Vælg, hvem spilleren er reserve for, hvis den erstattede står i truppen uden kryds.">Reserve${res}</label>
+                <span class="detalje-info">Række ${rk} · sidst på holdet ${dato(s.sidst)}</span>
+                ${faste.has(s.id) ? '' : `<button type="button" class="tekstknap fjern" data-id="${esc(s.id)}" aria-label="Fjern ${esc(s.navn)}">Fjern fra truppen</button>`}
+            </div></td></tr>` : ''}`;
+        }).join('') || '<tr class="tom"><td colspan="6" class="ingen">Ingen har spillet på holdet endnu i sæsonen. Brug "Tilføj flere spillere" herunder, eller tilføj dem én ad gangen.</td></tr>';
     }
 
     function fjernFraOps(id) { R.fjernSpiller(ops, id); }
@@ -722,8 +738,16 @@
     // ── Opstilling ──────────────────────────────────────────────────────────
     const SAEDE_NAVN = { M: 'dreng', K: 'pige' };
 
-    function tegnPladser() {
+    function tegnPladser(r) {
         const kan = trup.filter((s) => s.kan);
+        // Fejl og forbehold, der nævner en plads, vises ved pladsen (teksten under den første, kanten på alle)
+        const vedPlads = new Map(), kant = new Map();
+        for (const f of (r ? r.fund : [])) {
+            if (f.niveau === 'info' || !f.pladser || !f.pladser.length) continue;
+            if (!vedPlads.has(f.pladser[0])) vedPlads.set(f.pladser[0], []);
+            vedPlads.get(f.pladser[0]).push(f);
+            for (const i of f.pladser) if (kant.get(i) !== 'fejl') kant.set(i, f.niveau);
+        }
         // Kun spillere, der må stå på pladsen (ukendt køn vises, så det kan rettes i truppen)
         const valg = (valgt, felt, saede) => {
             const liste = kan.filter((s) => !saede || !koen(s) || koen(s) === saede || s.id === valgt)
@@ -738,12 +762,13 @@
             const ids = R.hentPlads(ops, format, i);
             const fuld = ids.every((id) => id && S[id]);
             const sum = fuld && ids.some((id) => tal(S[id], p.felt) != null) ? ids.reduce((n, id) => n + (tal(S[id], p.felt) || 0), 0) : null;
-            return `<div class="plads-raekke"><span class="plads-navn">${esc(p.navn)}</span>
+            const fundHer = (vedPlads.get(i) || []).map((f) => `<p class="plads-fund plads-fund--${f.niveau}">${esc(f.tekst)}</p>`).join('');
+            return `<div class="plads-raekke${kant.has(i) ? ` plads--${kant.get(i)}` : ''}"><span class="plads-navn">${esc(p.navn)}</span>
                 <div class="plads-valg${ids.length === 2 ? ' plads-valg--to' : ''}">${ids.map((id, j) => {
                     const hvem = ids.length === 2 ? (p.saeder[j] ? `, ${SAEDE_NAVN[p.saeder[j]]}` : `, ${j ? 'anden' : 'første'} spiller`) : '';
                     return `<select data-p="${i}" data-j="${j}" aria-label="${esc(p.navn)}${hvem}">${valg(id, p.felt, p.saeder[j])}</select>`;
                 }).join('')}</div>
-                <span class="plads-point">${sum == null ? '' : sum}</span></div>`;
+                <span class="plads-point">${sum == null ? '' : sum}</span>${fundHer}</div>`;
         }).join('');
     }
 
@@ -754,8 +779,7 @@
         tegnAlt({ behold: t });
     }
 
-    function tegnFund() {
-        const r = R.tjek(ops, kontekst());
+    function tegnFund(r) {
         const brugt = R.brugte(ops).length;
         const tomme = R.pladsListe(format).filter((_, i) => R.hentPlads(ops, format, i).some((id) => !id)).length;
 
@@ -770,19 +794,48 @@
             <div class="tal-kort"><span class="vaerdi">${r.antal}</span><span class="etiket">Spillere i kampen</span></div>` : '';
 
         const fejl = r.fund.filter((f) => f.niveau === 'fejl');
-        let status = '';
-        if (!brugt) status = '<p class="status status--tom">Sæt spillere på pladserne — eller brug Auto.</p>';
-        else if (fejl.length) status = `<p class="status status--fejl">Ikke lovlig: ${fejl.length} fejl</p>`;
-        else if (tomme && (blandet() || r.antal >= R.GRUNDTAL[format])) status = `<p class="status status--tom">Ingen fejl indtil videre — ${tomme} ${tomme === 1 ? 'plads' : 'pladser'} er tomme.</p>`;
-        else {
+        const alle = R.pladsListe(format).length;
+        let status = '', kort = '', tone = 'tom';
+        if (!brugt) { status = '<p class="status status--tom">Sæt spillere på pladserne — eller brug Auto.</p>'; kort = 'Holdet er ikke sat'; }
+        else if (fejl.length) { status = `<p class="status status--fejl">Ikke lovlig: ${fejl.length} fejl</p>`; kort = `Ikke lovlig: ${fejl.length} fejl`; tone = 'fejl'; }
+        else if (tomme && (blandet() || r.antal >= R.GRUNDTAL[format])) {
+            status = `<p class="status status--tom">Ingen fejl indtil videre — ${tomme} ${tomme === 1 ? 'plads' : 'pladser'} er tomme.</p>`;
+            kort = 'Ingen fejl indtil videre';
+        } else {
             const tjek = r.fund.filter((f) => f.niveau === 'advarsel').length;
             status = `<p class="status status--ok">Lovlig opstilling${tjek ? ` — med ${tjek} forbehold, du selv skal tjekke` : ''}</p>`;
+            kort = tjek ? `Lovlig — ${tjek} forbehold` : 'Lovlig opstilling';
+            tone = tjek ? 'advarsel' : 'ok';
         }
 
+        // Fast statuslinje: kan ses fra alle faner
+        const loft = loftFor(hold, raekke);
+        el.holdstatus.className = `holdstatus holdstatus--${tone}`;
+        el.holdstatus.innerHTML = `<span class="hs-prik" aria-hidden="true"></span><strong>${esc(kort)}</strong>`
+            + (brugt ? `<span class="hs-tal${loft && r.sum > loft ? ' over' : ''}">${nf.format(Math.round(r.sum))}${loft ? ` / ${nf.format(loft)}` : ''} point</span>` : '')
+            + `<span class="hs-tal">${alle - tomme} af ${alle} pladser</span>`;
+
+        // Det, der står ved en plads, gentages ikke i listen
         const ikon = { fejl: 'Fejl', advarsel: 'Tjek', info: 'Note' };
-        el.fund.innerHTML = status + (r.fund.length
-            ? `<ul class="fundliste">${r.fund.map((f) => `<li class="fund--${f.niveau}"><span class="fund-type">${ikon[f.niveau]}</span><span>${esc(f.tekst)}</span></li>`).join('')}</ul>` : '');
+        const rest = r.fund.filter((f) => f.niveau === 'info' || !f.pladser || !f.pladser.length);
+        const vedPladser = r.fund.length - rest.length;
+        el.fund.innerHTML = status
+            + (vedPladser ? `<p class="fund-henvis">${vedPladser} ${vedPladser === 1 ? 'bemærkning står' : 'bemærkninger står'} ved pladserne.</p>` : '')
+            + (rest.length ? `<ul class="fundliste">${rest.map((f) => `<li class="fund--${f.niveau}"><span class="fund-type">${ikon[f.niveau]}</span><span>${esc(f.tekst)}</span></li>`).join('')}</ul>` : '');
         return r;
+    }
+
+    // ── Faner ───────────────────────────────────────────────────────────────
+    function gaaTil(navn, rul) {
+        fane = navn;
+        for (const b of document.querySelectorAll('#trinbar .fane')) {
+            const valgt = b.dataset.fane === navn;
+            b.classList.toggle('valgt', valgt);
+            b.setAttribute('aria-selected', String(valgt));
+            b.tabIndex = valgt ? 0 : -1;
+            $('f-' + b.dataset.fane).hidden = !valgt;
+        }
+        if (rul) window.scrollTo({ top: el.holdVisning.offsetTop - 10, behavior: 'smooth' });
     }
 
     // ── Ændring af truppen: spørg, om opstillingen skal opdateres ──────────
@@ -867,6 +920,7 @@
             aendring.grund = null;
             tegnAlt();
         }
+        gaaTil('hold');
         el.afbud.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
@@ -905,8 +959,7 @@
                 || (mangler ? `${mangler} ${mangler === 1 ? 'spiller mangler' : 'spillere mangler'} point og er regnet som 0 — tast tallene i truppen for et sikkert resultat.` : '')
                 || (res.afbrudt ? 'Der er rigtig mange muligheder — forslagene er de bedste af dem, der blev regnet igennem.' : '');
             el.autoNote.classList.toggle('fejl', !!res.grund);
-            tegnForslag();
-            if (forslag.length === 1) brug(0);
+            if (forslag.length) brug(0); else tegnForslag();
         }, 30);
     }
 
@@ -921,15 +974,15 @@
     }
 
     function tegnForslag() {
+        if (!forslag.length) { el.forslag.innerHTML = ''; return; }
         const aktiv = JSON.stringify(ops);
-        el.forslag.innerHTML = forslag.map((f, i) => `
-            <div class="forslagskort${JSON.stringify(f.ops) === aktiv ? ' valgt' : ''}">
-                <h3>${esc(f.titel)}</h3>
-                <p class="forslag-meta">Samlet styrke ${nf.format(f.styrke)} · ${f.kampeSum} holdkampe i alt blandt de valgte</p>
-                <ol class="forslag-liste">${linjer(f.ops).map((l) => `<li><span>${esc(l.plads)}</span>${esc(l.navne)}</li>`).join('')}</ol>
-                <button type="button" class="knap knap--sekundaer" data-i="${i}">${JSON.stringify(f.ops) === aktiv ? 'Valgt' : 'Brug denne'}</button>
-            </div>`).join('');
-        el.forslag.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => brug(Number(b.dataset.i))));
+        const valgt = forslag.findIndex((f) => JSON.stringify(f.ops) === aktiv);
+        const f = forslag[valgt];
+        el.forslag.innerHTML = `<div class="valg" role="group" aria-label="Autos forslag">${forslag.map((x, i) =>
+            `<button type="button" class="valg-knap${i === valgt ? ' valgt' : ''}" data-i="${i}" aria-pressed="${i === valgt}">${esc(x.titel)}</button>`).join('')}</div>
+            <p class="forslag-meta">${f ? `Samlet styrke ${nf.format(f.styrke)} · ${f.kampeSum} holdkampe i alt blandt de valgte`
+                : 'Opstillingen er rettet i hånden — vælg et forslag for at gå tilbage til det.'}</p>`;
+        el.forslag.querySelectorAll('button').forEach((k) => k.addEventListener('click', () => brug(Number(k.dataset.i))));
     }
 
     function brug(i) {
@@ -1686,7 +1739,7 @@
         beroert = true;
         tegnAlt();
         hentModstander();
-        el.pladser.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        gaaTil('hold', true);
     }
 
     // ── Afskrift til badmintonplayer.dk ─────────────────────────────────────
@@ -1786,10 +1839,11 @@
         tegnTrup();
         tegnPointStatus();
         tegnAntal();
-        tegnPladser();
+        const r = R.tjek(ops, kontekst());
+        tegnPladser(r);
         tegnAendring();
         tegnFordeling();
-        tegnFund();
+        tegnFund(r);
         tegnForslag();
         tegnSeddel();
         skrivUrl();
@@ -1806,6 +1860,14 @@
     el.tilbage.addEventListener('click', () => { hold = null; ops = null; trup = []; clearTimeout(pointTimer); skrivUrl(); visHoldliste(); window.scrollTo({ top: 0 }); });
     el.trup.addEventListener('change', trupAendret);
     el.trup.addEventListener('click', (e) => {
+        const ret = e.target.closest('.ret');
+        if (ret) {
+            if (aabne.has(ret.dataset.id)) aabne.delete(ret.dataset.id); else aabne.add(ret.dataset.id);
+            tegnTrup();
+            const igen = el.trup.querySelector(`.ret[data-id="${ret.dataset.id}"]`);
+            if (igen) igen.focus();
+            return;
+        }
         const b = e.target.closest('.fjern');
         if (!b) return;
         const ude = trup.find((s) => s.id === b.dataset.id);
@@ -1816,6 +1878,26 @@
         tegnAlt();
         if (ude) trupSkift(snap, [], [ude]);
     });
+    document.querySelectorAll('#trinbar .fane').forEach((b) => b.addEventListener('click', () => gaaTil(b.dataset.fane)));
+    $('trinbar').addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        const faner = [...document.querySelectorAll('#trinbar .fane')];
+        const i = faner.findIndex((b) => b.dataset.fane === fane);
+        if (i < 0 || !e.target.classList.contains('fane')) return;
+        const naeste = faner[(i + (e.key === 'ArrowRight' ? 1 : faner.length - 1)) % faner.length];
+        gaaTil(naeste.dataset.fane); naeste.focus();
+    });
+    el.holdVisning.addEventListener('click', (e) => {
+        const g = e.target.closest('[data-gaa]');
+        if (g) return gaaTil(g.dataset.gaa, true);
+        const h = e.target.closest('.hjaelp-knap');
+        if (h) {
+            const tekst = $(h.getAttribute('aria-controls'));
+            tekst.hidden = !tekst.hidden;
+            h.setAttribute('aria-expanded', String(!tekst.hidden));
+        }
+    });
+    el.holdstatus.addEventListener('click', () => gaaTil('hold', true));
     el.aendringJa.addEventListener('click', saetOm);
     el.aendringNej.addEventListener('click', beholdOps);
     // Esc lukker dialogen: det tæller som "nej"

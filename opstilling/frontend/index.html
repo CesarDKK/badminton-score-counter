@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="fundament.css?v=3">
     <!-- Grundstilen er statistik-sitets (nav, hero, paneler, tabeller) — kopieres ind af Dockerfile.frontend -->
     <link rel="stylesheet" href="grundstil.css?v=13">
-    <link rel="stylesheet" href="styles.css?v=10">
+    <link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
 
@@ -165,164 +165,184 @@
             </div>
         </div>
 
-        <section class="panel">
-            <div class="kort-hoved">
-                <div>
-                    <h2>Trup</h2>
-                    <p class="panel-sub">Kryds af, hvem der kan spille. Point hentes fra badmintonplayer.dk og kan rettes i hånden.</p>
-                </div>
-                <p class="pointstatus" id="pointStatus" role="status" aria-live="polite"></p>
+        <div class="trinbar" id="trinbar">
+            <div class="faner" role="tablist" aria-label="Trin">
+                <button type="button" role="tab" class="fane" id="fane-trup" data-fane="trup" aria-controls="f-trup"><span class="fane-nr">1</span>Spillere</button>
+                <button type="button" role="tab" class="fane" id="fane-hold" data-fane="hold" aria-controls="f-hold"><span class="fane-nr">2</span>Opstilling</button>
+                <button type="button" role="tab" class="fane" id="fane-del" data-fane="del" aria-controls="f-del"><span class="fane-nr">3</span>Del</button>
+                <button type="button" role="tab" class="fane fane--ekstra" id="fane-saeson" data-fane="saeson" aria-controls="f-saeson">Sæsonen</button>
             </div>
-            <div class="bar bar--lille" id="pointBar" hidden><div class="bar-fill"></div></div>
-            <div class="tabel-hylster">
-                <table class="tabel tabel--trup">
-                    <thead>
-                        <tr>
-                            <th>Kan</th>
-                            <th>Spiller</th>
-                            <th>Række</th>
-                            <th title="Afgør, hvem der må stå på drenge- og pigepladser, og hvornår en pige må placeres efter vurderet styrke">Køn</th>
-                            <th class="tal" title="Tilmeldingsniveau ved sæsonstart — afgør, om holdet er lovligt (§ 9)">Niveau 1/7</th>
-                            <th class="tal" title="Aktuelle singlepoint — afgør rækkefølgen i singlerne (§ 15)">Single</th>
-                            <th class="tal" title="Aktuelle doublepoint — afgør rækkefølgen i doublerne (§ 15)">Double</th>
-                            <th class="tal" id="mixKol" hidden title="Aktuelle mixpoint — afgør rækkefølgen i mixdoublerne (§ 15)">Mix</th>
-                            <th class="tal" title="Holdkampe på dette hold i sæsonen">Holdkampe</th>
-                            <th>Sidst</th>
-                            <th title="En reserve spiller også på sit eget hold i samme spillerunde (§ 17). Vælg, hvem spilleren er reserve for, hvis den erstattede står i truppen uden kryds.">Reserve</th>
-                            <th></th>
-                        </tr>
-                    </thead>
-                    <tbody id="trup"></tbody>
-                </table>
-            </div>
-            <form class="tilfoej" id="tilfoejForm" autocomplete="off">
-                <div class="felt">
-                    <label for="tilfoej">Tilføj spiller</label>
-                    <input type="text" id="tilfoej" list="klubSpillere" placeholder="Navn fra klubben — eller spillerens link/nummer fra badmintonplayer.dk" spellcheck="false">
-                    <datalist id="klubSpillere"></datalist>
-                </div>
-                <button type="submit" class="knap knap--sekundaer">Tilføj</button>
-            </form>
-            <p class="tilfoej-note" id="tilfoejNote" role="status" aria-live="polite"></p>
+            <button type="button" class="holdstatus" id="holdstatus" title="Gå til opstillingen"></button>
+        </div>
 
-            <div class="kandidater">
-                <div class="kandidat-hoved">
+        <!-- ── 1. Hvem kan spille ── -->
+        <div class="faneblad" id="f-trup" role="tabpanel" aria-labelledby="fane-trup">
+            <section class="panel">
+                <div class="kort-hoved">
                     <div>
-                        <h3>Klubbens spillere til holdet</h3>
-                        <p class="panel-sub">Finder dem, der har spillet holdkamp for klubben i denne og sidste sæson. Nye spillere kan du sætte ind som en liste. Alle tjekkes mod holdets regler.</p>
+                        <div class="titel"><h2>Hvem kan spille?</h2><button type="button" class="hjaelp-knap" aria-expanded="false" aria-controls="hj-trup" aria-label="Hjælp til truppen">?</button></div>
+                        <p class="panel-sub" id="hj-trup" hidden>Kryds af, hvem der kan spille. Point hentes fra badmintonplayer.dk. "Ret" åbner spillerens køn, point og reserve, så de kan ændres i hånden. Niveau 1/7 er tilmeldingsniveauet ved sæsonstart og afgør, om holdet er lovligt (§ 9); single- og doublepoint afgør rækkefølgen (§ 15).</p>
                     </div>
-                    <button type="button" class="knap knap--sekundaer" id="kandidatKnap">Find lovlige spillere</button>
+                    <p class="pointstatus" id="pointStatus" role="status" aria-live="polite"></p>
                 </div>
-                <div class="indsaet">
+                <div class="bar bar--lille" id="pointBar" hidden><div class="bar-fill"></div></div>
+                <div class="tabel-hylster">
+                    <table class="tabel tabel--trup">
+                        <thead>
+                            <tr>
+                                <th>Kan</th>
+                                <th>Spiller</th>
+                                <th class="tal" title="Tilmeldingsniveau ved sæsonstart — afgør, om holdet er lovligt (§ 9)">Niveau 1/7</th>
+                                <th class="tal sd" id="mixKol" title="Aktuelle point — afgør rækkefølgen i kampene (§ 15)">Single / double</th>
+                                <th class="tal" title="Holdkampe på dette hold i sæsonen">Holdkampe</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody id="trup"></tbody>
+                    </table>
+                </div>
+                <form class="tilfoej" id="tilfoejForm" autocomplete="off">
                     <div class="felt">
-                        <label for="indsaet">Eller indsæt en liste</label>
-                        <textarea id="indsaet" rows="3" spellcheck="false" placeholder="Kopiér klubbens rangliste fra badmintonplayer.dk og sæt den ind her — eller en liste med spillernumre eller links, ét pr. linje"></textarea>
+                        <label for="tilfoej">Tilføj spiller</label>
+                        <input type="text" id="tilfoej" list="klubSpillere" placeholder="Navn fra klubben — eller spillerens link/nummer fra badmintonplayer.dk" spellcheck="false">
+                        <datalist id="klubSpillere"></datalist>
                     </div>
-                    <button type="button" class="knap knap--sekundaer" id="indsaetKnap">Tjek listen</button>
-                </div>
-                <p class="tilfoej-note" id="kandidatNote" role="status" aria-live="polite"></p>
-                <div class="bar bar--lille" id="kandidatBar" hidden><div class="bar-fill"></div></div>
-                <div class="tabel-hylster" id="kandidatHylster" hidden>
-                    <table class="tabel tabel--trup tabel--kandidater" id="kandidater"></table>
-                </div>
-                <div class="kandidat-fod" id="kandidatFod" hidden>
-                    <button type="button" class="knap" id="kandidatTilfoej">Tilføj valgte til truppen</button>
-                    <details class="ob-flere" id="kandidatAfvist"></details>
-                </div>
-            </div>
-        </section>
+                    <button type="submit" class="knap knap--sekundaer">Tilføj</button>
+                </form>
+                <p class="tilfoej-note" id="tilfoejNote" role="status" aria-live="polite"></p>
 
-        <section class="panel" id="fordelingPanel">
-            <div class="kort-hoved">
-                <div>
-                    <h2>Sæsonfordeling</h2>
-                    <p class="panel-sub">Hvem har spillet hvad på holdet i sæsonen — og hvad den aktuelle opstilling lægger oveni.</p>
-                </div>
-            </div>
-            <div class="tabel-hylster">
-                <table class="tabel tabel--fordeling" id="fordeling"></table>
-            </div>
-            <p class="tilfoej-note" id="fordelingNote"></p>
-        </section>
-
-        <section class="panel" id="planPanel">
-            <div class="kort-hoved">
-                <div>
-                    <h2>Sæsonplan</h2>
-                    <p class="panel-sub">Fordeler holdets resterende holdkampe, så dem, der er krydset af i truppen, får nogenlunde lige mange.</p>
-                </div>
-                <div class="eksport">
-                    <button type="button" class="knap" id="planKnap">Lav sæsonplan</button>
-                    <button type="button" class="knap knap--sekundaer" id="kalenderKnap" title="Holdets kommende kampe som en fil til telefonens eller computerens kalender">Kalenderfil</button>
-                </div>
-            </div>
-            <div class="tabel-hylster" id="planHylster" hidden>
-                <table class="tabel tabel--fordeling tabel--plan" id="plan"></table>
-            </div>
-            <p class="tilfoej-note" id="planNote"></p>
-        </section>
-
-        <section class="panel">
-            <div class="kort-hoved">
-                <div>
-                    <h2>Auto</h2>
-                    <p class="panel-sub">Regner alle lovlige opstillinger igennem for dem, der kan spille.</p>
-                </div>
-                <div class="autovalg">
-                    <div class="felt felt--smal" id="antalFelt">
-                        <label for="antal">Spillere i kampen</label>
-                        <select id="antal"></select>
+                <details class="flere" id="flereSpillere">
+                    <summary>Tilføj flere spillere</summary>
+                    <div class="kandidater">
+                        <div class="kandidat-hoved">
+                            <div>
+                                <div class="titel"><h3>Klubbens spillere til holdet</h3><button type="button" class="hjaelp-knap" aria-expanded="false" aria-controls="hj-kand" aria-label="Hjælp til klubbens spillere">?</button></div>
+                                <p class="panel-sub" id="hj-kand" hidden>Finder dem, der har spillet holdkamp for klubben i denne og sidste sæson. Nye spillere kan du sætte ind som en liste. Alle tjekkes mod holdets regler.</p>
+                            </div>
+                            <button type="button" class="knap knap--sekundaer" id="kandidatKnap">Find lovlige spillere</button>
+                        </div>
+                        <div class="indsaet">
+                            <div class="felt">
+                                <label for="indsaet">Eller indsæt en liste</label>
+                                <textarea id="indsaet" rows="3" spellcheck="false" placeholder="Kopiér klubbens rangliste fra badmintonplayer.dk og sæt den ind her — eller en liste med spillernumre eller links, ét pr. linje"></textarea>
+                            </div>
+                            <button type="button" class="knap knap--sekundaer" id="indsaetKnap">Tjek listen</button>
+                        </div>
+                        <p class="tilfoej-note" id="kandidatNote" role="status" aria-live="polite"></p>
+                        <div class="bar bar--lille" id="kandidatBar" hidden><div class="bar-fill"></div></div>
+                        <div class="tabel-hylster" id="kandidatHylster" hidden>
+                            <table class="tabel tabel--trup tabel--kandidater" id="kandidater"></table>
+                        </div>
+                        <div class="kandidat-fod" id="kandidatFod" hidden>
+                            <button type="button" class="knap" id="kandidatTilfoej">Tilføj valgte til truppen</button>
+                            <details class="ob-flere" id="kandidatAfvist"></details>
+                        </div>
                     </div>
-                    <button type="button" class="knap" id="autoKnap">Foreslå opstilling</button>
-                </div>
-            </div>
-            <p class="auto-note" id="autoNote" role="status" aria-live="polite"></p>
-            <div class="forslag" id="forslag"></div>
-        </section>
+                </details>
+            </section>
+            <div class="videre"><button type="button" class="knap" data-gaa="hold">Videre: sæt holdet →</button></div>
+        </div>
 
-        <section class="panel">
-            <div class="kort-hoved">
-                <div>
-                    <h2>Opstilling</h2>
-                    <p class="panel-sub">I samme rækkefølge som holdsedlen på badmintonplayer.dk.</p>
+        <!-- ── 2. Sæt holdet ── -->
+        <div class="faneblad" id="f-hold" role="tabpanel" aria-labelledby="fane-hold" hidden>
+            <section class="panel">
+                <div class="kort-hoved">
+                    <div>
+                        <div class="titel"><h2>Opstilling</h2><button type="button" class="hjaelp-knap" aria-expanded="false" aria-controls="hj-ops" aria-label="Hjælp til opstillingen">?</button></div>
+                        <p class="panel-sub" id="hj-ops" hidden>Pladserne står i samme rækkefølge som holdsedlen på badmintonplayer.dk. Auto regner alle lovlige opstillinger igennem for dem, der er krydset af under Spillere, og sætter den første ind — vælg et andet forslag, eller ret pladserne i hånden. Tallet til højre er spillernes point i kategorien.</p>
+                    </div>
+                    <div class="autovalg">
+                        <div class="felt felt--smal" id="antalFelt">
+                            <label for="antal">Spillere i kampen</label>
+                            <select id="antal"></select>
+                        </div>
+                        <button type="button" class="knap" id="autoKnap">Sæt holdet med Auto</button>
+                        <button type="button" class="knap knap--sekundaer" id="rydKnap">Ryd</button>
+                    </div>
                 </div>
-                <button type="button" class="knap knap--sekundaer" id="rydKnap">Ryd</button>
+                <p class="auto-note" id="autoNote" role="status" aria-live="polite"></p>
+                <div class="forslag" id="forslag"></div>
+                <div id="afbud" hidden></div>
+                <div class="ops-gitter">
+                    <div class="pladser" id="pladser"></div>
+                    <div class="ops-side">
+                        <div class="noegletal noegletal--ops" id="holdtal"></div>
+                        <div class="fund" id="fund" role="status" aria-live="polite"></div>
+                    </div>
+                </div>
+            </section>
+            <div class="videre">
+                <button type="button" class="knap knap--sekundaer" data-gaa="trup">← Spillere</button>
+                <button type="button" class="knap" data-gaa="del">Videre: del og tast ind →</button>
             </div>
-            <div id="afbud" hidden></div>
-            <div class="noegletal noegletal--ops" id="holdtal"></div>
-            <div class="pladser" id="pladser"></div>
-            <div class="fund" id="fund" role="status" aria-live="polite"></div>
-        </section>
+        </div>
 
-        <section class="panel" id="modstanderPanel" hidden>
-            <div class="kort-hoved">
-                <div>
-                    <h2>Modstanderen</h2>
-                    <p class="panel-sub" id="modstanderSub"></p>
+        <!-- ── 3. Del og tast ind ── -->
+        <div class="faneblad" id="f-del" role="tabpanel" aria-labelledby="fane-del" hidden>
+            <section class="panel" id="afskrift">
+                <div class="kort-hoved">
+                    <div>
+                        <div class="titel"><h2>Til badmintonplayer.dk</h2><button type="button" class="hjaelp-knap" aria-expanded="false" aria-controls="hj-del" aria-label="Hjælp til afskriften">?</button></div>
+                        <p class="panel-sub" id="hj-del" hidden>Opstillingen skal tastes på holdsedlen senest 15 minutter før kampstart (§ 14). "Del med holdet" er en besked til spillere og forældre uden point. Linket indeholder hele opstillingen og kan åbnes af alle, der får det.</p>
+                    </div>
+                    <div class="eksport">
+                        <button type="button" class="knap knap--sekundaer" id="delHold" title="En besked til spillere og forældre: tid, sted, hvem der er med og opstillingen — uden point">Del med holdet</button>
+                        <button type="button" class="knap knap--sekundaer" id="kopierTekst">Kopiér tekst</button>
+                        <button type="button" class="knap knap--sekundaer" id="kopierLink">Kopiér link</button>
+                        <button type="button" class="knap knap--sekundaer" id="kalenderKnap" title="Holdets kommende kampe som en fil til telefonens eller computerens kalender">Kalenderfil</button>
+                        <button type="button" class="knap knap--sekundaer" id="udskriv">Udskriv</button>
+                    </div>
                 </div>
-            </div>
-            <div id="modstander"></div>
-        </section>
+                <div class="seddel" id="seddel"></div>
+            </section>
+            <div class="videre"><button type="button" class="knap knap--sekundaer" data-gaa="hold">← Opstilling</button></div>
+        </div>
 
-        <section class="panel" id="afskrift">
-            <div class="kort-hoved">
-                <div>
-                    <h2>Til badmintonplayer.dk</h2>
-                    <p class="panel-sub">Opstillingen skal tastes på holdsedlen senest 15 minutter før kampstart (§ 14).</p>
+        <!-- ── Sæsonen ── -->
+        <div class="faneblad" id="f-saeson" role="tabpanel" aria-labelledby="fane-saeson" hidden>
+            <section class="panel" id="fordelingPanel">
+                <div class="kort-hoved">
+                    <div>
+                        <div class="titel"><h2>Sæsonfordeling</h2><button type="button" class="hjaelp-knap" aria-expanded="false" aria-controls="hj-ford" aria-label="Hjælp til sæsonfordelingen">?</button></div>
+                        <p class="panel-sub" id="hj-ford" hidden>Hvem har spillet hvad på holdet i sæsonen — og hvad den aktuelle opstilling lægger oveni.</p>
+                    </div>
                 </div>
-                <div class="eksport">
-                    <button type="button" class="knap knap--sekundaer" id="delHold" title="En besked til spillere og forældre: tid, sted, hvem der er med og opstillingen — uden point">Del med holdet</button>
-                    <button type="button" class="knap knap--sekundaer" id="kopierTekst">Kopiér tekst</button>
-                    <button type="button" class="knap knap--sekundaer" id="kopierLink">Kopiér link</button>
-                    <button type="button" class="knap knap--sekundaer" id="udskriv">Udskriv</button>
+                <div class="tabel-hylster">
+                    <table class="tabel tabel--fordeling" id="fordeling"></table>
                 </div>
-            </div>
-            <div class="seddel" id="seddel"></div>
-        </section>
+                <p class="tilfoej-note" id="fordelingNote"></p>
+            </section>
+
+            <section class="panel" id="planPanel">
+                <div class="kort-hoved">
+                    <div>
+                        <div class="titel"><h2>Sæsonplan</h2><button type="button" class="hjaelp-knap" aria-expanded="false" aria-controls="hj-plan" aria-label="Hjælp til sæsonplanen">?</button></div>
+                        <p class="panel-sub" id="hj-plan" hidden>Fordeler holdets resterende holdkampe, så dem, der er krydset af under Spillere, får nogenlunde lige mange. "Åbn" ved en dag sætter forslaget ind i opstillingen.</p>
+                    </div>
+                    <div class="eksport">
+                        <button type="button" class="knap" id="planKnap">Lav sæsonplan</button>
+                    </div>
+                </div>
+                <div class="tabel-hylster" id="planHylster" hidden>
+                    <table class="tabel tabel--fordeling tabel--plan" id="plan"></table>
+                </div>
+                <p class="tilfoej-note" id="planNote"></p>
+            </section>
+
+            <section class="panel" id="modstanderPanel" hidden>
+                <div class="kort-hoved">
+                    <div>
+                        <h2>Modstanderen</h2>
+                        <p class="panel-sub" id="modstanderSub"></p>
+                    </div>
+                </div>
+                <div id="modstander"></div>
+            </section>
+        </div>
 
         <p class="forbehold">
             Vejledende. Reglerne er <em>Fælles reglement for ungdomsholdturneringen 2026/27</em> (§ 7, 8, 9, 11, 15, 17 og 22).
-            Siden ved ikke selv, hvem der er reserve — det markerer du i truppen. Det er holdlederens ansvar, at holdet er lovligt.
+            Siden ved ikke selv, hvem der er reserve — det markerer du under "Ret" ved spilleren. Det er holdlederens ansvar, at holdet er lovligt.
         </p>
     </div>
 </main>
@@ -350,7 +370,7 @@
     </div>
 </dialog>
 
-<script src="opstilling-regler.js?v=10"></script>
-<script src="app.js?v=10"></script>
+<script src="opstilling-regler.js?v=11"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>
