@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="fundament.css?v=3">
     <!-- Grundstilen er statistik-sitets (nav, hero, paneler, tabeller) — kopieres ind af Dockerfile.frontend -->
     <link rel="stylesheet" href="grundstil.css?v=13">
-    <link rel="stylesheet" href="styles.css?v=9">
+    <link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
 
@@ -341,7 +341,16 @@
 </footer>
 
 <script src="holdkamp-formater.js?v=1"></script>
-<script src="opstilling-regler.js?v=9"></script>
-<script src="app.js?v=9"></script>
+<dialog id="aendringDialog" class="dialog" aria-labelledby="aendringTitel">
+    <h2 id="aendringTitel"></h2>
+    <p id="aendringTekst"></p>
+    <div class="dialog-knapper">
+        <button type="button" class="knap" id="aendringJa">Ja, opdatér med Auto</button>
+        <button type="button" class="knap knap--sekundaer" id="aendringNej">Nej, behold opstillingen</button>
+    </div>
+</dialog>
+
+<script src="opstilling-regler.js?v=10"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

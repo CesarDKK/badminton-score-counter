@@ -29,7 +29,7 @@
         overblikMeta: $('overblikMeta'), periode: $('periode'), prioritet: $('prioritet'), overblikCsv: $('overblikCsv'),
         overblikUdskriv: $('overblikUdskriv'), overblikStatus: $('overblikStatus'), overblikIndhold: $('overblikIndhold'),
         seddel: $('seddel'), kopierTekst: $('kopierTekst'), kopierLink: $('kopierLink'), udskriv: $('udskriv'),
-        delHold: $('delHold'), afbud: $('afbud'), husket: $('husket'), glem: $('glem'),
+        delHold: $('delHold'), afbud: $('afbud'), aendringDialog: $('aendringDialog'), aendringTitel: $('aendringTitel'), aendringTekst: $('aendringTekst'), aendringJa: $('aendringJa'), aendringNej: $('aendringNej'), husket: $('husket'), glem: $('glem'),
         opdatering: $('opdatering'), opdateringTekst: $('opdateringTekst'), opdateringFill: $('opdateringFill'),
         pointBar: $('pointBar'), overblikBar: $('overblikBar'), kandidatBar: $('kandidatBar'), overblikKalender: $('overblikKalender'),
         planKnap: $('planKnap'), kalenderKnap: $('kalenderKnap'), planHylster: $('planHylster'), plan: $('plan'), planNote: $('planNote'),
@@ -61,7 +61,7 @@
     let overblikGen = 0;
     let overblikData = [];      // det viste overblik — bruges til CSV
     let beroert = false;        // holdlederen har ændret noget — først da gemmes holdet i browseren
-    let afbud = null;           // { navn, foer, efter, grund } — sidste afbud, til "sæt holdet om"
+    let aendring = null;        // { ind, ud, foer, efter, grund, besvaret } — sidste ændring af truppen
     let modGen = 0;
     let saedvanlig = null;      // spillerId → { noegle, kampe } for klubbens ungdomshold
     const tildelt = new Map();  // overblikket: spillerId → holdnøgle ('' = ikke på noget hold)
@@ -476,7 +476,7 @@
             u = { ...g, kamp: (u && u.kamp) || g.kamp };
         }
         beroert = false;
-        afbud = null;
+        aendring = null;
         plan = null; vis(el.planHylster, false); el.planNote.textContent = '';
 
         const harModel = raekke.type === '4spillere' || raekke.type === '4piger';
@@ -660,16 +660,13 @@
         const s = trup.find((x) => x.id === t.dataset.id);
         if (!s) return;
         if (t.classList.contains('kan')) {
+            const snap = foerSkift();
             s.kan = t.checked;
-            if (!s.kan) {
-                // Afbud fra en, der står på holdet: husk opstillingen, så holdet kan sættes om med ét tryk
-                afbud = R.brugte(ops).includes(s.id) ? { navn: s.navn, foer: linjer(ops), efter: null, grund: null } : afbud;
-                fjernFraOps(s.id);
-            } else {
-                for (const x of trup) if (x.reserve === s.id) x.reserve = 'ja';
-            }
+            if (!s.kan) fjernFraOps(s.id);
+            else for (const x of trup) if (x.reserve === s.id) x.reserve = 'ja';
             forslag = [];
-            return tegnAlt();
+            tegnAlt();
+            return trupSkift(snap, s.kan ? [s] : [], s.kan ? [] : [s]);
         }
         if (t.classList.contains('reserve')) {
             s.reserve = t.value;
@@ -712,10 +709,13 @@
         if (trup.some((s) => s.id === id)) { el.tilfoejNote.textContent = 'Spilleren er allerede i truppen.'; el.tilfoej.value = ''; return; }
         if (trup.length >= 30) { el.tilfoejNote.textContent = 'Truppen kan højst have 30 spillere.'; return; }
         const kendt = data.spillere.find((s) => s.id === id);
-        trup.push({ id, navn: kendt ? kendt.navn : `Spiller ${id}`, kampe: 0, sidst: '', koen: kendt ? kendt.koen : null, kan: true, profil: null, manuel: {}, status: 'henter', reserve: '' });
+        const snap = foerSkift();
+        const ny = { id, navn: kendt ? kendt.navn : `Spiller ${id}`, kampe: 0, sidst: '', koen: kendt ? kendt.koen : null, kan: true, profil: null, manuel: {}, status: 'henter', reserve: '' };
+        trup.push(ny);
         el.tilfoej.value = '';
         forslag = [];
         tegnAlt();
+        trupSkift(snap, [ny], []);
         hentPoint();
     }
 
@@ -785,32 +785,95 @@
         return r;
     }
 
-    // ── Afbud ───────────────────────────────────────────────────────────────
-    function tegnAfbud() {
-        if (!afbud) { el.afbud.hidden = true; el.afbud.innerHTML = ''; return; }
-        const aendret = afbud.efter ? afbud.efter.map((l, i) => ({ plads: l.plads, foer: afbud.foer[i] ? afbud.foer[i].navne : '', efter: l.navne })).filter((x) => x.foer !== x.efter) : [];
+    // ── Ændring af truppen: spørg, om opstillingen skal opdateres ──────────
+    const opremsning = (navne) => (navne.length < 2 ? navne.join('') : `${navne.slice(0, -1).join(', ')} og ${navne[navne.length - 1]}`);
+
+    /** Kaldes FØR truppen ændres: holder på opstillingen, som den så ud. */
+    function foerSkift() {
+        return { foer: linjer(ops), brugte: R.brugte(ops) };
+    }
+
+    /**
+     * Kaldes EFTER truppen er ændret. Spørger kun, når ændringen rører opstillingen:
+     * en spiller på holdet er taget ud, eller en ny er kommet til, mens der står et hold.
+     */
+    function trupSkift(snap, ind, ud) {
+        const udSat = ud.filter((x) => snap.brugte.includes(x.id));
+        const indNye = snap.brugte.length ? ind : [];
+        if (!udSat.length && !indNye.length) return;
+        aendring = { ind: indNye, ud: udSat, foer: snap.foer, efter: null, grund: null, besvaret: false };
+        tegnAendring();
+    }
+
+    function aendringTekst() {
+        const dele = [];
+        if (aendring.ud.length) dele.push(`${opremsning(aendring.ud.map((x) => x.navn))} er taget ud`);
+        if (aendring.ind.length) dele.push(`${opremsning(aendring.ind.map((x) => x.navn))} er kommet med i truppen`);
+        return dele.join(', og ') + '.';
+    }
+
+    function tegnAendring() {
+        const d = el.aendringDialog;
+        if (!aendring) {
+            if (d.open) d.close();
+            el.afbud.hidden = true; el.afbud.innerHTML = '';
+            return;
+        }
+        if (!aendring.besvaret) {
+            // Nye spilleres point skal være hentet, før Auto kan regne rigtigt
+            const henter = trup.some((s) => s.status === 'henter' && aendring.ind.some((x) => x.id === s.id));
+            el.aendringTitel.textContent = aendringTekst();
+            el.aendringTekst.textContent = aendring.ud.length
+                ? 'Skal opstillingen sættes om med Auto, så pladserne bliver fyldt ud med dem, der er tilbage?'
+                : 'Skal opstillingen sættes om med Auto, så den nye spiller kommer med i overvejelserne?';
+            el.aendringJa.disabled = henter;
+            el.aendringJa.textContent = henter ? 'Henter point …' : 'Ja, opdatér med Auto';
+            el.aendringNej.textContent = aendring.ud.length ? 'Nej, lad pladserne stå tomme' : 'Nej, behold opstillingen';
+            el.afbud.hidden = true;
+            if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }
+            return;
+        }
+        if (d.open) d.close();
+        const aendret = aendring.efter ? aendring.efter.map((l, i) => ({ plads: l.plads, foer: aendring.foer[i] ? aendring.foer[i].navne : '', efter: l.navne })).filter((x) => x.foer !== x.efter) : [];
+        const status = aendring.efter
+            ? (aendret.length ? 'Opstillingen er sat om med Auto:' : 'Auto gav samme opstilling som før.')
+            : (aendring.grund ? aendring.grund
+                : (aendring.ud.length ? 'Pladserne står tomme, til du sætter en anden på.' : 'Opstillingen er ikke ændret.'));
         el.afbud.hidden = false;
         el.afbud.innerHTML = `<div class="afbud-boks">
-            <p><strong>${esc(afbud.navn)} er taget ud af opstillingen.</strong>
-                ${afbud.efter ? (aendret.length ? 'Holdet er sat om:' : 'Auto gav samme opstilling på de øvrige pladser.') : (afbud.grund ? esc(afbud.grund) : 'Pladserne står tomme, til du sætter en anden på.')}</p>
-            ${aendret.length ? `<ul class="afbud-liste">${aendret.map((x) => `<li><span>${esc(x.plads)}</span>${esc(x.foer)} → <strong>${esc(x.efter)}</strong></li>`).join('')}</ul>` : ''}
+            <p><strong>${esc(aendringTekst())}</strong> ${esc(status)}</p>
+            ${aendret.length ? `<ul class="afbud-liste">${aendret.map((x) => `<li><span>${esc(x.plads)}</span>${esc(x.foer)} → <strong>${esc(x.efter)}</strong></li>`).join('')}</ul>
+                <p class="afbud-note">Andre forslag står under Auto længere nede.</p>` : ''}
             <div class="eksport">
-                ${afbud.efter ? '' : '<button type="button" class="knap" id="afbudAuto">Sæt holdet om med Auto</button>'}
+                ${aendring.efter ? '' : '<button type="button" class="knap" id="afbudAuto">Opdatér med Auto</button>'}
                 <button type="button" class="knap knap--sekundaer" id="afbudLuk">Luk</button>
             </div></div>`;
-        const a = $('afbudAuto');
-        if (a) a.addEventListener('click', saetOm);
-        $('afbudLuk').addEventListener('click', () => { afbud = null; tegnAfbud(); });
+        const k = $('afbudAuto');
+        if (k) k.addEventListener('click', saetOm);
+        $('afbudLuk').addEventListener('click', () => { aendring = null; tegnAendring(); });
     }
 
     function saetOm() {
+        if (!aendring) return;
+        aendring.besvaret = true;
         const res = R.auto(kontekst(), { tilraadighed: trup.filter((s) => s.kan).map((s) => s.id), antal: Number(el.antal.value) });
-        if (!res.forslag.length) { afbud.grund = res.grund || 'Auto kunne ikke finde en lovlig opstilling med dem, der er tilbage.'; return tegnAfbud(); }
-        forslag = res.forslag;
-        ops = JSON.parse(JSON.stringify(forslag[0].ops));
-        afbud.efter = linjer(ops);
-        afbud.grund = null;
-        tegnAlt();
+        if (!res.forslag.length) {
+            aendring.grund = res.grund || 'Auto kunne ikke finde en lovlig opstilling med dem, der er i truppen.';
+            tegnAendring();
+        } else {
+            forslag = res.forslag;
+            ops = JSON.parse(JSON.stringify(forslag[0].ops));
+            aendring.efter = linjer(ops);
+            aendring.grund = null;
+            tegnAlt();
+        }
+        el.afbud.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function beholdOps() {
+        if (!aendring || aendring.besvaret) return;
+        aendring.besvaret = true;
+        tegnAendring();
     }
 
     // ── Auto ────────────────────────────────────────────────────────────────
@@ -1055,6 +1118,8 @@
         const valgte = [...el.kandidater.querySelectorAll('input.kan:checked')].map((c) => c.dataset.id);
         if (!valgte.length) { el.kandidatNote.textContent = 'Kryds de spillere af, der skal med i truppen.'; return; }
         const iAar = new Map(data.spillere.map((s) => [s.id, s]));
+        const snap = foerSkift();
+        const nye = [];
         for (const id of valgte) {
             const k = kandidatListe.find((s) => s.id === id);
             if (!k || trup.some((s) => s.id === id) || trup.length >= 30) continue;
@@ -1062,7 +1127,8 @@
             const manuel = {};
             // Køn, der kun kendes fra sidste sæson, skal med i linket
             if (k.koen && !(kendt && kendt.koen)) manuel.koen = k.koen;
-            trup.push({ id, navn: k.navn, kampe: 0, sidst: '', koen: kendt ? kendt.koen : null, kan: true, profil: k.profil, manuel, status: k.profil ? 'klar' : 'henter', reserve: '' });
+            nye.push({ id, navn: k.navn, kampe: 0, sidst: '', koen: kendt ? kendt.koen : null, kan: true, profil: k.profil, manuel, status: k.profil ? 'klar' : 'henter', reserve: '' });
+            trup.push(nye[nye.length - 1]);
         }
         kandidatListe = kandidatListe.filter((s) => !valgte.includes(s.id));
         valgte.forEach((id) => kandidatMap.delete(id));
@@ -1071,6 +1137,7 @@
         el.kandidatNote.textContent = `${valgte.length} ${valgte.length === 1 ? 'spiller' : 'spillere'} er lagt i truppen.`;
         forslag = [];
         tegnAlt();
+        trupSkift(snap, nye, []);
         hentPoint();
     }
 
@@ -1720,7 +1787,7 @@
         tegnPointStatus();
         tegnAntal();
         tegnPladser();
-        tegnAfbud();
+        tegnAendring();
         tegnFordeling();
         tegnFund();
         tegnForslag();
@@ -1741,11 +1808,18 @@
     el.trup.addEventListener('click', (e) => {
         const b = e.target.closest('.fjern');
         if (!b) return;
+        const ude = trup.find((s) => s.id === b.dataset.id);
+        const snap = foerSkift();
         trup = trup.filter((s) => s.id !== b.dataset.id);
         fjernFraOps(b.dataset.id);
         forslag = [];
         tegnAlt();
+        if (ude) trupSkift(snap, [], [ude]);
     });
+    el.aendringJa.addEventListener('click', saetOm);
+    el.aendringNej.addEventListener('click', beholdOps);
+    // Esc lukker dialogen: det tæller som "nej"
+    el.aendringDialog.addEventListener('cancel', (e) => { e.preventDefault(); beholdOps(); });
     el.tilfoejForm.addEventListener('submit', tilfoejSpiller);
     el.pladser.addEventListener('change', pladsAendret);
     el.model.addEventListener('change', () => {
