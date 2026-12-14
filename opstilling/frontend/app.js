@@ -555,7 +555,7 @@
             const h = hold;
             hentProfiler(oppe.spillere.map((x) => x.id), () => {}, () => hold === h).then(() => { if (hold === h) tegnAlt(); });
         }
-        window.scrollTo({ top: el.holdVisning.offsetTop - 10, behavior: 'smooth' });
+        rulTil(el.holdVisning);
     }
 
     // ── Point fra badmintonplayer.dk ────────────────────────────────────────
@@ -825,6 +825,11 @@
         return r;
     }
 
+    /** Ruller, så elementet står øverst. offsetTop dur ikke her: <main> er positioneret. */
+    function rulTil(node) {
+        window.scrollTo({ top: Math.max(0, node.getBoundingClientRect().top + window.scrollY - 10), behavior: 'smooth' });
+    }
+
     // ── Faner ───────────────────────────────────────────────────────────────
     function gaaTil(navn, rul) {
         fane = navn;
@@ -835,7 +840,7 @@
             b.tabIndex = valgt ? 0 : -1;
             $('f-' + b.dataset.fane).hidden = !valgt;
         }
-        if (rul) window.scrollTo({ top: el.holdVisning.offsetTop - 10, behavior: 'smooth' });
+        if (rul) rulTil($('trinbar'));
     }
 
     // ── Ændring af truppen: spørg, om opstillingen skal opdateres ──────────
