@@ -48,7 +48,7 @@ app.use((err, req, res, next) => {
   res.status(err.status || 500).json({ error: err.message || 'Internal error' });
 });
 
-app.listen(PORT, '0.0.0.0', async () => {
+const server = app.listen(PORT, '0.0.0.0', async () => {
   console.log(`Football backend listening on port ${PORT}`);
 
   // Seed landeflag i logo-biblioteket hvis ikke allerede tilstede
@@ -59,3 +59,19 @@ app.listen(PORT, '0.0.0.0', async () => {
     console.error('[flagSeed] failed:', err.message);
   }
 });
+
+// Nedlukning ved deploy. Node er proces 1 i containeren, og proces 1 dør ikke
+// af SIGTERM af sig selv — uden dette venter Docker 10 s og slår så processen
+// ihjel, hver gang containeren skiftes ud. Igangværende forespørgsler får op
+// til 2 s, så lukkes resten, og databasepuljen afsluttes pænt.
+function luk(signal) {
+  console.log(`${signal} modtaget — lukker ned`);
+  setTimeout(() => process.exit(0), 4000).unref();
+  server.close(() => {
+    require('./db').pool.end().catch(() => {}).finally(() => process.exit(0));
+  });
+  if (server.closeIdleConnections) server.closeIdleConnections();
+  setTimeout(() => { if (server.closeAllConnections) server.closeAllConnections(); }, 2000).unref();
+}
+process.on('SIGTERM', () => luk('SIGTERM'));
+process.on('SIGINT', () => luk('SIGINT'));
