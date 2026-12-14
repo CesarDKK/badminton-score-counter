@@ -327,9 +327,14 @@ Lokal afprøvning: `http://opstilling.localhost` i den lokale Docker-installatio
   end den, der erstattes (stk. 6) — tjekkes kun, når det er valgt, hvem reserven er for.
 - Afskriften skriver "(reserve)" ved navnet (stk. 2). Siden ved ikke selv, hvem der er reserve.
 
-### Afbud med ét tryk
-Fjernes krydset for en spiller, der er sat, vises en boks med "Sæt holdet om med Auto". Bagefter står der, hvilke
-pladser der ændrede sig.
+### Ændring af truppen: spørg om Auto
+Når truppen ændres, mens der står en opstilling, spørger en dialog, om opstillingen skal opdateres med Auto:
+- en spiller, der står på holdet, krydses af eller fjernes
+- en spiller krydses på igen, tilføjes eller lægges ind fra "Find lovlige spillere"
+
+Der spørges ikke, når opstillingen er tom, eller når den, der tages ud, ikke stod på holdet. "Ja" sætter Autos
+første forslag ind og viser i en boks over pladserne, hvad der ændrede sig. "Nej" (eller Esc) lader opstillingen
+være; boksen har stadig knappen "Opdatér med Auto". Er en ny spillers point ikke hentet endnu, venter "Ja" på dem.
 
 ### Husk i browseren
 `localStorage`-nøglen `opstilling.v1` holder sidste klub, flyttede trupper og den sidste opstilling pr. hold og pr.
