@@ -18,6 +18,7 @@ import math
 import os
 import re
 import select
+import signal
 import socket
 import threading
 import time
@@ -1254,4 +1255,14 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8000"))
     print(f"planner-solver lytter på :{port}", flush=True)
+    # Nedlukning ved deploy: Python er proces 1 i containeren, og proces 1 dør ikke
+    # af SIGTERM af sig selv — uden dette venter Docker 10 s og slår så processen
+    # ihjel. En beregning, der er i gang, kan alligevel ikke gemmes, så luk straks
+    # (os._exit: en CP-SAT-tråd midt i Solve() må ikke holde processen i live).
+    def luk(signum, _ramme):
+        print(f"planner-solver: {signal.Signals(signum).name} modtaget — lukker ned", flush=True)
+        os._exit(0)
+
+    signal.signal(signal.SIGTERM, luk)
+    signal.signal(signal.SIGINT, luk)
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()

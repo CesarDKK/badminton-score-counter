@@ -129,7 +129,20 @@ if [ "${BACKUP_EEN_GANG:-}" = "1" ]; then
 fi
 
 log "Backup-service startet (interval ${INTERVAL_HOURS}t, opbevaring ${RETENTION_DAYS} dage)"
+# Nedlukning ved deploy: bash er proces 1 i containeren, og proces 1 dør ikke af
+# SIGTERM af sig selv — uden fælden ventede Docker 10 s og slog så det hele ihjel.
+# Arbejdet kører derfor i baggrunden med "wait", så fælden kommer til med det
+# samme, også midt i en dump eller i den lange pause. En afbrudt dump efterlader
+# kun en .part-fil; den ryddes, og dumpen tages om, når containeren starter igen.
+stop() {
+    log "Stopper (signal)"
+    trap - TERM INT
+    kill -TERM 0 2>/dev/null   # dump, gzip og sleep — proces 1 selv overlever det
+    exit 0
+}
+trap stop TERM INT
+
 while true; do
-    lav_backup || true
-    sleep "$(( INTERVAL_HOURS * 3600 ))"
+    lav_backup & wait $! || true
+    sleep "$(( INTERVAL_HOURS * 3600 ))" & wait $!
 done
