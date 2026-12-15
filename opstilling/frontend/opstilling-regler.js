@@ -804,12 +804,12 @@
     });
 
     function maal(a, T) {
-        let styrke = 0;
+        let styrke = 0, vaegt = 0;
         const antal = new Map(T.map((s) => [s, 0]));
-        for (const s of a.singler) if (s) { styrke += pt(s.single); antal.set(s, antal.get(s) + 1); }
-        for (const p of a.doubler) for (const s of p) if (s) { styrke += pt(s.double); antal.set(s, antal.get(s) + 1); }
+        for (const s of a.singler) if (s) { styrke += pt(s.single); vaegt += pt(s.rate); antal.set(s, antal.get(s) + 1); }
+        for (const p of a.doubler) for (const s of p) if (s) { styrke += pt(s.double); vaegt += pt(s.rate); antal.set(s, antal.get(s) + 1); }
         const v = [...antal.values()];
-        return { styrke, spredning: Math.max(...v) - Math.min(...v) };
+        return { styrke, vaegt, spredning: Math.max(...v) - Math.min(...v) };
     }
 
     /**
@@ -832,6 +832,9 @@
         k = Math.max(2, Math.min(k, alle.length, MAKS_SPILLERE[format]));
         // Med en reserve på holdet må der højst bruges grundtallet (§ 17 stk. 3)
         if (alle.some((s) => s.reserve)) k = Math.min(k, grundtal);
+        // "Skal spille": holdlederen har låst spilleren fast på holdet
+        const laaste = alle.filter((s) => s.skal);
+        if (laaste.length > k) return { forslag: [], grund: `${laaste.length} spillere er sat til "skal spille", men der er kun ${k} på holdet. Fjern en lås, eller lad flere spille.`, afbrudt: false };
 
         const LOFT = 4000000;
         let afbrudt = false;
@@ -839,13 +842,18 @@
         let foersteAfvisning = null;
 
         for (const T of kombinationer(alle, k)) {
+            if (laaste.length && laaste.some((s) => !T.includes(s))) continue;
             const hold = tjekHold(T.map((s) => String(s.id)), ctx);
             const fejl = hold.fund.filter((f) => f.niveau === 'fejl');
             if (fejl.length) { if (!foersteAfvisning) foersteAfvisning = { T, fejl }; continue; }
 
-            let a = null, b = null;
+            let a = null, b = null, c = null;
             const ok = gennemloeb(format, T, (x) => {
                 const m = maal(x, T);
+                // Fordeling: jævnt antal kampe, og de ekstra kampe til dem, der har spillet mindst
+                if (ctx.fordeling && (!c || m.spredning < c.m.spredning || (m.spredning === c.m.spredning && (m.vaegt < c.m.vaegt || (m.vaegt === c.m.vaegt && m.styrke > c.m.styrke))))) {
+                    c = { x: { singler: x.singler.slice(), doubler: x.doubler.slice() }, m };
+                }
                 if (!a || m.styrke > a.m.styrke) a = { x: { singler: x.singler.slice(), doubler: x.doubler.slice() }, m };
                 if (!b || m.spredning < b.m.spredning || (m.spredning === b.m.spredning && m.styrke > b.m.styrke)) {
                     b = { x: { singler: x.singler.slice(), doubler: x.doubler.slice() }, m };
@@ -854,7 +862,9 @@
             if (!ok) afbrudt = true;
             if (!a) continue;
             const kampeSum = T.reduce((n, s) => n + pt(s.kampe), 0);
-            kandidater.push({ T, kampeSum, a, b, advarsler: hold.fund.filter((f) => f.niveau === 'advarsel').length });
+            // Behov: dem, der har siddet over flest gange — og dem, der sad over sidst — skal med
+            const behov = T.reduce((n, s) => n + pt(s.over) * 10 + (s.overSidst ? 5 : 0), 0);
+            kandidater.push({ T, kampeSum, behov, a, b, c, advarsler: hold.fund.filter((f) => f.niveau === 'advarsel').length });
         }
 
         // Hold uden forbehold går forud — fx et hold under pointloftet frem for et,
@@ -898,6 +908,12 @@
         const score = (c) => norm(c.a.m.styrke, sMin, sMax) + norm(kMax - c.kampeSum, 0, kMax - kMin);
         const balanceret = kandidater.slice().sort((x, y) => score(y) - score(x) || y.a.m.styrke - x.a.m.styrke)[0];
         tilfoej('balanceret', 'Balanceret', balanceret, balanceret.a);
+
+        if (ctx.fordeling) {
+            const f = kandidater.filter((x) => x.c).sort((x, y) => y.behov - x.behov || x.kampeSum - y.kampeSum
+                || x.c.m.spredning - y.c.m.spredning || x.c.m.vaegt - y.c.m.vaegt || y.c.m.styrke - x.c.m.styrke)[0];
+            if (f) tilfoej('fordeling', 'Flest i kamp', f, f.c);
+        }
 
         return { forslag: valgte.map(({ noegle, ...rest }) => rest), grund: null, afbrudt };
     }
@@ -1078,16 +1094,25 @@
 
         const LOFT = 1500000;
         let afbrudt = false;
-        function soeg(alleMed) {
+        let laasMaske = 0;
+        alle.forEach((s, i) => { if (s.skal) laasMaske |= 1 << i; });
+        // Fordeling: de ekstra kampe går til dem, der har spillet mindst i sæsonen (w fra -1 til 1)
+        const rater = alle.map((s) => pt(s.rate));
+        const rMin = Math.min(...rater), rMax = Math.max(...rater);
+        const w = rater.map((r) => (rMax > rMin ? 1 - 2 * (r - rMin) / (rMax - rMin) : 0));
+        function soeg(mode) {
+            const alleMed = mode > 0;
+            const ekstra = mode === 2 ? JAEVN * B.maksKampe * N : 0;
             const antalKampe = new Array(N).fill(0), bits = new Array(N).fill(0);
             const valgt = [];
             let bedst = null, noder = 0;
             (function gaa(n, vaerdi, maske) {
                 if (noder > LOFT) { afbrudt = true; return; }
                 if (n === muligheder.length) {
-                    if (!maske || !lovligtHold(maske)) return;
+                    if (!maske || (maske & laasMaske) !== laasMaske || !lovligtHold(maske)) return;
                     let v = vaerdi;
-                    if (alleMed) for (let i = 0; i < N; i++) v += antalKampe[i] ? MED - JAEVN * antalKampe[i] * antalKampe[i] : 0;
+                    if (mode === 1) for (let i = 0; i < N; i++) v += antalKampe[i] ? MED - JAEVN * antalKampe[i] * antalKampe[i] : 0;
+                    if (mode === 2) for (let i = 0; i < N; i++) v += antalKampe[i] ? MED + JAEVN * antalKampe[i] * w[i] : 0;
                     if (!bedst || v > bedst.v) bedst = { v, valgt: valgt.slice(), maske };
                     return;
                 }
@@ -1095,12 +1120,12 @@
                 if (alleMed) {
                     let brugt = 0;
                     for (let i = 0; i < N; i++) if (antalKampe[i]) brugt++;
-                    loft += MED * Math.min(N, brugt + restSaeder[n]);
+                    loft += MED * Math.min(N, brugt + restSaeder[n]) + ekstra;
                 }
                 if (bedst && loft <= bedst.v) return;
                 const M = muligheder[n];
                 for (const m of M.liste) {
-                    if (bedst && vaerdi + m.vaerdi + restVaerdi[n + 1] + (alleMed ? MED * N : 0) <= bedst.v) break;
+                    if (bedst && vaerdi + m.vaerdi + restVaerdi[n + 1] + (alleMed ? MED * N + ekstra : 0) <= bedst.v) break;
                     let ok = true;
                     for (const i of m.idx) {
                         if (antalKampe[i] >= B.maksKampe || (bits[i] & M.bit)) { ok = false; break; }
@@ -1145,8 +1170,9 @@
                 spillere: med.map((s) => String(s.id))
             });
         };
-        tilfoej('staerkest', 'Stærkest', soeg(false));
-        tilfoej('ligelig', 'Alle spiller', soeg(true));
+        tilfoej('staerkest', 'Stærkest', soeg(0));
+        tilfoej('ligelig', 'Alle spiller', soeg(1));
+        if (ctx.fordeling && rMax > rMin) tilfoej('fordeling', 'Flest i kamp', soeg(2));
 
         if (!forslag.length) {
             const f = tjekHold(alle.map((s) => String(s.id)), ctx).fund.filter((x) => x.niveau === 'fejl');

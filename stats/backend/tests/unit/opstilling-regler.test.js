@@ -714,3 +714,56 @@ test('fund får numrene på de pladser, teksten nævner', () => {
     const b = R.tjek(R.tomOpstilling('4plus3'), { format: '4plus3', alder: 'U13', spillere: {} });
     assert.ok(b.fund.every((f) => Array.isArray(f.pladser)));
 });
+
+// ── "Flest i kamp" og "skal spille" ──────────────────────────────────────
+{
+    const sp = (id, o) => ({ id, navn: `Spiller ${id}`, niveau: 1000, single: 1000 - Number(id) * 10, double: 1000 - Number(id) * 10, mix: 1000 - Number(id) * 10, alder: 'U13', bogstav: 'B', koen: 'M', kampe: 0, ...o });
+    const ctx4 = (spillere, ekstra = {}) => ({ format: '4spillere', alder: 'U13', bogstav: 'B', holdMax: 5600, bedsteMax: 1650, spillere: Object.fromEntries(spillere.map((s) => [s.id, s])), ...ekstra });
+    const ids = ['1', '2', '3', '4', '5', '6'];
+    const fejl = (r) => r.fund.filter((f) => f.niveau === 'fejl');
+
+    test('Flest i kamp: dem, der har siddet over, kommer med — og forslaget er lovligt', () => {
+        // 5 og 6 er svagest og har siddet over; 1 og 2 har spillet alt
+        const liste = ids.map((id) => sp(id, { over: id === '5' ? 2 : id === '6' ? 1 : 0, overSidst: id === '6', rate: id > '4' ? 50 : 200, kampe: id > '4' ? 1 : 3 }));
+        const c = ctx4(liste, { fordeling: true });
+        const res = R.auto(c, { tilraadighed: ids, antal: 4 });
+        const f = res.forslag.find((x) => x.typer.includes('fordeling'));
+        assert.ok(f, 'forslaget mangler');
+        assert.ok(f.spillere.includes('5') && f.spillere.includes('6'));
+        assert.deepEqual(fejl(R.tjek(f.ops, c)), []);
+        const st = res.forslag.find((x) => x.typer.includes('staerkest'));
+        assert.deepEqual(st.spillere.slice().sort(), ['1', '2', '3', '4']);
+        assert.ok(st.styrke > f.styrke);
+    });
+
+    test('Flest i kamp vises ikke, før holdet har spillet (ctx.fordeling mangler)', () => {
+        const res = R.auto(ctx4(ids.map((id) => sp(id))), { tilraadighed: ids, antal: 4 });
+        assert.ok(!res.forslag.some((x) => x.typer.includes('fordeling')));
+    });
+
+    test('Skal spille: en låst spiller er med i alle forslag', () => {
+        const liste = ids.map((id) => sp(id, { skal: id === '6' }));
+        const res = R.auto(ctx4(liste), { tilraadighed: ids, antal: 4 });
+        assert.ok(res.forslag.length);
+        for (const f of res.forslag) assert.ok(f.spillere.includes('6'), f.titel);
+    });
+
+    test('Skal spille: flere låste end pladser giver en forklaring', () => {
+        const liste = ids.map((id) => sp(id, { skal: true }));
+        const res = R.auto(ctx4(liste), { tilraadighed: ids, antal: 4 });
+        assert.strictEqual(res.forslag.length, 0);
+        assert.match(res.grund, /skal spille/);
+    });
+
+    test('2+2: en låst spiller er med, og Flest i kamp er lovligt', () => {
+        const liste = [sp('1', {}), sp('2', {}), sp('3', { skal: true, rate: 0 }), sp('4', { koen: 'K' }), sp('5', { koen: 'K' }), sp('6', { koen: 'K', rate: 300 })]
+            .map((s) => ({ rate: 150, ...s }));
+        const c = { format: '2plus2', alder: 'U13', bogstav: 'B', holdMax: 5600, bedsteMax: 1650, fordeling: true, spillere: Object.fromEntries(liste.map((s) => [s.id, s])) };
+        const res = R.auto(c, { tilraadighed: ids });
+        assert.ok(res.forslag.length, res.grund || '');
+        for (const f of res.forslag) {
+            assert.ok(f.spillere.includes('3'), f.titel);
+            assert.deepEqual(fejl(R.tjek(f.ops, c)), [], f.titel);
+        }
+    });
+}

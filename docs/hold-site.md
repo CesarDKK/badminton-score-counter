@@ -230,3 +230,22 @@ trykker "Indlæs de nye" — opstillingen bevares.
   rettighed, valg af klub, hvilke data-kald der slipper igennem, isolation
   mellem klubber). Stats-backenden kører ikke i testen, så selve
   viderestillingen af data er ikke dækket.
+
+## Spillede holdkampe og "Flest i kamp"
+
+- **Spillet holdkamp:** vælges en spillet kamp med holdseddel, vises opstillingen, som den står på
+  badmintonplayer.dk (`opsFraSeddel`), og pladser, krydser og Auto er låst. Intet gemmes for kampen.
+  "Brug som udgangspunkt for næste kamp" kopierer opstillingen til holdets næste kamp. Walkover
+  (resultat uden holdseddel) vises tom. Regeltjekket bruger dagens point, ikke dem på kampdagen.
+  Resultatet pr. enkeltkamp findes ikke i data — kun holdkampens resultat.
+- **Fordelingstal (`fordelingTal`)** pr. spiller ud fra holdets spillede kampe: `muligheder` (kampe,
+  spilleren kunne have spillet — ikke dem med afbud eller uden kryds, og ikke før spillerens første
+  kamp på holdet), `holdkampe`, `enkelt` (singler + doubler), `over` (siddet over), `overSidst` og
+  `rate` (enkeltkampe pr. 100 muligheder). Kun dette hold tæller.
+- **Auto-forslaget "Flest i kamp"** (`ctx.fordeling`, type `fordeling`): vælger dem, der har siddet
+  over flest gange (ekstra vægt til dem, der sad over sidst), og giver de ekstra kampe til dem med
+  lavest `rate`. Vises først, når holdet har spillet, og falder sammen med de andre forslag, når
+  truppen ikke er større end holdet. Prisen står ved forslaget ("X point lavere end Stærkest").
+- **"Skal spille":** flueben under "Ret" på en spiller. Auto tager altid spilleren med til den valgte
+  kamp. Gemmes ikke og nulstilles ved kampskift.
+- **Sæsonplanen** bruger "Flest i kamp" og regner sine egne dage med videre.

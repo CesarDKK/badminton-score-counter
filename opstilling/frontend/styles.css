@@ -621,3 +621,10 @@ body:has(.opdatering:not([hidden])) footer { padding-bottom: 120px; }
     .brutto-ledige { padding-bottom: 0; }
 }
 @media print { #kontakter, .c-brutto, #bruttoForrige { display: none; } }
+
+/* Spillede holdkampe: holdsedlen vises låst */
+.spillet-banner { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; padding: 10px 14px; margin: 0 0 14px; border: 1px solid var(--border-soft); border-left: 3px solid var(--primary-light); border-radius: 8px; background: var(--bg-raise); line-height: 1.45; }
+.spillet-banner[hidden] { display: none; }
+.pladser select:disabled, .tabel--trup input:disabled { opacity: 0.85; cursor: default; }
+.skal-valg { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.forslag-grund { margin-top: 4px; }
