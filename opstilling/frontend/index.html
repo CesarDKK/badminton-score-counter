@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="fundament.css?v=3">
     <!-- Grundstilen er statistik-sitets (nav, hero, paneler, tabeller) — kopieres ind af Dockerfile.frontend -->
     <link rel="stylesheet" href="grundstil.css?v=14">
-    <link rel="stylesheet" href="styles.css?v=14">
+    <link rel="stylesheet" href="styles.css?v=15">
 </head>
 <body>
 
@@ -65,7 +65,7 @@
         <div class="klubliste" id="klubliste"></div>
     </section>
 
-    <div class="opdatering" id="opdatering" role="status" hidden>
+    <div class="opdatering" id="opdatering" role="status" aria-live="polite" hidden>
         <p id="opdateringTekst"></p>
         <div class="bar bar--lille"><div class="bar-fill" id="opdateringFill"></div></div>
     </div>
@@ -364,6 +364,6 @@
 </dialog>
 
 <script src="opstilling-regler.js?v=11"></script>
-<script src="app.js?v=13"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

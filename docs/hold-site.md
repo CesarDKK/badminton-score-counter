@@ -73,6 +73,15 @@ browser → <klub>.badmintonapp.dk/api/hold/data/opstilling/klub
 Trin 1 gemmer kun klubvalget. Opstillinger ligger stadig i linket og i
 browseren. Fra trin 2 gemmes der persondata i klubbens database.
 
+### Hvor friske er data?
+
+Der er ingen fast opdatering. Holdkampe fornyes, når nogen åbner siden, og det
+gemte er over 24 timer gammelt; point efter 12 timer. De gamle data vises med
+det samme, og en fast bjælke nederst siger, hvor gamle de er, og hvor langt
+hentningen af de nye er. På holdlisten skiftes data ud af sig selv (og bjælken
+siger det). Inde i et hold eller i overblikket ændres intet, før brugeren
+trykker "Indlæs de nye" — opstillingen bevares.
+
 ## API (routes/hold.js)
 
 | Kald | Adgang | Svar |

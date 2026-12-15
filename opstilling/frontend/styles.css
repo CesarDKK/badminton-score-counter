@@ -309,8 +309,22 @@ select.reserve { width: auto; max-width: 150px; text-align: left; }
 .afbud-liste span { display: inline-block; min-width: 6.5em; color: #fff; }
 
 /* ── Fremdrift, sæsonplan ── */
-.opdatering { margin: 0 0 18px; padding: 10px 14px; border: 1px solid var(--border-soft); border-radius: 12px; background: rgba(255, 255, 255, 0.03); }
-.opdatering p { font-size: 0.86em; color: var(--muted); margin-bottom: 8px; }
+/* Fast bjælke nederst: gamle data vises, nye er på vej / klar */
+.opdatering {
+    position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 60;
+    width: min(760px, calc(100vw - 24px)); padding: 12px 16px; border-radius: 14px;
+    background: var(--bg-raise); border: 1px solid rgba(var(--color-warning-rgb), 0.6);
+    border-left: 5px solid var(--color-warning); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+}
+.opdatering[data-stand="klar"] { border-color: rgba(var(--color-win-rgb), 0.6); border-left-color: var(--color-win); }
+.opdatering[data-stand="fejl"] { border-color: var(--color-danger-text); border-left-color: var(--color-danger-text); }
+.opdatering p { font-size: 0.9em; color: var(--text); margin-bottom: 8px; line-height: 1.45; }
+.opdatering[data-stand="klar"] p, .opdatering[data-stand="fejl"] p { margin-bottom: 0; }
+.opdatering strong { color: #fff; }
+.opdatering .knap { margin: 0 6px; padding: 6px 14px; }
+.opdatering-note { display: block; color: var(--muted); font-size: 0.92em; margin-top: 2px; }
+/* plads til bjælken, så den ikke dækker det nederste på siden */
+body:has(.opdatering:not([hidden])) footer { padding-bottom: 120px; }
 .bar--lille { height: 6px; margin-top: 8px; }
 .opdatering .bar--lille { margin-top: 0; }
 .tabel--plan th.kamp .tekstknap { display: block; margin: 4px 0 0; font-size: 0.95em; }

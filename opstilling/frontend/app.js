@@ -306,7 +306,7 @@
     async function hentKlub() {
         const gen = ++hentGen;
         clearTimeout(pollTimer);
-        foelgOpdatering(null);
+        if (!ligeOpdateret) foelgOpdatering(null);
         besked('');
         vis(el.holdValg, false); vis(el.holdVisning, false); vis(el.overblik, false);
         const sti = `/api/opstilling/klub?clubId=${encodeURIComponent(klub.id)}&clubName=${encodeURIComponent(klub.navn)}&season=${saeson}`;
@@ -323,7 +323,7 @@
             vis(el.husket, false);
             skrivUrl();
             visHoldliste(svar.json);
-            return foelgOpdatering(svar.json.job, gen);
+            return foelgOpdatering(svar.json.job, gen, svar.json.alderTimer);
         }
         if (svar.status === 202) return foelgJob(svar.json.job, gen);
         vis(el.fremdrift, false);
@@ -340,33 +340,54 @@
     }
 
     /**
-     * Gamle kampdata vises med det samme, mens friske hentes i baggrunden. Her vises, hvor
-     * langt den hentning er. Står man på holdlisten, skiftes data ud, når den er færdig.
+     * Gamle kampdata vises med det samme, mens friske hentes i baggrunden. En fast bjælke
+     * nederst siger det tydeligt hele vejen: hvor gamle de viste data er, hvor langt
+     * hentningen er, og hvad der sker, når den er færdig. Intet skifter under en, der er
+     * ved at sætte et hold: kun holdlisten opdateres af sig selv — ellers vælger man selv.
      */
-    let opdTimer = null;
-    function foelgOpdatering(job, gen) {
-        clearTimeout(opdTimer);
-        if (!job) { vis(el.opdatering, false); return; }
+    let opdTimer = null, opdSkjul = null, ligeOpdateret = false;
+    const paaHoldlisten = () => !el.holdValg.hidden;
+    function opdStand(stand, html) {
+        el.opdatering.dataset.stand = stand;
+        el.opdateringTekst.innerHTML = html;
+        vis(el.opdateringFill.parentNode, stand === 'henter');
+        vis(el.opdatering, true);
+    }
+    function foelgOpdatering(job, gen, alderTimer) {
+        clearTimeout(opdTimer); clearTimeout(opdSkjul);
+        if (!job) {
+            // Lige skiftet til friske data på holdlisten: sig det, så ændringen ikke kommer bag på nogen
+            if (ligeOpdateret) {
+                ligeOpdateret = false;
+                opdStand('klar', '<strong>Kampdata er opdateret.</strong> Holdlisten viser nu de nyeste kampe og resultater.');
+                opdSkjul = setTimeout(() => vis(el.opdatering, false), 8000);
+            } else vis(el.opdatering, false);
+            return;
+        }
+        const alder = alderTimer == null ? '' : alderTimer < 1 ? ' fra for under en time siden' : alderTimer < 48 ? ` fra for ${alderTimer} timer siden` : ` fra for ${Math.round(alderTimer / 24)} dage siden`;
         const tegn = (j) => {
             const pct = Math.min(99, jobProcent(j));
             el.opdateringFill.style.width = `${Math.max(3, pct)}%`;
-            el.opdateringTekst.textContent = j.status === 'venter'
-                ? 'Friske kampe hentes hos badmintonplayer.dk — venter i kø …'
-                : `Friske kampe hentes hos badmintonplayer.dk — ${(FASER[j.fase] || j.fase).toLowerCase()}${j.total ? `, ${j.faerdig} af ${j.total}` : ''} · ${pct} %`;
+            const hvor = j.status === 'venter' ? 'venter i kø' : `${(FASER[j.fase] || j.fase).toLowerCase()}${j.total ? `, ${j.faerdig} af ${j.total}` : ''} · ${pct} %`;
+            opdStand('henter', `<strong>Du ser kampdata${alder}.</strong> Nye hentes nu hos badmintonplayer.dk — ${esc(hvor)}.
+                <span class="opdatering-note">${paaHoldlisten() ? 'Holdlisten opdateres af sig selv, når de er hentet.' : 'Intet ændrer sig, mens du arbejder. Du vælger selv, hvornår de nye data indlæses.'}</span>`);
         };
-        vis(el.opdatering, true);
         tegn(job);
         const spoerg = async () => {
             let svar;
             try { svar = await api(`/api/jobs/${encodeURIComponent(job.id)}`); } catch { opdTimer = setTimeout(spoerg, 5000); return; }
             if (gen !== hentGen) return;
             const j = svar.status === 200 ? svar.json.job : null;
-            if (!j || j.status === 'fejlet') { vis(el.opdatering, false); return; }
+            if (!j || j.status === 'fejlet') {
+                opdStand('fejl', '<strong>De nye kampdata kunne ikke hentes.</strong> Du ser stadig de gamle. Prøv at genindlæse siden om lidt.');
+                return;
+            }
             if (j.status === 'færdig') {
                 // På holdlisten forstyrrer det ingen at skifte data ud; midt i et hold spørges der først
-                if (!el.holdValg.hidden) return hentKlub();
-                el.opdateringFill.style.width = '100%';
-                el.opdateringTekst.innerHTML = 'Friske kampe er hentet. <button type="button" class="tekstknap" id="indlaes">Indlæs dem</button> — din opstilling følger med i linket.';
+                if (paaHoldlisten()) { ligeOpdateret = true; return hentKlub(); }
+                opdStand('klar', `<strong>Nye kampdata er hentet.</strong> Du arbejder stadig på de gamle.
+                    <button type="button" class="knap knap--sekundaer" id="indlaes">Indlæs de nye</button>
+                    <span class="opdatering-note">Din opstilling og dine valg bevares.</span>`);
                 $('indlaes').addEventListener('click', () => location.reload());
                 return;
             }
@@ -413,7 +434,7 @@
 
     // Serveren viser gamle data med det samme og henter nye i baggrunden
     let opdateres = false;
-    const OPDATERES = 'kampene hentes forfra fra badmintonplayer.dk lige nu — se fremdriften øverst';
+    const OPDATERES = 'kampene hentes forfra fra badmintonplayer.dk lige nu — se bjælken nederst';
 
     function visHoldliste(svar) {
         vis(el.holdVisning, false); vis(el.overblik, false);
