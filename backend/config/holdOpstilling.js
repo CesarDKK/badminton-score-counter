@@ -181,6 +181,30 @@ function kalenderUdloeber(saeson) {
  *   delte — { kampNr: del_data } for holdets gemte opstillinger
  * Spillernumre og point kommer ikke med — kun navne.
  */
+/**
+ * Holdsedlen for en spillet kamp som linjer: { '101': ['1.HS', '2.HD'] } → [{ plads: '2. HD', navne: 'A / B' }, …]
+ * Rækkefølgen er holdsedlens: mixdoubler, singler, doubler.
+ */
+const KAT_ORDEN = ['MD', 'DS', 'HS', 'S', 'DD', 'HD', 'D'];
+function seddelLinjer(spillere, navn) {
+    const pladser = new Map();
+    for (const [id, koder] of Object.entries(spillere || {})) {
+        const n = navn.get(String(id));
+        if (!n || !Array.isArray(koder)) continue;
+        for (const kode of koder) {
+            const m = /^(\d{1,2})\.([A-Z]{1,2})$/.exec(String(kode));
+            if (!m || !KAT_ORDEN.includes(m[2])) continue;
+            const noegle = `${m[1]}.${m[2]}`;
+            if (!pladser.has(noegle)) pladser.set(noegle, { nr: Number(m[1]), kat: m[2], navne: [] });
+            pladser.get(noegle).navne.push(n);
+        }
+    }
+    const langt = { S: 'single', D: 'double' };
+    return [...pladser.values()]
+        .sort((a, b) => KAT_ORDEN.indexOf(a.kat) - KAT_ORDEN.indexOf(b.kat) || a.nr - b.nr)
+        .map((p) => ({ plads: `${p.nr}. ${langt[p.kat] || p.kat}`, navne: p.navne.sort((a, b) => a.localeCompare(b, 'da')).slice(0, 2).join(' / ') }));
+}
+
 function bygKalender(h, delte, saeson, haller) {
     const navn = new Map((h.spillere || []).map((s) => [String(s.id), tekst(s.navn, 80)]));
     const pulje = (raekke) => (h.puljer || []).find((p) => p.raekke === raekke) || (h.puljer || [])[0] || null;
@@ -201,6 +225,9 @@ function bygKalender(h, delte, saeson, haller) {
         };
         if (k.spillet) {
             ud.spillere = Object.keys(k.spillere || {}).map((id) => navn.get(String(id))).filter(Boolean).sort((a, b) => a.localeCompare(b, 'da'));
+            // Opstillingen, som den blev spillet (holdsedlen fra badmintonplayer.dk)
+            const linjer = seddelLinjer(k.spillere, navn);
+            if (linjer.length) ud.linjer = linjer;
         } else {
             const d = delte && delte[ud.nr];
             if (d && Array.isArray(d.spillere) && d.spillere.length) {

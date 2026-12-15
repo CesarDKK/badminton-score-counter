@@ -272,3 +272,11 @@ kampprogrammet (fællesstævner giver "hjemmekampe" i andre haller, og udehold k
   eller sted bruges kampprogrammets hjemmehold.
 - Logikken står to steder og skal holdes ens: `backend/config/holdOpstilling.js` og
   `opstilling/frontend/app.js` (`klubHaller`, `kampSted`).
+
+## Ét link til forældre
+
+Holdets kalenderlink ("Holdets link til spillere og forældre") er det eneste link, der laves:
+spillede kampe vises med opstillingen fra holdsedlen (`seddelLinjer` i `bygKalender`), kommende
+kampe med den gemte opstilling (`del_data`, som gemmes ved hver gemning). Linket pr. holdkamp
+tilbydes ikke længere; panelet vises kun for en kamp, der allerede har et link, så det kan kopieres
+eller stoppes, og den åbne rute `/api/hold/delt/:kode` virker stadig for dem.

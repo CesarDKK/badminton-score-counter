@@ -687,10 +687,12 @@
     const delUrl = (kode) => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}kamp.html?k=${encodeURIComponent(kode)}`;
 
     function tegnDel(note) {
-        const med = !!hold && egen();
+        // Holdets kalenderlink viser også opstillingen til hver kamp, så der laves ikke nye links pr. holdkamp.
+        // Et link, der allerede er lavet, vises stadig, så det kan kopieres eller stoppes.
+        const r = sKamp();
+        const med = !!hold && egen() && !!(r && r.delt);
         vis(el.delPanel, med);
         if (!med) return;
-        const r = sKamp();
         const fod = note ? `<p class="del-note fejl">${esc(note)}</p>` : '';
         if (!aktivKamp) { el.delBoks.innerHTML = '<p class="ingen">Vælg en holdkamp øverst for at lave et link til den.</p>'; return; }
         if (r && r.delt) {
@@ -2759,11 +2761,11 @@
                     <button type="button" class="knap knap--sekundaer" data-kal="forny" title="Laver et nyt link. Det gamle holder op med at virke.">Nyt link</button>
                     <button type="button" class="knap knap--sekundaer" data-kal="stop">Stop deling</button>
                 </div>
-                <p class="del-note">Virker uden login${dag ? ` til og med ${dag}` : ''} og viser kun ${esc(hold.aargang)} ${esc(hold.hold)}: kampe, tid og sted, og hvem der spiller — uden point.</p>${fod}`;
+                <p class="del-note">Virker uden login${dag ? ` til og med ${dag}` : ''} og viser kun ${esc(hold.aargang)} ${esc(hold.hold)}: kampe, tid og sted, og opstillingen til hver kamp — uden point.</p>${fod}`;
             return;
         }
         el.kalBoks.dataset.kode = '';
-        el.kalBoks.innerHTML = `<p class="del-note">Ét link for hele sæsonen med holdets kampe, tid og sted, resultater og hvem der spiller. Sendes én gang til holdets forældre — de behøver ikke et login.</p>
+        el.kalBoks.innerHTML = `<p class="del-note">Ét link for hele sæsonen med holdets kampe, tid og sted, resultater og opstillingen til hver kamp. Sendes én gang til holdets forældre — de behøver ikke et login, og de ser den nye opstilling, når du ændrer den.</p>
             <button type="button" class="knap" data-kal="lav">Lav link</button>${fod}`;
     }
 

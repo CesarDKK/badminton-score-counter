@@ -45,7 +45,8 @@
             if (k.over && k.over.length) li.append(el('p', 'kal-sted', `Sidder over: ${k.over.join(', ')}`));
             if (k.linjer && k.linjer.length) {
                 const d = el('details', 'kal-ops');
-                d.append(el('summary', null, 'Opstilling'));
+                d.append(el('summary', null, k.spillet ? 'Opstilling, som den blev spillet' : 'Opstilling'));
+                if (naeste) d.open = true;   // næste kamp: opstillingen står fremme
                 const ul = el('ul', 'kamp-linjer');
                 for (const l of k.linjer) { const x = el('li'); x.append(el('span', 'plads', l.plads), el('span', null, l.navne)); ul.append(x); }
                 d.append(ul);

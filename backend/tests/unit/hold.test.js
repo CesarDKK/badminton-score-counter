@@ -213,3 +213,20 @@ test('bygKalender: hjemmebane følger hallen, vaert følger kampprogrammet', () 
     assert.deepEqual(ud.kampe.map((k) => [k.hjemmebane, k.vaert]), [[false, true], [true, false]]);
     assert.deepEqual(H.bygKalender(h, {}, '2026').kampe.map((k) => k.hjemmebane), [true, false]);
 });
+
+test('bygKalender: en spillet kamp vises med opstillingen fra holdsedlen', () => {
+    const h = { hold: 'Test 1', aargang: 'U13', raekker: [], puljer: [],
+        spillere: [{ id: '1', navn: 'Anna Test' }, { id: '2', navn: 'Bo Test' }, { id: '3', navn: 'Carl Test' }],
+        kampe: [
+            { nr: '1', iso: '2026-10-03T10:00', hjemme: 'Test 1', ude: 'Mod', resultat: '5-3', spillet: true, spillere: { 1: ['1.HD', '1.HS'], 2: ['1.HD', '2.HS'], 3: ['1.MD', 'x'], 99: ['3.HS'] } },
+            { nr: '2', iso: '2026-10-04T10:00', hjemme: 'Test 1', ude: 'Mod', resultat: '8-0', spillet: true, spillere: {} },
+            { nr: '3', iso: '2026-10-05T10:00', hjemme: 'Test 1', ude: 'Mod', resultat: '4-2', spillet: true, spillere: { 1: ['1.S', '1.D'], 2: ['1.D'] } }
+        ] };
+    const ud = H.bygKalender(h, { 1: { spillere: ['Bruges ikke'], linjer: [{ plads: 'x', navne: 'y' }] } }, '2026');
+    assert.deepEqual(ud.kampe[0].linjer, [
+        { plads: '1. MD', navne: 'Carl Test' }, { plads: '1. HS', navne: 'Anna Test' }, { plads: '2. HS', navne: 'Bo Test' }, { plads: '1. HD', navne: 'Anna Test / Bo Test' }
+    ]);
+    assert.equal(ud.kampe[1].linjer, undefined);
+    assert.deepEqual(ud.kampe[2].linjer, [{ plads: '1. single', navne: 'Anna Test' }, { plads: '1. double', navne: 'Anna Test / Bo Test' }]);
+    assert.ok(!JSON.stringify(ud).includes('99'));
+});
