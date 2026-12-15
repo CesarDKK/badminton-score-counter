@@ -43,8 +43,9 @@ test('klubbens navn er åbent, men kun på en klubs adresse', async () => {
 });
 
 test('uden login: 401', async () => {
-    assert.equal((await mig(undefined)).status, 401);
-    assert.equal((await saetKlub({ id: '1095', navn: 'Lyngby' }, undefined)).status, 401);
+    // null og ikke undefined: undefined ville give standardværdien (admins token)
+    assert.equal((await mig(null)).status, 401);
+    assert.equal((await saetKlub({ id: '1095', navn: 'Lyngby' }, null)).status, 401);
 });
 
 test('fuld adgang er også holdleder og ser sin klub', async () => {
