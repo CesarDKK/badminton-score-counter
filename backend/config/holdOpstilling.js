@@ -1,0 +1,141 @@
+// Holdledernes gemte opstillinger (routes/hold.js, migration 064, docs/hold-site.md).
+//
+// Her ligger det, der kan prøves uden database: hvad en gemt række må indeholde,
+// hvad forældrene får at se på holdkampens link, og hvornår linket udløber.
+// Alt, browseren sender, er angriberkontrolleret og skæres til her, før det
+// gemmes — også fordi del_data vises på en åben side.
+
+const crypto = require('crypto');
+
+const STATUS = ['kladde', 'sat'];
+// Linket til forældrene virker til og med 7 dage efter kampdagen
+const DEL_DAGE = 7;
+// Gemte opstillinger slettes, når kampen er over et år gammel
+const GEM_DAGE = 400;
+
+const erId = (x) => typeof x === 'string' && /^\d{1,9}$/.test(x);
+const tekst = (x, max) => (typeof x === 'string' ? x.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max) : '');
+
+// Sæson (startåret), holdets nøgle og kampens nummer — { value } eller { error }
+function tolkNoegle(body) {
+    const saeson = String(body && body.saeson != null ? body.saeson : '').trim();
+    const hold = typeof (body && body.hold) === 'string' ? body.hold.trim() : '';
+    const kampNr = body && body.kampNr != null ? String(body.kampNr).trim() : '';
+    if (!/^20\d{2}$/.test(saeson)) return { error: 'Sæsonen mangler' };
+    if (!hold || hold.length > 190 || /[\u0000-\u001f]/.test(hold)) return { error: 'Holdet mangler' };
+    if (kampNr && !/^[A-Za-z0-9_-]{1,20}$/.test(kampNr)) return { error: 'Kampens nummer er ugyldigt' };
+    return { value: { saeson, hold, kampNr } };
+}
+
+const plads = (x) => (erId(x) ? x : null);
+
+// En opstilling: { singler, doubler } eller { pladser } med spillernumre eller null
+function tolkOps(o) {
+    if (!o || typeof o !== 'object') return null;
+    if (Array.isArray(o.pladser)) {
+        if (o.pladser.length > 20 || !o.pladser.every((p) => Array.isArray(p) && p.length <= 2)) return null;
+        return { pladser: o.pladser.map((p) => p.map(plads)) };
+    }
+    if (Array.isArray(o.singler) && Array.isArray(o.doubler)) {
+        if (o.singler.length > 12 || o.doubler.length > 12 || !o.doubler.every((p) => Array.isArray(p) && p.length <= 2)) return null;
+        return { singler: o.singler.map(plads), doubler: o.doubler.map((p) => [plads(p[0]), plads(p[1])]) };
+    }
+    return null;
+}
+
+// { spillernummer: værdi } med højst 40 spillere
+function tolkKort(k, vaerdi) {
+    const ud = {};
+    if (!k || typeof k !== 'object' || Array.isArray(k)) return ud;
+    for (const id of Object.keys(k).slice(0, 40)) {
+        if (!erId(id)) continue;
+        const v = vaerdi(k[id]);
+        if (v) ud[id] = v;
+    }
+    return ud;
+}
+
+// Det, der gemmes for holdet (kampNr = ''): sidens egen adresse-streng
+function tolkStand(data) {
+    const q = data && typeof data.q === 'string' ? data.q : null;
+    if (q == null || q.length > 6000 || /[\u0000-\u001f]/.test(q)) return { error: 'Holdets stand kan ikke gemmes' };
+    return { value: { q } };
+}
+
+// Det, der gemmes for en holdkamp: format, opstilling og de navne, der skal til for at vise den
+function tolkKamp(data) {
+    const fmt = data && typeof data.fmt === 'string' && /^[A-Za-z0-9+_-]{1,24}$/.test(data.fmt) ? data.fmt : null;
+    const ops = tolkOps(data && data.ops);
+    if (!fmt || !ops) return { error: 'Opstillingen kan ikke læses' };
+    return {
+        value: {
+            fmt, ops,
+            navne: tolkKort(data.navne, (v) => tekst(v, 120)),
+            koen: tolkKort(data.koen, (v) => (v === 'K' || v === 'M' ? v : '')),
+            reserver: tolkKort(data.reserver, (v) => (v === 'ja' || erId(v) ? v : ''))
+        }
+    };
+}
+
+// Det, forældrene ser: holdet, dagens kampe, hvem der er med, og hvem der spiller hvad.
+// Ingen point, ingen spillernumre.
+function tolkDel(del) {
+    if (!del || typeof del !== 'object') return { error: 'Der mangler en opstilling at dele' };
+    const liste = (x, max) => (Array.isArray(x) ? x.slice(0, max) : []);
+    const ud = {
+        hold: tekst(del.hold, 120),
+        raekke: tekst(del.raekke, 160),
+        dag: tekst(del.dag, 40),
+        kampe: liste(del.kampe, 4).map((k) => ({
+            kl: tekst(k && k.kl, 8), mod: tekst(k && k.mod, 120), hjemme: !!(k && k.hjemme), sted: tekst(k && k.sted, 160)
+        })).filter((k) => k.mod),
+        spillere: liste(del.spillere, 20).map((n) => tekst(n, 120)).filter(Boolean),
+        over: liste(del.over, 20).map((n) => tekst(n, 120)).filter(Boolean),
+        linjer: liste(del.linjer, 24).map((l) => ({ plads: tekst(l && l.plads, 30), navne: tekst(l && l.navne, 250) })).filter((l) => l.plads)
+    };
+    if (!ud.hold || !ud.linjer.length) return { error: 'Der mangler en opstilling at dele' };
+    return { value: ud };
+}
+
+// 'YYYY-MM-DD' eller null
+function tolkDag(x) {
+    if (typeof x !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(x)) return null;
+    const d = new Date(x + 'T00:00:00Z');
+    return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== x ? null : x;
+}
+
+// Linket virker til og med DEL_DAGE dage efter kampdagen: 'YYYY-MM-DD 23:59:59'
+function delUdloeber(dag) {
+    const d = new Date(dag + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() + DEL_DAGE);
+    return d.toISOString().slice(0, 10) + ' 23:59:59';
+}
+
+// Koden i linket: 32 tilfældige bytes — kan ikke gættes
+const nyKode = () => crypto.randomBytes(32).toString('base64url');
+const erKode = (x) => typeof x === 'string' && /^[A-Za-z0-9_-]{43}$/.test(x);
+
+// Har brugeren (en række fra club_admins) holdleder-rettigheden?
+function erHoldleder(pagePermissions) {
+    if (pagePermissions == null || pagePermissions === '') return true;
+    try {
+        const p = typeof pagePermissions === 'string' ? JSON.parse(pagePermissions) : pagePermissions;
+        return !Array.isArray(p) || p.includes('holdleder');
+    } catch {
+        return false;
+    }
+}
+
+// Natlig oprydning i den aktuelle klubs database (scheduler.js)
+async function rydHold(query) {
+    // Udløbne links: koden fjernes, så linket er dødt for altid
+    await query('UPDATE hold_opstillinger SET del_kode = NULL, del_udloeber = NULL WHERE del_kode IS NOT NULL AND del_udloeber < NOW()');
+    // Gamle opstillinger (børns navne) gemmes ikke længere end nødvendigt
+    await query(`DELETE FROM hold_opstillinger WHERE kamp_dag IS NOT NULL AND kamp_dag < CURDATE() - INTERVAL ${GEM_DAGE} DAY`);
+    await query(`DELETE FROM hold_opstillinger WHERE kamp_nr = '' AND aendret < NOW() - INTERVAL ${GEM_DAGE} DAY`);
+}
+
+module.exports = {
+    STATUS, DEL_DAGE, GEM_DAGE,
+    tolkNoegle, tolkOps, tolkStand, tolkKamp, tolkDel, tolkDag, delUdloeber, nyKode, erKode, erHoldleder, rydHold
+};
