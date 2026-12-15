@@ -818,6 +818,59 @@
      * → { forslag: [{ typer, titel, ops, styrke, kampeSum, spillere }], grund, afbrudt }
      * Der foreslås kun lovlige opstillinger. Er der ingen, forklarer `grund` hvorfor.
      */
+    /**
+     * Samme gennemløb som gennemloeb() for hold med mindst 4 spillere, men regnet på bitmasker og
+     * forudberegnede summer — et hold med 8 i kampen har ca. 3 mio. opstillinger, og der kan være
+     * mange hold at vælge imellem. besoeg(styrke, vaegt, spredning, singler, doubler).
+     * → false, hvis loftet eller tidsfristen blev nået.
+     */
+    function gennemloebHurtig(format, T, besoeg, loft, frist) {
+        const n = T.length, fuld = (1 << n) - 1;
+        const idx = new Map(T.map((s, i) => [s, i]));
+        const fyld = (liste) => liste.concat([null, null, null, null]).slice(0, 4);
+        const S = kombinationer(T, 4).map((x) => {
+            const singler = fyld(x.slice().sort(efterSingle));
+            let maske = 0, styrke = 0, vaegt = 0;
+            for (const sp of x) { maske |= 1 << idx.get(sp); styrke += pt(sp.single); vaegt += pt(sp.rate); }
+            return { singler, maske, styrke, vaegt };
+        });
+        const Rd = runder(T);
+        const par = (p) => ({ p, maske: (1 << idx.get(p[0])) | (1 << idx.get(p[1])), styrke: pt(p[0].double) + pt(p[1].double), vaegt: pt(p[0].rate) + pt(p[1].rate), sum: dSum(p[0], p[1]), noegle: parNoegle(p[0], p[1]) });
+        const P = Rd.map((r) => [par(r[0]), par(r[1])]);
+        const antal = new Int8Array(n);
+        let taeller = 0;
+        const proev = (doubler, liste) => {
+            let dm = 0, ds = 0, dv = 0;
+            for (const d of liste) { dm |= d.maske; ds += d.styrke; dv += d.vaegt; }
+            const mangler = fuld & ~dm;
+            antal.fill(0);
+            for (const d of liste) { antal[idx.get(d.p[0])]++; antal[idx.get(d.p[1])]++; }
+            for (let i = 0; i < S.length; i++) {
+                const sx = S[i];
+                taeller++;
+                if ((sx.maske & mangler) !== mangler) continue;
+                let mi = 99, ma = 0;
+                for (let j = 0; j < n; j++) { const v = antal[j] + ((sx.maske >> j) & 1); if (v < mi) mi = v; if (v > ma) ma = v; }
+                besoeg(ds + sx.styrke, dv + sx.vaegt, ma - mi, sx.singler, doubler);
+            }
+            return taeller < loft && !(frist && (taeller & 0xffff) < S.length && Date.now() > frist);
+        };
+        if (format === '4spillere') {
+            for (const r of P) if (!proev([r[0].p, r[1].p], r)) return false;
+            return true;
+        }
+        for (let i = 0; i < P.length; i++) {
+            for (let j = 0; j < P.length; j++) {
+                if (i === j) continue;
+                const a = P[i], b = P[j];
+                if (b[0].noegle === a[0].noegle || b[1].noegle === a[0].noegle || b[0].noegle === a[1].noegle || b[1].noegle === a[1].noegle) continue;
+                if (a[0].sum < b[0].sum) continue;
+                if (!proev([a[0].p, b[0].p, b[1].p, a[1].p], [a[0], b[0], b[1], a[1]])) return false;
+            }
+        }
+        return true;
+    }
+
     function auto(ctx, valg) {
         if (BLANDET[ctx.format]) return autoBlandet(ctx, valg);
         const format = ctx.format;
@@ -837,6 +890,8 @@
         if (laaste.length > k) return { forslag: [], grund: `${laaste.length} spillere er sat til "skal spille", men der er kun ${k} på holdet. Fjern en lås, eller lad flere spille.`, afbrudt: false };
 
         const LOFT = 4000000;
+        // Store trupper har mange mulige hold: efter fristen bruges det, der er fundet
+        const frist = Date.now() + (valg.fristMs || 4000);
         let afbrudt = false;
         const kandidater = [];   // pr. lovligt hold: bedste på styrke og bedste på jævn fordeling
         let foersteAfvisning = null;
@@ -848,8 +903,8 @@
             if (fejl.length) { if (!foersteAfvisning) foersteAfvisning = { T, fejl }; continue; }
 
             let a = null, b = null, c = null;
-            const ok = gennemloeb(format, T, (x) => {
-                const m = maal(x, T);
+            const hurtig = T.length >= 4 && (format === '4spillere' || format === '4spillere8');
+            const vurder = (x, m) => {
                 // Fordeling: jævnt antal kampe, og de ekstra kampe til dem, der har spillet mindst
                 if (ctx.fordeling && (!c || m.spredning < c.m.spredning || (m.spredning === c.m.spredning && (m.vaegt < c.m.vaegt || (m.vaegt === c.m.vaegt && m.styrke > c.m.styrke))))) {
                     c = { x: { singler: x.singler.slice(), doubler: x.doubler.slice() }, m };
@@ -858,7 +913,15 @@
                 if (!b || m.spredning < b.m.spredning || (m.spredning === b.m.spredning && m.styrke > b.m.styrke)) {
                     b = { x: { singler: x.singler.slice(), doubler: x.doubler.slice() }, m };
                 }
-            }, LOFT);
+            };
+            const ok = hurtig
+                ? gennemloebHurtig(format, T, (styrke, vaegt, spredning, singler, doubler) => {
+                    // Kun de opstillinger, der slår en af de tre bedste, skal bygges som objekter
+                    if (a && styrke <= a.m.styrke && b && (spredning > b.m.spredning || (spredning === b.m.spredning && styrke <= b.m.styrke))
+                        && (!ctx.fordeling || (c && (spredning > c.m.spredning || (spredning === c.m.spredning && (vaegt > c.m.vaegt || (vaegt === c.m.vaegt && styrke <= c.m.styrke))))))) return;
+                    vurder({ singler, doubler }, { styrke, vaegt, spredning });
+                }, LOFT, frist)
+                : gennemloeb(format, T, (x) => vurder(x, maal(x, T)), LOFT);
             if (!ok) afbrudt = true;
             if (!a) continue;
             const kampeSum = T.reduce((n, s) => n + pt(s.kampe), 0);
