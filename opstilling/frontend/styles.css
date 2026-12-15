@@ -2,6 +2,25 @@
    Nav, hero, paneler, tabeller og knapper kommer fra grundstil.css
    (statistik-sitets stylesheet) og fundament.css. */
 
+/* ── Klubbens tema ──
+   Siden ligger i klubbens admin og følger klubbens farver (js/theme-loader.js
+   sætter --color-*). Grundstilens variabler peges over på dem; værdierne efter
+   kommaet er standardtemaet, hvis temaet ikke kan hentes. */
+:root {
+    --primary: var(--color-primary, #4a5c6a);
+    --primary-rgb: var(--color-primary-rgb, 74, 92, 106);
+    --primary-light: color-mix(in srgb, var(--primary) 68%, #fff);
+    --primary-soft: color-mix(in srgb, var(--primary) 50%, #fff);
+    --red: var(--color-accent, #e94560);
+    --red-rgb: var(--color-accent-rgb, 233, 69, 96);
+    --bg: var(--color-bg-dark, #11212d);
+    --bg-raise: var(--color-bg-container, #253745);
+}
+/* Lys accent (fx lime): mørk tekst på knapper og mærker, som i resten af admin */
+.knap:not(.knap--sekundaer), .fane.valgt .fane-nr { color: var(--color-on-accent, #fff); }
+.nav-brand svg g { fill: var(--red); }
+
+
 .hero { padding-bottom: 34px; }
 
 .tilbage {
@@ -46,7 +65,7 @@
     cursor: pointer;
     transition: border-color 0.2s, background 0.2s, transform 0.2s;
 }
-.holdkort:hover:not(:disabled) { border-color: var(--primary-light); background: rgba(74, 92, 106, 0.28); transform: translateY(-1px); }
+.holdkort:hover:not(:disabled) { border-color: var(--primary-light); background: rgba(var(--primary-rgb), 0.28); transform: translateY(-1px); }
 .holdkort:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 .holdkort-navn { font-weight: 600; font-size: 1.08em; color: #fff; }
 .holdkort-raekke { font-size: 0.86em; color: var(--primary-soft); }
@@ -263,7 +282,7 @@ select.reserve { width: auto; max-width: 150px; text-align: left; }
 .dialog {
     margin: auto; width: min(440px, calc(100vw - 32px)); padding: 22px 22px 18px;
     border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 14px;
-    background: #16202e; color: #fff; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    background: var(--bg-raise); color: #fff; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
 }
 .dialog::backdrop { background: rgba(4, 8, 14, 0.66); }
 .dialog h2 { font-size: 1.05em; line-height: 1.4; margin: 0 0 8px; }

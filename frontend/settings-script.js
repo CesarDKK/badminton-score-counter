@@ -53,22 +53,25 @@ async function initBpKlub() {
         try {
             const r = await api.request(`/hold/klubsoegning?q=${encodeURIComponent(q)}`, { timeout: 30000 }, 1);
             const klubber = r.klubber || [];
+            const vaelg = async (k) => {
+                try {
+                    const svar = await api.request('/hold/bp-klub', { method: 'PUT', body: JSON.stringify({ id: String(k.id), navn: k.navn }) }, 1);
+                    visBpKlub(svar.bpKlub);
+                    traef.textContent = '';
+                    felt.value = '';
+                } catch (e) {
+                    showMessage('Fejl', e.message || 'Klubben kunne ikke gemmes.');
+                }
+            };
+            // Kun ét træf: der er ikke noget at vælge imellem
+            if (klubber.length === 1) { await vaelg(klubber[0]); return; }
             traef.textContent = klubber.length ? '' : 'Ingen klubber matcher. Prøv en anden stavemåde.';
             klubber.slice(0, 20).forEach(k => {
                 const b = document.createElement('button');
                 b.type = 'button';
                 b.className = 'btn-secondary';
                 b.textContent = k.navn;
-                b.addEventListener('click', async () => {
-                    try {
-                        const svar = await api.request('/hold/bp-klub', { method: 'PUT', body: JSON.stringify({ id: String(k.id), navn: k.navn }) }, 1);
-                        visBpKlub(svar.bpKlub);
-                        traef.textContent = '';
-                        felt.value = '';
-                    } catch (e) {
-                        showMessage('Fejl', e.message || 'Klubben kunne ikke gemmes.');
-                    }
-                });
+                b.addEventListener('click', () => vaelg(k));
                 traef.appendChild(b);
             });
         } catch (e) {

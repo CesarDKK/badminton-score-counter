@@ -34,10 +34,18 @@ klubbens side "Spillere", og forældre skal kunne se kalenderen uden login.
 - Uden login sender siden til klubbens login (`admin.html`). Sessionen er
   klubbens almindelige (`authToken` i fanens `sessionStorage`).
 
+## Farver
+
+Siden følger klubbens tema: den henter `js/theme-loader.js` som resten af
+klubbens sider, og `opstilling/frontend/styles.css` peger grundstilens
+variabler (`--primary`, `--red`, `--bg`, `--bg-raise`) over på temaets
+(`--color-*`). Lyse accentfarver får mørk knaptekst (`--color-on-accent`).
+
 ## Klubben hos badmintonplayer.dk
 
 Hvilken klub der hentes holdkampe og point for, vælges én gang under
-**Indstillinger → Holdleder** (søg klubben, tryk på den). Det kræver adgang til
+**Indstillinger → Holdleder** (søg klubben; ét træf vælges med det samme, ved
+flere trykker man på den rigtige). Det kræver adgang til
 Indstillinger og gælder for alle klubbens holdledere. Valget ligger i klubbens
 `settings` under nøglen `hold_bp_klub` som `{ id, navn }`.
 

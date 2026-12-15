@@ -11,9 +11,12 @@
     --primary-light: #7d909d;
     --primary-soft: #9ba8ab;
     --red: #e94560;
+    /* samme farver som tal — til rgba(); holdleder-siden sætter dem efter klubbens tema */
+    --red-rgb: 233, 69, 96;
+    --primary-rgb: 74, 92, 106;
     --bg: #06141b;
     --bg-raise: #11212d;
-    --card: rgba(74, 92, 106, 0.12);
+    --card: rgba(var(--primary-rgb), 0.12);
     --border: rgba(155, 168, 171, 0.35);
     --border-soft: rgba(255, 255, 255, 0.08);
     --text: #eaeaea;
@@ -33,7 +36,7 @@ body {
     overflow-x: hidden;
 }
 
-::selection { background: rgba(233, 69, 96, 0.35); }
+::selection { background: rgba(var(--red-rgb), 0.35); }
 
 body::before {
     content: '';
@@ -63,8 +66,8 @@ body::before {
     position: fixed;
     inset: 0;
     background:
-        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(74, 92, 106,0.45) 0%, transparent 70%),
-        radial-gradient(ellipse 40% 30% at 85% 20%, rgba(233,69,96,0.10) 0%, transparent 70%);
+        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(var(--primary-rgb), 0.45) 0%, transparent 70%),
+        radial-gradient(ellipse 40% 30% at 85% 20%, rgba(var(--red-rgb), 0.10) 0%, transparent 70%);
     pointer-events: none;
     z-index: 0;
 }
@@ -114,7 +117,7 @@ nav {
     transition: border-color 0.2s, background 0.2s;
     white-space: nowrap;
 }
-.nav-cta:hover { border-color: var(--primary-light); background: rgba(74, 92, 106,0.25); }
+.nav-cta:hover { border-color: var(--primary-light); background: rgba(var(--primary-rgb), 0.25); }
 
 /* ── Hero ── */
 .hero { text-align: center; padding: 56px 24px 46px; }
@@ -123,8 +126,8 @@ nav {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    background: rgba(233,69,96,0.10);
-    border: 1px solid rgba(233,69,96,0.35);
+    background: rgba(var(--red-rgb), 0.10);
+    border: 1px solid rgba(var(--red-rgb), 0.35);
     color: #f2879a;
     font-size: 0.78em;
     font-weight: 600;
@@ -227,7 +230,7 @@ nav {
     cursor: pointer;
     transition: background 0.2s, border-color 0.2s;
 }
-.klubvalg:hover { background: rgba(74, 92, 106,0.35); border-color: var(--primary-light); }
+.klubvalg:hover { background: rgba(var(--primary-rgb), 0.35); border-color: var(--primary-light); }
 
 /* ── Fremdrift ── */
 .bar {
@@ -318,9 +321,9 @@ nav {
 .graf .klikbar:hover .ramme, .graf .navn-link:hover .ramme { fill: rgba(255,255,255,0.06); }
 /* Navnet i topgrafen fører til profilen — søjlen åbner spilleren i tabellen */
 .graf .navn-link:hover .etiket { fill: #fff; text-decoration: underline; }
-.graf .soejle--alt { fill: rgba(74, 92, 106,0.55); }
+.graf .soejle--alt { fill: rgba(var(--primary-rgb), 0.55); }
 .graf .linje { fill: none; stroke: var(--red); stroke-width: 2.5; }
-.graf .flade { fill: rgba(233,69,96,0.14); }
+.graf .flade { fill: rgba(var(--red-rgb), 0.14); }
 .graf .prik { fill: var(--red); }
 .graf-tom { color: var(--muted); font-size: 0.9em; padding: 12px 0; }
 
@@ -348,7 +351,7 @@ nav {
     background: #131324;
 }
 .tabel .tal { text-align: right; }
-.tabel tbody tr:hover { background: rgba(74, 92, 106,0.16); }
+.tabel tbody tr:hover { background: rgba(var(--primary-rgb), 0.16); }
 
 .tabel--spillere th[data-sort] { cursor: pointer; user-select: none; }
 .tabel--spillere th[data-sort]:hover { color: var(--primary-soft); }
@@ -357,7 +360,7 @@ nav {
 
 /* Rækker man kan klikke op — både spillere og hold */
 .tabel tbody tr.spiller, .tabel tbody tr.hold { cursor: pointer; }
-.tabel tbody tr.aaben { background: rgba(74, 92, 106,0.22); }
+.tabel tbody tr.aaben { background: rgba(var(--primary-rgb), 0.22); }
 .tabel tbody tr.hold td:first-child { position: relative; padding-left: 24px; }
 .tabel tbody tr.hold td:first-child::before {
     content: '';
@@ -403,8 +406,8 @@ nav {
     color: var(--text);
 }
 .plads--guld {
-    background: rgba(233,69,96,0.14);
-    border-color: rgba(233,69,96,0.4);
+    background: rgba(var(--red-rgb), 0.14);
+    border-color: rgba(var(--red-rgb), 0.4);
     color: #f2879a;
     font-weight: 600;
 }
@@ -441,7 +444,7 @@ nav {
 .hold-chip {
     display: inline-block;
     text-decoration: none;
-    background: rgba(74, 92, 106,0.35);
+    background: rgba(var(--primary-rgb), 0.35);
     border: 1px solid var(--border);
     border-radius: 100px;
     padding: 3px 11px;
@@ -452,7 +455,7 @@ nav {
     cursor: pointer;
     transition: background 0.15s, border-color 0.15s;
 }
-.hold-chip:hover { background: rgba(74, 92, 106,0.6); border-color: var(--primary-light); }
+.hold-chip:hover { background: rgba(var(--primary-rgb), 0.6); border-color: var(--primary-light); }
 .hold-chip b { color: #fff; font-weight: 600; }
 .hold-chip--lille { font-size: 0.86em; padding: 2px 9px; }
 .hold-chip--lille .disc { color: var(--primary-soft); font-weight: 600; margin-right: 3px; }
@@ -466,8 +469,8 @@ nav {
     white-space: nowrap;
 }
 .minitabel tr.kamp { cursor: pointer; }
-.minitabel tr.kamp:hover { background: rgba(74, 92, 106,0.22); }
-.minitabel tr.kamp.aaben { background: rgba(74, 92, 106,0.3); }
+.minitabel tr.kamp:hover { background: rgba(var(--primary-rgb), 0.22); }
+.minitabel tr.kamp.aaben { background: rgba(var(--primary-rgb), 0.3); }
 .minitabel .dato { color: var(--muted); width: 1%; }
 .minitabel .modstander { white-space: normal; color: var(--text); }
 .minitabel .modstander .mod { color: var(--muted); }
@@ -482,8 +485,8 @@ nav {
     justify-content: space-between;
     gap: 14px;
     flex-wrap: wrap;
-    background: rgba(233,69,96,0.10);
-    border: 1px solid rgba(233,69,96,0.35);
+    background: rgba(var(--red-rgb), 0.10);
+    border: 1px solid rgba(var(--red-rgb), 0.35);
     border-radius: 100px;
     padding: 10px 12px 10px 20px;
     margin-bottom: 22px;
@@ -499,7 +502,7 @@ nav {
     padding: 6px 14px;
     cursor: pointer;
 }
-.filter-ryd:hover { background: rgba(74, 92, 106,0.4); }
+.filter-ryd:hover { background: rgba(var(--primary-rgb), 0.4); }
 
 /* ── Årgangsfilter — styrer hele siden ── */
 .aargang-filter {
@@ -528,15 +531,15 @@ nav {
     cursor: pointer;
     transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
-.aargang-knap:hover { background: rgba(74, 92, 106,0.35); border-color: var(--primary-light); color: #fff; }
+.aargang-knap:hover { background: rgba(var(--primary-rgb), 0.35); border-color: var(--primary-light); color: #fff; }
 .aargang-knap.aktiv {
-    background: rgba(233,69,96,0.16);
-    border-color: rgba(233,69,96,0.55);
+    background: rgba(var(--red-rgb), 0.16);
+    border-color: rgba(var(--red-rgb), 0.55);
     color: #f2879a;
     font-weight: 600;
 }
 /* Den valgte årgang fremhæves også i grafen "Kampe pr. årgang" */
-.graf .klikbar.aktiv .ramme { fill: rgba(233,69,96,0.10); }
+.graf .klikbar.aktiv .ramme { fill: rgba(var(--red-rgb), 0.10); }
 .graf .klikbar.aktiv .akse { fill: #f2879a; font-weight: 600; }
 
 .filter {
