@@ -14,7 +14,7 @@ hænger sammen med klubbens admin.
 | Trin | Indhold | Status |
 |---|---|---|
 | 1 | Siden ind i klubbens admin, rettigheden "Holdleder", klubben vælges under Indstillinger | bygget |
-| 2 | Opstillinger gemt i klubbens database, "Alle hold" | ikke begyndt |
+| 2 | Opstillinger gemt i klubbens database, kladde/sat, holdledere pr. hold, link til forældre pr. holdkamp | bygget |
 | 3 | Kalender: hvem spiller hvornår, links til badmintonplayer.dk, åben for forældre | ikke begyndt |
 | 4 | Bruttogruppe, holdledernes kontaktoplysninger, afbud pr. dag | ikke begyndt |
 
@@ -70,8 +70,50 @@ browser → <klub>.badmintonapp.dk/api/hold/data/opstilling/klub
 - Brugerens adresse sendes med, så stats-backendens loft over nye opslag
   stadig gælder pr. bruger.
 
-Trin 1 gemmer kun klubvalget. Opstillinger ligger stadig i linket og i
-browseren. Fra trin 2 gemmes der persondata i klubbens database.
+## Gemte opstillinger (trin 2)
+
+For klubbens egen klub hos badmintonplayer.dk gemmes alt i klubbens database
+(migration 064, `hold_opstillinger` og `hold_holdledere`). Åbner en holdleder en
+anden klub (fx en modstander), huskes den kun i browseren som før.
+
+- **Én række pr. hold** (`kamp_nr = ''`): holdets stand — trup, afkrydsninger,
+  rettede point — som sidens egen adresse-streng (`q`).
+- **Én række pr. holdkamp**: format, opstilling og de navne, der skal til for at
+  vise den. En kamp får først en række, når holdlederen ændrer opstillingen
+  efter at have valgt kampen, eller markerer den som sat.
+- **Alle holdledere må rette alle hold.** `version` tæller op ved hver gemning.
+  Sender en klient en gammel version, får den 409 med den gemte udgave, og
+  siden spørger: "Indlæs deres" eller "Behold mine og gem".
+- **Kladde / sat.** "Markér som sat" siger til de andre, at opstillingen er
+  endelig. Ændres den bagefter, er den en kladde igen.
+- **Adressen** peger kun på hold og kamp, så en genindlæsning viser det gemte.
+  En adresse med en opstilling i (overblikkets "Åbn og ret") går stadig forud.
+- **Holdlisten** viser holdledere pr. hold og, hvis næste spilledag har en gemt
+  opstilling, om den er en kladde eller sat. Hold uden gemt opstilling får
+  ingen markering — ikke alle hold sættes i systemet.
+- **Overblikket og sæsonplanen** bruger de gemte opstillinger frem for Auto.
+- Gemning sker 0,9 sekund efter sidste ændring, og straks når der skiftes kamp
+  eller hold, eller fanen skjules.
+
+### Link til spillere og forældre
+
+`/hold/kamp.html?k=<kode>` er en åben side for én holdkamp
+(`GET /api/hold/delt/:kode`). Samme model som adgangslinkene til tablets og TV:
+koden er adgangen, og linket kan kun det ene.
+
+- Viser den udgave, der **sidst blev markeret som sat** (`del_data`): holdet,
+  dagens kampe med tid og sted, hvem der er med, hvem der sidder over, og hvem
+  der spiller hvad. Ingen point, ingen spillernumre. En kladde ses ikke.
+- Ét link pr. holdkamp. Det er det samme link, der fornyes, når opstillingen
+  sættes igen.
+- Koden er 32 tilfældige bytes. Linket virker til og med 7 dage efter
+  kampdagen (`del_udloeber`), og "Stop deling" dræber det straks.
+- Den natlige oprydning (`scheduler.js`, kl. 03.15) fjerner udløbne koder og
+  sletter opstillinger, hvis kamp er over 400 dage gammel
+  (`config/holdOpstilling.js`).
+- Højst 60 opslag i minuttet pr. adresse.
+
+Tabellerne indeholder børns navne og er ikke med i klubbens backup.
 
 ### Hvor friske er data?
 
@@ -91,6 +133,12 @@ trykker "Indlæs de nye" — opstillingen bevares.
 | `GET /api/hold/klubsoegning?q=` | holdleder eller indstillinger | klubber hos badmintonplayer.dk |
 | `PUT /api/hold/bp-klub` | indstillinger | gemmer `{ id, navn }`; `{ id: null }` fjerner valget |
 | `* /api/hold/data/…` | holdleder | videre til stats-backenden |
+| `GET /api/hold/opstillinger?saeson=` | holdleder | alt gemt i sæsonen: `{ hold: { noegle: { stand, kampe, ledere } }, brugere, mig }` |
+| `PUT /api/hold/opstillinger` | holdleder | gemmer holdets stand eller en holdkamps opstilling; 409 ved gammel `version` |
+| `DELETE /api/hold/opstillinger` | holdleder | fjerner en holdkamps opstilling |
+| `POST` / `DELETE /api/hold/opstillinger/del` | holdleder | laver / stopper linket til forældre |
+| `PUT /api/hold/holdledere` | holdleder | hvem har holdet |
+| `GET /api/hold/delt/:kode` | åben | holdkampens satte opstilling, uden point |
 
 ## Filer
 
@@ -102,6 +150,9 @@ trykker "Indlæs de nye" — opstillingen bevares.
 ## Test
 
 - Unit: `backend/tests/unit/hold.test.js`.
+- Integration: `backend/tests/integration/98-hold-opstillinger.test.js`
+  (gemning, 409 ved samtidige ændringer, sat, linket og dets udløb, holdledere,
+  isolation mellem klubber).
 - Integration: `backend/tests/integration/97-hold.test.js` (401/403 pr.
   rettighed, valg af klub, hvilke data-kald der slipper igennem, isolation
   mellem klubber). Stats-backenden kører ikke i testen, så selve

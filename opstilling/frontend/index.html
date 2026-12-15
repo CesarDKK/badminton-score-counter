@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="fundament.css?v=3">
     <!-- Grundstilen er statistik-sitets (nav, hero, paneler, tabeller) — kopieres ind af Dockerfile.frontend -->
     <link rel="stylesheet" href="grundstil.css?v=14">
-    <link rel="stylesheet" href="styles.css?v=15">
+    <link rel="stylesheet" href="styles.css?v=16">
 </head>
 <body>
 
@@ -143,6 +143,18 @@
                 <button type="button" class="tilbage" id="tilbage">← Alle hold</button>
                 <h2 id="holdNavn"></h2>
                 <p class="klubhoved-sub" id="holdMeta"></p>
+                <p class="klubhoved-sub ledere" id="ledere" hidden></p>
+                <form class="ledervalg" id="lederValg" hidden>
+                    <fieldset>
+                        <legend>Hvem har holdet?</legend>
+                        <div id="lederListe"></div>
+                    </fieldset>
+                    <div class="ledervalg-knapper">
+                        <button type="submit" class="knap">Gem</button>
+                        <button type="button" class="knap knap--sekundaer" id="lederFortryd">Fortryd</button>
+                        <span class="ledervalg-note" id="lederNote" role="status"></span>
+                    </div>
+                </form>
             </div>
             <div class="holdvalg">
                 <div class="felt felt--smal" id="modelFelt">
@@ -168,6 +180,14 @@
             </div>
             <button type="button" class="holdstatus" id="holdstatus" title="Gå til opstillingen"></button>
         </div>
+
+        <!-- Gemt i klubben: hvem ændrede sidst, kladde eller sat -->
+        <div class="gemlinje" id="gemlinje" hidden>
+            <span class="gem-status" id="gemStatus" role="status" aria-live="polite"></span>
+            <span class="gem-tekst" id="gemTekst" role="status" aria-live="polite"></span>
+            <button type="button" class="knap knap--lille" id="satKnap" hidden title="Sig til de andre holdledere, at opstillingen er endelig. Det er også den udgave, forældrenes link viser.">Markér som sat</button>
+        </div>
+        <div class="konflikt" id="konflikt" role="alert" hidden></div>
 
         <!-- ── 1. Hvem kan spille ── -->
         <div class="faneblad" id="f-trup" role="tabpanel" aria-labelledby="fane-trup">
@@ -277,17 +297,27 @@
                 <div class="kort-hoved">
                     <div>
                         <div class="titel"><h2>Til badmintonplayer.dk</h2><button type="button" class="hjaelp-knap" aria-expanded="false" aria-controls="hj-del" aria-label="Hjælp til afskriften">?</button></div>
-                        <p class="panel-sub" id="hj-del" hidden>Opstillingen skal tastes på holdsedlen senest 15 minutter før kampstart (§ 14). "Del med holdet" er en besked til spillere og forældre uden point. Linket indeholder hele opstillingen og kan åbnes af alle, der får det.</p>
+                        <p class="panel-sub" id="hj-del" hidden>Opstillingen skal tastes på holdsedlen senest 15 minutter før kampstart (§ 14). "Del med holdet" er en besked til spillere og forældre uden point. "Kopiér link til holdledere" er til klubbens andre holdledere: det kræver login. Forældre og spillere får i stedet linket nedenfor.</p>
                     </div>
                     <div class="eksport">
                         <button type="button" class="knap knap--sekundaer" id="delHold" title="En besked til spillere og forældre: tid, sted, hvem der er med og opstillingen — uden point">Del med holdet</button>
                         <button type="button" class="knap knap--sekundaer" id="kopierTekst">Kopiér tekst</button>
-                        <button type="button" class="knap knap--sekundaer" id="kopierLink">Kopiér link</button>
+                        <button type="button" class="knap knap--sekundaer" id="kopierLink" title="Åbner opstillingsbyggeren med denne opstilling — kun for klubbens holdledere, der er logget ind">Kopiér link til holdledere</button>
                         <button type="button" class="knap knap--sekundaer" id="kalenderKnap" title="Holdets kommende kampe som en fil til telefonens eller computerens kalender">Kalenderfil</button>
                         <button type="button" class="knap knap--sekundaer" id="udskriv">Udskriv</button>
                     </div>
                 </div>
                 <div class="seddel" id="seddel"></div>
+            </section>
+
+            <section class="panel" id="delPanel" hidden>
+                <div class="kort-hoved">
+                    <div>
+                        <div class="titel"><h2>Link til spillere og forældre</h2><button type="button" class="hjaelp-knap" aria-expanded="false" aria-controls="hj-link" aria-label="Hjælp til linket">?</button></div>
+                        <p class="panel-sub" id="hj-link" hidden>Linket åbner en side uden login, der kun viser denne holdkamp: tid, sted, hvem der er med, og hvem der spiller hvad. Ingen point og intet om andre hold. Siden viser den udgave, der sidst er markeret som sat, så en kladde kan ikke ses af forældrene. Linket holder op med at virke 7 dage efter kampen, og du kan stoppe det før.</p>
+                    </div>
+                </div>
+                <div id="delBoks"></div>
             </section>
             <div class="videre"><button type="button" class="knap knap--sekundaer" data-gaa="hold">← Opstilling</button></div>
         </div>
@@ -364,6 +394,6 @@
 </dialog>
 
 <script src="opstilling-regler.js?v=11"></script>
-<script src="app.js?v=14"></script>
+<script src="app.js?v=15"></script>
 </body>
 </html>

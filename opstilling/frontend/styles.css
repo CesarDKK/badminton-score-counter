@@ -482,3 +482,60 @@ body:has(.opdatering:not([hidden])) footer { padding-bottom: 120px; }
     .valg-knap { flex: 1 1 0; padding: 10px 6px; }
     .ob-gitter { grid-template-columns: 1fr; }
 }
+
+/* ── Gemt i klubben: status, holdledere, konflikt, link til forældre ── */
+.ledere { margin-top: 4px; }
+.ledervalg { margin: 10px 0 4px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-raise); max-width: 460px; }
+.ledervalg fieldset { border: 0; padding: 0; margin: 0 0 12px; }
+.ledervalg legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
+.ledervalg-en { display: flex; align-items: center; gap: 10px; padding: 6px 0; cursor: pointer; }
+.ledervalg-en input { width: 20px; height: 20px; accent-color: var(--red); }
+.ledervalg-knapper { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ledervalg-note { color: var(--color-danger-text); font-size: 0.88em; }
+.knap--lille { padding: 8px 14px; font-size: 0.88em; }
+
+.gemlinje { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; font-size: 0.9em; color: var(--muted); }
+.gem-status { padding: 3px 12px; border-radius: 100px; border: 1px solid var(--border-soft); white-space: nowrap; color: var(--text); }
+.gem-status--sat { color: var(--color-win); border-color: rgba(var(--color-win-rgb), 0.55); background: rgba(var(--color-win-rgb), 0.08); }
+.gem-status--kladde { color: var(--color-warning); border-color: rgba(var(--color-warning-rgb), 0.5); }
+.gem-status--ingen { color: var(--muted); }
+.gem-tekst { flex: 1 1 220px; }
+.gem-tekst.fejl, .del-note.fejl { color: var(--color-danger-text); }
+.konflikt { margin: 0 0 18px; padding: 14px 16px; border: 1px solid rgba(var(--color-warning-rgb), 0.6); border-left: 4px solid var(--color-warning); border-radius: var(--r-lg); background: rgba(var(--color-warning-rgb), 0.08); }
+.konflikt p { margin: 0 0 12px; }
+.konflikt-knapper { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.dellink { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.dellink input { flex: 1 1 260px; min-width: 0; background: var(--bg-raise); border: 1px solid var(--border-soft); border-radius: 8px; color: var(--text); font: inherit; font-size: 0.9em; padding: 11px 12px; }
+.dellink input:focus { outline: none; border-color: var(--primary-light); }
+.del-note { color: var(--muted); font-size: 0.9em; margin: 10px 0 12px; line-height: 1.5; }
+
+.holdkort-gemt { font-size: 0.84em; color: var(--primary-soft); }
+.holdkort-gemt .maerke { margin-left: 0; }
+.holdkort--mit { border-color: rgba(var(--color-win-rgb), 0.45); }
+.maerke--sat { color: var(--color-win); border-color: rgba(var(--color-win-rgb), 0.5); }
+.maerke--kladde { color: var(--color-warning); border-color: rgba(var(--color-warning-rgb), 0.5); }
+@media print { .gemlinje, .konflikt, #delPanel, .ledere, .ledervalg { display: none !important; } }
+@media (max-width: 640px) {
+    .dellink .knap { flex: 1 1 auto; text-align: center; }
+    .gemlinje .knap { flex: 1 1 100%; text-align: center; }
+}
+
+/* ── Den åbne side med én holdkamp (kamp.html) ── */
+.kampside { max-width: 620px; margin: 0 auto; padding: 28px 16px 60px; }
+.kampside h1 { font-family: var(--font-display); font-size: 2.2em; letter-spacing: 1px; margin: 0 0 4px; line-height: 1.1; }
+.kampside .raekke { color: var(--primary-soft); margin: 0 0 18px; }
+.kampside h2 { font-size: 1em; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); margin: 0 0 10px; }
+.kampside .panel { padding: 18px 20px; margin-bottom: 16px; }
+.kamp-dag { font-size: 1.15em; font-weight: 600; margin: 0 0 8px; }
+.kamp-liste, .kamp-linjer { list-style: none; margin: 0; padding: 0; }
+.kamp-liste li { padding: 8px 0; border-top: 1px solid var(--border-soft); line-height: 1.45; }
+.kamp-liste li:first-child { border-top: 0; }
+.kamp-liste .kl { font-weight: 600; font-variant-numeric: tabular-nums; margin-right: 8px; }
+.kamp-liste .sted { display: block; color: var(--muted); font-size: 0.92em; }
+.kamp-linjer li { display: flex; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border-soft); }
+.kamp-linjer li:first-child { border-top: 0; }
+.kamp-linjer .plads { flex: 0 0 92px; color: var(--primary-soft); }
+.kamp-navne { margin: 0; line-height: 1.6; }
+.kamp-fod { color: var(--muted); font-size: 0.86em; line-height: 1.5; margin-top: 18px; }
+.kamp-besked { text-align: center; padding: 60px 16px; color: var(--muted); }
