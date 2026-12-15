@@ -176,6 +176,28 @@ header > div {
     border-color: var(--color-primary);
 }
 
+/* Prik på "Indstillinger": nyheder, man ikke har set (js/nyheder.js).
+   Gul, når en TV-skærm kræver handling. */
+.admin-nav-row a .nav-prik {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-left: 7px;
+    border-radius: 50%;
+    background: var(--color-accent);
+    box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35);
+    vertical-align: 1px;
+}
+
+.admin-nav-row a .nav-prik--handling {
+    background: var(--color-warning, #ffb02e);
+}
+
+/* Aktivt menupunkt står på primærfladen — accentprikken kan drukne der */
+.admin-nav-row a.admin-nav-active .nav-prik:not(.nav-prik--handling) {
+    background: var(--color-on-primary, #fff);
+}
+
 /* ---- Login ---- */
 /* Login-skabelonen ligger i styles.css (E9) */
 /* Inde i .container (48px + 80px lodret padding) — ellers bliver siden højere end skærmen */

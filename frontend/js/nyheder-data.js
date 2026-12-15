@@ -1,0 +1,75 @@
+/* Nyheder til klubberne — vises under Indstillinger → Nyheder (js/nyheder.js).
+ *
+ * Skriv kun det, en klub kan SE, BRUGE eller SKAL GØRE. Ikke interne rettelser,
+ * sikkerhed, serverdrift, super-admin eller småjusteringer. Flere små ting fra
+ * samme uge samles til én nyhed. Se CLAUDE.md ("Nyheder til klubberne").
+ *
+ * Nyeste øverst. Hver nyhed:
+ *   id       — unik, små bogstaver og bindestreger (ændres aldrig: "set" huskes på den)
+ *   dato     — 'ÅÅÅÅ-MM-DD', den dag den kommer i drift
+ *   titel    — én linje, højst 80 tegn
+ *   tekst    — 1–2 sætninger om, hvad det betyder for klubben (højst 320 tegn)
+ *   hvor     — valgfri: { tekst: 'Indstillinger → TV-skærme', href: 'settings.html#tv-skaerme' }
+ *   handling — valgfri: true, når klubben selv skal gøre noget (mærket "Kræver handling").
+ *              TV'er, der ikke har opdateret sig selv, findes automatisk — skriv ikke en nyhed om det.
+ *
+ * deploy.sh viser den øverste nyheds dato og titel: hold "dato:" og "titel:" på hver sin linje.
+ */
+(function (rod, nyheder) {
+    if (typeof module === 'object' && module.exports) module.exports = nyheder;
+    else rod.NYHEDER = nyheder;
+})(typeof self !== 'undefined' ? self : this, [
+    {
+        id: 'tv-vejledning-pc-pi',
+        dato: '2026-12-10',
+        titel: 'TV-skærme: hver sin vejledning til PC og Raspberry Pi',
+        tekst: 'Laver I en ny TV-skærm, står der nu en trin-for-trin-vejledning til hver af dem med sin egen downloadknap og et afsnit om, hvad I gør, hvis noget går galt.',
+        hvor: { tekst: 'Indstillinger → TV-skærme', href: 'settings.html#tv-skaerme' }
+    },
+    {
+        id: 'brugere',
+        dato: '2026-12-09',
+        titel: 'Brugere: hver person sit eget login',
+        tekst: 'Klubben kan selv oprette brugere og vælge, hvilke sider hver bruger må se. En ny bruger får en midlertidig kode og vælger sin egen ved første login.',
+        hvor: { tekst: 'Brugere i menuen', href: 'admin.html#brugere' }
+    },
+    {
+        id: 'livestream-side',
+        dato: '2026-12-03',
+        titel: 'Livestream-siden er ryddet op',
+        tekst: 'Banerne med kamera står øverst med Kamera, Billede og YouTube hver for sig. Baner uden kamera står samlet for sig, og de fælles indstillinger ligger foldet sammen nederst.',
+        hvor: { tekst: 'Livestream i menuen', href: 'admin.html#livestream' }
+    },
+    {
+        id: 'taeller-pause-kampslut',
+        dato: '2026-12-02',
+        titel: 'Tabletten: vundet sæt går direkte til pausen',
+        tekst: 'Pausen viser, hvem der vandt sættet, uden en ekstra dialog først. Den store kampslut-skærm kommer nu også ved almindelige kampe, ikke kun ved holdkamp og turnering.'
+    },
+    {
+        id: 'manuelle-resultater',
+        dato: '2026-12-02',
+        titel: 'Resultater, der tastes ind, tjekkes efter reglerne',
+        tekst: 'Skriver I et resultat ind i hånden under Holdkamp eller Turnering, siger admin fra, hvis sættene ikke kan ende sådan efter reglerne. Det fanger tastefejl, før de havner i resultatlisten.'
+    },
+    {
+        id: 'turnering-kontrolcenter',
+        dato: '2026-12-01',
+        titel: 'Turnering: alt samlet i ét kontrolcenter',
+        tekst: 'Turneringssiden viser hele turneringen i fuld bredde med en kø af næste kamp pr. bane og en liste over resultater, der skal tastes i Tournament Software. Navnefelterne foreslår turneringens spillere med klub.',
+        hvor: { tekst: 'Turnering i menuen', href: 'admin.html#tournament' }
+    },
+    {
+        id: 'turnering-program-mobil',
+        dato: '2026-11-27',
+        titel: 'Turneringsprogrammet på telefonen',
+        tekst: 'Åbner spillerne oversigten på en telefon under en turnering, får de fanerne Afsluttet, Nu og Program og kan søge deres eget navn frem. TV-skærmene ser ud som før.'
+    },
+    {
+        id: 'tablet-batteri',
+        dato: '2026-11-27',
+        titel: 'Se tablets’ batteri i admin',
+        tekst: 'Banekortene viser batteriet på klubbens tablets, så I kan se, hvis en er ved at løbe tør midt i en kampdag. Private telefoner, der tæller via QR-koden, vises ikke.',
+        hvor: { tekst: 'Oversigt i menuen', href: 'admin.html' }
+    }
+]);
