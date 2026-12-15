@@ -631,3 +631,6 @@ body:has(.opdatering:not([hidden])) footer { padding-bottom: 120px; }
 
 /* Auto regner i baggrunden */
 .auto-bar { width: 160px; max-width: 40vw; height: 8px; vertical-align: middle; margin-left: 8px; accent-color: var(--primary-light); }
+
+/* Hjemmekamp i en anden hal */
+.kal-stednote { margin: 2px 0 0; color: var(--color-warning); font-weight: 600; }

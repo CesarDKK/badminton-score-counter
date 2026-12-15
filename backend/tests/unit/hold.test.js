@@ -97,7 +97,7 @@ test('tolkDel: det, forældrene ser — skåret til, uden andet end tekst', () =
     });
     assert.deepEqual(r.value, {
         hold: 'U13 Lyngby 2', raekke: 'U13 A', dag: 'lørdag 16-01-2027',
-        kampe: [{ kl: '10:00', mod: 'Greve 1', hjemme: true, sted: 'Lyngby Hallen' }],
+        kampe: [{ kl: '10:00', mod: 'Greve 1', hjemme: true, vaert: false, sted: 'Lyngby Hallen' }],
         spillere: ['Anna A', 'Bo B'], over: ['Carl C'],
         linjer: [{ plads: '1. single', navne: 'Anna A' }]
     });
@@ -166,4 +166,50 @@ test('bygKalender: navne uden numre og point, gemt opstilling kun til kommende k
     assert.equal(ud.kampe[2].kl, '13:30');
     const tekst = JSON.stringify(ud);
     assert.ok(!tekst.includes('6400') && !tekst.includes('"101"') && !tekst.includes('Skal ikke bruges'));
+});
+
+// ── Klubbens hjemmehal ────────────────────────────────────────────────────
+test('halNoegle: banegruppen til sidst hører ikke til hallens navn', () => {
+    assert.equal(H.halNoegle('Testhallen 1-2'), 'testhallen');
+    assert.equal(H.halNoegle('  Testhallen   4 - 5 '), 'testhallen');
+    assert.equal(H.halNoegle('Byhal 3 1-2'), 'byhal 3');
+    assert.equal(H.halNoegle('Byhal 3'), 'byhal 3');
+    assert.equal(H.halNoegle(null), '');
+});
+
+test('findHaller: den hal, flest hjemmehold spiller i — mindst to kampe', () => {
+    const k = (hjemme, sted) => ({ hjemme, ude: 'Mod', sted });
+    const alle = [
+        { hold: 'Test 1', kampe: [k('Test 1', 'Testhallen 1-2'), k('Test 1', 'Testhallen 4-5'), k('Test 1', 'Lånt Hal'), k('Mod', 'Fremmed Hal'), k('Mod', 'Fremmed Hal'), k('Mod', 'Fremmed Hal')] },
+        { hold: 'Test 2', kampe: [k('Test 2', 'Testhallen')] }
+    ];
+    assert.deepEqual(H.findHaller(alle), ['Testhallen']);
+    assert.deepEqual(H.findHaller([{ hold: 'Test 1', kampe: [k('Test 1', 'Testhallen')] }]), []);
+    assert.deepEqual(H.findHaller(null), []);
+});
+
+test('spillesHjemme: hallen afgør det — uden hal eller sted gælder kampprogrammet', () => {
+    const haller = ['Testhallen'];
+    assert.equal(H.spillesHjemme({ hjemme: 'Test 1', sted: 'Lånt Hal 1-2' }, 'Test 1', haller), false);
+    assert.equal(H.spillesHjemme({ hjemme: 'Mod', sted: 'Testhallen 4-5' }, 'Test 1', haller), true);
+    assert.equal(H.spillesHjemme({ hjemme: 'Test 1', sted: '' }, 'Test 1', haller), true);
+    assert.equal(H.spillesHjemme({ hjemme: 'Mod', sted: 'Testhallen' }, 'Test 1', []), false);
+});
+
+test('tolkHaller: op til fire haller, tom tekst betyder automatisk', () => {
+    assert.deepEqual(H.tolkHaller({ haller: ' Testhallen , Byhal 3\n' }), { value: ['Testhallen', 'Byhal 3'] });
+    assert.deepEqual(H.tolkHaller({ haller: '' }), { value: [] });
+    assert.deepEqual(H.tolkHaller({}), { value: [] });
+    assert.ok(H.tolkHaller({ haller: 'a1,b1,c1,d1,e1' }).error);
+    assert.ok(H.tolkHaller({ haller: ['x'] }).error);
+});
+
+test('bygKalender: hjemmebane følger hallen, vaert følger kampprogrammet', () => {
+    const h = { hold: 'Test 1', aargang: 'U13', raekker: [], puljer: [], spillere: [], kampe: [
+        { nr: '1', iso: '2027-01-16T10:00', hjemme: 'Test 1', ude: 'Mod', sted: 'Lånt Hal', spillet: false, spillere: {} },
+        { nr: '2', iso: '2027-01-17T10:00', hjemme: 'Mod', ude: 'Test 1', sted: 'Testhallen 1-2', spillet: false, spillere: {} }
+    ] };
+    const ud = H.bygKalender(h, {}, '2026', ['Testhallen']);
+    assert.deepEqual(ud.kampe.map((k) => [k.hjemmebane, k.vaert]), [[false, true], [true, false]]);
+    assert.deepEqual(H.bygKalender(h, {}, '2026').kampe.map((k) => k.hjemmebane), [true, false]);
 });

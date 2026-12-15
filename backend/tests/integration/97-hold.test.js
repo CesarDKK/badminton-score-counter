@@ -57,13 +57,13 @@ test("'Holdleder' står blandt siderne på klubbens Brugere-side", async () => {
 test('fuld adgang er holdleder og må vælge klubben', async () => {
     const r = await mig(K.adminToken);
     assert.equal(r.status, 200, JSON.stringify(r.body));
-    assert.deepEqual(r.body, { brugernavn: K.bruger, bpKlub: null, kanIndstille: true });
+    assert.deepEqual(r.body, { brugernavn: K.bruger, bpKlub: null, haller: [], kanIndstille: true });
 });
 
 test('holdleder alene: ser siden, men vælger ikke klubben', async () => {
     const m = await mig(kunHold);
     assert.equal(m.status, 200, JSON.stringify(m.body));
-    assert.deepEqual(m.body, { brugernavn: 'holdleder1', bpKlub: null, kanIndstille: false });
+    assert.deepEqual(m.body, { brugernavn: 'holdleder1', bpKlub: null, haller: [], kanIndstille: false });
     assert.equal((await valgt(kunHold)).status, 200);
     assert.equal((await saetKlub({ id: '1095', navn: 'Lyngby' }, kunHold)).status, 403);
     assert.equal((await mig(K.adminToken)).body.bpKlub, null);
@@ -115,4 +115,18 @@ test('en session fra én klub virker ikke i en anden', async () => {
     assert.ok([401, 403].includes((await mig(K.adminToken, anden.host)).status));
     assert.ok([401, 403].includes((await saetKlub({ id: '1', navn: 'Fremmed' }, K.adminToken, anden.host)).status));
     assert.equal((await mig(anden.adminToken, anden.host)).body.bpKlub, null);
+});
+
+test('hjemmehal: kræver Indstillinger, gemmes, og tom tekst nulstiller', async () => {
+    const uden = await kald('/api/hold/hjemmehal', { method: 'PUT', host: K.host, body: { haller: 'Testhallen' } });
+    assert.equal(uden.status, 401);
+    const gem = await kald('/api/hold/hjemmehal', { method: 'PUT', host: K.host, token: K.adminToken, body: { haller: 'Testhallen, Byhal 3' } });
+    assert.equal(gem.status, 200);
+    assert.deepEqual(gem.body.haller, ['Testhallen', 'Byhal 3']);
+    assert.deepEqual((await valgt(K.adminToken)).body.haller, ['Testhallen', 'Byhal 3']);
+    const forMange = await kald('/api/hold/hjemmehal', { method: 'PUT', host: K.host, token: K.adminToken, body: { haller: 'a1,b1,c1,d1,e1' } });
+    assert.equal(forMange.status, 400);
+    const nulstil = await kald('/api/hold/hjemmehal', { method: 'PUT', host: K.host, token: K.adminToken, body: { haller: '' } });
+    assert.deepEqual(nulstil.body.haller, []);
+    assert.deepEqual((await valgt(K.adminToken)).body.haller, []);
 });

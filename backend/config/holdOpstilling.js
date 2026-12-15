@@ -88,7 +88,7 @@ function tolkDel(del) {
         raekke: tekst(del.raekke, 160),
         dag: tekst(del.dag, 40),
         kampe: liste(del.kampe, 4).map((k) => ({
-            kl: tekst(k && k.kl, 8), mod: tekst(k && k.mod, 120), hjemme: !!(k && k.hjemme), sted: tekst(k && k.sted, 160)
+            kl: tekst(k && k.kl, 8), mod: tekst(k && k.mod, 120), hjemme: !!(k && k.hjemme), vaert: !!(k && k.vaert), sted: tekst(k && k.sted, 160)
         })).filter((k) => k.mod),
         spillere: liste(del.spillere, 20).map((n) => tekst(n, 120)).filter(Boolean),
         over: liste(del.over, 20).map((n) => tekst(n, 120)).filter(Boolean),
@@ -127,6 +127,48 @@ function erHoldleder(pagePermissions) {
     }
 }
 
+// ── Klubbens hjemmehal ────────────────────────────────────────────────────
+// "Hjemme" betyder, at kampen spilles i klubbens egen hal — ikke at holdet står først i
+// kampprogrammet. Samme regler står i opstilling/frontend/app.js (halNoegle, findHaller).
+
+/** 'Engelsborg Hallen 1-2' → 'engelsborg hallen': banegruppen til sidst hører ikke til hallens navn. */
+function halNoegle(sted) {
+    return String(sted || '').toLowerCase().replace(/\s+\d+\s*-\s*\d+\s*$/, '').replace(/\s+/g, ' ').trim();
+}
+
+/** Klubbens valg under Indstillinger: op til 4 haller adskilt af komma eller linjeskift. → { value: [navn] } | { error } */
+function tolkHaller(body) {
+    const raa = body && body.haller;
+    if (raa != null && typeof raa !== 'string') return { error: 'Hallerne skal være tekst' };
+    const liste = String(raa || '').split(/[,;\n]/).map((x) => tekst(x, 80)).filter((x) => halNoegle(x));
+    if (liste.length > 4) return { error: 'Skriv højst 4 haller' };
+    return { value: liste };
+}
+
+/** Uden et valg: den hal, flest af klubbens hjemmehold spiller i (mindst 2 kampe). → [navn] */
+function findHaller(alleHold) {
+    const antal = new Map();
+    for (const h of alleHold || []) {
+        for (const k of h.kampe || []) {
+            const n = halNoegle(k && k.sted);
+            if (!n || k.hjemme !== h.hold) continue;
+            const x = antal.get(n) || { n: 0, navn: String(k.sted).replace(/\s+\d+\s*-\s*\d+\s*$/, '').trim() };
+            x.n++;
+            antal.set(n, x);
+        }
+    }
+    const bedst = [...antal.values()].sort((a, b) => b.n - a.n)[0];
+    return bedst && bedst.n >= 2 ? [bedst.navn] : [];
+}
+
+/** Spilles kampen i en af klubbens haller? Uden kendt hal eller sted gælder kampprogrammets hjemmehold. */
+function spillesHjemme(k, holdNavn, haller) {
+    const n = halNoegle(k && k.sted);
+    const egne = (haller || []).map(halNoegle).filter(Boolean);
+    if (!n || !egne.length) return k.hjemme === holdNavn;
+    return egne.includes(n);
+}
+
 // Natlig oprydning i den aktuelle klubs database (scheduler.js)
 /** Holdets kalenderlink virker sæsonen ud: til og med 31. juli året efter ('2026' → 2027-07-31). */
 function kalenderUdloeber(saeson) {
@@ -139,7 +181,7 @@ function kalenderUdloeber(saeson) {
  *   delte — { kampNr: del_data } for holdets gemte opstillinger
  * Spillernumre og point kommer ikke med — kun navne.
  */
-function bygKalender(h, delte, saeson) {
+function bygKalender(h, delte, saeson, haller) {
     const navn = new Map((h.spillere || []).map((s) => [String(s.id), tekst(s.navn, 80)]));
     const pulje = (raekke) => (h.puljer || []).find((p) => p.raekke === raekke) || (h.puljer || [])[0] || null;
     const kampe = (h.kampe || []).filter((k) => k && k.iso).map((k) => {
@@ -149,7 +191,9 @@ function bygKalender(h, delte, saeson) {
             dag: String(k.iso).slice(0, 10),
             kl: /T(?!00:00)\d{2}:\d{2}/.test(String(k.iso)) ? String(k.iso).slice(11, 16) : '',
             hjemme: tekst(k.hjemme, 80), ude: tekst(k.ude, 80), sted: tekst(k.sted, 120),
-            hjemmebane: tekst(k.hjemme, 80) === tekst(h.hold, 80),
+            // hjemmebane: spilles i klubbens egen hal · vaert: holdet står som hjemmehold i kampprogrammet
+            hjemmebane: spillesHjemme(k, h.hold, haller),
+            vaert: tekst(k.hjemme, 80) === tekst(h.hold, 80),
             raekke: tekst(k.raekke, 160),
             resultat: k.spillet ? tekst(k.resultat, 20) : '',
             spillet: !!k.spillet,
@@ -213,5 +257,5 @@ async function rydHold(query) {
 
 module.exports = {
     DEL_DAGE, GEM_DAGE,
-    tolkNoegle, tolkOps, tolkStand, tolkKamp, tolkDel, tolkDag, tolkKontakt, tolkAfbud, delUdloeber, kalenderUdloeber, bygKalender, nyKode, erKode, erHoldleder, rydHold
+    tolkNoegle, tolkOps, tolkStand, tolkKamp, tolkDel, tolkDag, tolkKontakt, tolkAfbud, delUdloeber, kalenderUdloeber, bygKalender, halNoegle, tolkHaller, findHaller, spillesHjemme, nyKode, erKode, erHoldleder, rydHold
 };

@@ -116,6 +116,40 @@
     let tvingKamp = false;
     let sidsteQ = '';
 
+    // ── Klubbens hjemmehal ──────────────────────────────────────────────────
+    // "Hjemme" = kampen spilles i klubbens egen hal, ikke at holdet står først i kampprogrammet.
+    // Samme regler som backend/config/holdOpstilling.js (halNoegle, findHaller, spillesHjemme).
+    const halNoegle = (sted) => String(sted || '').toLowerCase().replace(/\s+\d+\s*-\s*\d+\s*$/, '').replace(/\s+/g, ' ').trim();
+    let hallerFor = null, hallerFundet = [];
+    function klubHaller() {
+        const valgte = egen() && migInfo && Array.isArray(migInfo.haller) ? migInfo.haller : [];
+        if (valgte.length) return valgte;
+        if (hallerFor !== data) {
+            const antal = new Map();
+            for (const h of (data && data.hold) || []) for (const k of h.kampe) {
+                const n = halNoegle(k.sted);
+                if (!n || k.hjemme !== h.hold) continue;
+                const x = antal.get(n) || { n: 0, navn: k.sted.replace(/\s+\d+\s*-\s*\d+\s*$/, '').trim() };
+                x.n++; antal.set(n, x);
+            }
+            const bedst = [...antal.values()].sort((a, b) => b.n - a.n)[0];
+            hallerFundet = bedst && bedst.n >= 2 ? [bedst.navn] : [];
+            hallerFor = data;
+        }
+        return hallerFundet;
+    }
+    /** → { hjemme: spilles i egen hal, vaert: står som hjemmehold, maerke, note } */
+    function kampSted(k, h) {
+        const vaert = k.hjemme === h.hold;
+        const n = halNoegle(k.sted);
+        const egne = klubHaller().map(halNoegle);
+        const hjemme = n && egne.length ? egne.includes(n) : vaert;
+        return {
+            hjemme, vaert, maerke: hjemme ? 'hjemme' : 'ude',
+            note: vaert && !hjemme ? `Hjemmekamp, men spilles i ${k.sted}` : (!vaert && hjemme ? 'Spilles i klubbens egen hal' : '')
+        };
+    }
+
     const egen = () => !!(server && migInfo && migInfo.bpKlub && klub && String(klub.id) === String(migInfo.bpKlub.id));
     const sHold = (noegle) => (server.hold[noegle] = server.hold[noegle] || { stand: null, kampe: {}, ledere: [] });
     const sKamp = () => (egen() && hold && aktivKamp ? (server.hold[hold.noegle] || { kampe: {} }).kampe[aktivKamp] || null : null);
@@ -405,7 +439,7 @@
             raekke: hold.raekker[hold.raekker.length - 1] || '',
             dag: k ? `${UGEDAG[m[1]] || m[1] || ''} ${m[2] || k.tid}`.trim() : '',
             kampe: k ? hold.kampe.filter((x) => x.iso.slice(0, 10) === k.iso.slice(0, 10)).map((x) => ({
-                kl: (/\d{1,2}:\d{2}$/.exec(x.tid) || [''])[0], mod: x.hjemme === hold.hold ? x.ude : x.hjemme, hjemme: x.hjemme === hold.hold, sted: x.sted || ''
+                kl: (/\d{1,2}:\d{2}$/.exec(x.tid) || [''])[0], mod: x.hjemme === hold.hold ? x.ude : x.hjemme, hjemme: kampSted(x, hold).hjemme, vaert: x.hjemme === hold.hold, sted: x.sted || ''
             })) : [],
             spillere: med.map((s) => s.navn),
             over: trup.filter((s) => s.kan && !med.includes(s)).map((s) => s.navn),
@@ -2676,14 +2710,16 @@
                         const l = ledere(h);
                         const st = stillingUrl(h, k);
                         const egetHjemme = k.hjemme === h.hold;
+                        const ks = kampSted(k, h);
                         const fed = (navn, eget) => (eget ? `<strong>${esc(navn)}</strong>` : esc(navn));
                         const navne = p.navne.map((n, i) => `${esc(n)}${(p.reserver || {})[p.ids[i]] ? ' (reserve)' : ''}`).join(', ');
                         const q = new URLSearchParams({ klub: klub.id, navn: klub.navn, hold: h.noegle, kamp: k.nr });
                         return `<li class="kal-kamp${k.spillet ? ' kal-kamp--spillet' : ''}">
                             <span class="kal-tid">${esc(klokken(k) || '–')}</span>
                             <div class="kal-krop">
-                                <p class="kal-titel">${fed(k.hjemme, egetHjemme)} – ${fed(k.ude, !egetHjemme)} <span class="maerke">${egetHjemme ? 'hjemme' : 'ude'}</span>${k.spillet && k.resultat ? ` <span class="kal-res">${esc(k.resultat)}</span>` : ''}</p>
+                                <p class="kal-titel">${fed(k.hjemme, egetHjemme)} – ${fed(k.ude, !egetHjemme)} <span class="maerke">${ks.maerke}</span>${k.spillet && k.resultat ? ` <span class="kal-res">${esc(k.resultat)}</span>` : ''}</p>
                                 <p class="kal-hold">${esc(holdType(h))}</p>
+                                ${ks.note ? `<p class="kal-stednote">${esc(ks.note)}</p>` : ''}
                                 <p class="kal-sted">${esc([k.sted, l.length ? `Holdleder: ${l.map(lederTekst).join(', ')}` : ''].filter(Boolean).join(' · ') || 'Sted ikke oplyst')}</p>
                                 <p class="kal-navne">${p.ids.length ? navne : (k.spillet ? 'Ingen holdseddel (fx walkover)' : '<span class="kal-tom">Ingen opstilling gemt her</span>')}</p>
                                 <p class="kal-links"><a href="${esc(kampUrl(k.nr))}" target="_blank" rel="noopener noreferrer">${k.spillet ? 'Resultat' : 'Kampen'} på badmintonplayer.dk ↗</a>${st
@@ -2878,8 +2914,8 @@
             ud.push(`${hold.aargang} ${hold.hold} — ${UGEDAG[m[1]] || m[1] || ''} ${m[2] || k.tid}`.replace(/\s+/g, ' ').trim());
             for (const x of hold.kampe.filter((y) => y.iso.slice(0, 10) === k.iso.slice(0, 10))) {
                 const kl = (/\d{1,2}:\d{2}$/.exec(x.tid) || [''])[0];
-                const hjemme = x.hjemme === hold.hold;
-                ud.push(`Kl. ${kl} mod ${hjemme ? x.ude : x.hjemme} (${hjemme ? 'hjemme' : 'ude'})${x.sted ? ` — ${x.sted}` : ''}`);
+                const ks = kampSted(x, hold);
+                ud.push(`Kl. ${kl} mod ${ks.vaert ? x.ude : x.hjemme} (${ks.maerke})${x.sted ? ` — ${x.sted}` : ''}${ks.vaert && !ks.hjemme ? ' — hjemmekamp i en anden hal' : ''}`);
             }
         } else ud.push(`${hold.aargang} ${hold.hold}`);
         ud.push('', `Holdet: ${med.map((s) => s.navn).join(', ') || 'ikke sat endnu'}`);

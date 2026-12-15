@@ -257,3 +257,18 @@ Efter 0,4 sekund vises en fremdriftslinje. Beregningen stopper efter højst 10 s
 (`AUTO_MAX_MS`, `valg.fristMs`); så er forslagene de bedste af dem, der blev regnet igennem, og det
 står under knappen. Uden Worker regnes der i selve siden med fristen på 4 sekunder. Klubbens
 overblik og sæsonplanen regner stadig i siden.
+
+## Hjemme og ude: klubbens hjemmehal
+
+"Hjemme" betyder, at kampen spilles i klubbens egen hal — ikke at holdet står først i
+kampprogrammet (fællesstævner giver "hjemmekampe" i andre haller, og udehold kan spille i egen hal).
+
+- **Hallen findes automatisk** (`findHaller`): den hal, flest af klubbens hjemmehold spiller i
+  (mindst 2 kampe). Banegruppen til sidst i stedet ("Hallen 1-2") regnes ikke med (`halNoegle`).
+- **Kan vælges** under Indstillinger → Holdleder (`PUT /api/hold/hjemmehal`, indstillingen
+  `hold_hjemmehal`, op til 4 haller adskilt af komma). Tomt felt = automatisk.
+- **Mærket** "hjemme"/"ude" i kalenderen, på forældrenes sider og i "Del med holdet" følger hallen.
+  Står holdet som hjemmehold et andet sted, skrives "Hjemmekamp, men spilles i …". Uden kendt hal
+  eller sted bruges kampprogrammets hjemmehold.
+- Logikken står to steder og skal holdes ens: `backend/config/holdOpstilling.js` og
+  `opstilling/frontend/app.js` (`klubHaller`, `kampSted`).

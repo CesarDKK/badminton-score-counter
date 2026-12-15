@@ -145,6 +145,14 @@
                         <input type="text" id="bpKlubSoeg" placeholder="fx Lyngby" autocomplete="off" spellcheck="false">
                         <button id="bpKlubSoegBtn" class="btn-primary">Søg</button>
                         <div id="bpKlubTraef" style="margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px;"></div>
+                        <label for="hjemmehal" style="margin-top: 16px;">Klubbens hjemmehal:</label>
+                        <input type="text" id="hjemmehal" placeholder="Findes automatisk ud fra kampprogrammet" autocomplete="off" spellcheck="false" maxlength="340">
+                        <button id="hjemmehalBtn" class="btn-primary">Gem hal</button>
+                        <p style="color: var(--text-muted, rgba(255, 255, 255, 0.62)); font-size: 0.85em; margin: 8px 0 0; line-height: 1.5;">
+                            En holdkamp vises som "hjemme", når den spilles i klubbens egen hal — også selv om holdet står som udehold.
+                            Lad feltet stå tomt, så bruges den hal, flest af klubbens hjemmekampe spilles i. Skriv hallens navn, som det står
+                            på badmintonplayer.dk, hvis det bliver forkert. Flere haller adskilles med komma.
+                        </p>
                     </div>
 
                     <!-- Security -->

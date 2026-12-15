@@ -24,6 +24,8 @@ const HOLDLEDER = 'holdleder';
 const INDSTILLINGER = 'settings';
 // Klubbens klub hos badmintonplayer.dk: { id, navn }
 const BP_KLUB = 'hold_bp_klub';
+// Klubbens hjemmehal(ler), hvis klubben selv har valgt dem: [navn]. Ellers findes hallen ud fra kampprogrammet.
+const HJEMMEHAL = 'hold_hjemmehal';
 const STATS_URL = (process.env.STATS_URL || 'http://stats-backend:3002').replace(/\/+$/, '');
 const STATS_TIMEOUT_MS = 60000;
 
@@ -97,6 +99,17 @@ async function videreTilStats(req, res, sti) {
     res.status(svar.status).type('application/json').send(tekst || '{}');
 }
 
+async function hentHaller() {
+    const r = await queryOne('SELECT setting_value FROM settings WHERE setting_key = ?', [HJEMMEHAL]);
+    if (!r || !r.setting_value) return [];
+    try {
+        const l = JSON.parse(r.setting_value);
+        return Array.isArray(l) ? l.filter((x) => typeof x === 'string').slice(0, 4) : [];
+    } catch {
+        return [];
+    }
+}
+
 // GET /api/hold/mig — hvem er logget ind, og hvilken klub henter vi data for
 router.get('/mig', holdleder, async (req, res, next) => {
     try {
@@ -104,6 +117,7 @@ router.get('/mig', holdleder, async (req, res, next) => {
         res.json({
             brugernavn: u.username || null,
             bpKlub: await hentBpKlub(),
+            haller: await hentHaller(),
             // må brugeren selv vælge klubben under Indstillinger?
             kanIndstille: !mangler(u, INDSTILLINGER)
         });
@@ -113,7 +127,7 @@ router.get('/mig', holdleder, async (req, res, next) => {
 // GET /api/hold/bp-klub — den valgte klub (til Indstillinger)
 router.get('/bp-klub', authMiddleware, holdlederEllerIndstillinger, async (req, res, next) => {
     try {
-        res.json({ bpKlub: await hentBpKlub() });
+        res.json({ bpKlub: await hentBpKlub(), haller: await hentHaller() });
     } catch (e) { next(e); }
 });
 
@@ -135,6 +149,23 @@ router.put('/bp-klub', indstillinger, async (req, res, next) => {
             [BP_KLUB, JSON.stringify(t.value)]
         );
         res.json({ success: true, bpKlub: t.value });
+    } catch (e) { next(e); }
+});
+
+// PUT /api/hold/hjemmehal — klubbens egen hal. { haller: 'Hal A, Hal B' }; tom tekst = find den automatisk.
+router.put('/hjemmehal', indstillinger, async (req, res, next) => {
+    try {
+        const t = H.tolkHaller(req.body);
+        if (t.error) return res.status(400).json({ error: t.error });
+        if (!t.value.length) await query('DELETE FROM settings WHERE setting_key = ?', [HJEMMEHAL]);
+        else {
+            await query(
+                `INSERT INTO settings (setting_key, setting_value) VALUES (?, ?)
+                 ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+                [HJEMMEHAL, JSON.stringify(t.value)]
+            );
+        }
+        res.json({ success: true, haller: t.value });
     } catch (e) { next(e); }
 });
 
@@ -456,7 +487,8 @@ router.get('/kalender/:kode', deltLimiter, async (req, res, next) => {
             const d = laesJson(r.del_data);
             if (d) delte[r.kamp_nr] = d;
         }
-        res.json({ ...H.bygKalender(h, delte, l.saeson), udloeber: tid(l.udloeber) });
+        const valgte = await hentHaller();
+        res.json({ ...H.bygKalender(h, delte, l.saeson, valgte.length ? valgte : H.findHaller(alle)), udloeber: tid(l.udloeber) });
     } catch (e) { next(e); }
 });
 

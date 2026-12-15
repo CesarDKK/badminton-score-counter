@@ -42,6 +42,20 @@ async function initBpKlub() {
         kort.style.display = 'none'; // ingen adgang, eller ikke en klub-installation
         return;
     }
+    const hal = document.getElementById('hjemmehal');
+    const halKnap = document.getElementById('hjemmehalBtn');
+    try { hal.value = ((await api.request('/hold/bp-klub', {}, 1)).haller || []).join(', '); } catch { /* feltet står tomt */ }
+    halKnap.addEventListener('click', async () => {
+        halKnap.disabled = true;
+        try {
+            const svar = await api.request('/hold/hjemmehal', { method: 'PUT', body: JSON.stringify({ haller: hal.value }) }, 1);
+            hal.value = (svar.haller || []).join(', ');
+            showMessage('Gemt', svar.haller.length ? 'Klubbens hjemmehal er gemt.' : 'Hjemmehallen findes nu automatisk ud fra kampprogrammet.');
+        } catch (e) {
+            showMessage('Fejl', e.message || 'Hallen kunne ikke gemmes.');
+        }
+        halKnap.disabled = false;
+    });
     const felt = document.getElementById('bpKlubSoeg');
     const knap = document.getElementById('bpKlubSoegBtn');
     const traef = document.getElementById('bpKlubTraef');
