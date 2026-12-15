@@ -1,5 +1,5 @@
 /**
- * Spillerprofiler fra badmintonplayer.dk — til hold.badmintonapp.dk.
+ * Spillerprofiler fra badmintonplayer.dk — til holdleder-siden.
  *
  * Én profil = ét kald (GetPlayerProfile). Af svaret beholdes KUN det, en
  * holdopstilling skal bruge: navn, klub, række og point. Resten af siden —

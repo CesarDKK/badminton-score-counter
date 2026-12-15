@@ -1,4 +1,4 @@
-/* hold.badmintonapp.dk — klientlogik.
+/* holdleder-siden — klientlogik.
 
    Forløb: klub → hold → trup (hvem kan) → opstilling (Auto eller i hånden).
    Reglerne ligger i opstilling-regler.js; her er kun visning og tilstand.
@@ -29,8 +29,7 @@
         overblikMeta: $('overblikMeta'), periode: $('periode'), prioritet: $('prioritet'), overblikCsv: $('overblikCsv'),
         overblikUdskriv: $('overblikUdskriv'), overblikStatus: $('overblikStatus'), overblikIndhold: $('overblikIndhold'),
         seddel: $('seddel'), kopierTekst: $('kopierTekst'), kopierLink: $('kopierLink'), udskriv: $('udskriv'),
-        delHold: $('delHold'), kontoKnap: $('kontoKnap'), kontoNavn: $('kontoNavn'), voresKlub: $('voresKlub'), loginDialog: $('loginDialog'), loginForm: $('loginForm'),
-        loginKlubFelt: $('loginKlubFelt'), loginKlub: $('loginKlub'), loginBruger: $('loginBruger'), loginKode: $('loginKode'), loginFejl: $('loginFejl'), loginSend: $('loginSend'),
+        delHold: $('delHold'), kontoNavn: $('kontoNavn'),
         afbud: $('afbud'), holdstatus: $('holdstatus'), flereSpillere: $('flereSpillere'), aendringDialog: $('aendringDialog'), aendringTitel: $('aendringTitel'), aendringTekst: $('aendringTekst'), aendringJa: $('aendringJa'), aendringNej: $('aendringNej'), husket: $('husket'), glem: $('glem'),
         opdatering: $('opdatering'), opdateringTekst: $('opdateringTekst'), opdateringFill: $('opdateringFill'),
         pointBar: $('pointBar'), overblikBar: $('overblikBar'), kandidatBar: $('kandidatBar'), overblikKalender: $('overblikKalender'),
@@ -108,8 +107,16 @@
         el.besked.classList.toggle('fejl', !!erFejl);
     }
 
-    async function api(sti, valg) {
-        const res = await fetch(sti, valg);
+    // Alle kald går gennem klubbens backend med klubbens login (routes/hold.js):
+    // '/api/opstilling/klub' → '/api/hold/data/opstilling/klub'. Uden gyldigt
+    // login sendes man til klubbens login-side.
+    const TOKEN = (() => { try { return sessionStorage.getItem('authToken'); } catch { return null; } })();
+    const tilLogin = () => { location.replace('../admin.html'); };
+    async function api(sti, valg = {}) {
+        const res = await fetch(sti.replace(/^\/api\/(?!hold\/)/, '/api/hold/data/'), {
+            ...valg, headers: { ...(valg.headers || {}), ...(TOKEN ? { Authorization: `Bearer ${TOKEN}` } : {}) }
+        });
+        if (res.status === 401) { tilLogin(); return new Promise(() => {}); }
         let json = null;
         try { json = await res.json(); } catch { /* tomt svar */ }
         return { status: res.status, json: json || {} };
@@ -290,7 +297,6 @@
 
     function vaelgKlub(k) {
         klub = { id: String(k.id), navn: k.navn };
-        tegnVoresKlub();
         hold = null; ops = null; trup = [];
         el.klub.value = k.navn;
         vis(el.klubValg, false);
@@ -1982,122 +1988,19 @@
     el.kopierLink.addEventListener('click', () => kopier(location.href, el.kopierLink));
     el.udskriv.addEventListener('click', () => window.print());
 
-    // ── Login for klubbens holdledere (docs/hold-site.md) ──────────────────
-    // Klubbens brugere fra <klub>.badmintonapp.dk. Kaldene går til /k/<klub>/api/…,
-    // som nginx sender til hovedbackenden. Tokenet ligger i sessionStorage som på
-    // klubbens egen side; klubbens adresse huskes, så den ikke skal tastes igen.
-    const KLUB_NOEGLE = 'hold.klub', TOKEN_NOEGLE = 'hold.token';
-    const gemt = (lagerType, noegle, v) => {
-        try {
-            if (v === undefined) return lagerType.getItem(noegle);
-            if (v === null) lagerType.removeItem(noegle); else lagerType.setItem(noegle, v);
-        } catch { /* privat vindue */ }
-        return null;
-    };
-    const klubFraSti = () => { const m = /^\/([a-z0-9-]{1,100})$/.exec(location.pathname); return m ? m[1] : null; };
-    const konto = { klub: null, token: null, mig: null };
-
-    async function klubApi(sti, valg = {}) {
-        const headers = { ...(valg.body ? { 'Content-Type': 'application/json' } : {}), ...(konto.token ? { Authorization: `Bearer ${konto.token}` } : {}) };
-        return api(`/k/${konto.klub}/api/${sti}`, { method: valg.method || 'GET', headers, body: valg.body ? JSON.stringify(valg.body) : undefined });
-    }
-
-    function tegnKonto() {
-        const m = konto.mig;
-        vis(el.kontoNavn, !!m);
-        el.kontoNavn.innerHTML = m ? `<strong>${esc(m.klub.navn)}</strong> · ${esc(m.brugernavn)}` : '';
-        el.kontoKnap.textContent = m ? 'Log ud' : 'Log ind';
-        tegnVoresKlub();
-    }
-
-    /** På holdlisten: lad en holdleder gøre den viste klub til klubbens egen — eller gå til den. */
-    function tegnVoresKlub() {
-        const m = konto.mig;
-        if (!m || !klub) { vis(el.voresKlub, false); return; }
-        if (m.bpKlub && m.bpKlub.id === klub.id) { vis(el.voresKlub, false); return; }
-        el.voresKlub.innerHTML = m.bpKlub
-            ? `I er logget ind som ${esc(m.klub.navn)}. <button type="button" class="tekstknap" data-g="til">Gå til ${esc(m.bpKlub.navn)} →</button>`
-            : `Er det ${esc(m.klub.navn)}s hold? <button type="button" class="tekstknap" data-g="gem">Gem som vores klub</button>`;
-        vis(el.voresKlub, true);
-    }
-
-    async function gemVoresKlub() {
-        const r = await klubApi('hold/bp-klub', { method: 'PUT', body: { id: klub.id, navn: klub.navn } });
-        if (r.status === 200) { konto.mig.bpKlub = r.json.bpKlub; tegnVoresKlub(); }
-        else if (r.status === 401) logUd('Du er blevet logget ud — log ind igen.');
-        else el.voresKlub.textContent = r.json.error || 'Klubben kunne ikke gemmes.';
-    }
-
-    function logUd(tekst) {
-        konto.token = null; konto.mig = null;
-        gemt(sessionStorage, TOKEN_NOEGLE, null);
-        tegnKonto();
-        if (tekst) besked(tekst, true);
-    }
-
-    /** Henter den indloggede bruger. Svarer false, hvis tokenet ikke gælder (længere). */
-    async function hentMig() {
-        const r = await klubApi('hold/mig');
-        if (r.status !== 200) return r;
-        konto.mig = r.json;
-        tegnKonto();
-        return r;
-    }
-
-    function aabnLogin() {
-        el.loginFejl.textContent = '';
-        const fra = klubFraSti() || gemt(localStorage, KLUB_NOEGLE) || '';
-        el.loginKlub.value = fra;
-        el.loginKode.value = '';
-        if (el.loginDialog.showModal) el.loginDialog.showModal(); else el.loginDialog.setAttribute('open', '');
-        (fra ? el.loginBruger : el.loginKlub).focus();
-    }
-
-    async function logInd(e) {
-        e.preventDefault();
-        const k = el.loginKlub.value.trim().toLowerCase().replace(/\.badmintonapp\.dk$/, '');
-        if (!/^[a-z0-9-]{1,100}$/.test(k)) { el.loginFejl.textContent = 'Skriv klubbens adresse, fx lyngby.'; return; }
-        el.loginSend.disabled = true;
-        el.loginFejl.textContent = '';
-        try {
-            konto.klub = k; konto.token = null;
-            const l = await klubApi('club-admin/login', { method: 'POST', body: { username: el.loginBruger.value.trim(), password: el.loginKode.value } });
-            if (l.status === 404) { el.loginFejl.textContent = `Der er ingen klub på ${k}.badmintonapp.dk.`; return; }
-            if (l.status !== 200 || !l.json.token) { el.loginFejl.textContent = l.json.error || 'Login mislykkedes — prøv igen.'; return; }
-            if (l.json.mustChangePassword) {
-                el.loginFejl.innerHTML = `Du har en midlertidig adgangskode. Vælg din egen på <a href="https://${esc(k)}.badmintonapp.dk/admin.html" target="_blank" rel="noopener">klubbens side</a>, og log så ind her.`;
-                return;
-            }
-            konto.token = l.json.token;
-            const m = await hentMig();
-            if (m.status === 403) { konto.token = null; el.loginFejl.textContent = 'Din bruger er ikke holdleder. Klubbens administrator kan give dig adgangen på siden Brugere.'; return; }
-            if (m.status !== 200) { konto.token = null; el.loginFejl.textContent = m.json.error || 'Login mislykkedes — prøv igen.'; return; }
-            gemt(sessionStorage, TOKEN_NOEGLE, konto.token);
-            gemt(localStorage, KLUB_NOEGLE, k);
-            el.loginDialog.close();
-            el.loginKode.value = '';
-            if (klubFraSti() !== k) history.replaceState(null, '', `/${k}${location.search}`);
-            besked('');
-            // Lige logget ind uden et hold åbent: gå til klubbens egne hold
-            if (konto.mig.bpKlub && !hold && (!klub || klub.id !== konto.mig.bpKlub.id)) vaelgKlub(konto.mig.bpKlub);
-        } catch {
-            el.loginFejl.textContent = 'Serveren kunne ikke nås — prøv igen.';
-        } finally {
-            el.loginSend.disabled = false;
-        }
-    }
-
-    el.kontoKnap.addEventListener('click', () => (konto.mig ? logUd() : aabnLogin()));
-    el.loginForm.addEventListener('submit', logInd);
-    $('loginLuk').addEventListener('click', () => el.loginDialog.close());
-    el.voresKlub.addEventListener('click', (e) => {
-        const b = e.target.closest('[data-g]');
-        if (!b) return;
-        if (b.dataset.g === 'gem') gemVoresKlub(); else vaelgKlub(konto.mig.bpKlub);
-    });
-
     // ── Start ───────────────────────────────────────────────────────────────
     (async () => {
+        if (!TOKEN) return tilLogin();
+        let mig;
+        try {
+            const m = await api('/api/hold/mig');
+            if (m.status === 403) return besked('Din bruger er ikke holdleder. En af klubbens administratorer kan give dig adgangen på siden Brugere.', true);
+            if (m.status !== 200) return besked(m.json.error || 'Siden kunne ikke åbnes — prøv igen.', true);
+            mig = m.json;
+        } catch {
+            return besked('Serveren kunne ikke nås — prøv igen.', true);
+        }
+        if (mig.brugernavn) { el.kontoNavn.textContent = mig.brugernavn; vis(el.kontoNavn, true); }
         try {
             const { json } = await api('/api/seasons');
             saeson = json.seasons && json.seasons[0] ? json.seasons[0].id : null;
@@ -2106,35 +2009,19 @@
             const nu = new Date();
             saeson = String(nu.getMonth() >= 6 ? nu.getFullYear() : nu.getFullYear() - 1);
         }
-        // Holdleder, der allerede er logget ind i denne fane
-        konto.klub = klubFraSti() || gemt(localStorage, KLUB_NOEGLE);
-        konto.token = konto.klub ? gemt(sessionStorage, TOKEN_NOEGLE) : null;
-        if (konto.token) {
-            try {
-                const m = await hentMig();
-                if (m.status === 401 || m.status === 403) logUd();
-            } catch { /* serveren kan ikke nås: siden virker stadig uden login */ }
-        }
         const u = laesUrl();
-        if (!u.klubId && !u.soeg && konto.mig && konto.mig.bpKlub) {
-            vaelgKlub(konto.mig.bpKlub);
-        } else if (u.klubId && /^\d+$/.test(u.klubId) && u.klubNavn) {
+        if (u.klubId && /^\d+$/.test(u.klubId) && u.klubNavn) {
+            // Et delt link — eller modstanderens klub, slået op fra en holdkamp
             fraUrl = u;
             klub = { id: u.klubId, navn: u.klubNavn };
-            tegnVoresKlub();
             el.klub.value = u.klubNavn;
             hentKlub();
-        } else if (u.soeg) {
-            el.klub.value = u.soeg.slice(0, 60);
-            soeg();
+        } else if (mig.bpKlub) {
+            vaelgKlub(mig.bpKlub);
         } else {
-            // Sidste klub på denne enhed: ét tryk i stedet for at søge igen
-            const sidst = lager.laes().klub;
-            if (sidst && /^\d+$/.test(String(sidst.id)) && sidst.navn) {
-                el.husket.innerHTML = `<button type="button" class="tekstknap">Fortsæt med ${esc(sidst.navn)} →</button>`;
-                el.husket.querySelector('button').addEventListener('click', () => vaelgKlub(sidst));
-                vis(el.husket, true);
-            }
+            el.besked.innerHTML = mig.kanIndstille
+                ? 'Klubben hos badmintonplayer.dk er ikke valgt endnu. Vælg den under <a href="../settings.html#holdleder">Indstillinger</a> — det gøres kun én gang.'
+                : 'Klubben hos badmintonplayer.dk er ikke valgt endnu. En bruger med adgang til Indstillinger skal vælge den én gang.';
         }
     })();
 })();

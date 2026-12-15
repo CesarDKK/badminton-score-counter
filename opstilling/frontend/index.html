@@ -11,25 +11,14 @@
     <link rel="stylesheet" href="fundament.css?v=3">
     <!-- Grundstilen er statistik-sitets (nav, hero, paneler, tabeller) — kopieres ind af Dockerfile.frontend -->
     <link rel="stylesheet" href="grundstil.css?v=13">
-    <link rel="stylesheet" href="styles.css?v=12">
+    <link rel="stylesheet" href="styles.css?v=13">
 </head>
 <body>
 
 <div class="glow" aria-hidden="true"></div>
 
-<nav class="sitebar" aria-label="Andre sider">
-    <div class="sitebar-inner">
-        <span>BadmintonApp</span>
-        <a href="https://badmintonapp.dk">Forside</a>
-        <a href="https://statistik.badmintonapp.dk">Klubstatistik</a>
-        <a href="https://hold.badmintonapp.dk" aria-current="page">Holdopstilling</a>
-        <a href="https://planner.badmintonapp.dk">Tidsplanlægger</a>
-        <a href="https://footballapp.dk">FootballApp</a>
-    </div>
-</nav>
-
 <nav>
-    <a class="nav-brand" href="https://badmintonapp.dk">
+    <a class="nav-brand" href="../admin.html" title="Til klubbens admin">
         <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
             <g fill="#e94560" transform="translate(0 1.2)">
                 <ellipse cx="12" cy="7.7" rx="1.5" ry="6.8" transform="rotate(-33 12 14.5)"/>
@@ -45,16 +34,16 @@
     </a>
     <div class="konto" id="konto">
         <span class="konto-navn" id="kontoNavn" hidden></span>
-        <button type="button" class="nav-cta" id="kontoKnap">Log ind</button>
+        <a class="nav-cta" href="../admin.html">← Admin</a>
     </div>
 </nav>
 
 <header class="hero wrap" id="hero">
-    <span class="hero-badge">Ungdomsholdturnering · badmintonplayer.dk</span>
+    <span class="hero-badge">Holdleder · ungdomsholdturnering</span>
     <h1>Hold&shy;opstilling</h1>
-    <p class="hero-sub">Find din klub og dit hold, kryds af hvem der kan spille, og få en lovlig opstilling — sat i hånden eller med Auto.</p>
+    <p class="hero-sub">Vælg dit hold, kryds af hvem der kan spille, og få en lovlig opstilling — sat i hånden eller med Auto.</p>
 
-    <form class="soeg" id="soegForm" autocomplete="off">
+    <form class="soeg" id="soegForm" autocomplete="off" hidden>
         <div class="felt">
             <label for="klub">Klub</label>
             <input type="text" id="klub" name="klub" placeholder="fx Lyngby" required minlength="2" spellcheck="false">
@@ -96,8 +85,7 @@
             <div>
                 <h2 id="klubNavn"></h2>
                 <p class="klubhoved-sub" id="klubMeta"></p>
-                <p class="klubhoved-sub" id="voresKlub" hidden></p>
-            </div>
+                            </div>
             <button type="button" class="knap knap--sekundaer" id="overblikKnap">Klubbens overblik</button>
         </div>
         <div id="holdliste"></div>
@@ -357,7 +345,6 @@
             Data fra <a href="https://www.badmintonplayer.dk/DBF/HoldTurnering/Stilling/" rel="noopener">badmintonplayer.dk</a>
             &nbsp;·&nbsp; © 2026 Jesper Brink Sørensen
             &nbsp;·&nbsp; <a href="https://statistik.badmintonapp.dk">Klubstatistik</a>
-            &nbsp;·&nbsp; <a href="https://badmintonapp.dk">badmintonapp.dk</a>
             &nbsp;·&nbsp; <a href="https://badmintonapp.dk/privatliv.html">Privatliv</a>
             &nbsp;·&nbsp; <a href="#" id="glem" title="Sletter den klub, de trupper og de opstillinger, siden husker i denne browser">Glem på denne enhed</a>
         </p>
@@ -365,30 +352,6 @@
 </footer>
 
 <script src="holdkamp-formater.js?v=1"></script>
-<dialog id="loginDialog" class="dialog" aria-labelledby="loginTitel">
-    <form id="loginForm" autocomplete="on">
-        <h2 id="loginTitel">Log ind som holdleder</h2>
-        <p>Brug samme brugernavn og adgangskode som på klubbens side på BadmintonApp.</p>
-        <div class="felt login-felt" id="loginKlubFelt">
-            <label for="loginKlub">Klubbens adresse</label>
-            <div class="adresse"><input type="text" id="loginKlub" name="klub" placeholder="fx lyngby" spellcheck="false" autocapitalize="none" required><span>.badmintonapp.dk</span></div>
-        </div>
-        <div class="felt login-felt">
-            <label for="loginBruger">Brugernavn eller mail</label>
-            <input type="text" id="loginBruger" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
-        </div>
-        <div class="felt login-felt">
-            <label for="loginKode">Adgangskode</label>
-            <input type="password" id="loginKode" name="password" autocomplete="current-password" required>
-        </div>
-        <p class="login-fejl" id="loginFejl" role="alert"></p>
-        <div class="dialog-knapper">
-            <button type="submit" class="knap" id="loginSend">Log ind</button>
-            <button type="button" class="knap knap--sekundaer" id="loginLuk">Annullér</button>
-        </div>
-    </form>
-</dialog>
-
 <dialog id="aendringDialog" class="dialog" aria-labelledby="aendringTitel">
     <h2 id="aendringTitel"></h2>
     <p id="aendringTekst"></p>
@@ -399,6 +362,6 @@
 </dialog>
 
 <script src="opstilling-regler.js?v=11"></script>
-<script src="app.js?v=12"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>

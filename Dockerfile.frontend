@@ -31,13 +31,14 @@ COPY cogj/ /usr/share/nginx/cogj/
 # Copy statistik.badmintonapp.dk (klubstatistik — backend er stats-backend)
 COPY stats/frontend/ /usr/share/nginx/statistik/
 
-# Copy hold.badmintonapp.dk (holdopstilling — backend er stats-backend).
+# Holdleder (holdopstilling) — en del af klubbens admin under /hold/. Kampdata
+# kommer fra stats-backend gennem backenden (routes/hold.js).
 # Reglerne for antal kampe pr. spiller deles med appen (holdkamp-formater.js),
 # og grundstilen er statistik-sitets stylesheet — begge kopieres ind, så de kun
 # findes ét sted i repoet.
-COPY opstilling/frontend/ /usr/share/nginx/opstilling/
-COPY frontend/js/holdkamp-formater.js /usr/share/nginx/opstilling/holdkamp-formater.js
-COPY stats/frontend/styles.css /usr/share/nginx/opstilling/grundstil.css
+COPY opstilling/frontend/ /usr/share/nginx/html/hold/
+COPY frontend/js/holdkamp-formater.js /usr/share/nginx/html/hold/holdkamp-formater.js
+COPY stats/frontend/styles.css /usr/share/nginx/html/hold/grundstil.css
 
 # Copy planner.badmintonapp.dk (tidsplanlægger — rent statisk, se docs/planner-design.md)
 COPY planner/index.html planner/planner.css planner/tp-bundle.js /usr/share/nginx/planner/
@@ -47,7 +48,7 @@ COPY planner/src/ /usr/share/nginx/planner/src/
 COPY design/fundament.css /usr/share/nginx/html/fundament.css
 COPY design/fundament.css /usr/share/nginx/statistik/fundament.css
 COPY design/fundament.css /usr/share/nginx/planner/fundament.css
-COPY design/fundament.css /usr/share/nginx/opstilling/fundament.css
+COPY design/fundament.css /usr/share/nginx/html/hold/fundament.css
 COPY design/fundament.css /usr/share/nginx/marketing/fundament.css
 COPY design/fundament.css /usr/share/nginx/football-marketing/fundament.css
 
@@ -57,8 +58,8 @@ RUN cp -r /usr/share/nginx/html/fonts /usr/share/nginx/marketing/fonts \
     && cp /usr/share/nginx/marketing/fonts.css /usr/share/nginx/football-marketing/fonts.css \
     && cp -r /usr/share/nginx/html/fonts /usr/share/nginx/statistik/fonts \
     && cp /usr/share/nginx/marketing/fonts.css /usr/share/nginx/statistik/fonts.css \
-    && cp -r /usr/share/nginx/html/fonts /usr/share/nginx/opstilling/fonts \
-    && cp /usr/share/nginx/marketing/fonts.css /usr/share/nginx/opstilling/fonts.css \
+    && cp -r /usr/share/nginx/html/fonts /usr/share/nginx/html/hold/fonts \
+    && cp /usr/share/nginx/marketing/fonts.css /usr/share/nginx/html/hold/fonts.css \
     && cp -r /usr/share/nginx/html/fonts /usr/share/nginx/planner/fonts \
     && cp /usr/share/nginx/marketing/fonts.css /usr/share/nginx/planner/fonts.css \
     && cp -r /usr/share/nginx/provebillede/fonts /usr/share/nginx/cogj/fonts

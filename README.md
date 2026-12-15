@@ -312,7 +312,7 @@ Klubber på egne subdomæner oprettes i super-admin (`admin.<domæne>`); første
 | `frontend` (badminton-frontend) | nginx: alle statiske sider (app, marketing, statistik, planner m.fl.) og proxy til backenderne | `80`, `8080` |
 | `football-db-init` | Engangsjob: opretter football-databasen og -brugeren, stopper bagefter | — |
 | `football-backend`, `football-frontend` | Football-modulet (footballapp.dk), Node 22 + nginx | kun internt |
-| `stats-backend` (badminton-stats) | Klubstatistik (statistik.badmintonapp.dk) og holdopstilling (hold.badmintonapp.dk), Node 22 | kun internt |
+| `stats-backend` (badminton-stats) | Klubstatistik (statistik.badmintonapp.dk) og holdopstilling (klubbens side Holdleder, gennem backenden), Node 22 | kun internt |
 | `planner-solver` | Planner-løseren (Python 3.12 + OR-Tools CP-SAT) bag planner.badmintonapp.dk | kun internt |
 | `backup` (badminton-backup) | Fuld backup af alle databaser og uploads én gang i døgnet (se [Docker Volumes](#docker-volumes)) | — |
 

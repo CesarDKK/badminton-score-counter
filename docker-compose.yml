@@ -73,6 +73,8 @@ services:
       # Valgfrit: YouTube-API'et (docs/youtube-api-opsaetning.md)
       YOUTUBE_CLIENT_ID: ${YOUTUBE_CLIENT_ID:-}
       YOUTUBE_CLIENT_SECRET: ${YOUTUBE_CLIENT_SECRET:-}
+      # Holdleder-siden henter kampdata og point her (routes/hold.js)
+      STATS_URL: http://stats-backend:3002
       UPLOAD_DIR: /app/uploads
       CLUB_BACKUP_DIR: /app/club-backups
       # Den fulde backups status (status.json fra backup-tjenesten) til super-admin

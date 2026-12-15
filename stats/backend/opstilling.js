@@ -1,5 +1,5 @@
 /**
- * Klubbens hold set fra en holdleder — til hold.badmintonapp.dk.
+ * Klubbens hold set fra en holdleder — til holdleder-siden.
  *
  * Regner på de samme rådata som statistikken (harvest.js): hold, kampe og
  * deltagelser. Her samles de pr. hold: hvilke kampe holdet har, hvem der har

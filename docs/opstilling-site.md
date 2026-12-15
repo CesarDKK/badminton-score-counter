@@ -1,7 +1,8 @@
-# hold.badmintonapp.dk — hjælp til holdopstilling
+# Holdopstilling — hjælp til holdledere
 
-> Siden hed `opstilling.badmintonapp.dk` indtil december 2026. Den gamle adresse
-> sender videre. Login for klubbens holdledere står i [hold-site.md](hold-site.md).
+> Siden var åben på `opstilling.badmintonapp.dk` indtil december 2026. Nu er den en del af
+> klubbens admin (`<klub>.badmintonapp.dk/hold/`) bag klubbens login — se [hold-site.md](hold-site.md).
+> Det, der herunder står om adresse, DNS og åben adgang, gælder ikke længere.
 
 Status: **alle ungdomsformater er bygget** (december 2026) — 4 spillere / 4 piger
 (6 og 8 kampe), U9 3 spillere, 2+2, 4+2 (U17/U19 og U11) og 4+3, med point,

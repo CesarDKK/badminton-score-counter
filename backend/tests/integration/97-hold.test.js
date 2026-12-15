@@ -1,20 +1,23 @@
 /**
- * hold.badmintonapp.dk: klubbens holdledere logger ind med klubbens egne
- * brugere (routes/hold.js, docs/hold-site.md). nginx sender kaldene hertil med
- * klubbens Host-header, så her kaldes de direkte på klubbens adresse.
- *  - klubbens navn er åbent (til login-siden), resten kræver login
- *  - side-rettigheden 'holdleder' (NULL = alle sider har den)
- *  - klubbens klub hos badmintonplayer.dk gemmes i klubbens egne indstillinger
+ * Holdleder: holdopstilling inde i klubbens admin (routes/hold.js, docs/hold-site.md).
+ *  - alt kræver klubbens login
+ *  - siden kræver side-rettigheden 'holdleder' (NULL = alle sider har den)
+ *  - klubben hos badmintonplayer.dk vælges under Indstillinger ('settings')
+ *    og gemmes i klubbens egne indstillinger
+ *  - kampdata hentes gennem /data/ — kun de kald, siden bruger, slipper igennem
+ *    (stats-backenden kører ikke i testen, så et tilladt kald giver 502)
  *  - en session fra én klub virker ikke i en anden
  */
 const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { kald, opretKlub, ADMIN_HOST } = require('./faelles');
+const { kald, opretKlub } = require('./faelles');
 
-let K, anden;
+let K, anden, kunHold, kunIndst, kunBaner;
 
 const mig = (token, host = K.host) => kald('/api/hold/mig', { host, token });
-const saetKlub = (body, token = K.adminToken, host = K.host) => kald('/api/hold/bp-klub', { method: 'PUT', host, token, body });
+const valgt = (token, host = K.host) => kald('/api/hold/bp-klub', { host, token });
+const saetKlub = (body, token, host = K.host) => kald('/api/hold/bp-klub', { method: 'PUT', host, token, body });
+const data = (sti, token, method = 'GET') => kald('/api/hold/data' + sti, { host: K.host, token, method, body: method === 'POST' ? { ids: [] } : undefined });
 
 // Ny bruger med de givne sider → logget ind med egen kode → token
 async function nyBruger(navn, pagePermissions) {
@@ -32,28 +35,17 @@ async function nyBruger(navn, pagePermissions) {
 before(async () => {
     K = await opretKlub('holdklub', 'Holdklubben');
     anden = await opretKlub('andenholdklub', 'Anden holdklub');
+    kunHold = await nyBruger('holdleder1', ['holdleder']);
+    kunIndst = await nyBruger('indstiller', ['settings']);
+    kunBaner = await nyBruger('kunbaner', ['dashboard']);
 });
 
-test('klubbens navn er åbent, men kun på en klubs adresse', async () => {
-    const r = await kald('/api/hold/klub', { host: K.host });
-    assert.equal(r.status, 200, JSON.stringify(r.body));
-    assert.deepEqual(r.body, { subdomain: 'holdklub', navn: 'Holdklubben' });
-    const a = await kald('/api/hold/klub', { host: ADMIN_HOST });
-    assert.equal(a.status, 404);
-});
-
-test('uden login: 401', async () => {
-    // null og ikke undefined: undefined ville give standardværdien (admins token)
+test('uden login: 401 overalt', async () => {
     assert.equal((await mig(null)).status, 401);
+    assert.equal((await valgt(null)).status, 401);
     assert.equal((await saetKlub({ id: '1095', navn: 'Lyngby' }, null)).status, 401);
-});
-
-test('fuld adgang er også holdleder og ser sin klub', async () => {
-    const r = await mig(K.adminToken);
-    assert.equal(r.status, 200, JSON.stringify(r.body));
-    assert.equal(r.body.brugernavn, K.bruger);
-    assert.deepEqual(r.body.klub, { subdomain: 'holdklub', navn: 'Holdklubben' });
-    assert.equal(r.body.bpKlub, null);
+    assert.equal((await data('/opstilling/klub?clubId=1', null)).status, 401);
+    assert.equal((await kald('/api/hold/klubsoegning?q=lyngby', { host: K.host })).status, 401);
 });
 
 test("'Holdleder' står blandt siderne på klubbens Brugere-side", async () => {
@@ -62,30 +54,61 @@ test("'Holdleder' står blandt siderne på klubbens Brugere-side", async () => {
     assert.ok(r.body.sider.some(s => s.key === 'holdleder' && s.navn === 'Holdleder'));
 });
 
-test('en bruger uden holdleder afvises, en med kommer ind og kan vælge klub', async () => {
-    const uden = await nyBruger('kunbaner', ['dashboard']);
-    assert.equal((await mig(uden)).status, 403);
-    assert.equal((await saetKlub({ id: '1095', navn: 'Lyngby' }, uden)).status, 403);
-
-    const med = await nyBruger('holdleder1', ['holdleder']);
-    const m = await mig(med);
-    assert.equal(m.status, 200, JSON.stringify(m.body));
-    assert.equal(m.body.brugernavn, 'holdleder1');
-
-    const s = await saetKlub({ id: 1095, navn: '  Lyngby  ' }, med);
-    assert.equal(s.status, 200, JSON.stringify(s.body));
-    assert.deepEqual(s.body.bpKlub, { id: '1095', navn: 'Lyngby' });
-    // gemt for hele klubben — den anden holdleder ser den
-    assert.deepEqual((await mig(K.adminToken)).body.bpKlub, { id: '1095', navn: 'Lyngby' });
-    // og kan skifte den
-    assert.equal((await saetKlub({ id: '39', navn: 'Solrød Strand' })).status, 200);
-    assert.deepEqual((await mig(med)).body.bpKlub, { id: '39', navn: 'Solrød Strand' });
+test('fuld adgang er holdleder og må vælge klubben', async () => {
+    const r = await mig(K.adminToken);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(r.body, { brugernavn: K.bruger, bpKlub: null, kanIndstille: true });
 });
 
-test('ugyldig klub afvises', async () => {
+test('holdleder alene: ser siden, men vælger ikke klubben', async () => {
+    const m = await mig(kunHold);
+    assert.equal(m.status, 200, JSON.stringify(m.body));
+    assert.deepEqual(m.body, { brugernavn: 'holdleder1', bpKlub: null, kanIndstille: false });
+    assert.equal((await valgt(kunHold)).status, 200);
+    assert.equal((await saetKlub({ id: '1095', navn: 'Lyngby' }, kunHold)).status, 403);
+    assert.equal((await mig(K.adminToken)).body.bpKlub, null);
+});
+
+test('Indstillinger alene: vælger klubben, men ser ikke holdleder-siden', async () => {
+    assert.equal((await mig(kunIndst)).status, 403);
+    assert.equal((await data('/opstilling/klub?clubId=1', kunIndst)).status, 403);
+    const s = await saetKlub({ id: 1095, navn: '  Lyngby  ' }, kunIndst);
+    assert.equal(s.status, 200, JSON.stringify(s.body));
+    assert.deepEqual(s.body.bpKlub, { id: '1095', navn: 'Lyngby' });
+    assert.deepEqual((await valgt(kunIndst)).body.bpKlub, { id: '1095', navn: 'Lyngby' });
+    // gælder for alle klubbens holdledere
+    assert.deepEqual((await mig(kunHold)).body.bpKlub, { id: '1095', navn: 'Lyngby' });
+});
+
+test('hverken holdleder eller Indstillinger: ingen adgang', async () => {
+    assert.equal((await mig(kunBaner)).status, 403);
+    assert.equal((await valgt(kunBaner)).status, 403);
+    assert.equal((await saetKlub({ id: '1', navn: 'Fremmed' }, kunBaner)).status, 403);
+    assert.equal((await kald('/api/hold/klubsoegning?q=lyngby', { host: K.host, token: kunBaner })).status, 403);
+    assert.equal((await data('/seasons', kunBaner)).status, 403);
+});
+
+test('ugyldig klub afvises, og valget kan fjernes', async () => {
     for (const body of [{}, { id: 'abc', navn: 'Lyngby' }, { id: '1095' }, { id: '1095', navn: 'x' }, { id: '1; DROP', navn: 'Lyngby' }]) {
-        assert.equal((await saetKlub(body)).status, 400, JSON.stringify(body));
+        assert.equal((await saetKlub(body, K.adminToken)).status, 400, JSON.stringify(body));
     }
+    assert.deepEqual((await valgt(K.adminToken)).body.bpKlub, { id: '1095', navn: 'Lyngby' });
+    assert.equal((await saetKlub({ id: null }, K.adminToken)).status, 200);
+    assert.equal((await valgt(K.adminToken)).body.bpKlub, null);
+    assert.equal((await saetKlub({ id: '39', navn: 'Solrød Strand' }, K.adminToken)).status, 200);
+});
+
+test('data: kun sidens egne kald slipper igennem', async () => {
+    // tilladt → sendes videre (stats-backenden kører ikke her: 502)
+    assert.equal((await data('/opstilling/klub?clubId=39&clubName=x&season=2026', kunHold)).status, 502);
+    assert.equal((await data('/opstilling/point', kunHold, 'POST')).status, 502);
+    assert.equal((await data('/seasons', kunHold)).status, 502);
+    // alt andet → 404, uden at stats-backenden spørges
+    for (const sti of ['/stats?clubId=39', '/export', '/matches', '/opstilling/andet', '/jobs/a/b', '/']) {
+        assert.equal((await data(sti, kunHold)).status, 404, sti);
+    }
+    assert.equal((await data('/opstilling/klub', kunHold, 'POST')).status, 404);
+    assert.equal((await data('/opstilling/point', kunHold)).status, 404);
 });
 
 test('en session fra én klub virker ikke i en anden', async () => {

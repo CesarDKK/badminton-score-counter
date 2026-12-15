@@ -312,15 +312,10 @@ async function handleLogout() {
 // kommer fra JWT'en (null = alle sider). Gælder kun klub-admin-sessioner —
 // direkte-mode (ét fælles password) har uændret fuld adgang.
 function applyPagePermissions() {
-    // Holdopstilling ligger på hold.badmintonapp.dk/<klub> — kun for klubber på et klub-subdomæne
-    const holdLink = document.getElementById('holdLink');
-    const klubHost = /^([a-z0-9-]+)\.badmintonapp\.dk$/.exec(location.hostname);
-    if (holdLink && klubHost && !['app', 'api', 'admin', 'www', 'hold'].includes(klubHost[1])) {
-        holdLink.href = `https://hold.badmintonapp.dk/${klubHost[1]}`;
-        holdLink.style.display = '';
-    }
     const permissions = api.getPagePermissions();
     if (!permissions) return; // null = alle sider (eller ikke klub-admin)
+    // En bruger, der kun er holdleder, har intet at bruge oversigten til
+    if (permissions.length === 1 && permissions[0] === 'holdleder') { location.replace('hold/'); return new Set(permissions); }
     const allowed = new Set(permissions);
     document.querySelectorAll('#adminNavRow [data-page]').forEach(el => {
         if (!allowed.has(el.dataset.page)) el.style.display = 'none';

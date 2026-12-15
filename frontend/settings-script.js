@@ -14,6 +14,71 @@ function initializeSettings() {
     showDeviceTokensNavIfClubAdmin();
     loadTabletAppInfo();
     loadTvBilleder();
+    initBpKlub();
+}
+
+// Holdleder: klubbens klub hos badmintonplayer.dk (backend/routes/hold.js).
+// Vælges én gang her; siden Holdleder henter holdkampe og point for den.
+function visBpKlub(k) {
+    const nu = document.getElementById('bpKlubNu');
+    nu.textContent = '';
+    const tekst = document.createElement('span');
+    tekst.textContent = k ? 'Valgt klub: ' : 'Ingen klub er valgt endnu.';
+    nu.appendChild(tekst);
+    if (k) {
+        const navn = document.createElement('strong');
+        navn.textContent = k.navn;
+        nu.appendChild(navn);
+    }
+}
+
+async function initBpKlub() {
+    const kort = document.getElementById('holdleder');
+    if (!kort || !api.token) return;
+    try {
+        const r = await api.request('/hold/bp-klub', {}, 1);
+        visBpKlub(r.bpKlub);
+    } catch {
+        kort.style.display = 'none'; // ingen adgang, eller ikke en klub-installation
+        return;
+    }
+    const felt = document.getElementById('bpKlubSoeg');
+    const knap = document.getElementById('bpKlubSoegBtn');
+    const traef = document.getElementById('bpKlubTraef');
+    const soeg = async () => {
+        const q = felt.value.trim();
+        if (q.length < 2) return;
+        knap.disabled = true;
+        traef.textContent = 'Søger …';
+        try {
+            const r = await api.request(`/hold/klubsoegning?q=${encodeURIComponent(q)}`, { timeout: 30000 }, 1);
+            const klubber = r.klubber || [];
+            traef.textContent = klubber.length ? '' : 'Ingen klubber matcher. Prøv en anden stavemåde.';
+            klubber.slice(0, 20).forEach(k => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'btn-secondary';
+                b.textContent = k.navn;
+                b.addEventListener('click', async () => {
+                    try {
+                        const svar = await api.request('/hold/bp-klub', { method: 'PUT', body: JSON.stringify({ id: String(k.id), navn: k.navn }) }, 1);
+                        visBpKlub(svar.bpKlub);
+                        traef.textContent = '';
+                        felt.value = '';
+                    } catch (e) {
+                        showMessage('Fejl', e.message || 'Klubben kunne ikke gemmes.');
+                    }
+                });
+                traef.appendChild(b);
+            });
+        } catch (e) {
+            traef.textContent = e.message || 'Søgningen fejlede — prøv igen.';
+        } finally {
+            knap.disabled = false;
+        }
+    };
+    knap.addEventListener('click', soeg);
+    felt.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); soeg(); } });
 }
 
 // TV-skærmenes billeder (PC-USB og Raspberry Pi) ligger som GitHub-udgivelse
