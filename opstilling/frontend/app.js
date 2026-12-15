@@ -2051,6 +2051,8 @@
         return 1 + Math.round(((d - start) / 86400000 - 3 + ((start.getUTCDay() + 6) % 7)) / 7);
     };
     const klokken = (k) => (/T(?!00:00)\d{2}:\d{2}/.test(k.iso) ? k.iso.slice(11, 16) : '');
+    /** "U13 A · 4 spillere" — så man kan se forskel på klubbens hold i samme årgang */
+    const holdType = (h) => { const r = holdRaekke(h); return [[r.alder, r.bogstav].filter(Boolean).join(' ') || h.aargang, r.typeNavn].filter(Boolean).join(' · '); };
 
     /** Hvem spiller kampen: holdsedlen for en spillet kamp, ellers den opstilling, en holdleder har gemt. */
     function kalSpillere(h, k) {
@@ -2104,7 +2106,7 @@
         vis(el.holdValg, false); vis(el.holdVisning, false); vis(el.overblik, false); vis(el.kalender, true);
         el.kalNavn.textContent = `${data.klub} — kalender`;
         const ungdom = data.hold.filter(erUngdom).sort((a, b) => a.noegle.localeCompare(b.noegle, 'da', { numeric: true }));
-        el.kalHold.innerHTML = '<option value="">Alle hold</option>' + ungdom.map((h) => `<option value="${esc(h.noegle)}">${esc(h.aargang)} ${esc(h.hold)}</option>`).join('');
+        el.kalHold.innerHTML = '<option value="">Alle hold</option>' + ungdom.map((h) => `<option value="${esc(h.noegle)}">${esc(h.aargang)} ${esc(h.hold)} — ${esc(holdType(h))}</option>`).join('');
         el.kalVis.value = f && ['kommende', 'alle', 'spillede'].includes(f.kalVis) ? f.kalVis : 'kommende';
         el.kalHold.value = f && f.kalHold && ungdom.some((h) => h.noegle === f.kalHold) ? f.kalHold : '';
         el.kalSpiller.value = (f && f.kalSpiller) || '';
@@ -2153,12 +2155,15 @@
                         const { h, k } = p;
                         const l = ledere(h);
                         const st = stillingUrl(h, k);
+                        const egetHjemme = k.hjemme === h.hold;
+                        const fed = (navn, eget) => (eget ? `<strong>${esc(navn)}</strong>` : esc(navn));
                         const navne = p.navne.map((n, i) => `${esc(n)}${(p.reserver || {})[p.ids[i]] ? ' (reserve)' : ''}`).join(', ');
                         const q = new URLSearchParams({ klub: klub.id, navn: klub.navn, hold: h.noegle, kamp: k.nr });
                         return `<li class="kal-kamp${k.spillet ? ' kal-kamp--spillet' : ''}">
                             <span class="kal-tid">${esc(klokken(k) || '–')}</span>
                             <div class="kal-krop">
-                                <p class="kal-titel"><span class="kal-aargang">${esc(h.aargang)}</span> ${esc(k.hjemme)} – ${esc(k.ude)} <span class="maerke">${k.hjemme === h.hold ? 'hjemme' : 'ude'}</span>${k.spillet && k.resultat ? ` <span class="kal-res">${esc(k.resultat)}</span>` : ''}</p>
+                                <p class="kal-titel">${fed(k.hjemme, egetHjemme)} – ${fed(k.ude, !egetHjemme)} <span class="maerke">${egetHjemme ? 'hjemme' : 'ude'}</span>${k.spillet && k.resultat ? ` <span class="kal-res">${esc(k.resultat)}</span>` : ''}</p>
+                                <p class="kal-hold">${esc(holdType(h))}</p>
                                 <p class="kal-sted">${esc([k.sted, l.length ? `Holdleder: ${l.join(', ')}` : ''].filter(Boolean).join(' · ') || 'Sted ikke oplyst')}</p>
                                 <p class="kal-navne">${p.ids.length ? navne : (k.spillet ? 'Ingen holdseddel (fx walkover)' : '<span class="kal-tom">Ingen opstilling gemt her</span>')}</p>
                                 <p class="kal-links"><a href="${esc(kampUrl(k.nr))}" target="_blank" rel="noopener noreferrer">${k.spillet ? 'Resultat' : 'Kampen'} på badmintonplayer.dk ↗</a>${st
