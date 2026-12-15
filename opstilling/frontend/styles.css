@@ -78,7 +78,7 @@
 .tabel--trup tr.fra td { opacity: 0.45; }
 .tabel--trup tr.fra td:first-child { opacity: 1; }
 .tabel--trup input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--red); cursor: pointer; }
-.pointfelt, .koen, select.reserve, .trup-raekke select {
+.pointfelt, .koen, select.reserve, select.brutto-trup, .trup-raekke select {
     background: var(--bg-raise);
     border: 1px solid var(--border-soft);
     border-radius: 8px;
@@ -586,3 +586,38 @@ body:has(.opdatering:not([hidden])) footer { padding-bottom: 120px; }
 .kamplinje-tekst { flex: 1 1 280px; }
 .kamplinje-knapper { display: flex; gap: 8px; flex-wrap: wrap; }
 @media print { .kamplinje-knapper { display: none; } }
+
+/* Trin 4: holdledernes kontaktoplysninger, afbud og bruttogruppen */
+.kontakter { margin-top: 28px; }
+.kontaktliste, .afbudliste { list-style: none; margin: 10px 0 0; padding: 0; }
+.kontaktliste li { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--border-soft); }
+.kontakt-navn { flex: 0 1 220px; font-weight: 600; }
+.kontakt-navn small { font-weight: 400; color: var(--muted); }
+.kontakt-info { flex: 1 1 240px; }
+.kontakt-hold { flex: 1 1 200px; color: var(--muted); font-size: 0.9em; }
+.kontaktform { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; width: 100%; }
+.kontaktform .felt { flex: 1 1 180px; }
+.kontakt-knapper { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex: 1 1 100%; }
+.afbudliste li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding: 7px 0; border-top: 1px solid var(--border-soft); }
+.afbudliste small { color: var(--muted); }
+.afbudliste .tekstknap { margin-left: auto; }
+.afbud-felter { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.afbud-felter .felt { flex: 1 1 150px; }
+#afbudDialog .felt { margin-bottom: 12px; }
+#afbudDialog .afbudliste { margin: 0 0 16px; }
+.kal-afbud { margin: -2px 0 8px; font-size: 0.9em; color: var(--color-warning); }
+.brutto-ledige { display: flex; align-items: center; gap: 8px; align-self: flex-end; padding-bottom: 10px; white-space: nowrap; }
+.tabel--brutto td { vertical-align: middle; }
+.c-brutto { white-space: nowrap; text-align: right; }
+.brutto-trup { width: auto; max-width: 150px; margin-left: 8px; text-align: left; }
+@media (max-width: 720px) {
+    .tabel--brutto thead { display: none; }
+    .tabel--brutto, .tabel--brutto tbody, .tabel--brutto tr, .tabel--brutto td { display: block; width: auto; }
+    .tabel--brutto tr { padding: 10px 0; border-top: 1px solid var(--border-soft); }
+    .tabel--brutto td { border: 0; padding: 2px 0; text-align: left; }
+    .tabel--brutto td[data-etiket]:not(.navn)::before { content: attr(data-etiket) ": "; color: var(--muted); }
+    .c-brutto { white-space: normal; padding-top: 6px; }
+    .brutto-trup { margin-left: 0; max-width: none; }
+    .brutto-ledige { padding-bottom: 0; }
+}
+@media print { #kontakter, .c-brutto, #bruttoForrige { display: none; } }

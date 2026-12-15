@@ -42,6 +42,24 @@ test('tolkNoegle: sæson, hold og kampnummer', () => {
     assert.ok(H.tolkNoegle({ saeson: '2026', hold: 'x', kampNr: "1' OR 1=1" }).error);
 });
 
+test('tolkKontakt: tomme felter er i orden, men telefon og mail skal ligne noget', () => {
+    assert.deepEqual(H.tolkKontakt({ navn: ' Mette  ', telefon: '+45 12 34 56 78', mail: 'mette@eksempel.dk' }).value, { navn: 'Mette', telefon: '+45 12 34 56 78', mail: 'mette@eksempel.dk' });
+    assert.deepEqual(H.tolkKontakt({}).value, { navn: '', telefon: '', mail: '' });
+    assert.ok(H.tolkKontakt({ telefon: 'ring <b>' }).error);
+    assert.ok(H.tolkKontakt({ mail: 'ikke en mail' }).error);
+    assert.ok(H.tolkKontakt({ mail: 'a@b.dk"><script>' }).error);
+});
+
+test('tolkAfbud: spiller, navn og en periode i den rigtige rækkefølge', () => {
+    assert.deepEqual(H.tolkAfbud({ spiller: 12, navn: 'Anna', fra: '2027-01-16', note: ' stævne ' }).value, { spiller: '12', navn: 'Anna', fra: '2027-01-16', til: '2027-01-16', note: 'stævne' });
+    assert.equal(H.tolkAfbud({ spiller: '12', navn: 'Anna', fra: '2027-01-16', til: '2027-01-17' }).value.til, '2027-01-17');
+    assert.ok(H.tolkAfbud({ spiller: '12', navn: 'Anna', fra: '2027-01-16', til: '2027-01-15' }).error);
+    assert.ok(H.tolkAfbud({ spiller: '12', navn: 'Anna', fra: '2027-01-16', til: '2029-01-15' }).error);
+    assert.ok(H.tolkAfbud({ spiller: 'x', navn: 'Anna', fra: '2027-01-16' }).error);
+    assert.ok(H.tolkAfbud({ spiller: '12', navn: '', fra: '2027-01-16' }).error);
+    assert.ok(H.tolkAfbud({ spiller: '12', navn: 'Anna', fra: '16/1' }).error);
+});
+
 test('tolkKamp: afkrydsningen pr. holdkamp gemmes som spillernumre uden gengangere', () => {
     const r = H.tolkKamp({ fmt: '4spillere', ops: { pladser: [] }, fra: ['12', 12, 'x<y', '34'] });
     assert.deepEqual(r.value.fra, ['12', '34']);

@@ -16,7 +16,7 @@ hænger sammen med klubbens admin.
 | 1 | Siden ind i klubbens admin, rettigheden "Holdleder", klubben vælges under Indstillinger | bygget |
 | 2 | Opstillinger gemt i klubbens database, holdledere pr. hold, link til forældre pr. holdkamp | bygget |
 | 3 | Kalender: hvem spiller hvornår, links til badmintonplayer.dk, holdets kalender til forældre | bygget |
-| 4 | Bruttogruppe, holdledernes kontaktoplysninger, afbud pr. dag | ikke begyndt |
+| 4 | Bruttogruppe, holdledernes kontaktoplysninger, afbud pr. dag | bygget |
 
 Aftalt med klubben: alle holdledere må rette alle hold (så de kan hjælpe
 hinanden), bruttogruppen bygges automatisk ud fra holdkampene og ikke fra
@@ -159,6 +159,31 @@ resultat.
   fra det, der allerede er hentet, så et kalenderlink aldrig kan sætte opslag
   hos badmintonplayer.dk i gang. Svaret gemmes 5 minutter i backenden.
 
+## Bruttogruppe, kontakt og afbud (trin 4, migration 066)
+
+**Kontaktoplysninger** (`hold_kontakter`): navn, telefon og mail pr. holdleder (brugernavn).
+Holdlederne må rette hinandens. Vises i panelet "Holdledere" på holdlisten, ved holdets
+"Holdleder: …" og i kalenderen — aldrig på forældrenes links.
+
+**Afbud** (`hold_afbud`): spiller, fra og med, til og med, valgfri note, hvem der noterede det.
+Gælder på tværs af klubbens hold og noteres kun af holdlederne (truppen → "Ret" → "Afbud …",
+eller i bruttogruppen). Følger:
+- truppen: spilleren krydses af til kampe på de dage og får mærket "afbud" (kan krydses på igen
+  i hånden — så står der "men krydset på");
+- klubbens overblik og sæsonplanen: Auto springer spilleren over de dage;
+- kalenderen: "Afbud: …" under dagen, og en advarsel, hvis spilleren alligevel står på et hold.
+Afbud over et år gamle fjernes af den natlige oprydning (`rydHold`).
+
+**Bruttogruppen** (`?vis=brutto`) bygges i browseren — der gemmes ingen spillerliste:
+dem, der har spillet ungdomsholdkamp for klubben i sæsonen, dem fra sidste sæson (når den er
+hentet: "Tag sidste sæsons spillere med") og dem, en holdleder selv har lagt i en trup (`t` i
+holdets stand). Pr. spiller: gruppe, niveau, single/double, sædvanligt hold, holdkampe, sidst
+spillet og status i den valgte runde (uge): sat på et hold (gemt opstilling), afbud eller ledig.
+Point hentes for de viste, højst 80 nye ad gangen. "Læg i trup …" åbner holdet med spilleren
+lagt i truppen.
+
+"Kopiér link til holdledere" på fanen Del er fjernet: alle holdledere ser det samme hold i klubben.
+
 ### Hvor friske er data?
 
 Der er ingen fast opdatering. Holdkampe fornyes, når nogen åbner siden, og det
@@ -182,6 +207,8 @@ trykker "Indlæs de nye" — opstillingen bevares.
 | `DELETE /api/hold/opstillinger` | holdleder | fjerner en holdkamps opstilling |
 | `POST` / `DELETE /api/hold/opstillinger/del` | holdleder | laver / stopper linket til forældre |
 | `PUT /api/hold/holdledere` | holdleder | hvem har holdet |
+| `PUT /api/hold/kontakt` | holdleder | navn, telefon og mail på en holdleder (`brugernavn` udeladt = én selv) |
+| `POST` / `DELETE /api/hold/afbud` | holdleder | noter / fjern et afbud (`{ saeson, spiller, navn, fra, til, note }` / `{ id }`) |
 | `GET /api/hold/delt/:kode` | åben | holdkampens gemte opstilling, uden point |
 | `POST|DELETE /api/hold/kalenderlink` | holdleder | lav, forny (`forny: true`) eller stop holdets kalenderlink |
 | `GET /api/hold/kalender/:kode` | åben | holdets kampe i sæsonen, uden point |

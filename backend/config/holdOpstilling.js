@@ -175,7 +175,33 @@ function bygKalender(h, delte, saeson) {
     };
 }
 
+// Holdlederens kontaktoplysninger — alt må være tomt. { value } eller { error }
+function tolkKontakt(b) {
+    const navn = tekst(b && b.navn, 100);
+    const telefon = tekst(b && b.telefon, 25);
+    const mail = tekst(b && b.mail, 150);
+    if (telefon && !/^\+?[0-9 ()-]{5,24}$/.test(telefon)) return { error: 'Telefonnummeret må kun have tal, mellemrum og +' };
+    if (mail && !/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(mail)) return { error: 'Mailadressen ser ikke rigtig ud' };
+    return { value: { navn, telefon, mail } };
+}
+
+// Et afbud: spilleren kan ikke fra og med `fra` til og med `til`. { value } eller { error }
+function tolkAfbud(b) {
+    const spiller = b && b.spiller != null ? String(b.spiller) : '';
+    const navn = tekst(b && b.navn, 100);
+    const fra = tolkDag(b && b.fra);
+    const til = tolkDag(b && (b.til || b.fra));
+    if (!erId(spiller)) return { error: 'Spilleren mangler' };
+    if (!navn) return { error: 'Spillerens navn mangler' };
+    if (!fra || !til) return { error: 'Datoen mangler' };
+    if (til < fra) return { error: 'Slutdatoen ligger før startdatoen' };
+    if ((new Date(til) - new Date(fra)) / 86400000 > 366) return { error: 'Et afbud kan højst gælde et år' };
+    return { value: { spiller, navn, fra, til, note: tekst(b && b.note, 200) } };
+}
+
 async function rydHold(query) {
+    // Afbud, der er over et år gamle
+    await query(`DELETE FROM hold_afbud WHERE til_dag < CURDATE() - INTERVAL ${GEM_DAGE} DAY`);
     // Kalenderlinks, hvis sæson er slut
     await query('DELETE FROM hold_kalenderlinks WHERE udloeber < NOW()');
     // Udløbne links: koden fjernes, så linket er dødt for altid
@@ -187,5 +213,5 @@ async function rydHold(query) {
 
 module.exports = {
     DEL_DAGE, GEM_DAGE,
-    tolkNoegle, tolkOps, tolkStand, tolkKamp, tolkDel, tolkDag, delUdloeber, kalenderUdloeber, bygKalender, nyKode, erKode, erHoldleder, rydHold
+    tolkNoegle, tolkOps, tolkStand, tolkKamp, tolkDel, tolkDag, tolkKontakt, tolkAfbud, delUdloeber, kalenderUdloeber, bygKalender, nyKode, erKode, erHoldleder, rydHold
 };

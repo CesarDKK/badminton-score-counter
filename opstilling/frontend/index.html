@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="fundament.css?v=3">
     <!-- Grundstilen er statistik-sitets (nav, hero, paneler, tabeller) — kopieres ind af Dockerfile.frontend -->
     <link rel="stylesheet" href="grundstil.css?v=14">
-    <link rel="stylesheet" href="styles.css?v=20">
+    <link rel="stylesheet" href="styles.css?v=21">
 </head>
 <body>
 
@@ -90,11 +90,45 @@
                             </div>
             <div class="eksport">
                 <button type="button" class="knap knap--sekundaer" id="kalKnap" title="Alle klubbens holdkampe: hvem spiller hvornår, med links til badmintonplayer.dk">Kalender</button>
+                <button type="button" class="knap knap--sekundaer" id="bruttoKnap" title="Alle klubbens ungdomsspillere: point, sædvanligt hold, afbud og hvem der er ledige i en runde" hidden>Bruttogruppe</button>
                 <button type="button" class="knap knap--sekundaer" id="overblikKnap">Klubbens overblik</button>
             </div>
         </div>
         <div id="holdliste"></div>
+        <section class="panel kontakter" id="kontakter" hidden></section>
     </section>
+
+    <!-- Bruttogruppen: klubbens ungdomsspillere, afbud og hvem der er ledige -->
+    <div id="brutto" hidden>
+        <div class="klubhoved">
+            <div>
+                <button type="button" class="tilbage" id="bruttoTilbage">← Alle hold</button>
+                <h2 id="bruttoNavn">Bruttogruppe</h2>
+                <p class="klubhoved-sub" id="bruttoMeta"></p>
+            </div>
+            <div class="holdvalg">
+                <div class="felt felt--smal">
+                    <label for="bruttoAlder">Aldersgruppe</label>
+                    <select id="bruttoAlder"><option value="">Alle</option></select>
+                </div>
+                <div class="felt felt--smal">
+                    <label for="bruttoRunde">Runde</label>
+                    <select id="bruttoRunde"></select>
+                </div>
+                <div class="felt felt--smal">
+                    <label for="bruttoSoeg">Spiller</label>
+                    <input type="search" id="bruttoSoeg" placeholder="Navn" autocomplete="off">
+                </div>
+                <label class="brutto-ledige"><input type="checkbox" id="bruttoLedige"> Kun ledige i runden</label>
+            </div>
+        </div>
+        <p class="ob-status" id="bruttoStatus" role="status" aria-live="polite"></p>
+        <div class="bar bar--lille" id="bruttoBar" hidden><div class="bar-fill"></div></div>
+        <div id="bruttoIndhold"></div>
+        <p><button type="button" class="knap knap--sekundaer" id="bruttoForrige" title="Henter sidste sæsons holdkampe hos badmintonplayer.dk — det tager nogle minutter første gang">Tag sidste sæsons spillere med</button></p>
+        <section class="panel" id="bruttoAfbud"></section>
+        <p class="forbehold">Bruttogruppen bygges af dem, der har spillet holdkamp for klubben, og dem, holdlederne selv har lagt i en trup. "Ledig" betyder, at spilleren ikke står på en opstilling gemt her og ikke har afbud i runden — hold, der sættes direkte på badmintonplayer.dk, kan siden ikke se. Point hentes fra badmintonplayer.dk for de viste spillere.</p>
+    </div>
 
     <!-- Kalender: alle klubbens holdkampe — hvem spiller hvornår -->
     <div id="kalender" hidden>
@@ -334,12 +368,11 @@
                 <div class="kort-hoved">
                     <div>
                         <div class="titel"><h2>Til badmintonplayer.dk</h2><button type="button" class="hjaelp-knap" aria-expanded="false" aria-controls="hj-del" aria-label="Hjælp til afskriften">?</button></div>
-                        <p class="panel-sub" id="hj-del" hidden>Opstillingen skal tastes på holdsedlen senest 15 minutter før kampstart (§ 14). "Del med holdet" er en besked til spillere og forældre uden point. "Kopiér link til holdledere" er til klubbens andre holdledere: det kræver login. Forældre og spillere får i stedet linket nedenfor.</p>
+                        <p class="panel-sub" id="hj-del" hidden>Opstillingen skal tastes på holdsedlen senest 15 minutter før kampstart (§ 14). "Del med holdet" er en besked til spillere og forældre uden point.</p>
                     </div>
                     <div class="eksport">
                         <button type="button" class="knap knap--sekundaer" id="delHold" title="En besked til spillere og forældre: tid, sted, hvem der er med og opstillingen — uden point">Del med holdet</button>
                         <button type="button" class="knap knap--sekundaer" id="kopierTekst">Kopiér tekst</button>
-                        <button type="button" class="knap knap--sekundaer" id="kopierLink" title="Åbner opstillingsbyggeren med denne opstilling — kun for klubbens holdledere, der er logget ind">Kopiér link til holdledere</button>
                         <button type="button" class="knap knap--sekundaer" id="kalenderKnap" title="Holdets kommende kampe som en fil til telefonens eller computerens kalender">Kalenderfil</button>
                         <button type="button" class="knap knap--sekundaer" id="udskriv">Udskriv</button>
                     </div>
@@ -439,7 +472,25 @@
     </div>
 </dialog>
 
+<dialog id="afbudDialog" class="dialog" aria-labelledby="afbudTitel">
+    <h2 id="afbudTitel"></h2>
+    <p>Spilleren kan ikke spille i perioden. Afbuddet gælder på alle klubbens hold og ses af klubbens holdledere.</p>
+    <ul class="afbudliste" id="afbudListe" hidden></ul>
+    <form id="afbudForm">
+        <div class="afbud-felter">
+            <div class="felt"><label for="afbudFra">Fra og med</label><input type="date" id="afbudFra" required></div>
+            <div class="felt"><label for="afbudTil">Til og med</label><input type="date" id="afbudTil" required></div>
+        </div>
+        <div class="felt"><label for="afbudNote">Note (valgfri — skriv ikke noget om helbred)</label><input type="text" id="afbudNote" maxlength="200" placeholder="fx stævne eller ferie" autocomplete="off"></div>
+        <p class="tilfoej-note fejl" id="afbudFejl" role="status"></p>
+        <div class="dialog-knapper">
+            <button type="submit" class="knap">Gem afbud</button>
+            <button type="button" class="knap knap--sekundaer" id="afbudLuk">Luk</button>
+        </div>
+    </form>
+</dialog>
+
 <script src="opstilling-regler.js?v=11"></script>
-<script src="app.js?v=20"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>

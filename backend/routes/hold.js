@@ -162,6 +162,8 @@ function raekkeUd(r) {
     };
 }
 
+const afbudUd = (r) => ({ id: r.id, spiller: r.spiller_id, navn: r.navn, fra: dagTekst(r.fra_dag), til: dagTekst(r.til_dag), note: r.note || '', af: r.oprettet_af || '' });
+
 async function klubbensHoldledere() {
     const r = await query('SELECT username, page_permissions FROM club_admins ORDER BY username');
     return r.filter((x) => H.erHoldleder(x.page_permissions)).map((x) => x.username);
@@ -198,7 +200,67 @@ router.get('/opstillinger', holdleder, async (req, res, next) => {
                 faa(r.hold_noegle).kalender = { kode: r.kode, udloeber: tid(r.udloeber) };
             }
         }
-        res.json({ bpKlub: k, hold, brugere: await klubbensHoldledere(), mig: brugernavn(req) });
+        const brugere = await klubbensHoldledere();
+        // Kontaktoplysninger på klubbens holdledere — og sæsonens afbud
+        const kontakter = {};
+        for (const r of await query('SELECT brugernavn, navn, telefon, mail FROM hold_kontakter')) {
+            if (brugere.includes(r.brugernavn)) kontakter[r.brugernavn] = { navn: r.navn, telefon: r.telefon, mail: r.mail };
+        }
+        const afbud = k ? (await query('SELECT * FROM hold_afbud WHERE saeson = ? AND bp_klub = ? ORDER BY fra_dag, navn', [saeson, k.id])).map(afbudUd) : [];
+        res.json({ bpKlub: k, hold, brugere, kontakter, afbud, mig: brugernavn(req) });
+    } catch (e) { next(e); }
+});
+
+// PUT /api/hold/kontakt — navn, telefon og mail på en af klubbens holdledere.
+//   { brugernavn?, navn, telefon, mail } — uden brugernavn: én selv. Holdlederne må rette hinandens.
+router.put('/kontakt', holdleder, async (req, res, next) => {
+    try {
+        const hvem = typeof req.body.brugernavn === 'string' && req.body.brugernavn ? req.body.brugernavn : brugernavn(req);
+        if (!(await klubbensHoldledere()).includes(hvem)) return res.status(400).json({ error: 'Brugeren er ikke holdleder i klubben' });
+        const t = H.tolkKontakt(req.body);
+        if (t.error) return res.status(400).json({ error: t.error });
+        const { navn, telefon, mail } = t.value;
+        if (!navn && !telefon && !mail) await query('DELETE FROM hold_kontakter WHERE brugernavn = ?', [hvem]);
+        else {
+            await query(
+                `INSERT INTO hold_kontakter (brugernavn, navn, telefon, mail, aendret_af) VALUES (?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE navn = VALUES(navn), telefon = VALUES(telefon), mail = VALUES(mail), aendret_af = VALUES(aendret_af)`,
+                [hvem, navn, telefon, mail, brugernavn(req)]
+            );
+        }
+        res.json({ success: true, brugernavn: hvem, kontakt: t.value });
+    } catch (e) { next(e); }
+});
+
+// POST /api/hold/afbud — en spiller kan ikke spille i en periode. { saeson, spiller, navn, fra, til, note }
+router.post('/afbud', holdleder, async (req, res, next) => {
+    try {
+        const saeson = String((req.body && req.body.saeson) || '');
+        if (!/^20\d{2}$/.test(saeson)) return res.status(400).json({ error: 'Sæsonen mangler' });
+        const t = H.tolkAfbud(req.body);
+        if (t.error) return res.status(400).json({ error: t.error });
+        const k = await medKlub(req, res);
+        if (!k) return;
+        const a = t.value;
+        const antal = await queryOne('SELECT COUNT(*) AS n FROM hold_afbud WHERE saeson = ? AND bp_klub = ?', [saeson, k.id]);
+        if (antal.n >= 2000) return res.status(409).json({ error: 'Der er for mange afbud i sæsonen — slet nogle af de gamle' });
+        const r = await query(
+            'INSERT INTO hold_afbud (saeson, bp_klub, spiller_id, navn, fra_dag, til_dag, note, oprettet_af) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [saeson, k.id, a.spiller, a.navn, a.fra, a.til, a.note, brugernavn(req)]
+        );
+        res.json({ success: true, afbud: afbudUd(await queryOne('SELECT * FROM hold_afbud WHERE id = ?', [r.insertId])) });
+    } catch (e) { next(e); }
+});
+
+// DELETE /api/hold/afbud — fjern et afbud. { id }
+router.delete('/afbud', holdleder, async (req, res, next) => {
+    try {
+        const id = Number(req.body && req.body.id);
+        if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Afbuddet mangler' });
+        const k = await medKlub(req, res);
+        if (!k) return;
+        await query('DELETE FROM hold_afbud WHERE id = ? AND bp_klub = ?', [id, k.id]);
+        res.json({ success: true });
     } catch (e) { next(e); }
 });
 
