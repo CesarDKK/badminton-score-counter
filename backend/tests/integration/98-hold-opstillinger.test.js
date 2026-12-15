@@ -23,7 +23,7 @@ const kampData = (foerste = '101') => ({
 });
 const del = (foerste = 'Anna Test') => ({
     hold: 'U13 Testhold 2', raekke: 'U13 A', dag: 'lørdag',
-    kampe: [{ kl: '10:00', mod: 'Modstander 1', hjemme: true, sted: 'Testhallen' }],
+    kampe: [{ kl: '10:00', mod: 'Modstander 1', hjemme: true, vaert: false, sted: 'Testhallen' }],
     spillere: ['Anna Test', 'Bo Test', 'Carl Test', 'Dan Test'], over: ['Eva Test'],
     linjer: [{ plads: '1. single', navne: foerste }, { plads: '1. double', navne: 'Anna Test / Bo Test' }],
     point: 6400, hemmeligt: 'må ikke med'
@@ -138,7 +138,7 @@ test('linket kræver en opstilling med spillere og viser kun det aftalte', async
     assert.equal(a.status, 200, JSON.stringify(a.body));
     assert.deepEqual(Object.keys(a.body).sort(), ['dag', 'hold', 'kampe', 'linjer', 'opdateret', 'over', 'raekke', 'spillere', 'udloeber']);
     assert.equal(a.body.linjer[0].navne, 'Anna Test');
-    assert.deepEqual(a.body.kampe, [{ kl: '10:00', mod: 'Modstander 1', hjemme: true, sted: 'Testhallen' }]);
+    assert.deepEqual(a.body.kampe, [{ kl: '10:00', mod: 'Modstander 1', hjemme: true, vaert: false, sted: 'Testhallen' }]);
     const tekst = JSON.stringify(a.body);
     assert.ok(!tekst.includes('6400') && !tekst.includes('hemmeligt') && !tekst.includes('"101"'));
 });
