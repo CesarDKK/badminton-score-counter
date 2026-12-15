@@ -280,3 +280,13 @@ spillede kampe vises med opstillingen fra holdsedlen (`seddelLinjer` i `bygKalen
 kampe med den gemte opstilling (`del_data`, som gemmes ved hver gemning). Linket pr. holdkamp
 tilbydes ikke længere; panelet vises kun for en kamp, der allerede har et link, så det kan kopieres
 eller stoppes, og den åbne rute `/api/hold/delt/:kode` virker stadig for dem.
+
+## Browserens "tilbage"
+
+Holdleder-siden er én side, hvor visningerne skiftes ud. For at "tilbage" og "frem" i
+browseren virker, lægger siden et trin i historikken (`navSynk` i `app.js`), når
+**visningen** (holdliste, hold, kalender, bruttogruppe, overblik), **holdet**,
+**holdkampen** eller **fanen** skifter. Krydser, pladser, Auto og filtre retter kun det
+nuværende trin. Flere skift i samme handling samles i ét trin. `navTilbage` (popstate)
+gemmer det, der venter, og genskaber den visning, adressen peger på; fanen står i
+adressen som `f`.

@@ -309,7 +309,7 @@
             vis: q.get('vis'), periode: q.get('periode'), prioritet: q.get('pri'),
             tildelt: q.get('tr'), uden: liste('ud'), soeg: q.get('soeg'),
             kalVis: q.get('kv'), kalHold: q.get('kh'), kalSpiller: q.get('ks'),
-            ba: q.get('ba'), br: q.get('br'), bl: q.get('bl')
+            ba: q.get('ba'), br: q.get('br'), bl: q.get('bl'), fane: q.get('f')
         };
     }
 
@@ -372,9 +372,76 @@
             for (const n of ['klub', 'navn', 'hold', 'kamp']) if (q.has(n)) kort.set(n, q.get(n));
             adresse = kort.toString();
         }
-        history.replaceState(null, '', adresse ? `?${adresse}` : location.pathname);
+        navDel = {
+            vis: bruttoAktiv ? 'brutto' : (kalenderAktiv ? 'kalender' : (overblikAktiv ? 'overblik' : '')),
+            hold: hold ? hold.noegle : '', kamp: hold ? el.kamp.value : ''
+        };
+        navBasis = adresse;
+        navSynk();
         if (hold && beroert) gemHold(ny);
     }
+
+    // ── Browserens historik ─────────────────────────────────────────────────
+    // Et nyt trin, når visningen, holdet, holdkampen eller fanen skifter — så "tilbage" i
+    // browseren fører til det, man sidst arbejdede på. Krydser, pladser og filtre retter kun
+    // det nuværende trin.
+    let navDel = null;          // { vis, hold, kamp } ved sidste skrivUrl
+    let navBasis = '';          // adressen uden fane
+    let navNoegle = null;       // det trin, historikken står på
+    let navPop = false;         // et trin genskabes: ret adressen, læg ikke et nyt trin til
+    let navSkubbet = false;     // der er lagt et trin til i denne omgang — flere skift samles i det
+
+    function navSynk() {
+        if (!navDel) return;
+        const q = new URLSearchParams(navBasis);
+        if (navDel.hold) q.set('f', fane);
+        const noegle = [navDel.vis, navDel.hold, navDel.kamp, navDel.hold ? fane : ''].join('|');
+        const adresse = q.toString();
+        const url = adresse ? `?${adresse}` : location.pathname;
+        if (navNoegle !== null && noegle !== navNoegle && !navPop && !navSkubbet) {
+            history.pushState(null, '', url);
+            navSkubbet = true;
+            Promise.resolve().then(() => { navSkubbet = false; });
+        } else history.replaceState(null, '', url);
+        navNoegle = noegle;
+    }
+
+    const FANER = ['trup', 'hold', 'del', 'saeson'];
+
+    /** "Tilbage" eller "frem" i browseren: vis det, adressen nu peger på. */
+    async function navTilbage() {
+        const u = laesUrl();
+        if (!data || !klub || (u.klubId && String(u.klubId) !== String(klub.id))) return location.reload();
+        navPop = true;
+        try {
+            await gemStraks();      // det, der ventede på at blive gemt i den visning, vi forlader
+            const lukHold = () => { hold = null; ops = null; trup = []; aktivKamp = ''; konflikt = null; clearTimeout(pointTimer); };
+            if (u.vis === 'brutto' && egen() && !el.bruttoKnap.disabled) { lukHold(); visBrutto(u); }
+            else if (u.vis === 'kalender' && !el.kalKnap.disabled) { lukHold(); visKalender(u); }
+            else if (u.vis === 'overblik' && !el.overblikKnap.disabled) {
+                lukHold();
+                if ([...el.periode.options].some((o) => o.value === u.periode)) el.periode.value = u.periode;
+                if (u.prioritet === 'staerkest' || u.prioritet === 'ligelig') el.prioritet.value = u.prioritet;
+                visOverblik(u);
+            } else if (u.hold && data.hold.some((h) => h.noegle === u.hold && holdRaekke(h).understoettet)) {
+                const kamp = u.kamp || '';
+                if (hold && hold.noegle === u.hold) {
+                    if (kamp !== el.kamp.value && [...el.kamp.options].some((o) => o.value === kamp)) {
+                        el.kamp.value = kamp;
+                        el.kamp.dispatchEvent(new Event('change'));
+                    }
+                } else {
+                    bruttoAktiv = false; bruttoGen++; kalenderAktiv = false; overblikAktiv = false; overblikGen++;
+                    vis(el.brutto, false); vis(el.kalender, false); vis(el.overblik, false);
+                    fraUrl = u;
+                    vaelgHold(u.hold);
+                }
+                if (hold && FANER.includes(u.fane)) gaaTil(u.fane);
+            } else { lukHold(); visHoldliste(); }
+            skrivUrl();             // adressen følger det, der faktisk vises
+        } finally { navPop = false; }
+    }
+    window.addEventListener('popstate', navTilbage);
 
     /** Gemmer holdets stand på enheden — og opstillingen til den valgte kamp, så overblikket kan bruge den. */
     function gemHold(q) {
@@ -1258,6 +1325,10 @@
         }));
         vis(el.holdValg, true);
 
+        const udefra = !!fraUrl, foerPop = navPop;
+        const fraFane = fraUrl && fraUrl.fane;
+        if (udefra) navPop = true;
+        try {
         if (fraUrl && fraUrl.vis === 'brutto' && egen() && !el.bruttoKnap.disabled) {
             const f = fraUrl;
             fraUrl = null;
@@ -1272,8 +1343,11 @@
             const f = fraUrl;
             fraUrl = null;
             visOverblik(f);
-        } else if (fraUrl && fraUrl.hold && data.hold.some((h) => h.noegle === fraUrl.hold && holdRaekke(h).understoettet)) vaelgHold(fraUrl.hold);
-        else fraUrl = null;
+        } else if (fraUrl && fraUrl.hold && data.hold.some((h) => h.noegle === fraUrl.hold && holdRaekke(h).understoettet)) {
+            vaelgHold(fraUrl.hold);
+            if (hold && FANER.includes(fraFane)) gaaTil(fraFane);
+        } else fraUrl = null;
+        } finally { navPop = foerPop; }
     }
 
     // ── Hold ────────────────────────────────────────────────────────────────
@@ -1686,6 +1760,7 @@
             $('f-' + b.dataset.fane).hidden = !valgt;
         }
         if (rul) rulTil($('trinbar'));
+        if (navDel && hold && navDel.hold === hold.noegle) navSynk();
     }
 
     // ── Ændring af truppen: spørg, om opstillingen skal opdateres ──────────
