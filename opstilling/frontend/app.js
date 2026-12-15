@@ -68,6 +68,7 @@
     let indsatHtml = '';               // HTML fra udklipsholderen — her står spillernes links
     let overblikAktiv = false;
     let kalenderAktiv = false;
+    let antalValgt = false;     // har holdlederen selv valgt, hvor mange der skal spille?
     let overblikGen = 0;
     let overblikData = [];      // det viste overblik — bruges til CSV
     let beroert = false;        // holdlederen har ændret noget — først da gemmes holdet i browseren
@@ -834,7 +835,7 @@
             fraGemt = !(u && u.kamp);
             u = { ...g, kamp: (u && u.kamp) || g.kamp };
         }
-        beroert = false;
+        beroert = false; antalValgt = false;
         clearTimeout(gemTimer); gemTimer = null; gemFejl = ''; konflikt = null; tvingKamp = false;
         sidsteQ = gemt && gemt.q ? gemt.q : '';
         vis(el.lederValg, false);
@@ -1310,8 +1311,10 @@
         const valg = [];
         for (let n = Math.min(2, maks); n <= maks; n++) valg.push(n);
         el.antal.innerHTML = valg.map((n) => `<option value="${n}">${n}${n < grund ? ' (afbud)' : ''}</option>`).join('') || '<option value="">–</option>';
-        const oensket = foer >= 2 && foer <= maks ? foer : Math.min(grund, maks);
+        // Alle, der er krydset af, er med — indtil holdlederen selv vælger et andet antal
+        const oensket = antalValgt && foer >= 2 && foer <= maks ? foer : maks;
         if (valg.includes(oensket)) el.antal.value = String(oensket);
+        el.antal.title = kan > maks ? `${kan} er krydset af, men holdtypen har højst ${maks} spillere i en holdkamp. Auto vælger blandt dem.` : '';
         el.autoKnap.disabled = kan < 2;
     }
 
@@ -2530,7 +2533,7 @@
         el.glem.textContent = 'Glemt på denne enhed';
         vis(el.husket, false);
     });
-    el.antal.addEventListener('change', () => { forslag = []; tegnForslag(); });
+    el.antal.addEventListener('change', () => { antalValgt = true; forslag = []; tegnForslag(); });
     el.autoKnap.addEventListener('click', koerAuto);
     el.rydKnap.addEventListener('click', () => { ops = R.tomOpstilling(format); tegnAlt(); });
     el.kandidatKnap.addEventListener('click', findKandidater);
