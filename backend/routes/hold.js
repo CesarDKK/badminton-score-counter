@@ -156,9 +156,8 @@ const brugernavn = (req) => String((req.user && req.user.username) || 'admin').s
 
 function raekkeUd(r) {
     return {
-        data: laesJson(r.data), status: r.status === 'sat' ? 'sat' : 'kladde', version: r.version,
-        aendretAf: r.aendret_af || null, aendret: tid(r.aendret),
-        satAf: r.sat_af || null, satTid: tid(r.sat_tid), kampDag: dagTekst(r.kamp_dag),
+        data: laesJson(r.data), version: r.version,
+        aendretAf: r.aendret_af || null, aendret: tid(r.aendret), kampDag: dagTekst(r.kamp_dag),
         delt: r.del_kode && r.del_udloeber && new Date(r.del_udloeber) > new Date() ? { kode: r.del_kode, udloeber: tid(r.del_udloeber) } : null
     };
 }
@@ -201,7 +200,8 @@ router.get('/opstillinger', holdleder, async (req, res, next) => {
 });
 
 // PUT /api/hold/opstillinger — gem holdets stand (kampNr '') eller opstillingen til en holdkamp.
-//   { saeson, hold, kampNr, data, version, status?, kampDag?, del?, tving? }
+//   { saeson, hold, kampNr, data, version, kampDag?, del?, tving? }
+// del er det, forældrene ser på holdkampens link (uden point) — fornyes ved hver gemning.
 // version er den, klienten sidst så (0 = ny). Har en anden gemt imens: 409 med
 // den gemte række, medmindre tving er sat.
 router.put('/opstillinger', holdleder, async (req, res, next) => {
@@ -211,14 +211,10 @@ router.put('/opstillinger', holdleder, async (req, res, next) => {
         const { saeson, hold, kampNr } = n.value;
         const d = kampNr ? H.tolkKamp(req.body.data) : H.tolkStand(req.body.data);
         if (d.error) return res.status(400).json({ error: d.error });
-        const status = kampNr && req.body.status === 'sat' ? 'sat' : 'kladde';
         const kampDag = kampNr ? H.tolkDag(req.body.kampDag) : null;
-        let del = null;
-        if (status === 'sat') {
-            const t = H.tolkDel(req.body.del);
-            if (t.error) return res.status(400).json({ error: t.error });
-            del = JSON.stringify(t.value);
-        }
+        // En tom opstilling har intet at vise forældrene
+        const t = kampNr && req.body.del ? H.tolkDel(req.body.del) : null;
+        const del = t && t.value ? JSON.stringify(t.value) : null;
         const k = await medKlub(req, res);
         if (!k) return;
         const af = brugernavn(req);
@@ -231,9 +227,9 @@ router.put('/opstillinger', holdleder, async (req, res, next) => {
         if (!nu) {
             try {
                 await query(
-                    `INSERT INTO hold_opstillinger (saeson, bp_klub, hold_noegle, kamp_nr, data, status, version, kamp_dag, aendret_af, aendret, sat_af, sat_tid, del_data)
-                     VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, NOW(), ?, ${status === 'sat' ? 'NOW()' : 'NULL'}, ?)`,
-                    [...noegle, json, status, kampDag, af, status === 'sat' ? af : null, del]
+                    `INSERT INTO hold_opstillinger (saeson, bp_klub, hold_noegle, kamp_nr, data, version, kamp_dag, aendret_af, aendret, del_data)
+                     VALUES (?, ?, ?, ?, ?, 1, ?, ?, NOW(), ?)`,
+                    [...noegle, json, kampDag, af, del]
                 );
             } catch (e) {
                 if (e.code !== 'ER_DUP_ENTRY') throw e;
@@ -242,12 +238,10 @@ router.put('/opstillinger', holdleder, async (req, res, next) => {
             }
         } else {
             if (nu.version !== set && req.body.tving !== true) return konflikt();
-            // Markeres som sat: forældrenes udgave fornyes. Ellers bliver den stående.
-            const sat = status === 'sat' ? ', sat_af = ?, sat_tid = NOW(), del_data = ?' : '';
             const r = await query(
-                `UPDATE hold_opstillinger SET data = ?, status = ?, version = version + 1, kamp_dag = COALESCE(?, kamp_dag), aendret_af = ?, aendret = NOW()${sat}
+                `UPDATE hold_opstillinger SET data = ?, version = version + 1, kamp_dag = COALESCE(?, kamp_dag), aendret_af = ?, aendret = NOW(), del_data = ?
                   WHERE id = ? AND version = ?`,
-                [json, status, kampDag, af, ...(status === 'sat' ? [af, del] : []), nu.id, nu.version]
+                [json, kampDag, af, del, nu.id, nu.version]
             );
             if (!r.affectedRows) { nu = await queryOne(FIND, noegle); return konflikt(); }
         }
@@ -274,7 +268,7 @@ router.delete('/opstillinger', holdleder, async (req, res, next) => {
 });
 
 // POST /api/hold/opstillinger/del — lav (eller find) linket til forældrene for en holdkamp.
-// Kræver, at opstillingen er markeret som sat: det er den udgave, linket viser.
+// Linket viser altid opstillingen, som den sidst blev gemt.
 router.post('/opstillinger/del', holdleder, async (req, res, next) => {
     try {
         const n = H.tolkNoegle(req.body);
@@ -283,7 +277,7 @@ router.post('/opstillinger/del', holdleder, async (req, res, next) => {
         if (!k) return;
         const noegle = [n.value.saeson, k.id, n.value.hold, n.value.kampNr];
         let nu = await queryOne(FIND, noegle);
-        if (!nu || !nu.del_data) return res.status(409).json({ error: 'Markér opstillingen som sat, før den deles' });
+        if (!nu || !nu.del_data) return res.status(409).json({ error: 'Sæt spillere på holdet, før det deles' });
         if (!nu.kamp_dag) return res.status(409).json({ error: 'Kampens dato mangler — gem opstillingen igen' });
         const udloeber = H.delUdloeber(dagTekst(nu.kamp_dag));
         if (new Date(udloeber.replace(' ', 'T') + 'Z') < new Date()) return res.status(409).json({ error: `Kampen er spillet for mere end ${H.DEL_DAGE} dage siden og kan ikke deles` });
@@ -324,8 +318,8 @@ router.put('/holdledere', holdleder, async (req, res, next) => {
 });
 
 // GET /api/hold/delt/:kode — ÅBEN: holdkampens opstilling til forældre og spillere.
-// Kun den udgave, holdlederen har markeret som sat: tid, sted, hvem der er med, og
-// hvem der spiller hvad. Ingen point, ingen spillernumre, intet andet hold.
+// Opstillingen, som den sidst blev gemt: tid, sted, hvem der er med, og hvem der
+// spiller hvad. Ingen point, ingen spillernumre, intet andet hold.
 // Koden kan ikke gættes (32 tilfældige bytes) og dør 7 dage efter kampen.
 const deltLimiter = rateLimit({
     windowMs: 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false,
@@ -338,10 +332,10 @@ router.get('/delt/:kode', deltLimiter, async (req, res, next) => {
         res.set('X-Robots-Tag', 'noindex, nofollow');
         const findesIkke = () => res.status(404).json({ error: 'Linket virker ikke længere' });
         if (!H.erKode(req.params.kode)) return findesIkke();
-        const r = await queryOne('SELECT del_data, sat_tid, del_udloeber FROM hold_opstillinger WHERE del_kode = ? AND del_udloeber >= NOW()', [req.params.kode]);
+        const r = await queryOne('SELECT del_data, aendret, del_udloeber FROM hold_opstillinger WHERE del_kode = ? AND del_udloeber >= NOW()', [req.params.kode]);
         const del = r && r.del_data ? laesJson(r.del_data) : null;
         if (!del) return findesIkke();
-        res.json({ ...del, opdateret: tid(r.sat_tid), udloeber: tid(r.del_udloeber) });
+        res.json({ ...del, opdateret: tid(r.aendret), udloeber: tid(r.del_udloeber) });
     } catch (e) { next(e); }
 });
 

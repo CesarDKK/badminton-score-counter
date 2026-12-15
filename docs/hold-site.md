@@ -14,7 +14,7 @@ hænger sammen med klubbens admin.
 | Trin | Indhold | Status |
 |---|---|---|
 | 1 | Siden ind i klubbens admin, rettigheden "Holdleder", klubben vælges under Indstillinger | bygget |
-| 2 | Opstillinger gemt i klubbens database, kladde/sat, holdledere pr. hold, link til forældre pr. holdkamp | bygget |
+| 2 | Opstillinger gemt i klubbens database, holdledere pr. hold, link til forældre pr. holdkamp | bygget |
 | 3 | Kalender: hvem spiller hvornår, links til badmintonplayer.dk, åben for forældre | ikke begyndt |
 | 4 | Bruttogruppe, holdledernes kontaktoplysninger, afbud pr. dag | ikke begyndt |
 
@@ -84,12 +84,12 @@ anden klub (fx en modstander), huskes den kun i browseren som før.
 - **Alle holdledere må rette alle hold.** `version` tæller op ved hver gemning.
   Sender en klient en gammel version, får den 409 med den gemte udgave, og
   siden spørger: "Indlæs deres" eller "Behold mine og gem".
-- **Kladde / sat.** "Markér som sat" siger til de andre, at opstillingen er
-  endelig. Ændres den bagefter, er den en kladde igen.
+- **Ingen kladde/sat.** En opstilling er bare gemt. Et trin med "Markér som
+  sat" blev bygget og fjernet igen, fordi det var for omstændeligt.
 - **Adressen** peger kun på hold og kamp, så en genindlæsning viser det gemte.
   En adresse med en opstilling i (overblikkets "Åbn og ret") går stadig forud.
 - **Holdlisten** viser holdledere pr. hold og, hvis næste spilledag har en gemt
-  opstilling, om den er en kladde eller sat. Hold uden gemt opstilling får
+  opstilling, hvem der sidst ændrede den. Hold uden gemt opstilling får
   ingen markering — ikke alle hold sættes i systemet.
 - **Overblikket og sæsonplanen** bruger de gemte opstillinger frem for Auto.
 - Gemning sker 0,9 sekund efter sidste ændring, og straks når der skiftes kamp
@@ -101,11 +101,12 @@ anden klub (fx en modstander), huskes den kun i browseren som før.
 (`GET /api/hold/delt/:kode`). Samme model som adgangslinkene til tablets og TV:
 koden er adgangen, og linket kan kun det ene.
 
-- Viser den udgave, der **sidst blev markeret som sat** (`del_data`): holdet,
+- Viser opstillingen, **som den sidst blev gemt** (`del_data`): holdet,
   dagens kampe med tid og sted, hvem der er med, hvem der sidder over, og hvem
-  der spiller hvad. Ingen point, ingen spillernumre. En kladde ses ikke.
-- Ét link pr. holdkamp. Det er det samme link, der fornyes, når opstillingen
-  sættes igen.
+  der spiller hvad. Ingen point, ingen spillernumre. Er holdet tomt, viser
+  linket ingenting.
+- Ét link pr. holdkamp. Det er det samme link, der følger med, når opstillingen
+  ændres.
 - Koden er 32 tilfældige bytes. Linket virker til og med 7 dage efter
   kampdagen (`del_udloeber`), og "Stop deling" dræber det straks.
 - Den natlige oprydning (`scheduler.js`, kl. 03.15) fjerner udløbne koder og

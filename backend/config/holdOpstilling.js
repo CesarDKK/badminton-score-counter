@@ -7,7 +7,6 @@
 
 const crypto = require('crypto');
 
-const STATUS = ['kladde', 'sat'];
 // Linket til forældrene virker til og med 7 dage efter kampdagen
 const DEL_DAGE = 7;
 // Gemte opstillinger slettes, når kampen er over et år gammel
@@ -136,6 +135,6 @@ async function rydHold(query) {
 }
 
 module.exports = {
-    STATUS, DEL_DAGE, GEM_DAGE,
+    DEL_DAGE, GEM_DAGE,
     tolkNoegle, tolkOps, tolkStand, tolkKamp, tolkDel, tolkDag, delUdloeber, nyKode, erKode, erHoldleder, rydHold
 };

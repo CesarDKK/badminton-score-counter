@@ -6,9 +6,9 @@
 -- en sæson. Alle klubbens holdledere må rette alle hold; version tæller op ved
 -- hver gemning, så to, der retter samtidig, ikke overskriver hinanden uset.
 --
--- status: 'kladde' eller 'sat'. del_data er den udgave, der sidst blev markeret
--- som sat — det, forældrene ser på holdkampens link (del_kode). Linket udløber
--- 7 dage efter kampen (del_udloeber) og ryddes af den natlige oprydning.
+-- del_data er det, forældrene ser på holdkampens link (del_kode): opstillingen,
+-- som den sidst blev gemt, uden point. Linket udløber 7 dage efter kampen
+-- (del_udloeber) og ryddes af den natlige oprydning.
 --
 -- hold_holdledere: hvem der har hvilket hold (brugernavne fra club_admins).
 --
@@ -21,13 +21,10 @@ CREATE TABLE IF NOT EXISTS hold_opstillinger (
     hold_noegle VARCHAR(190) NOT NULL,
     kamp_nr VARCHAR(20) NOT NULL DEFAULT '',
     data MEDIUMTEXT NOT NULL,
-    status VARCHAR(10) NOT NULL DEFAULT 'kladde',
     version INT NOT NULL DEFAULT 1,
     kamp_dag DATE DEFAULT NULL,
     aendret_af VARCHAR(100) NOT NULL DEFAULT '',
     aendret TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    sat_af VARCHAR(100) DEFAULT NULL,
-    sat_tid TIMESTAMP NULL DEFAULT NULL,
     del_data TEXT DEFAULT NULL,
     del_kode VARCHAR(64) DEFAULT NULL,
     del_udloeber DATETIME DEFAULT NULL,

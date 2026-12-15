@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="fundament.css?v=3">
     <!-- Grundstilen er statistik-sitets (nav, hero, paneler, tabeller) — kopieres ind af Dockerfile.frontend -->
     <link rel="stylesheet" href="grundstil.css?v=14">
-    <link rel="stylesheet" href="styles.css?v=16">
+    <link rel="stylesheet" href="styles.css?v=17">
 </head>
 <body>
 
@@ -181,11 +181,9 @@
             <button type="button" class="holdstatus" id="holdstatus" title="Gå til opstillingen"></button>
         </div>
 
-        <!-- Gemt i klubben: hvem ændrede sidst, kladde eller sat -->
+        <!-- Gemt i klubben: hvem ændrede sidst -->
         <div class="gemlinje" id="gemlinje" hidden>
-            <span class="gem-status" id="gemStatus" role="status" aria-live="polite"></span>
             <span class="gem-tekst" id="gemTekst" role="status" aria-live="polite"></span>
-            <button type="button" class="knap knap--lille" id="satKnap" hidden title="Sig til de andre holdledere, at opstillingen er endelig. Det er også den udgave, forældrenes link viser.">Markér som sat</button>
         </div>
         <div class="konflikt" id="konflikt" role="alert" hidden></div>
 
@@ -314,7 +312,7 @@
                 <div class="kort-hoved">
                     <div>
                         <div class="titel"><h2>Link til spillere og forældre</h2><button type="button" class="hjaelp-knap" aria-expanded="false" aria-controls="hj-link" aria-label="Hjælp til linket">?</button></div>
-                        <p class="panel-sub" id="hj-link" hidden>Linket åbner en side uden login, der kun viser denne holdkamp: tid, sted, hvem der er med, og hvem der spiller hvad. Ingen point og intet om andre hold. Siden viser den udgave, der sidst er markeret som sat, så en kladde kan ikke ses af forældrene. Linket holder op med at virke 7 dage efter kampen, og du kan stoppe det før.</p>
+                        <p class="panel-sub" id="hj-link" hidden>Linket åbner en side uden login, der kun viser denne holdkamp: tid, sted, hvem der er med, og hvem der spiller hvad. Ingen point og intet om andre hold. Siden viser altid opstillingen, som den står her, også når du ændrer den. Linket holder op med at virke 7 dage efter kampen, og du kan stoppe det før.</p>
                     </div>
                 </div>
                 <div id="delBoks"></div>
@@ -394,6 +392,6 @@
 </dialog>
 
 <script src="opstilling-regler.js?v=11"></script>
-<script src="app.js?v=15"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>

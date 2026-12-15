@@ -54,7 +54,7 @@
         }
         dele.push(panel('Opstilling', linjer));
 
-        const fod = ['Opstillingen er sat af holdlederen og kan blive ændret — siden viser altid den seneste.'];
+        const fod = ['Opstillingen kan blive ændret af holdlederen — siden viser altid den seneste.'];
         if (d.opdateret) fod.push(`Sidst opdateret ${naar(d.opdateret, true)}.`);
         if (d.udloeber) fod.push(`Linket virker til og med ${naar(d.udloeber)}.`);
         dele.push(el('p', 'kamp-fod', fod.join(' ')));

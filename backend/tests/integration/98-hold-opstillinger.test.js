@@ -1,10 +1,10 @@
 /**
- * Holdleder, trin 2: gemte opstillinger, "sat", link til forældre og holdledere
+ * Holdleder, trin 2: gemte opstillinger, link til forældre og holdledere
  * pr. hold (routes/hold.js, migration 064, docs/hold-site.md).
  *  - alt undtagen forældrenes link kræver login og rettigheden 'holdleder'
  *  - alle klubbens holdledere ser og retter de samme rækker
  *  - to, der retter samtidig, får 409 i stedet for at overskrive hinanden
- *  - linket viser kun den udgave, der er markeret som sat — uden point og numre
+ *  - linket viser den senest gemte opstilling — uden point og numre
  *  - linket dør, når delingen stoppes, og 7 dage efter kampen
  *  - en anden klub ser intet af det, heller ikke med koden
  */
@@ -78,17 +78,15 @@ test('ugyldige data afvises', async () => {
     assert.equal((await gem({ kampNr: '', data: {}, version: 0 }, leder1)).status, 400);
     assert.equal((await gem({ hold: '', kampNr: '5001', data: kampData(), version: 0 }, leder1)).status, 400);
     assert.equal((await kald('/api/hold/opstillinger?saeson=x', { host: K.host, token: leder1 })).status, 400);
-    // sat uden noget at vise forældrene
-    assert.equal((await gem({ kampNr: '5001', data: kampData(), version: 0, status: 'sat' }, leder1)).status, 400);
 });
 
-test('holdets stand og en kladde gemmes og ses af den anden holdleder', async () => {
+test('holdets stand og en opstilling gemmes og ses af den anden holdleder', async () => {
     const s = await gem({ kampNr: '', data: { q: 'hold=x&fra=105' }, version: 0 }, leder1);
     assert.equal(s.status, 200, JSON.stringify(s.body));
     assert.equal(s.body.version, 1);
     const k = await gem({ kampNr: '5001', data: kampData(), version: 0, kampDag: iMorgen() }, leder1);
     assert.equal(k.status, 200, JSON.stringify(k.body));
-    assert.equal(k.body.status, 'kladde');
+    assert.equal(k.body.status, undefined);     // ingen kladde/sat
     assert.equal(k.body.aendretAf, 'leder1');
     assert.equal(k.body.kampDag, iMorgen());
 
@@ -121,12 +119,12 @@ test('samtidige ændringer: den, der kommer sidst, får 409 og den gemte udgave'
     assert.equal((await hent(leder2)).body.hold[HOLD].kampe['5001'].data.ops.singler[0], '103');
 });
 
-test('en kladde kan ikke deles; sat giver et link, der kun viser det aftalte', async () => {
+test('linket kræver en opstilling med spillere og viser kun det aftalte', async () => {
+    // gemt uden noget at vise forældrene
     assert.equal((await delLink('POST', leder1)).status, 409);
-    const s = await gem({ kampNr: '5001', data: kampData(), version: 3, status: 'sat', kampDag: iMorgen(), del: del() }, leder1);
+    const s = await gem({ kampNr: '5001', data: kampData(), version: 3, kampDag: iMorgen(), del: del() }, leder1);
     assert.equal(s.status, 200, JSON.stringify(s.body));
-    assert.equal(s.body.status, 'sat');
-    assert.equal(s.body.satAf, 'leder1');
+    assert.equal(s.body.satAf, undefined);
 
     const d = await delLink('POST', leder1);
     assert.equal(d.status, 200, JSON.stringify(d.body));
@@ -145,17 +143,17 @@ test('en kladde kan ikke deles; sat giver et link, der kun viser det aftalte', a
     assert.ok(!tekst.includes('6400') && !tekst.includes('hemmeligt') && !tekst.includes('"101"'));
 });
 
-test('linket viser den udgave, der sidst blev sat — ikke en kladde', async () => {
+test('linket følger opstillingen: hver gemning ses med det samme', async () => {
     const kode = (await hent(leder1)).body.hold[HOLD].kampe['5001'].delt.kode;
-    // rettes bagefter: tilbage til kladde, forældrene ser stadig den satte
-    const k = await gem({ kampNr: '5001', data: kampData('102'), version: 4 }, leder2);
+    const k = await gem({ kampNr: '5001', data: kampData('102'), version: 4, del: del('Bo Test') }, leder2);
     assert.equal(k.status, 200, JSON.stringify(k.body));
-    assert.equal(k.body.status, 'kladde');
-    assert.equal((await aaben(kode)).body.linjer[0].navne, 'Anna Test');
-    // sat igen: samme link, ny udgave
-    const s = await gem({ kampNr: '5001', data: kampData('102'), version: 5, status: 'sat', del: del('Bo Test') }, leder2);
-    assert.equal(s.status, 200, JSON.stringify(s.body));
-    assert.equal(s.body.delt.kode, kode);
+    assert.equal(k.body.delt.kode, kode);
+    assert.equal((await aaben(kode)).body.linjer[0].navne, 'Bo Test');
+    // tømmes holdet, er der intet at vise
+    const t = await gem({ kampNr: '5001', data: kampData('102'), version: 5 }, leder2);
+    assert.equal(t.status, 200, JSON.stringify(t.body));
+    assert.equal((await aaben(kode)).status, 404);
+    assert.equal((await gem({ kampNr: '5001', data: kampData('102'), version: 6, del: del('Bo Test') }, leder2)).status, 200);
     assert.equal((await aaben(kode)).body.linjer[0].navne, 'Bo Test');
 });
 
@@ -188,7 +186,7 @@ test('linket dør 7 dage efter kampen og når delingen stoppes', async () => {
 });
 
 test('en kamp, der er spillet for længe siden, kan ikke deles', async () => {
-    const s = await gem({ kampNr: '4000', data: kampData(), version: 0, status: 'sat', kampDag: '2024-09-07', del: del() }, leder1);
+    const s = await gem({ kampNr: '4000', data: kampData(), version: 0, kampDag: '2024-09-07', del: del() }, leder1);
     assert.equal(s.status, 200, JSON.stringify(s.body));
     assert.equal((await delLink('POST', leder1, '4000')).status, 409);
 });
