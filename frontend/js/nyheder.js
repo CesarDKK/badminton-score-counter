@@ -8,7 +8,10 @@
  * - "Kræver handling" altid øverst på siden, når en skærm kører en version, der er
  *   ældre end en udgivelse fra for over en uge siden (GET /api/screens/foraeldede).
  *
- * "Set" huskes i localStorage — pr. klub, fordi hver klub har sin egen adresse.
+ * "Set" huskes på brugeren i klubbens database (GET/PUT /api/club-admin/nyheder-set),
+ * så en nyhed kun fremhæves én gang — også i en ny browser. Browseren husker en kopi
+ * (localStorage, pr. klub), så prikken ikke skal vente på serveren. Super-admin på
+ * besøg og en lokal installation har ingen bruger i klubben: der er kopien det eneste.
  */
 (function () {
     'use strict';
@@ -30,8 +33,25 @@
         } catch { return new Set(); }
     }
 
-    function markerSet() {
-        try { localStorage.setItem(SET_NOEGLE, JSON.stringify(nyheder.map(n => n.id))); } catch { /* privat vindue */ }
+    function gemSet(ids) {
+        try { localStorage.setItem(SET_NOEGLE, JSON.stringify([...ids])); } catch { /* privat vindue */ }
+    }
+
+    // Det, brugeren har set i andre browsere. null: serveren gemmer ikke for denne
+    // bruger (super-admin, lokal installation) eller kunne ikke nås.
+    async function hentSetServer() {
+        if (!api || !api.token) return null;
+        try {
+            const svar = await api.request('/club-admin/nyheder-set', { timeout: 10000 }, 1);
+            return svar && svar.gemmes && Array.isArray(svar.ids) ? new Set(svar.ids) : null;
+        } catch {
+            return null;
+        }
+    }
+
+    function gemSetServer(ids) {
+        if (!api || !api.token) return;
+        api.request('/club-admin/nyheder-set', { method: 'PUT', body: JSON.stringify({ ids }), timeout: 10000 }, 1).catch(() => { /* prøves igen næste gang */ });
     }
 
     // 'ÅÅÅÅ-MM-DD' (som lokal dato, ikke UTC) eller et tidspunkt i ms → "10. dec. 2026"
@@ -180,8 +200,19 @@
 
     async function start() {
         const set = setIds();
-        const ulaeste = nyheder.filter(n => !set.has(n.id)).length;
         const liste = document.getElementById('nyhederListe');
+        const mangler = () => nyheder.filter(n => !set.has(n.id));
+        // Spørg kun serveren, når det kan ændre noget: der er usete her — eller vi står
+        // på Indstillinger, hvor det sete skal gemmes på brugeren
+        let paaServer = null;
+        if (liste || mangler().length) {
+            paaServer = await hentSetServer();
+            if (paaServer) {
+                paaServer.forEach(id => set.add(id));
+                gemSet(set);
+            }
+        }
+        const ulaeste = mangler().length;
 
         if (liste) {
             // Indstillinger: kortet står nederst. Er der noget nyt, flyttes det op
@@ -190,7 +221,9 @@
             const kolonner = document.querySelector('.settings-grid');
             if (ulaeste && kort && kolonner) kolonner.before(kort);
             tegnListe(liste, document.getElementById('nyhederAlle'), set);
-            markerSet();
+            const alle = nyheder.map(n => n.id);
+            gemSet(new Set([...set, ...alle]));
+            if (paaServer && alle.some(id => !paaServer.has(id))) gemSetServer(alle);
             saetPrik(0, 0);
         } else {
             saetPrik(ulaeste, 0);

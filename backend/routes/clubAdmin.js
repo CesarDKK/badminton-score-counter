@@ -8,6 +8,7 @@ const { forkertLogin } = require('../middleware/rateLimiter');
 const masterDb = require('../config/masterDatabase');
 const { lignerMail } = require('../config/adminMail');
 const superAdgang = require('../config/superAdgang');
+const { authMiddleware } = require('../middleware/auth');
 
 // Hvornår klubben og admin'en sidst loggede ind — vises på super-admin-siden.
 // Klubbens seneste login står i master-databasen, så klublisten ikke skal åbne
@@ -85,6 +86,53 @@ router.post('/super-adgang', (req, res) => {
         });
     }
     res.json({ success: true, token: superAdgang.lavToken(e) });
+});
+
+// ── Hvilke nyheder brugeren har set (Indstillinger → Nyheder) ──
+// Gemmes på brugeren, så en nyhed kun fremhæves én gang — også i en ny browser.
+// Super-admin på besøg i klubben og en lokal installation har ingen bruger i
+// klubben: de får gemmes: false, og browseren husker det selv.
+const NYHED_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const egenBruger = (u) => (u && u.role === 'club_admin' && !u.superAdgang && Number.isInteger(u.id) ? u.id : null);
+
+function tolkNyhederSet(tekst) {
+    try {
+        const l = JSON.parse(tekst || '[]');
+        return Array.isArray(l) ? l.filter((x) => typeof x === 'string' && NYHED_ID.test(x)) : [];
+    } catch {
+        return [];
+    }
+}
+
+// GET /api/club-admin/nyheder-set
+router.get('/nyheder-set', authMiddleware, async (req, res, next) => {
+    try {
+        const id = egenBruger(req.user);
+        if (!id) return res.json({ gemmes: false, ids: [] });
+        const r = await queryOne('SELECT nyheder_set FROM club_admins WHERE id = ?', [id]);
+        res.json({ gemmes: true, ids: tolkNyhederSet(r && r.nyheder_set) });
+    } catch (error) {
+        next(error);
+    }
+});
+
+// PUT /api/club-admin/nyheder-set — { ids: [...] } lægges til dem, der er set
+router.put('/nyheder-set', authMiddleware, async (req, res, next) => {
+    try {
+        const ids = req.body && req.body.ids;
+        if (!Array.isArray(ids) || ids.length > 500 || ids.some((x) => typeof x !== 'string' || x.length > 80 || !NYHED_ID.test(x))) {
+            return res.status(400).json({ error: 'Ugyldig liste af nyheder' });
+        }
+        const id = egenBruger(req.user);
+        if (!id) return res.json({ gemmes: false, ids: [] });
+        const r = await queryOne('SELECT nyheder_set FROM club_admins WHERE id = ?', [id]);
+        // De nyeste 500 er rigeligt: ældre nyheder vises alligevel ikke som nye
+        const alle = [...new Set([...tolkNyhederSet(r && r.nyheder_set), ...ids])].slice(-500);
+        await query('UPDATE club_admins SET nyheder_set = ? WHERE id = ?', [JSON.stringify(alle), id]);
+        res.json({ gemmes: true, ids: alle });
+    } catch (error) {
+        next(error);
+    }
 });
 
 // PUT /api/club-admin/password — skift adgangskode
