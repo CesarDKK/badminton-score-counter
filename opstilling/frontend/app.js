@@ -1723,7 +1723,12 @@
     function saetOm() {
         if (!aendring) return;
         aendring.besvaret = true;
-        const res = R.auto(kontekst(), { tilraadighed: trup.filter((s) => s.kan).map((s) => s.id), antal: Number(el.antal.value) });
+        const holdVed = hold, kampVed = aktivKamp, a = aendring;
+        gaaTil('hold');
+        autoMedLinje().then((res) => {
+        if (hold !== holdVed || aktivKamp !== kampVed || aendring !== a) return;
+        el.autoNote.textContent = '';
+        el.autoKnap.disabled = false;
         if (!res.forslag.length) {
             aendring.grund = res.grund || 'Auto kunne ikke finde en lovlig opstilling med dem, der er i truppen.';
             tegnAendring();
@@ -1734,8 +1739,8 @@
             aendring.grund = null;
             tegnAlt();
         }
-        gaaTil('hold');
         el.afbud.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
     }
 
     function beholdOps() {
@@ -1761,22 +1766,57 @@
         el.autoKnap.disabled = kan < 2;
     }
 
-    function koerAuto() {
+    // Auto regner i baggrunden (auto-worker.js), så siden ikke fryser. Højst 10 sekunder.
+    const AUTO_MAX_MS = 10000;
+    let autoWorker = null, autoNr = 0;
+    function regnAuto(ctx, valg, fremdrift) {
+        return new Promise((ok, fejl) => {
+            if (autoWorker) autoWorker.terminate();
+            const id = ++autoNr;
+            const w = autoWorker = new Worker('auto-worker.js?v=1');
+            const slut = () => { w.terminate(); if (autoWorker === w) autoWorker = null; };
+            w.onmessage = (e) => {
+                if (e.data.id !== id) return;
+                if (e.data.res) { slut(); ok(e.data.res); } else fremdrift(e.data.fremdrift);
+            };
+            w.onerror = (e) => { e.preventDefault(); slut(); fejl(new Error('worker')); };
+            w.postMessage({ id, ctx, valg: { ...valg, fristMs: AUTO_MAX_MS } });
+        });
+    }
+
+    /** Regner Auto for det valgte hold og viser "Regner …" med en linje imens. → Promise<res> */
+    function autoMedLinje() {
         el.autoNote.textContent = 'Regner …';
-        el.forslag.innerHTML = '';
+        el.autoNote.classList.remove('fejl');
         el.autoKnap.disabled = true;
-        // Lad "Regner …" nå at blive tegnet, før den tunge del går i gang
-        setTimeout(() => {
-            const res = R.auto(kontekst(), { tilraadighed: trup.filter((s) => s.kan).map((s) => s.id), antal: Number(el.antal.value) });
+        const ctx = kontekst();
+        const valg = { tilraadighed: trup.filter((s) => s.kan).map((s) => s.id), antal: Number(el.antal.value) };
+        const start = Date.now();
+        const vis1 = (del) => {
+            // Linjen kommer først frem, når det tager mere end et øjeblik
+            if (Date.now() - start < 400) return;
+            el.autoNote.innerHTML = `Regner mulighederne igennem … <progress class="auto-bar" max="100" value="${Math.round(del * 100)}"></progress>`;
+        };
+        return regnAuto(ctx, valg, vis1)
+            // Uden baggrundstråd (meget gamle browsere): regn i selve siden med den korte frist
+            .catch(() => new Promise((ok) => setTimeout(() => ok(R.auto(ctx, valg)), 30)));
+    }
+
+    function koerAuto() {
+        el.forslag.innerHTML = '';
+        const holdVed = hold, kampVed = aktivKamp;
+        autoMedLinje().then((res) => {
+            // Har holdlederen skiftet hold eller kamp imens, gælder svaret ikke længere
+            if (hold !== holdVed || aktivKamp !== kampVed) { el.autoNote.textContent = ''; return; }
             forslag = res.forslag;
             el.autoKnap.disabled = false;
             const mangler = trup.filter((s) => s.kan && talFelter().some((f) => tal(s, f) == null)).length;
             el.autoNote.textContent = res.grund
                 || (mangler ? `${mangler} ${mangler === 1 ? 'spiller mangler' : 'spillere mangler'} point og er regnet som 0 — tast tallene i truppen for et sikkert resultat.` : '')
-                || (res.afbrudt ? 'Der er rigtig mange muligheder — forslagene er de bedste af dem, der blev regnet igennem.' : '');
+                || (res.afbrudt ? 'Der er rigtig mange muligheder — Auto stoppede efter 10 sekunder, og forslagene er de bedste af dem, der blev regnet igennem. Kryds dem af, der ikke skal med, for et sikkert svar.' : '');
             el.autoNote.classList.toggle('fejl', !!res.grund);
             if (forslag.length) brug(0); else tegnForslag();
-        }, 30);
+            });
     }
 
     function linjer(o, medReserve) {

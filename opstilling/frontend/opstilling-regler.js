@@ -891,12 +891,18 @@
 
         const LOFT = 4000000;
         // Store trupper har mange mulige hold: efter fristen bruges det, der er fundet
-        const frist = Date.now() + (valg.fristMs || 4000);
+        const fristMs = valg.fristMs || 4000;
+        const frist = Date.now() + fristMs;
         let afbrudt = false;
         const kandidater = [];   // pr. lovligt hold: bedste på styrke og bedste på jævn fordeling
         let foersteAfvisning = null;
 
-        for (const T of kombinationer(alle, k)) {
+        const holdene = kombinationer(alle, k);
+        let nr = 0;
+        for (const T of holdene) {
+            // Fremdrift: andelen af mulige hold eller af tiden, hvad der nu er længst fremme
+            if (valg.fremdrift) valg.fremdrift(Math.min(1, Math.max(nr / holdene.length, 1 - (frist - Date.now()) / fristMs)));
+            nr++;
             if (laaste.length && laaste.some((s) => !T.includes(s))) continue;
             const hold = tjekHold(T.map((s) => String(s.id)), ctx);
             const fejl = hold.fund.filter((f) => f.niveau === 'fejl');

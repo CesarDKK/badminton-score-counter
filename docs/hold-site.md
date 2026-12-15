@@ -249,3 +249,11 @@ trykker "Indlæs de nye" — opstillingen bevares.
 - **"Skal spille":** flueben under "Ret" på en spiller. Auto tager altid spilleren med til den valgte
   kamp. Gemmes ikke og nulstilles ved kampskift.
 - **Sæsonplanen** bruger "Flest i kamp" og regner sine egne dage med videre.
+
+## Auto i baggrunden
+
+Auto-knappen og "Opdatér med Auto" regner i en Web Worker (`auto-worker.js`), så siden ikke fryser.
+Efter 0,4 sekund vises en fremdriftslinje. Beregningen stopper efter højst 10 sekunder
+(`AUTO_MAX_MS`, `valg.fristMs`); så er forslagene de bedste af dem, der blev regnet igennem, og det
+står under knappen. Uden Worker regnes der i selve siden med fristen på 4 sekunder. Klubbens
+overblik og sæsonplanen regner stadig i siden.

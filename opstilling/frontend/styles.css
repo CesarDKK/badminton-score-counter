@@ -628,3 +628,6 @@ body:has(.opdatering:not([hidden])) footer { padding-bottom: 120px; }
 .pladser select:disabled, .tabel--trup input:disabled { opacity: 0.85; cursor: default; }
 .skal-valg { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .forslag-grund { margin-top: 4px; }
+
+/* Auto regner i baggrunden */
+.auto-bar { width: 160px; max-width: 40vw; height: 8px; vertical-align: middle; margin-left: 8px; accent-color: var(--primary-light); }
