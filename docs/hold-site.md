@@ -116,6 +116,15 @@ koden er adgangen, og linket kan kun det ene.
 
 Tabellerne indeholder børns navne og er ikke med i klubbens backup.
 
+### Afkrydsning pr. holdkamp
+"Hvem kan spille?" gælder den valgte holdkamp, ikke hele holdet. Kampens række i
+`hold_opstillinger` har `data.fra` (spillernumre, der ikke kan), og den gemmes også,
+når der endnu ikke står nogen på holdet. En kamp uden noget gemt starter med alle
+krydset på — eller med samme afkrydsning som en anden holdkamp samme dag. Rækker
+gemt før dette har ingen `fra` og bruger holdets gamle afkrydsning (`fra` i standen),
+som ellers kun gælder "Ingen bestemt kamp". Linjen over truppen viser, hvilken kamp
+afkrydsningen hører til, med knapper til forrige og næste kamp.
+
 ## Kalender (trin 3)
 
 Knappen "Kalender" på holdlisten (`?vis=kalender`) viser alle klubbens

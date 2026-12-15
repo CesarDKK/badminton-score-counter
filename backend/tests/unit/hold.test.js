@@ -42,6 +42,12 @@ test('tolkNoegle: sæson, hold og kampnummer', () => {
     assert.ok(H.tolkNoegle({ saeson: '2026', hold: 'x', kampNr: "1' OR 1=1" }).error);
 });
 
+test('tolkKamp: afkrydsningen pr. holdkamp gemmes som spillernumre uden gengangere', () => {
+    const r = H.tolkKamp({ fmt: '4spillere', ops: { pladser: [] }, fra: ['12', 12, 'x<y', '34'] });
+    assert.deepEqual(r.value.fra, ['12', '34']);
+    assert.deepEqual(H.tolkKamp({ fmt: '4spillere', ops: { pladser: [] } }).value.fra, []);
+});
+
 test('tolkKamp: kun spillernumre slipper igennem', () => {
     const r = H.tolkKamp({
         fmt: '4spillere8', ops: { singler: ['1', 'x', null, 7], doubler: [['1', '2'], ['<b>', '3']] },
@@ -49,7 +55,7 @@ test('tolkKamp: kun spillernumre slipper igennem', () => {
     });
     assert.deepEqual(r.value, {
         fmt: '4spillere8', ops: { singler: ['1', null, null, null], doubler: [['1', '2'], [null, '3']] },
-        navne: { 1: 'Anna' }, koen: { 1: 'K' }, reserver: { 1: 'ja', 2: '3' }
+        navne: { 1: 'Anna' }, koen: { 1: 'K' }, reserver: { 1: 'ja', 2: '3' }, fra: []
     });
     assert.deepEqual(H.tolkKamp({ fmt: '4plus3', ops: { pladser: [['1', '2'], ['3']] } }).value.ops, { pladser: [['1', '2'], ['3']] });
     assert.ok(H.tolkKamp({ fmt: '4plus3', ops: { pladser: [['1', '2', '3']] } }).error);

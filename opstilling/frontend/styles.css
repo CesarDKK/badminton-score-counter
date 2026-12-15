@@ -580,3 +580,9 @@ body:has(.opdatering:not([hidden])) footer { padding-bottom: 120px; }
     #kalender .holdvalg, #kalender .tilbage, .kal-links { display: none !important; }
     .kal-kamp { border-color: #999; background: none; }
 }
+
+/* Hvilken holdkamp gælder afkrydsningen */
+.kamplinje { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; padding: 10px 14px; margin: 0 0 12px; border: 1px solid var(--border-soft); border-left: 3px solid var(--primary-light); border-radius: 8px; background: var(--bg-raise); line-height: 1.45; }
+.kamplinje-tekst { flex: 1 1 280px; }
+.kamplinje-knapper { display: flex; gap: 8px; flex-wrap: wrap; }
+@media print { .kamplinje-knapper { display: none; } }

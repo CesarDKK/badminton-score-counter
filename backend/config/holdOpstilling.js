@@ -71,7 +71,9 @@ function tolkKamp(data) {
             fmt, ops,
             navne: tolkKort(data.navne, (v) => tekst(v, 120)),
             koen: tolkKort(data.koen, (v) => (v === 'K' || v === 'M' ? v : '')),
-            reserver: tolkKort(data.reserver, (v) => (v === 'ja' || erId(v) ? v : ''))
+            reserver: tolkKort(data.reserver, (v) => (v === 'ja' || erId(v) ? v : '')),
+            // Hvem kan ikke spille netop denne holdkamp (afkrydsningen gælder pr. kamp)
+            fra: Array.isArray(data.fra) ? [...new Set(data.fra.map(String).filter(erId))].slice(0, 80) : []
         }
     };
 }
