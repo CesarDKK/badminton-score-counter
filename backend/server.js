@@ -150,6 +150,8 @@ app.use('/api/backup', require('./routes/backup'));
 // badmintonplanner.dk: eksternt API (API-nøgle) + admin-opsætning (fanen Badmintonplanner)
 app.use('/api/integrations', require('./routes/plannerIntegration'));
 app.use('/api/planner', require('./routes/plannerAdmin'));
+// hold.badmintonapp.dk: klubbens holdledere (nginx sender /k/<klub>/api/hold/ hertil)
+app.use('/api/hold', require('./routes/hold'));
 
 app.use(notFoundHandler);
 app.use(errorHandler);

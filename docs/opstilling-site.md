@@ -1,9 +1,12 @@
-# opstilling.badmintonapp.dk — hjælp til holdopstilling
+# hold.badmintonapp.dk — hjælp til holdopstilling
+
+> Siden hed `opstilling.badmintonapp.dk` indtil december 2026. Den gamle adresse
+> sender videre. Login for klubbens holdledere står i [hold-site.md](hold-site.md).
 
 Status: **alle ungdomsformater er bygget** (december 2026) — 4 spillere / 4 piger
 (6 og 8 kampe), U9 3 spillere, 2+2, 4+2 (U17/U19 og U11) og 4+3, med point,
 regeltjek og Auto. Sæsonfordeling pr. hold og klubbens overblik er også bygget. Ikke sat i drift endnu: DNS for
-`opstilling.badmintonapp.dk` mangler, og sitet er kun afprøvet lokalt med
+`hold.badmintonapp.dk` mangler, og sitet er kun afprøvet lokalt med
 testdata (ét rigtigt profilopslag er kontrolleret mod parseren).
 
 Selvstændigt site, hvor en holdleder kan sætte et lovligt hold til en holdkamp:
@@ -113,7 +116,7 @@ den kamp igen. Hæves dataversionen (`DATA_VERSION`), hentes alt forfra én gang
 ## Opbygning
 
 ```
-opstilling.badmintonapp.dk
+hold.badmintonapp.dk
    │  nginx (badminton-frontend)      /usr/share/nginx/opstilling
    └─ /api/*  →  stats-backend:3002   stats/backend (nye ruter under /api/opstilling)
 ```
@@ -124,7 +127,7 @@ opstilling.badmintonapp.dk
 - Regelmodulet `holdkamp-formater.js` deles, så reglerne kun står ét sted.
 - **Ingen database og ingen login.** En opstilling gemmes i linket
   (spiller-id'er og pladser), ikke på serveren.
-- DNS: `opstilling.badmintonapp.dk` oprettes i Cloudflare som de andre.
+- DNS: `hold.badmintonapp.dk` oprettes i Cloudflare som de andre.
 
 ## Rækkefølge
 
@@ -307,7 +310,7 @@ over sin klassifikation) ikke.
   `badmintonplayer.js`), så profilopslag og statistikkens indsamling ikke kan
   sendes oven i hinanden.
 
-Lokal afprøvning: `http://opstilling.localhost` i den lokale Docker-installation.
+Lokal afprøvning: `http://hold.localhost` i den lokale Docker-installation.
 
 ## Udvidelser efter første udgave
 

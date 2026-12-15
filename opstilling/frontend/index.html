@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="fundament.css?v=3">
     <!-- Grundstilen er statistik-sitets (nav, hero, paneler, tabeller) — kopieres ind af Dockerfile.frontend -->
     <link rel="stylesheet" href="grundstil.css?v=13">
-    <link rel="stylesheet" href="styles.css?v=11">
+    <link rel="stylesheet" href="styles.css?v=12">
 </head>
 <body>
 
@@ -22,7 +22,7 @@
         <span>BadmintonApp</span>
         <a href="https://badmintonapp.dk">Forside</a>
         <a href="https://statistik.badmintonapp.dk">Klubstatistik</a>
-        <a href="https://opstilling.badmintonapp.dk" aria-current="page">Holdopstilling</a>
+        <a href="https://hold.badmintonapp.dk" aria-current="page">Holdopstilling</a>
         <a href="https://planner.badmintonapp.dk">Tidsplanlægger</a>
         <a href="https://footballapp.dk">FootballApp</a>
     </div>
@@ -43,7 +43,10 @@
         </svg>
         <span class="wordmark">Badminton<span>App</span></span>
     </a>
-    <a class="nav-cta" href="https://badmintonapp.dk">Til forsiden →</a>
+    <div class="konto" id="konto">
+        <span class="konto-navn" id="kontoNavn" hidden></span>
+        <button type="button" class="nav-cta" id="kontoKnap">Log ind</button>
+    </div>
 </nav>
 
 <header class="hero wrap" id="hero">
@@ -93,6 +96,7 @@
             <div>
                 <h2 id="klubNavn"></h2>
                 <p class="klubhoved-sub" id="klubMeta"></p>
+                <p class="klubhoved-sub" id="voresKlub" hidden></p>
             </div>
             <button type="button" class="knap knap--sekundaer" id="overblikKnap">Klubbens overblik</button>
         </div>
@@ -361,6 +365,30 @@
 </footer>
 
 <script src="holdkamp-formater.js?v=1"></script>
+<dialog id="loginDialog" class="dialog" aria-labelledby="loginTitel">
+    <form id="loginForm" autocomplete="on">
+        <h2 id="loginTitel">Log ind som holdleder</h2>
+        <p>Brug samme brugernavn og adgangskode som på klubbens side på BadmintonApp.</p>
+        <div class="felt login-felt" id="loginKlubFelt">
+            <label for="loginKlub">Klubbens adresse</label>
+            <div class="adresse"><input type="text" id="loginKlub" name="klub" placeholder="fx lyngby" spellcheck="false" autocapitalize="none" required><span>.badmintonapp.dk</span></div>
+        </div>
+        <div class="felt login-felt">
+            <label for="loginBruger">Brugernavn eller mail</label>
+            <input type="text" id="loginBruger" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        </div>
+        <div class="felt login-felt">
+            <label for="loginKode">Adgangskode</label>
+            <input type="password" id="loginKode" name="password" autocomplete="current-password" required>
+        </div>
+        <p class="login-fejl" id="loginFejl" role="alert"></p>
+        <div class="dialog-knapper">
+            <button type="submit" class="knap" id="loginSend">Log ind</button>
+            <button type="button" class="knap knap--sekundaer" id="loginLuk">Annullér</button>
+        </div>
+    </form>
+</dialog>
+
 <dialog id="aendringDialog" class="dialog" aria-labelledby="aendringTitel">
     <h2 id="aendringTitel"></h2>
     <p id="aendringTekst"></p>
@@ -371,6 +399,6 @@
 </dialog>
 
 <script src="opstilling-regler.js?v=11"></script>
-<script src="app.js?v=11"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>

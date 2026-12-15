@@ -1,5 +1,5 @@
 /**
- * Regler og auto-forslag til holdopstilling (opstilling.badmintonapp.dk).
+ * Regler og auto-forslag til holdopstilling (hold.badmintonapp.dk).
  *
  * Grundlag: Fælles reglement for ungdomsholdturneringen 2026/27 — § 7 (holdtyper),
  * § 8 (aldersgrupper), § 9 (pointlofter, skema 1), § 15 (styrkeorden) og § 22

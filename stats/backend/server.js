@@ -337,7 +337,7 @@ app.get('/api/export', (req, res) => {
     res.send('﻿' + linjer.join('\n'));
 });
 
-// ── opstilling.badmintonapp.dk ──────────────────────────────────────────────
+// ── hold.badmintonapp.dk ──────────────────────────────────────────────
 // Samme proces som statistikken, så de to sites deler én række af kald mod
 // badmintonplayer.dk (se docs/opstilling-site.md).
 

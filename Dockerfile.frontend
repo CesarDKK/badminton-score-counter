@@ -31,7 +31,7 @@ COPY cogj/ /usr/share/nginx/cogj/
 # Copy statistik.badmintonapp.dk (klubstatistik — backend er stats-backend)
 COPY stats/frontend/ /usr/share/nginx/statistik/
 
-# Copy opstilling.badmintonapp.dk (holdopstilling — backend er stats-backend).
+# Copy hold.badmintonapp.dk (holdopstilling — backend er stats-backend).
 # Reglerne for antal kampe pr. spiller deles med appen (holdkamp-formater.js),
 # og grundstilen er statistik-sitets stylesheet — begge kopieres ind, så de kun
 # findes ét sted i repoet.

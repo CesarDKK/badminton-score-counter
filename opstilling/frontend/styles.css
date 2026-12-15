@@ -1,4 +1,4 @@
-/* opstilling.badmintonapp.dk — det, der er særligt for opstillingssiden.
+/* hold.badmintonapp.dk — det, der er særligt for opstillingssiden.
    Nav, hero, paneler, tabeller og knapper kommer fra grundstil.css
    (statistik-sitets stylesheet) og fundament.css. */
 
@@ -395,6 +395,25 @@ select.reserve { width: auto; max-width: 150px; text-align: left; }
 #forslag .forslag-meta { margin: 8px 0 4px; }
 
 
+/* ── Login for klubbens holdledere ── */
+.konto { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.konto-navn { color: var(--muted); font-size: 0.86em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.konto-navn strong { color: #fff; font-weight: 600; }
+button.nav-cta { font-family: inherit; cursor: pointer; }
+.dialog form > p { margin-bottom: 14px; }
+.login-felt { margin-bottom: 12px; }
+.login-felt input {
+    width: 100%; padding: 10px 12px; border-radius: 10px; font: inherit; font-size: 16px;
+    background: var(--bg-raise); color: #fff; border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.login-felt input:focus { outline: none; border-color: var(--primary-light); }
+.adresse { display: flex; align-items: center; gap: 6px; }
+.adresse span { color: var(--muted); font-size: 0.9em; white-space: nowrap; }
+.dialog p.login-fejl { color: var(--color-danger-text); min-height: 1.3em; margin: 0 0 12px; }
+.dialog p.login-fejl a { color: inherit; }
+#voresKlub .tekstknap { margin-left: 6px; }
+
+
 /* ── Telefon ── */
 @media (max-width: 640px) {
     /* Truppen: kun det vigtigste i rækken; resten ligger under "Ret" */
@@ -407,6 +426,7 @@ select.reserve { width: auto; max-width: 150px; text-align: left; }
     .detalje-felter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .detalje-felter .pointfelt, .detalje-felter .koen, .detalje-felter select.reserve { font-size: 16px; padding: 9px 8px; }
 
+    .konto-navn { display: none; }
     .trinbar { margin-left: -16px; margin-right: -16px; padding: 8px 16px; border-radius: 0; }
     .faner { width: 100%; gap: 2px; }
     .fane { flex: 1 1 auto; min-width: 0; padding: 9px 4px; font-size: 0.84em; }

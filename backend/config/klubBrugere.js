@@ -21,6 +21,8 @@ const SIDER = [
     { key: 'devicetokens', navn: 'Adgangslinks' },
     { key: 'livestream', navn: 'Livestream' },
     { key: 'planner', navn: 'Badmintonplanner' },
+    // Holdleder: login på hold.badmintonapp.dk (routes/hold.js) — ingen side i klubbens admin
+    { key: 'holdleder', navn: 'Holdleder' },
     // Brugere: opret, slet og ret andres adgang. Den, der har den, kan give
     // andre (også nye brugere) adgang til alle sider.
     { key: 'users', navn: 'Brugere' }

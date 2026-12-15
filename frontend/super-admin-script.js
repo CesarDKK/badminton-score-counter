@@ -15,6 +15,8 @@ const PAGE_OPTIONS = [
     { key: 'devicetokens', label: 'Adgangslinks' },
     { key: 'livestream', label: 'Livestream' },
     { key: 'planner',    label: 'Badmintonplanner' },
+    // Login på hold.badmintonapp.dk (holdopstilling for klubbens holdledere)
+    { key: 'holdleder',  label: 'Holdleder' },
     // Klubbens egen brugeradministration: opret/slet brugere og ret deres adgang
     { key: 'users',      label: 'Brugere' }
 ];
