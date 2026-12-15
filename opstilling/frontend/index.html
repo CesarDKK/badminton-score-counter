@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="fundament.css?v=3">
     <!-- Grundstilen er statistik-sitets (nav, hero, paneler, tabeller) — kopieres ind af Dockerfile.frontend -->
     <link rel="stylesheet" href="grundstil.css?v=14">
-    <link rel="stylesheet" href="styles.css?v=17">
+    <link rel="stylesheet" href="styles.css?v=18">
 </head>
 <body>
 
@@ -88,10 +88,48 @@
                 <h2 id="klubNavn"></h2>
                 <p class="klubhoved-sub" id="klubMeta"></p>
                             </div>
-            <button type="button" class="knap knap--sekundaer" id="overblikKnap">Klubbens overblik</button>
+            <div class="eksport">
+                <button type="button" class="knap knap--sekundaer" id="kalKnap" title="Alle klubbens holdkampe: hvem spiller hvornår, med links til badmintonplayer.dk">Kalender</button>
+                <button type="button" class="knap knap--sekundaer" id="overblikKnap">Klubbens overblik</button>
+            </div>
         </div>
         <div id="holdliste"></div>
     </section>
+
+    <!-- Kalender: alle klubbens holdkampe — hvem spiller hvornår -->
+    <div id="kalender" hidden>
+        <div class="klubhoved">
+            <div>
+                <button type="button" class="tilbage" id="kalTilbage">← Alle hold</button>
+                <h2 id="kalNavn">Kalender</h2>
+                <p class="klubhoved-sub" id="kalMeta"></p>
+            </div>
+            <div class="holdvalg">
+                <div class="felt felt--smal">
+                    <label for="kalVis">Vis</label>
+                    <select id="kalVis">
+                        <option value="kommende">Kommende kampe</option>
+                        <option value="alle">Hele sæsonen</option>
+                        <option value="spillede">Spillede kampe</option>
+                    </select>
+                </div>
+                <div class="felt felt--smal">
+                    <label for="kalHold">Hold</label>
+                    <select id="kalHold"><option value="">Alle hold</option></select>
+                </div>
+                <div class="felt felt--smal">
+                    <label for="kalSpiller">Spiller</label>
+                    <input type="search" id="kalSpiller" placeholder="Navn" autocomplete="off">
+                </div>
+                <div class="eksport">
+                    <button type="button" class="knap knap--sekundaer" id="kalFil" title="De viste kommende kampe som en fil til telefonens eller computerens kalender">Kalenderfil</button>
+                    <button type="button" class="knap knap--sekundaer" id="kalUdskriv">Udskriv</button>
+                </div>
+            </div>
+        </div>
+        <div id="kalIndhold"></div>
+        <p class="forbehold">Kommende kampe viser den opstilling, en holdleder har gemt her på siden. Hold, der sættes direkte på badmintonplayer.dk, står uden navne, til kampen er spillet. Tid og sted kan blive ændret — tjek på badmintonplayer.dk.</p>
+    </div>
 
     <!-- Klubbens overblik: alle kommende kampe med forslag til opstilling -->
     <div id="overblik" hidden>
@@ -317,6 +355,15 @@
                 </div>
                 <div id="delBoks"></div>
             </section>
+            <section class="panel" id="kalPanel" hidden>
+                <div class="kort-hoved">
+                    <div>
+                        <div class="titel"><h2>Holdets kalender til forældre</h2><button type="button" class="hjaelp-knap" aria-expanded="false" aria-controls="hj-kal" aria-label="Hjælp til kalenderlinket">?</button></div>
+                        <p class="panel-sub" id="hj-kal" hidden>Ét link for hele sæsonen, der kun viser dette hold: alle holdets kampe med tid og sted, resultater, hvem der spillede, og — for kommende kampe — den opstilling, der er gemt her. Ingen point og ingen andre hold. Linket virker uden login sæsonen ud. "Nyt link" gør det gamle ugyldigt, hvis det er kommet for vidt omkring.</p>
+                    </div>
+                </div>
+                <div id="kalBoks"></div>
+            </section>
             <div class="videre"><button type="button" class="knap knap--sekundaer" data-gaa="hold">← Opstilling</button></div>
         </div>
 
@@ -392,6 +439,6 @@
 </dialog>
 
 <script src="opstilling-regler.js?v=11"></script>
-<script src="app.js?v=16"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>

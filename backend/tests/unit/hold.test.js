@@ -104,3 +104,42 @@ test('erHoldleder: alle sider (NULL) eller holdleder i listen', () => {
     assert.equal(H.erHoldleder('["dashboard"]'), false);
     assert.equal(H.erHoldleder('ikke json'), false);
 });
+
+test('holdets kalenderlink virker sæsonen ud', () => {
+    assert.equal(H.kalenderUdloeber('2026'), '2027-07-31 23:59:59');
+});
+
+test('bygKalender: navne uden numre og point, gemt opstilling kun til kommende kampe', () => {
+    const pulje = { raekke: 'U13 A', gruppe: '123', aargang: '4', region: '1' };
+    const h = {
+        hold: 'Testhold 2', aargang: 'U13', raekker: ['U13 A'], puljer: [pulje],
+        spillere: [{ id: '101', navn: 'Anna Test' }, { id: '102', navn: 'Bo Test' }],
+        kampe: [
+            { nr: '5000', iso: '2026-10-03T10:00', hjemme: 'Testhold 2', ude: 'Mod 1', sted: 'Hal', raekke: 'U13 A', resultat: '6-2', spillet: true, spillere: { 102: ['2.S'], 101: ['1.S'], 999: ['3.S'] } },
+            { nr: '5001', iso: '2027-01-16T00:00', hjemme: 'Mod 2', ude: 'Testhold 2', resultat: '', spillet: false, spillere: {} },
+            { nr: '5002', iso: '2027-01-17T13:30', hjemme: 'Mod 3', ude: 'Testhold 2', resultat: '', spillet: false, spillere: {} },
+            { nr: '5003', iso: '', hjemme: 'Uden dato', ude: 'Testhold 2' }
+        ]
+    };
+    const delte = {
+        5000: { spillere: ['Skal ikke bruges'], linjer: [] },
+        5002: { spillere: ['Anna Test'], over: ['Bo Test'], linjer: [{ plads: '1. single', navne: 'Anna Test' }], point: 6400 }
+    };
+    const ud = H.bygKalender(h, delte, '2026');
+    assert.equal(ud.hold, 'U13 Testhold 2');
+    assert.deepEqual(ud.kampe.map((k) => k.nr), ['5000', '5001', '5002']);
+    // spillet: dem fra holdsedlen, i navneorden — en ukendt spiller udelades
+    assert.deepEqual(ud.kampe[0].spillere, ['Anna Test', 'Bo Test']);
+    assert.equal(ud.kampe[0].resultat, '6-2');
+    assert.deepEqual(ud.kampe.map((k) => k.hjemmebane), [true, false, false]);
+    assert.deepEqual(ud.kampe[0].pulje, { gruppe: '123', aargang: '4', region: '1' });
+    // kommende uden gemt opstilling: ingen navne, og 00:00 er "tid ukendt"
+    assert.equal(ud.kampe[1].spillere, undefined);
+    assert.equal(ud.kampe[1].kl, '');
+    // kommende med gemt opstilling
+    assert.deepEqual(ud.kampe[2].spillere, ['Anna Test']);
+    assert.deepEqual(ud.kampe[2].over, ['Bo Test']);
+    assert.equal(ud.kampe[2].kl, '13:30');
+    const tekst = JSON.stringify(ud);
+    assert.ok(!tekst.includes('6400') && !tekst.includes('"101"') && !tekst.includes('Skal ikke bruges'));
+});

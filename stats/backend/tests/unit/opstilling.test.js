@@ -37,6 +37,13 @@ test('byg: hold med kampe i tidsorden og om de er spillet', () => {
     assert.deepEqual(h.raekker, ['U13 A, 6400 (4 spillere) BD Pulje 1']);
 });
 
+test('byg: puljens numre følger med, når de er hentet', () => {
+    const raw = { ...RAW, hold: [{ aargang: 'U13', navn: 'Testby 2', raekke: 'U13 A', leagueGroupID: '321', ageGroupID: '4', regionID: 'x' }, { aargang: 'U13', navn: 'Testby 3', raekke: 'U13 B' }] };
+    const ud = O.byg(raw);
+    assert.deepEqual(ud.hold.find((x) => x.noegle === 'U13 Testby 2').puljer, [{ raekke: 'U13 A', gruppe: '321', aargang: '4', region: '' }]);
+    assert.deepEqual(ud.hold.find((x) => x.noegle === 'U13 Testby 3').puljer, []);
+});
+
 test('byg: holdkampe pr. spiller tælles én gang pr. holdkamp', () => {
     const h = O.byg(RAW).hold.find((x) => x.noegle === 'U13 Testby 2');
     const anna = h.spillere.find((s) => s.id === '1');

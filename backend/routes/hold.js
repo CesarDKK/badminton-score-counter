@@ -194,6 +194,9 @@ router.get('/opstillinger', holdleder, async (req, res, next) => {
             for (const r of await query('SELECT hold_noegle, brugernavn FROM hold_holdledere WHERE saeson = ? AND bp_klub = ? ORDER BY brugernavn', [saeson, k.id])) {
                 faa(r.hold_noegle).ledere.push(r.brugernavn);
             }
+            for (const r of await query('SELECT hold_noegle, kode, udloeber FROM hold_kalenderlinks WHERE saeson = ? AND bp_klub = ? AND udloeber >= NOW()', [saeson, k.id])) {
+                faa(r.hold_noegle).kalender = { kode: r.kode, udloeber: tid(r.udloeber) };
+            }
         }
         res.json({ bpKlub: k, hold, brugere: await klubbensHoldledere(), mig: brugernavn(req) });
     } catch (e) { next(e); }
@@ -299,6 +302,102 @@ router.delete('/opstillinger/del', holdleder, async (req, res, next) => {
     } catch (e) { next(e); }
 });
 
+// GET /api/hold/delt/:kode — ÅBEN: holdkampens opstilling til forældre og spillere.
+// Opstillingen, som den sidst blev gemt: tid, sted, hvem der er med, og hvem der
+// spiller hvad. Ingen point, ingen spillernumre, intet andet hold.
+// Koden kan ikke gættes (32 tilfældige bytes) og dør 7 dage efter kampen.
+const deltLimiter = rateLimit({
+    windowMs: 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false,
+    keyGenerator: (req) => klientIp(req),
+    message: { error: 'For mange forsøg — prøv igen om lidt' }
+});
+
+// ── Holdets kalender til spillere og forældre (trin 3) ─────────────────────
+const KAL_FIND = 'SELECT * FROM hold_kalenderlinks WHERE saeson = ? AND bp_klub = ? AND hold_noegle = ?';
+
+// POST /api/hold/kalenderlink — lav (eller find) holdets kalenderlink. { saeson, hold, forny? }
+// forny: det gamle link dør, og der laves et nyt.
+router.post('/kalenderlink', holdleder, async (req, res, next) => {
+    try {
+        const n = H.tolkNoegle({ ...req.body, kampNr: '' });
+        if (n.error) return res.status(400).json({ error: n.error });
+        const k = await medKlub(req, res);
+        if (!k) return;
+        const noegle = [n.value.saeson, k.id, n.value.hold];
+        const udloeber = H.kalenderUdloeber(n.value.saeson);
+        if (new Date(udloeber.replace(' ', 'T') + 'Z') < new Date()) return res.status(409).json({ error: 'Sæsonen er slut, så kalenderen kan ikke deles' });
+        if (req.body.forny === true) await query('DELETE FROM hold_kalenderlinks WHERE saeson = ? AND bp_klub = ? AND hold_noegle = ?', noegle);
+        await query(
+            `INSERT INTO hold_kalenderlinks (saeson, bp_klub, bp_navn, hold_noegle, kode, udloeber, oprettet_af)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE udloeber = VALUES(udloeber), bp_navn = VALUES(bp_navn)`,
+            [n.value.saeson, k.id, k.navn, n.value.hold, H.nyKode(), udloeber, brugernavn(req)]
+        );
+        const r = await queryOne(KAL_FIND, noegle);
+        res.json({ success: true, kalender: { kode: r.kode, udloeber: tid(r.udloeber) } });
+    } catch (e) { next(e); }
+});
+
+// DELETE /api/hold/kalenderlink — stop delingen af holdets kalender
+router.delete('/kalenderlink', holdleder, async (req, res, next) => {
+    try {
+        const n = H.tolkNoegle({ ...req.body, kampNr: '' });
+        if (n.error) return res.status(400).json({ error: n.error });
+        const k = await medKlub(req, res);
+        if (!k) return;
+        await query('DELETE FROM hold_kalenderlinks WHERE saeson = ? AND bp_klub = ? AND hold_noegle = ?', [n.value.saeson, k.id, n.value.hold]);
+        res.json({ success: true, kalender: null });
+    } catch (e) { next(e); }
+});
+
+// Klubbens kampe fra stats-backenden — kun det, der allerede er hentet (passiv),
+// så et kalenderlink aldrig kan sætte opslag hos badmintonplayer.dk i gang.
+const klubCache = new Map();   // 'id|saeson' → { tid, hold }
+const KLUB_CACHE_MS = 5 * 60 * 1000;
+async function klubbensHold(id, navn, saeson) {
+    const n = `${id}|${saeson}`;
+    const c = klubCache.get(n);
+    if (c && Date.now() - c.tid < KLUB_CACHE_MS) return c.hold;
+    let hold = null;
+    try {
+        const qs = new URLSearchParams({ clubId: id, clubName: navn || 'klub', season: saeson, passiv: '1' });
+        const svar = await fetch(`${STATS_URL}/api/opstilling/klub?${qs}`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
+        if (svar.status === 200) {
+            const j = await svar.json();
+            if (j && j.data && Array.isArray(j.data.hold)) hold = j.data.hold;
+        } else if (svar.status === 404) hold = [];
+    } catch { /* stats-backenden svarer ikke */ }
+    if (hold) {
+        if (klubCache.size > 50) klubCache.clear();
+        klubCache.set(n, { tid: Date.now(), hold });
+    }
+    return hold;
+}
+
+// GET /api/hold/kalender/:kode — ÅBEN: holdets kampe for den, der har linket.
+router.get('/kalender/:kode', deltLimiter, async (req, res, next) => {
+    try {
+        res.set('Cache-Control', 'no-store');
+        res.set('X-Robots-Tag', 'noindex, nofollow');
+        const findesIkke = () => res.status(404).json({ error: 'Linket virker ikke længere' });
+        if (!H.erKode(req.params.kode)) return findesIkke();
+        const l = await queryOne('SELECT * FROM hold_kalenderlinks WHERE kode = ? AND udloeber >= NOW()', [req.params.kode]);
+        if (!l) return findesIkke();
+        const alle = await klubbensHold(l.bp_klub, l.bp_navn, l.saeson);
+        if (!alle) return res.status(503).json({ error: 'Kampprogrammet kan ikke hentes lige nu' });
+        const h = alle.find((x) => x.noegle === l.hold_noegle) || { hold: l.hold_noegle, aargang: '', raekker: [], puljer: [], kampe: [], spillere: [] };
+        const delte = {};
+        for (const r of await query(
+            "SELECT kamp_nr, del_data FROM hold_opstillinger WHERE saeson = ? AND bp_klub = ? AND hold_noegle = ? AND kamp_nr <> '' AND del_data IS NOT NULL",
+            [l.saeson, l.bp_klub, l.hold_noegle]
+        )) {
+            const d = laesJson(r.del_data);
+            if (d) delte[r.kamp_nr] = d;
+        }
+        res.json({ ...H.bygKalender(h, delte, l.saeson), udloeber: tid(l.udloeber) });
+    } catch (e) { next(e); }
+});
+
 // PUT /api/hold/holdledere — hvem har holdet. { saeson, hold, brugere: [brugernavn] }
 router.put('/holdledere', holdleder, async (req, res, next) => {
     try {
@@ -317,15 +416,7 @@ router.put('/holdledere', holdleder, async (req, res, next) => {
     } catch (e) { next(e); }
 });
 
-// GET /api/hold/delt/:kode — ÅBEN: holdkampens opstilling til forældre og spillere.
-// Opstillingen, som den sidst blev gemt: tid, sted, hvem der er med, og hvem der
-// spiller hvad. Ingen point, ingen spillernumre, intet andet hold.
-// Koden kan ikke gættes (32 tilfældige bytes) og dør 7 dage efter kampen.
-const deltLimiter = rateLimit({
-    windowMs: 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false,
-    keyGenerator: (req) => klientIp(req),
-    message: { error: 'For mange forsøg — prøv igen om lidt' }
-});
+// GET /api/hold/delt/:kode — ÅBEN: én holdkamps opstilling (se kommentaren ved deltLimiter)
 router.get('/delt/:kode', deltLimiter, async (req, res, next) => {
     try {
         res.set('Cache-Control', 'no-store');

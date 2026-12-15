@@ -15,7 +15,7 @@ hænger sammen med klubbens admin.
 |---|---|---|
 | 1 | Siden ind i klubbens admin, rettigheden "Holdleder", klubben vælges under Indstillinger | bygget |
 | 2 | Opstillinger gemt i klubbens database, holdledere pr. hold, link til forældre pr. holdkamp | bygget |
-| 3 | Kalender: hvem spiller hvornår, links til badmintonplayer.dk, åben for forældre | ikke begyndt |
+| 3 | Kalender: hvem spiller hvornår, links til badmintonplayer.dk, holdets kalender til forældre | bygget |
 | 4 | Bruttogruppe, holdledernes kontaktoplysninger, afbud pr. dag | ikke begyndt |
 
 Aftalt med klubben: alle holdledere må rette alle hold (så de kan hjælpe
@@ -116,6 +116,40 @@ koden er adgangen, og linket kan kun det ene.
 
 Tabellerne indeholder børns navne og er ikke med i klubbens backup.
 
+## Kalender (trin 3)
+
+Knappen "Kalender" på holdlisten (`?vis=kalender`) viser alle klubbens
+ungdomsholdkampe pr. uge og dag: tid, hold, modstander, hal, holdleder og
+resultat.
+
+- **Hvem spiller:** en spillet kamp viser holdsedlen; en kommende kamp viser
+  den opstilling, en holdleder har gemt (trin 2). Hold, der sættes direkte på
+  badmintonplayer.dk, står uden navne — det er ikke en fejl.
+- **Én spiller, ét hold pr. spillerunde.** En runde er ugen mandag–søndag.
+  Står samme spiller på to hold i en uge, der ikke er spillet færdig, vises en
+  advarsel øverst i ugen (reserve efter § 17 nævnes). Overblikket bruger samme
+  ugeopdeling.
+- **Links til badmintonplayer.dk:** kampen (`#5,<sæson>,,,,,<kampnr>,,`) og
+  puljens stilling (`#2,<sæson>,<pulje>,<årgang>,<region>,,,,`). Adressen følger
+  sidens egne parametre; puljens numre kommer med fra indsamlingen (`puljer`).
+- **Filtre:** kommende / hele sæsonen / spillede, hold og spillernavn.
+  Kalenderfil med de viste kommende kampe.
+
+### Holdets kalender til forældre
+
+`/hold/kalender.html?k=<kode>` er en åben side for ét hold
+(`GET /api/hold/kalender/:kode`, tabellen `hold_kalenderlinks`, migration 065).
+
+- Ét link pr. hold pr. sæson — ikke hele klubben, så der deles færrest mulige
+  børns navne pr. link.
+- Viser holdets kampe, resultater, hvem der spillede, og den gemte opstilling
+  til kommende kampe. Ingen point, ingen spillernumre, ingen andre hold.
+- Virker til og med 31. juli efter sæsonen. "Nyt link" gør det gamle ugyldigt;
+  "Stop deling" fjerner det. Udløbne links slettes af den natlige oprydning.
+- Kampprogrammet læses fra stats-backenden med `passiv=1`: der svares kun ud
+  fra det, der allerede er hentet, så et kalenderlink aldrig kan sætte opslag
+  hos badmintonplayer.dk i gang. Svaret gemmes 5 minutter i backenden.
+
 ### Hvor friske er data?
 
 Der er ingen fast opdatering. Holdkampe fornyes, når nogen åbner siden, og det
@@ -139,7 +173,9 @@ trykker "Indlæs de nye" — opstillingen bevares.
 | `DELETE /api/hold/opstillinger` | holdleder | fjerner en holdkamps opstilling |
 | `POST` / `DELETE /api/hold/opstillinger/del` | holdleder | laver / stopper linket til forældre |
 | `PUT /api/hold/holdledere` | holdleder | hvem har holdet |
-| `GET /api/hold/delt/:kode` | åben | holdkampens satte opstilling, uden point |
+| `GET /api/hold/delt/:kode` | åben | holdkampens gemte opstilling, uden point |
+| `POST|DELETE /api/hold/kalenderlink` | holdleder | lav, forny (`forny: true`) eller stop holdets kalenderlink |
+| `GET /api/hold/kalender/:kode` | åben | holdets kampe i sæsonen, uden point |
 
 ## Filer
 
@@ -151,7 +187,7 @@ trykker "Indlæs de nye" — opstillingen bevares.
 ## Test
 
 - Unit: `backend/tests/unit/hold.test.js`.
-- Integration: `backend/tests/integration/98-hold-opstillinger.test.js`
+- Integration: `backend/tests/integration/98-hold-opstillinger.test.js`, `99-hold-kalender.test.js`
   (gemning, 409 ved samtidige ændringer, sat, linket og dets udløb, holdledere,
   isolation mellem klubber).
 - Integration: `backend/tests/integration/97-hold.test.js` (401/403 pr.

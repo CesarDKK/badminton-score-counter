@@ -353,9 +353,12 @@ app.get('/api/opstilling/klub', (req, res) => {
         return res.status(400).json({ fejl: 'clubId, clubName og season skal angives.' });
     }
 
+    // passiv=1: svar kun ud fra det, der allerede er hentet — start aldrig en hentning
+    // (bruges af forældrenes kalenderlink, som ikke må kunne sætte opslag i gang)
+    const passiv = req.query.passiv === '1';
     const cached = cache.laes(clubId, season);
     if (cached) {
-        if (!cached.frisk && !findJob(clubId, season) && maaStarte(klientIp(req))) {
+        if (!passiv && !cached.frisk && !findJob(clubId, season) && maaStarte(klientIp(req))) {
             opretJob({ clubId, clubName: cached.data.klub || clubName, season });
         }
         return res.json({
@@ -367,6 +370,7 @@ app.get('/api/opstilling/klub', (req, res) => {
         });
     }
 
+    if (passiv) return res.status(404).json({ fejl: 'Klubbens kampe er ikke hentet endnu.' });
     const igangvaerende = findJob(clubId, season);
     if (igangvaerende) return res.status(202).json({ status: 'i gang', job: igangvaerende });
     if (!maaStarte(klientIp(req))) {

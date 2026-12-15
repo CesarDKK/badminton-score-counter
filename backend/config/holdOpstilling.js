@@ -126,7 +126,56 @@ function erHoldleder(pagePermissions) {
 }
 
 // Natlig oprydning i den aktuelle klubs database (scheduler.js)
+/** Holdets kalenderlink virker sæsonen ud: til og med 31. juli året efter ('2026' → 2027-07-31). */
+function kalenderUdloeber(saeson) {
+    return `${Number(saeson) + 1}-07-31 23:59:59`;
+}
+
+/**
+ * Det, forældrenes kalenderlink viser for ét hold.
+ *   h     — holdet fra stats-backenden (opstilling.byg): { hold, aargang, raekker, puljer, kampe, spillere }
+ *   delte — { kampNr: del_data } for holdets gemte opstillinger
+ * Spillernumre og point kommer ikke med — kun navne.
+ */
+function bygKalender(h, delte, saeson) {
+    const navn = new Map((h.spillere || []).map((s) => [String(s.id), tekst(s.navn, 80)]));
+    const pulje = (raekke) => (h.puljer || []).find((p) => p.raekke === raekke) || (h.puljer || [])[0] || null;
+    const kampe = (h.kampe || []).filter((k) => k && k.iso).map((k) => {
+        const p = pulje(k.raekke);
+        const ud = {
+            nr: /^\d{1,12}$/.test(String(k.nr)) ? String(k.nr) : '',
+            dag: String(k.iso).slice(0, 10),
+            kl: /T(?!00:00)\d{2}:\d{2}/.test(String(k.iso)) ? String(k.iso).slice(11, 16) : '',
+            hjemme: tekst(k.hjemme, 80), ude: tekst(k.ude, 80), sted: tekst(k.sted, 120),
+            hjemmebane: tekst(k.hjemme, 80) === tekst(h.hold, 80),
+            raekke: tekst(k.raekke, 160),
+            resultat: k.spillet ? tekst(k.resultat, 20) : '',
+            spillet: !!k.spillet,
+            pulje: p ? { gruppe: p.gruppe, aargang: p.aargang, region: p.region } : null
+        };
+        if (k.spillet) {
+            ud.spillere = Object.keys(k.spillere || {}).map((id) => navn.get(String(id))).filter(Boolean).sort((a, b) => a.localeCompare(b, 'da'));
+        } else {
+            const d = delte && delte[ud.nr];
+            if (d && Array.isArray(d.spillere) && d.spillere.length) {
+                ud.spillere = d.spillere.map((x) => tekst(x, 80)).filter(Boolean);
+                ud.over = (d.over || []).map((x) => tekst(x, 80)).filter(Boolean);
+                ud.linjer = (d.linjer || []).map((l) => ({ plads: tekst(l.plads, 40), navne: tekst(l.navne, 200) }));
+            }
+        }
+        return ud;
+    });
+    return {
+        hold: tekst(`${h.aargang || ''} ${h.hold || ''}`, 160),
+        raekke: tekst((h.raekker || [])[(h.raekker || []).length - 1], 160),
+        saeson: String(saeson),
+        kampe
+    };
+}
+
 async function rydHold(query) {
+    // Kalenderlinks, hvis sæson er slut
+    await query('DELETE FROM hold_kalenderlinks WHERE udloeber < NOW()');
     // Udløbne links: koden fjernes, så linket er dødt for altid
     await query('UPDATE hold_opstillinger SET del_kode = NULL, del_udloeber = NULL WHERE del_kode IS NOT NULL AND del_udloeber < NOW()');
     // Gamle opstillinger (børns navne) gemmes ikke længere end nødvendigt
@@ -136,5 +185,5 @@ async function rydHold(query) {
 
 module.exports = {
     DEL_DAGE, GEM_DAGE,
-    tolkNoegle, tolkOps, tolkStand, tolkKamp, tolkDel, tolkDag, delUdloeber, nyKode, erKode, erHoldleder, rydHold
+    tolkNoegle, tolkOps, tolkStand, tolkKamp, tolkDel, tolkDag, delUdloeber, kalenderUdloeber, bygKalender, nyKode, erKode, erHoldleder, rydHold
 };

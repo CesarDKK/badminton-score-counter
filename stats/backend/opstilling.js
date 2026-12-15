@@ -38,7 +38,7 @@ function byg(raw) {
     const hold = new Map();
     const hent = (aargang, navn) => {
         const n = holdNoegle(aargang, navn);
-        if (!hold.has(n)) hold.set(n, { noegle: n, hold: navn, aargang, raekker: [], kampe: [], spillere: new Map() });
+        if (!hold.has(n)) hold.set(n, { noegle: n, hold: navn, aargang, raekker: [], puljer: [], kampe: [], spillere: new Map() });
         return hold.get(n);
     };
 
@@ -46,6 +46,14 @@ function byg(raw) {
         const x = hent(h.aargang, h.navn);
         if (h.raekke && !x.raekker.includes(h.raekke)) x.raekker.push(h.raekke);
         if (h.faellesskab) x.faellesskab = true;
+        // Puljens numre — til et link til stillingen på badmintonplayer.dk
+        if (/^\d+$/.test(String(h.leagueGroupID || '')) && !x.puljer.some((p) => p.gruppe === String(h.leagueGroupID))) {
+            x.puljer.push({
+                raekke: h.raekke || '', gruppe: String(h.leagueGroupID),
+                aargang: /^\d+$/.test(String(h.ageGroupID || '')) ? String(h.ageGroupID) : '',
+                region: /^\d+$/.test(String(h.regionID || '')) ? String(h.regionID) : ''
+            });
+        }
     }
 
     // Deltagelser pr. kamp — til "er kampen spillet" og antal discipliner
@@ -125,6 +133,7 @@ function byg(raw) {
             aargang: x.aargang,
             faellesskab: !!x.faellesskab,
             raekker: x.raekker,
+            puljer: x.puljer,
             kampe: x.kampe.sort((a, b) => a.iso.localeCompare(b.iso)),
             spillere: [...x.spillere.values()]
                 .map((s) => ({ id: s.id, navn: s.navn, kampe: s.kampnumre.size, sidst: s.sidst, koen: koen.get(s.id) || null }))

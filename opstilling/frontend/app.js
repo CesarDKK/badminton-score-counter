@@ -25,6 +25,9 @@
         kandidatKnap: $('kandidatKnap'), kandidatNote: $('kandidatNote'), kandidatHylster: $('kandidatHylster'), kandidater: $('kandidater'),
         kandidatFod: $('kandidatFod'), kandidatTilfoej: $('kandidatTilfoej'), kandidatAfvist: $('kandidatAfvist'),
         fordeling: $('fordeling'), fordelingNote: $('fordelingNote'),
+        kalKnap: $('kalKnap'), kalender: $('kalender'), kalTilbage: $('kalTilbage'), kalNavn: $('kalNavn'), kalMeta: $('kalMeta'),
+        kalVis: $('kalVis'), kalHold: $('kalHold'), kalSpiller: $('kalSpiller'), kalFil: $('kalFil'), kalUdskriv: $('kalUdskriv'),
+        kalIndhold: $('kalIndhold'), kalPanel: $('kalPanel'), kalBoks: $('kalBoks'),
         overblikKnap: $('overblikKnap'), overblik: $('overblik'), overblikTilbage: $('overblikTilbage'), overblikNavn: $('overblikNavn'),
         overblikMeta: $('overblikMeta'), periode: $('periode'), prioritet: $('prioritet'), overblikCsv: $('overblikCsv'),
         overblikUdskriv: $('overblikUdskriv'), overblikStatus: $('overblikStatus'), overblikIndhold: $('overblikIndhold'),
@@ -64,6 +67,7 @@
     const kandidatMap = new Map();     // alle fundne og indsatte spillere til det valgte hold
     let indsatHtml = '';               // HTML fra udklipsholderen — her står spillernes links
     let overblikAktiv = false;
+    let kalenderAktiv = false;
     let overblikGen = 0;
     let overblikData = [];      // det viste overblik — bruges til CSV
     let beroert = false;        // holdlederen har ændret noget — først da gemmes holdet i browseren
@@ -254,7 +258,8 @@
             manuel: liste('p').map((x) => x.split(':')), koen: liste('g').map((x) => x.split(':')),
             reserver: liste('r').map((x) => x.split(':')),
             vis: q.get('vis'), periode: q.get('periode'), prioritet: q.get('pri'),
-            tildelt: q.get('tr'), uden: liste('ud'), soeg: q.get('soeg')
+            tildelt: q.get('tr'), uden: liste('ud'), soeg: q.get('soeg'),
+            kalVis: q.get('kv'), kalHold: q.get('kh'), kalSpiller: q.get('ks')
         };
     }
 
@@ -269,7 +274,12 @@
     function skrivUrl() {
         const q = new URLSearchParams();
         if (klub) { q.set('klub', klub.id); q.set('navn', klub.navn); }
-        if (overblikAktiv) {
+        if (kalenderAktiv) {
+            q.set('vis', 'kalender');
+            if (el.kalVis.value !== 'kommende') q.set('kv', el.kalVis.value);
+            if (el.kalHold.value) q.set('kh', el.kalHold.value);
+            if (el.kalSpiller.value.trim()) q.set('ks', el.kalSpiller.value.trim());
+        } else if (overblikAktiv) {
             q.set('vis', 'overblik'); q.set('periode', el.periode.value); q.set('pri', el.prioritet.value);
             const pr = new Map(), uden = [];
             for (const [id, n] of tildelt) { if (!n) uden.push(id); else { if (!pr.has(n)) pr.set(n, []); pr.get(n).push(id); } }
@@ -731,8 +741,9 @@
     const OPDATERES = 'kampene hentes forfra fra badmintonplayer.dk lige nu — se bjælken nederst';
 
     function visHoldliste(svar) {
-        vis(el.holdVisning, false); vis(el.overblik, false);
-        overblikAktiv = false; overblikGen++;
+        vis(el.holdVisning, false); vis(el.overblik, false); vis(el.kalender, false);
+        overblikAktiv = false; overblikGen++; kalenderAktiv = false;
+        el.kalKnap.disabled = !data.hold.some(erUngdom);
         el.overblikKnap.disabled = !data.hold.some((h) => erUngdom(h) && holdRaekke(h).understoettet);
         el.klubNavn.textContent = data.klub;
         const alder = svar && svar.alderTimer != null ? ` · kampdata hentet for ${svar.alderTimer < 1 ? 'under en time' : svar.alderTimer + ' timer'} siden` : '';
@@ -782,7 +793,11 @@
         }));
         vis(el.holdValg, true);
 
-        if (fraUrl && fraUrl.vis === 'overblik' && !el.overblikKnap.disabled) {
+        if (fraUrl && fraUrl.vis === 'kalender' && !el.kalKnap.disabled) {
+            const f = fraUrl;
+            fraUrl = null;
+            visKalender(f);
+        } else if (fraUrl && fraUrl.vis === 'overblik' && !el.overblikKnap.disabled) {
             if ([...el.periode.options].some((o) => o.value === fraUrl.periode)) el.periode.value = fraUrl.periode;
             if (fraUrl.prioritet === 'staerkest' || fraUrl.prioritet === 'ligelig') el.prioritet.value = fraUrl.prioritet;
             const f = fraUrl;
@@ -1844,9 +1859,9 @@
         } else {
             for (const [id, n] of Object.entries((lager.laes().tildelt || {})[klubNoegle()] || {})) tildelt.set(id, n);
         }
-        overblikAktiv = true;
+        overblikAktiv = true; kalenderAktiv = false;
         hold = null; ops = null; trup = []; clearTimeout(pointTimer);
-        vis(el.holdValg, false); vis(el.holdVisning, false); vis(el.overblik, true);
+        vis(el.holdValg, false); vis(el.holdVisning, false); vis(el.kalender, false); vis(el.overblik, true);
         el.overblikNavn.textContent = `${data.klub} — overblik`;
         beregnOverblik();
     }
@@ -2016,6 +2031,197 @@
     function overblikKalender() {
         const poster = overblikData.flatMap((d) => d.hold.flatMap((x) => x.kampe.map((k) => kalenderPost(x.h, k))));
         if (poster.length) hentFil(`holdkampe-${filNavn(klub.navn)}.ics`, R.kalender(poster, `${klub.navn} — holdkampe`), 'text/calendar;charset=utf-8');
+    }
+
+    // ── Kalender: alle klubbens holdkampe — hvem spiller hvornår ────────────
+    const BP_HOLD = 'https://www.badmintonplayer.dk/DBF/HoldTurnering/Stilling/';
+    // Adressen følger sidens egne parametre: side, sæson, pulje, årgang, region, hold, kamp, klub, spiller
+    const kampUrl = (nr) => `${BP_HOLD}#5,${encodeURIComponent(saeson)},,,,,${encodeURIComponent(nr)},,`;
+    const stillingUrl = (h, k) => {
+        const p = (h.puljer || []).find((x) => x.raekke === k.raekke) || (h.puljer || [])[0];
+        return p ? `${BP_HOLD}#2,${encodeURIComponent(saeson)},${p.gruppe},${p.aargang},${p.region},,,,` : '';
+    };
+    const DAGNAVN = ['søndag', 'mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag'];
+    const MAANED = ['januar', 'februar', 'marts', 'april', 'maj', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'december'];
+    const langDag = (iso) => { const d = new Date(`${iso}T12:00:00Z`); return `${DAGNAVN[d.getUTCDay()]} ${d.getUTCDate()}. ${MAANED[d.getUTCMonth()]}`; };
+    const ugeNr = (iso) => {
+        const d = new Date(`${iso}T12:00:00Z`);
+        d.setUTCDate(d.getUTCDate() + 3 - ((d.getUTCDay() + 6) % 7));           // torsdag i ugen
+        const start = new Date(Date.UTC(d.getUTCFullYear(), 0, 4, 12));
+        return 1 + Math.round(((d - start) / 86400000 - 3 + ((start.getUTCDay() + 6) % 7)) / 7);
+    };
+    const klokken = (k) => (/T(?!00:00)\d{2}:\d{2}/.test(k.iso) ? k.iso.slice(11, 16) : '');
+
+    /** Hvem spiller kampen: holdsedlen for en spillet kamp, ellers den opstilling, en holdleder har gemt. */
+    function kalSpillere(h, k) {
+        if (k.spillet) {
+            const navn = new Map(h.spillere.map((s) => [String(s.id), s.navn]));
+            const ids = Object.keys(k.spillere || {}).filter((id) => navn.has(id))
+                .sort((a, b) => navn.get(a).localeCompare(navn.get(b), 'da'));
+            return { ids, navne: ids.map((id) => navn.get(id)), reserver: {}, kilde: ids.length ? 'holdseddel' : '' };
+        }
+        const g = (gemtHold(h.noegle) || { kampe: {} }).kampe[k.nr];
+        if (!g) return { ids: [], navne: [], reserver: {}, kilde: '' };
+        const ids = R.brugte(g.ops);
+        const kendt = (id) => (g.navne || {})[id] || (data.spillere.find((s) => String(s.id) === id) || {}).navn || `Spiller ${id}`;
+        return { ids, navne: ids.map(kendt), reserver: g.reserver || {}, kilde: 'gemt', af: g.af || '' };
+    }
+
+    function kalPoster() {
+        const ud = [];
+        for (const h of data.hold) {
+            if (!erUngdom(h)) continue;
+            for (const k of h.kampe) if (k.iso) ud.push({ h, k, dag: k.iso.slice(0, 10), uge: mandag(k.iso.slice(0, 10)), ...kalSpillere(h, k) });
+        }
+        return ud.sort((a, b) => a.k.iso.localeCompare(b.k.iso) || a.h.noegle.localeCompare(b.h.noegle, 'da', { numeric: true }));
+    }
+
+    /** En spiller må kun spille på ét hold pr. spillerunde (weekend): find dem, der står på flere. */
+    function kalDobbelt(poster) {
+        const pr = new Map();
+        for (const p of poster) for (const id of p.ids) {
+            const n = `${p.uge}|${id}`;
+            if (!pr.has(n)) pr.set(n, []);
+            pr.get(n).push(p);
+        }
+        const ud = new Map();   // uge → [{ navn, tekst, reserve }]
+        for (const [n, liste] of pr) {
+            // Kun runder, der ikke er spillet færdig — det spillede kan ikke laves om
+            if (new Set(liste.map((p) => p.h.noegle)).size < 2 || liste.every((p) => p.k.spillet)) continue;
+            const [uge, id] = n.split('|');
+            const navn = liste[0].navne[liste[0].ids.indexOf(id)];
+            const hvor = [...new Map(liste.map((p) => [p.h.noegle, `${p.h.aargang} ${p.h.hold} (${dato(p.dag)}${klokken(p.k) ? ` kl. ${klokken(p.k)}` : ''})`])).values()];
+            const reserve = liste.some((p) => (p.reserver || {})[id]);
+            if (!ud.has(uge)) ud.set(uge, []);
+            ud.get(uge).push({ navn, reserve, tekst: `${navn} står på ${hvor.join(' og ')}` });
+        }
+        return ud;
+    }
+
+    function visKalender(f) {
+        kalenderAktiv = true; overblikAktiv = false; overblikGen++;
+        hold = null; ops = null; trup = []; clearTimeout(pointTimer);
+        vis(el.holdValg, false); vis(el.holdVisning, false); vis(el.overblik, false); vis(el.kalender, true);
+        el.kalNavn.textContent = `${data.klub} — kalender`;
+        const ungdom = data.hold.filter(erUngdom).sort((a, b) => a.noegle.localeCompare(b.noegle, 'da', { numeric: true }));
+        el.kalHold.innerHTML = '<option value="">Alle hold</option>' + ungdom.map((h) => `<option value="${esc(h.noegle)}">${esc(h.aargang)} ${esc(h.hold)}</option>`).join('');
+        el.kalVis.value = f && ['kommende', 'alle', 'spillede'].includes(f.kalVis) ? f.kalVis : 'kommende';
+        el.kalHold.value = f && f.kalHold && ungdom.some((h) => h.noegle === f.kalHold) ? f.kalHold : '';
+        el.kalSpiller.value = (f && f.kalSpiller) || '';
+        tegnKalender();
+    }
+
+    let kalViste = [];
+    function tegnKalender() {
+        skrivUrl();
+        const alle = kalPoster();
+        const dobbelt = kalDobbelt(alle);
+        const idag = idagIso();
+        const visning = el.kalVis.value, holdValg = el.kalHold.value, soeg = el.kalSpiller.value.trim().toLocaleLowerCase('da');
+        const kommer = (p) => !p.k.spillet && p.dag >= idag;
+        kalViste = alle.filter((p) => (visning === 'alle' || (visning === 'spillede' ? p.k.spillet : kommer(p)))
+            && (!holdValg || p.h.noegle === holdValg)
+            && (!soeg || p.navne.some((n) => n.toLocaleLowerCase('da').includes(soeg))));
+        el.kalMeta.textContent = `Sæson ${saeson}/${Number(saeson) + 1} · ${alle.filter(kommer).length} kommende holdkampe, heraf ${alle.filter((p) => kommer(p) && p.ids.length).length} med en opstilling gemt her`;
+        el.kalFil.disabled = !kalViste.some(kommer);
+        if (!kalViste.length) {
+            el.kalIndhold.innerHTML = `<p class="ingen">${soeg
+                ? `Ingen kampe med "${esc(el.kalSpiller.value.trim())}" i det valgte udsnit. En spiller kan kun findes i spillede kampe og i kampe, hvor opstillingen er gemt her.`
+                : 'Ingen holdkampe i det valgte udsnit.'}</p>`;
+            return;
+        }
+        const ledere = (h) => (egen() && server.hold[h.noegle] ? server.hold[h.noegle].ledere : []);
+        const uger = new Map();
+        for (const p of kalViste) {
+            if (!uger.has(p.uge)) uger.set(p.uge, new Map());
+            const u = uger.get(p.uge);
+            if (!u.has(p.dag)) u.set(p.dag, []);
+            u.get(p.dag).push(p);
+        }
+        const raekkefoelge = [...uger.keys()].sort();
+        if (visning === 'spillede') raekkefoelge.reverse();
+        el.kalIndhold.innerHTML = raekkefoelge.map((uge) => {
+            const dage = uger.get(uge);
+            const d = (dobbelt.get(uge) || []).filter((x) => !soeg || x.navn.toLocaleLowerCase('da').includes(soeg));
+            return `<section class="kal-uge">
+                <h3 class="kal-ugehoved">Uge ${ugeNr(uge)} <small>${dato(uge)} – ${dato(plusDage(uge, 6))}</small></h3>
+                ${d.length ? `<div class="kal-advarsel" role="note"><strong>Samme spiller på flere hold i runden</strong>
+                    <ul>${d.map((x) => `<li>${esc(x.tekst)}${x.reserve ? ' — står som reserve.' : '.'}</li>`).join('')}</ul>
+                    <p>En spiller må kun spille på ét hold pr. spillerunde, medmindre vedkommende er reserve (§ 17).</p></div>` : ''}
+                ${[...dage.keys()].sort().map((dag) => `<h4 class="kal-dag">${esc(langDag(dag))}</h4>
+                    <ul class="kal-liste">${dage.get(dag).map((p) => {
+                        const { h, k } = p;
+                        const l = ledere(h);
+                        const st = stillingUrl(h, k);
+                        const navne = p.navne.map((n, i) => `${esc(n)}${(p.reserver || {})[p.ids[i]] ? ' (reserve)' : ''}`).join(', ');
+                        const q = new URLSearchParams({ klub: klub.id, navn: klub.navn, hold: h.noegle, kamp: k.nr });
+                        return `<li class="kal-kamp${k.spillet ? ' kal-kamp--spillet' : ''}">
+                            <span class="kal-tid">${esc(klokken(k) || '–')}</span>
+                            <div class="kal-krop">
+                                <p class="kal-titel"><span class="kal-aargang">${esc(h.aargang)}</span> ${esc(k.hjemme)} – ${esc(k.ude)} <span class="maerke">${k.hjemme === h.hold ? 'hjemme' : 'ude'}</span>${k.spillet && k.resultat ? ` <span class="kal-res">${esc(k.resultat)}</span>` : ''}</p>
+                                <p class="kal-sted">${esc([k.sted, l.length ? `Holdleder: ${l.join(', ')}` : ''].filter(Boolean).join(' · ') || 'Sted ikke oplyst')}</p>
+                                <p class="kal-navne">${p.ids.length ? navne : (k.spillet ? 'Ingen holdseddel (fx walkover)' : '<span class="kal-tom">Ingen opstilling gemt her</span>')}</p>
+                                <p class="kal-links"><a href="${esc(kampUrl(k.nr))}" target="_blank" rel="noopener noreferrer">${k.spillet ? 'Resultat' : 'Kampen'} på badmintonplayer.dk ↗</a>${st
+                                    ? ` · <a href="${esc(st)}" target="_blank" rel="noopener noreferrer">Stilling ↗</a>` : ''}${holdRaekke(h).understoettet && !k.spillet
+                                    ? ` · <a href="?${esc(q.toString())}">${p.ids.length ? 'Ret opstillingen' : 'Sæt holdet'}</a>` : ''}</p>
+                            </div>
+                        </li>`;
+                    }).join('')}</ul>`).join('')}
+            </section>`;
+        }).join('');
+    }
+
+    function kalenderFil() {
+        const idag = idagIso();
+        const poster = kalViste.filter((p) => !p.k.spillet && p.dag >= idag).map((p) => kalenderPost(p.h, p.k));
+        if (poster.length) hentFil(`holdkampe-${filNavn(klub.navn)}.ics`, R.kalender(poster, `${klub.navn} — holdkampe`), 'text/calendar;charset=utf-8');
+    }
+
+    // ── Holdets kalender til forældre: ét link pr. hold ─────────────────────
+    const kalUrl = (kode) => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}kalender.html?k=${encodeURIComponent(kode)}`;
+
+    function tegnKalLink(note) {
+        const med = !!hold && egen();
+        vis(el.kalPanel, med);
+        if (!med) return;
+        const l = (server.hold[hold.noegle] || {}).kalender;
+        const fod = note ? `<p class="del-note fejl">${esc(note)}</p>` : '';
+        if (l) {
+            // Tegn ikke om, mens linket står der — så mister feltet ikke sin markering
+            if (!note && el.kalBoks.dataset.kode === l.kode) return;
+            const til = new Date(l.udloeber);
+            const dag = Number.isNaN(til.getTime()) ? '' : `${String(til.getDate()).padStart(2, '0')}-${String(til.getMonth() + 1).padStart(2, '0')}-${til.getFullYear()}`;
+            el.kalBoks.dataset.kode = l.kode;
+            el.kalBoks.innerHTML = `<div class="dellink">
+                    <input type="text" readonly id="kalUrl" aria-label="Link til holdets kalender" value="${esc(kalUrl(l.kode))}">
+                    <button type="button" class="knap" data-kal="kopier">Kopiér link</button>
+                    <button type="button" class="knap knap--sekundaer" data-kal="forny" title="Laver et nyt link. Det gamle holder op med at virke.">Nyt link</button>
+                    <button type="button" class="knap knap--sekundaer" data-kal="stop">Stop deling</button>
+                </div>
+                <p class="del-note">Virker uden login${dag ? ` til og med ${dag}` : ''} og viser kun ${esc(hold.aargang)} ${esc(hold.hold)}: kampe, tid og sted, og hvem der spiller — uden point.</p>${fod}`;
+            return;
+        }
+        el.kalBoks.dataset.kode = '';
+        el.kalBoks.innerHTML = `<p class="del-note">Ét link for hele sæsonen med holdets kampe, tid og sted, resultater og hvem der spiller. Sendes én gang til holdets forældre — de behøver ikke et login.</p>
+            <button type="button" class="knap" data-kal="lav">Lav link</button>${fod}`;
+    }
+
+    async function kalHandling(hvad, knap) {
+        const noegle = hold.noegle;
+        if (hvad === 'kopier') return kopier(kalUrl(server.hold[noegle].kalender.kode), knap);
+        knap.disabled = true;
+        let svar;
+        try {
+            svar = await api('/api/hold/kalenderlink', {
+                method: hvad === 'stop' ? 'DELETE' : 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ saeson, hold: noegle, forny: hvad === 'forny' })
+            });
+        } catch { svar = null; }
+        if (!hold || hold.noegle !== noegle) return;
+        if (!svar || svar.status !== 200) { el.kalBoks.dataset.kode = ''; return tegnKalLink((svar && svar.json.error) || 'Det lykkedes ikke — prøv igen.'); }
+        const h = sHold(noegle);
+        if (svar.json.kalender) h.kalender = svar.json.kalender; else delete h.kalender;
+        tegnKalLink();
     }
 
     // ── Sæsonplan for ét hold ───────────────────────────────────────────────
@@ -2205,6 +2411,7 @@
         tegnFordeling();
         tegnFund(r);
         tegnForslag();
+        tegnKalLink();
         tegnSeddel();
         skrivUrl();
         tegnGem();
@@ -2309,7 +2516,7 @@
     el.overblikKalender.addEventListener('click', overblikKalender);
     el.plan.addEventListener('click', (e) => { const b = e.target.closest('[data-plan]'); if (b) aabnPlan(Number(b.dataset.plan)); });
     // Alt, holdlederen selv ændrer i holdvisningen, gør holdet "berørt" — først da gemmes det på enheden
-    const roer = (e) => { if (!e.target.closest('#tilbage, #kopierTekst, #kopierLink, #udskriv, #delHold, #delPanel, #ledere, #lederValg, #konflikt, a')) beroert = true; };
+    const roer = (e) => { if (!e.target.closest('#tilbage, #kopierTekst, #kopierLink, #udskriv, #delHold, #delPanel, #kalPanel, #ledere, #lederValg, #konflikt, a')) beroert = true; };
     el.holdVisning.addEventListener('change', roer, true);
     el.holdVisning.addEventListener('click', (e) => { if (e.target.closest('button')) roer(e); }, true);
     el.glem.addEventListener('click', (e) => {
@@ -2331,6 +2538,16 @@
     });
     el.indsaet.addEventListener('input', () => { if (!el.indsaet.value.trim()) indsatHtml = ''; });
     el.overblikKnap.addEventListener('click', async () => { await hentGemte(); visOverblik(); });
+    el.kalKnap.addEventListener('click', async () => { el.kalKnap.disabled = true; await hentGemte(); el.kalKnap.disabled = false; visKalender(); window.scrollTo({ top: 0 }); });
+    el.kalTilbage.addEventListener('click', () => { skrivUrlEfter(() => visHoldliste()); window.scrollTo({ top: 0 }); });
+    el.kalVis.addEventListener('change', tegnKalender);
+    el.kalHold.addEventListener('change', tegnKalender);
+    let kalSoegTimer = null;
+    el.kalSpiller.addEventListener('input', () => { clearTimeout(kalSoegTimer); kalSoegTimer = setTimeout(tegnKalender, 200); });
+    el.kalFil.addEventListener('click', kalenderFil);
+    el.kalUdskriv.addEventListener('click', () => window.print());
+    el.kalBoks.addEventListener('click', (e) => { const b = e.target.closest('[data-kal]'); if (b && hold) kalHandling(b.dataset.kal, b); });
+    el.kalBoks.addEventListener('focusin', (e) => { if (e.target.id === 'kalUrl') e.target.select(); });
     el.trupper.addEventListener('change', (e) => {
         const t = e.target.closest('select[data-til]');
         if (!t || !t.value) return;

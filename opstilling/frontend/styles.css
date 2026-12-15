@@ -533,3 +533,47 @@ body:has(.opdatering:not([hidden])) footer { padding-bottom: 120px; }
 .kamp-navne { margin: 0; line-height: 1.6; }
 .kamp-fod { color: var(--muted); font-size: 0.86em; line-height: 1.5; margin-top: 18px; }
 .kamp-besked { text-align: center; padding: 60px 16px; color: var(--muted); }
+
+/* ── Kalender: alle klubbens holdkampe ─────────────────────────────────── */
+.kal-uge { margin: 0 0 28px; }
+.kal-ugehoved { font-family: var(--font-display); font-size: 1.5em; letter-spacing: 1px; margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border-soft); }
+.kal-ugehoved small { font-family: var(--font-body, inherit); font-size: 0.55em; letter-spacing: 0; color: var(--muted); font-weight: 400; margin-left: 8px; }
+.kal-dag { margin: 16px 0 8px; font-size: 1em; color: var(--primary-soft); }
+.kal-dag::first-letter, .kal-post-dag::first-letter { text-transform: uppercase; }
+.kal-liste, .kal-poster { list-style: none; margin: 0; padding: 0; }
+.kal-kamp { display: flex; gap: 14px; padding: 12px 14px; margin-bottom: 8px; background: var(--bg-raise); border: 1px solid var(--border-soft); border-radius: 10px; break-inside: avoid; }
+.kal-kamp--spillet { opacity: 0.82; }
+.kal-tid { flex: 0 0 48px; font-weight: 600; font-variant-numeric: tabular-nums; padding-top: 1px; }
+.kal-krop { min-width: 0; flex: 1; }
+.kal-krop p, .kal-post p { margin: 0 0 4px; line-height: 1.45; }
+.kal-titel, .kal-post-titel { font-weight: 600; overflow-wrap: anywhere; }
+.kal-aargang { color: var(--primary-soft); font-weight: 400; margin-right: 2px; }
+.kal-res { font-variant-numeric: tabular-nums; padding: 1px 8px; border-radius: 6px; background: rgba(var(--color-win-rgb), 0.12); color: var(--color-win); white-space: nowrap; }
+.kal-sted { color: var(--muted); font-size: 0.92em; }
+.kal-navne { overflow-wrap: anywhere; }
+.kal-tom { color: var(--muted); font-style: italic; }
+.kal-links { font-size: 0.9em; margin-top: 6px !important; }
+.kal-links a { color: var(--primary-light); }
+.kal-advarsel { border: 1px solid rgba(var(--color-warning-rgb), 0.5); background: rgba(var(--color-warning-rgb), 0.08); border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; line-height: 1.45; }
+.kal-advarsel strong { color: var(--color-warning); }
+.kal-advarsel ul { margin: 6px 0; padding-left: 20px; }
+.kal-advarsel p { margin: 0; color: var(--muted); font-size: 0.9em; }
+#kalender .felt input[type="search"] { width: 100%; }
+
+/* Forældrenes side */
+.kal-post { padding: 14px 0; border-top: 1px solid var(--border-soft); }
+.kal-post:first-child { border-top: 0; padding-top: 2px; }
+.kal-post-dag { color: var(--primary-soft); }
+.kal-post--spillet .kal-post-dag { color: var(--muted); }
+.kal-ops { margin: 6px 0 2px; }
+.kal-ops summary { cursor: pointer; color: var(--primary-light); font-size: 0.92em; }
+.kal-ops .kamp-linjer { margin-top: 6px; }
+
+@media (max-width: 640px) {
+    .kal-kamp { gap: 10px; padding: 10px 12px; }
+    .kal-tid { flex-basis: 42px; }
+}
+@media print {
+    #kalender .holdvalg, #kalender .tilbage, .kal-links { display: none !important; }
+    .kal-kamp { border-color: #999; background: none; }
+}
