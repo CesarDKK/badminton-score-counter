@@ -1,31 +1,66 @@
 # Udtræk af placeringer (1., 2. og 3. pladser)
 
-Et job, der samler en klubs medaljepladser i sæsonen i et Excel-ark:
-individuelle turneringer og holdturneringen. Det er et script, der køres i
-hånden — det er ikke en del af sitet.
+En klubs medaljepladser i en periode som Excel-ark: individuelle turneringer
+og holdturneringen, hentet fra badmintonplayer.dk.
+
+## I super-admin
+
+Kortet **Placeringer (udtræk til Excel)** på `admin.badmintonapp.dk`: søg
+klubben frem, vælg fra- og til-dato, og tryk *Lav udtræk*. Kørslen foregår på
+serveren og fortsætter, selv om siden lukkes; det færdige udtræk lægger sig på
+listen *Gemte udtræk*, hvor arket kan hentes, køres igen eller slettes.
+
+Kun super-admin kan bruge det:
+
+- `backend/routes/superPlaceringer.js` kræver super-admin-login og sender
+  kaldene videre til stats-backenden.
+- Stats-backenden (`/api/intern/placeringer/…` i `stats/backend/server.js`)
+  kræver en nøgle afledt af `JWT_SECRET`, som den får fra `.env` gennem
+  `INTERN_HEMMELIGHED` i `docker-compose.yml`. Der skal ikke sættes noget nyt op.
+- nginx svarer 404 på `/api/intern/` på statistik-sitet.
+
+Udtrækket deler kø med statistiksidens indsamlinger, så der kun er ét job ad
+gangen, der taler med badmintonplayer.dk.
+
+## Det, der gemmes
+
+Alt ligger på stats-backendens volumen (`stats_cache`), under
+`/data/cache/placeringer/` — ikke i databasen og ikke i git:
+
+- `t-<turnering>.json`: turneringens rækker med klublister og de kategorier,
+  nogen har bedt om, med nr. 1–3 for **alle** klubber. Filerne er ikke bundet
+  til én klub, så et udtræk for en anden klub genbruger dem. En turnering, der
+  sluttede for over en uge siden, hentes aldrig igen; nyere hentes forfra,
+  fordi resultater kan blive rettet de første dage.
+- `res-<klub>-<fra>-<til>.json`: de gemte udtræk. Excel-arket laves ud fra
+  filen, når det hentes.
+- Holdturneringen bruger statistiksidens almindelige klubdata
+  (`klub-<id>-<sæson>.json`).
+
+Mappen indeholder navne på spillere fra alle klubber. Slet den for at hente
+alt forfra.
+
+## Fra kommandolinjen
+
+Samme udtræk uden om sitet (`stats/backend/placeringer.js` laver arbejdet
+begge steder):
 
 ```
-cd scripts/placeringer
-npm install
-node udtraek.js --klub 1095 --navn Lyngby --saeson 2026
+(cd stats/backend && npm install)
+node scripts/placeringer/udtraek.js --klub 1095 --navn Lyngby --fra 2026-08-01
 ```
 
-- `--klub` er klubbens nummer hos badmintonplayer.dk, `--saeson` er sæsonens startår.
-- `--fra 01-08-2026` flytter periodens start (standard: 1. august i sæsonen). Perioden slutter i dag.
+- `--klub` er klubbens nummer hos badmintonplayer.dk.
+- `--til 2026-12-16` slutter perioden før i dag.
 - `--kun individuelt` eller `--kun hold` kører kun den ene del.
-- Arket lægges i `scripts/placeringer/data/` (eller `--ud <fil>`).
-
-**`data/` er ikke i git.** Mappen indeholder spillernavne og må ikke lægges i
-det offentlige repo. Den er også jobbets hukommelse: turneringer, der sluttede
-for over en uge siden, hentes ikke igen ved næste kørsel. Slet mappen for at
-hente alt forfra.
+- Arket og de hentede data lægges i `scripts/placeringer/data/` (ikke i git).
 
 ## Kilder
 
 - **badmintonplayer.dk** er eneste kilde. Kaldene går gennem samme klient som
   statistiksiden (`stats/backend/badmintonplayer.js`): ét ad gangen med pause
-  imellem, og en times stop, hvis vi bliver afvist. Første kørsel for en hel
-  sæson er omkring 240 turneringer og tager cirka en time.
+  imellem, og en times stop, hvis vi bliver afvist. Første udtræk for en hel
+  sæson er omkring 240 turneringer og tager cirka en time; derefter kun minutter.
 - **Tournament Software hentes der ikke fra.** Deres `robots.txt` frabeder sig
   automatiske opslag på turneringssiderne (`/sport/`, `/tournament/`,
   `/player/`), og det respekterer vi. De fleste turneringer derfra bliver

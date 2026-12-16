@@ -113,6 +113,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Opret klub
     document.getElementById('createClubBtn').addEventListener('click', handleCreateClub);
+    opsaetPlaceringer();
 
     // Opdater klubber
     document.getElementById('refreshClubsBtn').addEventListener('click', loadClubs);
@@ -416,6 +417,7 @@ function switchApp(app) {
         loadLogos();
         loadMissingLogos();
         loadYoutube();
+        loadPlaceringer();
     } else {
         loadFootballClubs();
     }
@@ -2568,3 +2570,173 @@ setInterval(() => {
         || document.getElementById('dashboard').style.display === 'none') return;
     loadHelbred();
 }, 60 * 1000);
+
+// ── Placeringer: en klubs 1., 2. og 3. pladser som Excel-ark ────────────────
+let plKlub = null;          // { id, navn } — den valgte klub hos badmintonplayer.dk
+let plSoegTimer = null;
+let plPoll = null;
+
+const plDato = (iso) => (iso ? iso.split('-').reverse().join('-') : '');
+
+function opsaetPlaceringer() {
+    // Standardperiode: sæsonstart (1. august) til i dag
+    const nu = new Date();
+    const lokal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    document.getElementById('plFra').value = `${nu.getMonth() >= 6 ? nu.getFullYear() : nu.getFullYear() - 1}-08-01`;
+    document.getElementById('plTil').value = lokal(nu);
+    document.getElementById('plTil').max = lokal(nu);
+
+    const soeg = document.getElementById('plKlubSoeg');
+    soeg.addEventListener('input', () => {
+        plKlub = null;
+        clearTimeout(plSoegTimer);
+        plSoegTimer = setTimeout(plSoegKlub, 350);
+    });
+    document.getElementById('plKlubValg').addEventListener('click', (e) => {
+        const knap = e.target.closest('button[data-id]');
+        if (knap) plVaelgKlub({ id: knap.dataset.id, navn: knap.dataset.navn });
+    });
+    document.getElementById('plStartBtn').addEventListener('click', plStart);
+    document.getElementById('plListe').addEventListener('click', (e) => {
+        const knap = e.target.closest('button[data-pl]');
+        if (!knap) return;
+        if (knap.dataset.pl === 'hent') plHent(knap.dataset.id);
+        if (knap.dataset.pl === 'slet') plSlet(knap.dataset.id);
+        if (knap.dataset.pl === 'igen') plIgen(knap.dataset);
+    });
+}
+
+function plVaelgKlub(klub) {
+    plKlub = klub;
+    document.getElementById('plKlubSoeg').value = klub.navn;
+    document.getElementById('plKlubValg').innerHTML = '';
+}
+
+async function plSoegKlub() {
+    const q = document.getElementById('plKlubSoeg').value.trim();
+    const valg = document.getElementById('plKlubValg');
+    if (q.length < 2) { valg.innerHTML = ''; return; }
+    try {
+        const r = await api.soegPlaceringKlub(q);
+        if (document.getElementById('plKlubSoeg').value.trim() !== q) return;      // der er skrevet videre imens
+        const klubber = r.klubber || [];
+        // Ét resultat vælges af sig selv; ellers vælger man på listen
+        if (klubber.length === 1) return plVaelgKlub(klubber[0]);
+        valg.innerHTML = klubber.length
+            ? klubber.slice(0, 12).map(k => `<button type="button" class="btn-secondary btn-sm" data-id="${escapeHtml(k.id)}" data-navn="${escapeHtml(k.navn)}">${escapeHtml(k.navn)}</button>`).join('')
+              + (klubber.length > 12 || r.afkortet ? '<span class="pl-note">Flere findes — skriv mere af navnet.</span>' : '')
+            : '<span class="pl-note">Ingen klubber hos badmintonplayer.dk med det navn.</span>';
+    } catch (err) {
+        valg.innerHTML = `<span class="pl-note">${escapeHtml(err.message || 'Søgningen fejlede')}</span>`;
+    }
+}
+
+async function plStart() {
+    const msg = document.getElementById('plMsg');
+    msg.style.display = 'none';
+    if (!plKlub) return showMsg(msg, 'Søg klubben frem, og vælg den på listen.', 'error');
+    const fra = document.getElementById('plFra').value, til = document.getElementById('plTil').value;
+    if (!fra || !til) return showMsg(msg, 'Vælg en fra- og en til-dato.', 'error');
+    try {
+        const r = await api.startPlaceringer({ clubId: plKlub.id, clubName: plKlub.navn, fra, til });
+        plFoelg(r.job);
+    } catch (err) {
+        showMsg(msg, err.message || 'Udtrækket kunne ikke startes', 'error');
+    }
+}
+
+function plIgen(d) {
+    plVaelgKlub({ id: d.klub, navn: d.navn });
+    document.getElementById('plFra').value = d.fra;
+    document.getElementById('plTil').value = d.til;
+    plStart();
+}
+
+// Følg en kørsel, til den er færdig — den kører videre på serveren, også hvis siden lukkes
+function plFoelg(job) {
+    clearTimeout(plPoll);
+    plVisJob(job);
+    if (job.status !== 'venter' && job.status !== 'kører') return;
+    plPoll = setTimeout(async () => {
+        try {
+            plFoelg((await api.getPlaceringJob(job.id)).job);
+        } catch (err) {
+            // Et enkelt mislykket opslag stopper ikke kørslen — prøv igen
+            plPoll = setTimeout(() => plFoelg(job), 6000);
+        }
+    }, 2500);
+}
+
+function plVisJob(job) {
+    const boks = document.getElementById('plStatus'), tekst = document.getElementById('plStatusTekst'), fyld = document.getElementById('plFyld');
+    const knap = document.getElementById('plStartBtn');
+    const igang = job.status === 'venter' || job.status === 'kører';
+    knap.disabled = igang;
+    boks.style.display = igang ? 'block' : 'none';
+    const hvem = `${job.clubName}, ${plDato(job.fra)} til ${plDato(job.til)}`;
+    if (igang) {
+        const pct = job.total ? Math.round((job.faerdig / job.total) * 100) : 0;
+        fyld.style.width = pct + '%';
+        tekst.textContent = job.status === 'venter'
+            ? `${hvem}: venter på en anden indsamling (${job.koePlads || 1} foran).`
+            : `${hvem}: ${job.fase}${job.total ? ` — ${job.faerdig} af ${job.total}` : ''}. Du kan godt lukke siden; udtrækket lægger sig på listen herunder.`;
+        return;
+    }
+    const msg = document.getElementById('plMsg');
+    if (job.status === 'færdig' && job.resultat) {
+        const r = job.resultat;
+        showMsg(msg, `${hvem}: ${r.placeringer} individuelle placeringer, ${r.hold} hold og ${r.uafgjort} uafgjorte kategorier. Arket ligger på listen herunder.`, 'success');
+    } else {
+        showMsg(msg, `${hvem}: udtrækket stoppede — ${job.fejl || 'ukendt fejl'}. Det, der nåede at blive hentet, er gemt, så et nyt forsøg fortsætter derfra.`, 'error');
+    }
+    loadPlaceringer();
+}
+
+async function loadPlaceringer() {
+    const liste = document.getElementById('plListe');
+    try {
+        const r = await api.getPlaceringListe();
+        const udtraek = r.udtraek || [];
+        saetResume('placeringer', udtraek.length ? `${udtraek.length} gemt` : '');
+        liste.innerHTML = udtraek.length ? '<div class="pl-overskrift">Gemte udtræk</div>' + udtraek.map(u => `
+            <div class="pl-raekke">
+                <div class="pl-info">
+                    <strong>${escapeHtml(u.klubNavn)}</strong> · ${plDato(u.fra)} til ${plDato(u.til)}
+                    <small>${u.placeringer} placeringer, ${u.hold} hold, ${u.uafgjort} uafgjorte${u.antal && u.antal.fejlede ? ` · ${u.antal.fejlede} turneringer kunne ikke hentes` : ''} · lavet ${formatDate(u.lavet)}</small>
+                </div>
+                <div class="pl-knapper">
+                    <button type="button" class="btn-primary btn-sm" data-pl="hent" data-id="${escapeHtml(u.id)}">Hent Excel</button>
+                    <button type="button" class="btn-secondary btn-sm" data-pl="igen" data-klub="${escapeHtml(u.klubId)}" data-navn="${escapeHtml(u.klubNavn)}" data-fra="${escapeHtml(u.fra)}" data-til="${escapeHtml(u.til)}">Kør igen</button>
+                    <button type="button" class="btn-secondary btn-sm" data-pl="slet" data-id="${escapeHtml(u.id)}">Slet</button>
+                </div>
+            </div>`).join('') : '';
+        // En kørsel, der var i gang, da siden blev åbnet, følges igen
+        const igang = (r.igang || [])[0];
+        if (igang && !plPoll) plFoelg(igang);
+    } catch (err) {
+        liste.innerHTML = `<div class="pl-note">${escapeHtml(err.message || 'Listen over udtræk kunne ikke hentes')}</div>`;
+    }
+}
+
+async function plHent(id) {
+    const token = sessionStorage.getItem('superAdminToken') || sessionStorage.getItem('authToken');
+    try {
+        const res = await fetch(`/api/super-admin/placeringer/fil/${encodeURIComponent(id)}`, { headers: { 'Authorization': `Bearer ${token}` } });
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Arket kunne ikke hentes');
+        const cd = res.headers.get('Content-Disposition') || '';
+        const navn = /filename\*=UTF-8''([^;]+)/.exec(cd);
+        const url = URL.createObjectURL(await res.blob());
+        const a = document.createElement('a');
+        a.href = url; a.download = navn ? decodeURIComponent(navn[1]) : `placeringer-${id}.xlsx`; a.click();
+        URL.revokeObjectURL(url);
+    } catch (err) {
+        notify(err.message, 'error');
+    }
+}
+
+async function plSlet(id) {
+    const ok = await confirmModal('Slet udtrækket?', 'Excel-arket fjernes fra listen. De hentede turneringsdata bliver liggende, så et nyt udtræk stadig går hurtigt.');
+    if (!ok) return;
+    try { await api.sletPlacering(id); } catch (err) { notify(err.message || 'Kunne ikke slette', 'error'); }
+    loadPlaceringer();
+}

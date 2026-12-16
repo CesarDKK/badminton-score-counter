@@ -238,6 +238,9 @@ services:
       # Pause mellem hvert kald mod badmintonplayer.dk
       BP_MIN_DELAY_MS: 700
       BP_JITTER_MS: 400
+      # Placeringsudtrækket i super-admin: hovedbackenden viser en nøgle afledt af
+      # denne, så kun den kan kalde /api/intern/ (stats/backend/server.js)
+      INTERN_HEMMELIGHED: ${JWT_SECRET:?sæt JWT_SECRET i .env (mindst 32 tegn)}
     volumes:
       - stats_cache:/data
     networks:

@@ -1432,6 +1432,27 @@ class BadmintonAPI {
         });
     }
 
+    // Placeringsudtræk (super-admin) — se docs/placeringer-udtraek.md
+    async soegPlaceringKlub(q) {
+        return this.request('/super-admin/placeringer/klubber?q=' + encodeURIComponent(q));
+    }
+
+    async startPlaceringer(data) {
+        return this.request('/super-admin/placeringer/start', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    async getPlaceringJob(id) {
+        return this.request('/super-admin/placeringer/job/' + encodeURIComponent(id));
+    }
+
+    async getPlaceringListe() {
+        return this.request('/super-admin/placeringer/liste');
+    }
+
+    async sletPlacering(id) {
+        return this.request('/super-admin/placeringer/fil/' + encodeURIComponent(id), { method: 'DELETE' });
+    }
+
     async getServerHelbred(periode) {
         return this.request(`/super-admin/server-helbred?periode=${encodeURIComponent(periode)}`);
     }

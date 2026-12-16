@@ -493,3 +493,19 @@ header .subtitle {
 .sa-bruger-log-raekke { display: grid; grid-template-columns: 9.5em 1fr; gap: 10px; padding: 5px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
 .sa-bruger-log-raekke .tid { color: var(--text-muted, rgba(255, 255, 255, 0.62)); font-variant-numeric: tabular-nums; }
 .sa-bruger-log-raekke small { display: block; color: var(--text-muted, rgba(255, 255, 255, 0.62)); }
+
+/* Placeringer (udtræk til Excel) */
+.pl-form { grid-template-columns: 2fr 1fr 1fr auto; align-items: start; }
+@media (max-width: 900px) { .pl-form { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 600px) { .pl-form { grid-template-columns: 1fr; } }
+.pl-valg { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.pl-note { color: var(--text-muted, rgba(255, 255, 255, 0.62)); font-size: 0.82em; }
+.pl-status { margin-top: 14px; font-size: 0.9em; }
+.pl-bjaelke { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); overflow: hidden; margin-bottom: 6px; }
+.pl-bjaelke > div { height: 100%; width: 0; background: var(--color-accent, #4f9cf9); transition: width 0.4s; }
+.pl-liste { margin-top: 16px; }
+.pl-overskrift { font-weight: 600; margin-bottom: 6px; }
+.pl-raekke { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 10px 0; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+.pl-info small { display: block; color: var(--text-muted, rgba(255, 255, 255, 0.62)); margin-top: 2px; }
+.pl-knapper { display: flex; flex-wrap: wrap; gap: 6px; }
+

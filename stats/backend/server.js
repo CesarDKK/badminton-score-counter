@@ -10,10 +10,12 @@
  */
 
 const express = require('express');
+const crypto = require('crypto');
 const bp = require('./badmintonplayer');
 const { harvestClub } = require('./harvest');
 const { aggregate, aargangOversigt, filtrerAargang, filtrerFaelles, maerkFaelles } = require('./aggregate');
 const cache = require('./cache');
+const placeringer = require('./placeringer');
 const profiler = require('./spillerprofil');
 const opstilling = require('./opstilling');
 
@@ -95,20 +97,26 @@ async function behandlKoe() {
     job.startet = new Date().toISOString();
     job.fase = 'starter';
     try {
-        // Sidste hentning i samme dataformat: spillede kampes holdsedler
-        // genbruges derfra, så de ikke hentes hos badmintonplayer igen.
-        const sidst = cache.laes(job.clubId, job.season);
-        const raw = await harvestClub({
-            clubId: job.clubId,
-            clubName: job.clubName,
-            season: job.season,
-            forrige: sidst && (sidst.data.version || 1) >= cache.GENBRUG_FRA_VERSION ? sidst.data : null,
-            onProgress: ({ fase, faerdig, total }) => {
-                job.fase = fase; job.faerdig = faerdig; job.total = total;
-            }
-        });
-        cache.skriv(job.clubId, job.season, raw);
-        job.status = 'færdig';
+        if (job.koer) {
+            // Placeringsudtræk: har sin egen kørsel, men deler køen, så kun ét job ad gangen taler med badmintonplayer
+            await job.koer(job);
+            job.status = 'færdig';
+        } else {
+            // Sidste hentning i samme dataformat: spillede kampes holdsedler
+            // genbruges derfra, så de ikke hentes hos badmintonplayer igen.
+            const sidst = cache.laes(job.clubId, job.season);
+            const raw = await harvestClub({
+                clubId: job.clubId,
+                clubName: job.clubName,
+                season: job.season,
+                forrige: sidst && (sidst.data.version || 1) >= cache.GENBRUG_FRA_VERSION ? sidst.data : null,
+                onProgress: ({ fase, faerdig, total }) => {
+                    job.fase = fase; job.faerdig = faerdig; job.total = total;
+                }
+            });
+            cache.skriv(job.clubId, job.season, raw);
+            job.status = 'færdig';
+        }
     } catch (e) {
         job.status = 'fejlet';
         job.fejl = String(e && e.message ? e.message : e);
@@ -250,7 +258,7 @@ app.get('/api/stats', (req, res) => {
 
 app.get('/api/jobs/:id', (req, res) => {
     const job = jobs.get(req.params.id);
-    if (!job) return res.status(404).json({ fejl: 'Ukendt job — det kan være ryddet op. Søg igen.' });
+    if (!job || job.koer) return res.status(404).json({ fejl: 'Ukendt job — det kan være ryddet op. Søg igen.' });
     res.json({ job });
 });
 
@@ -504,6 +512,78 @@ app.post('/api/opstilling/point', (req, res) => {
         }
     });
     res.json(ud);
+});
+
+// ── Placeringsudtræk til super-admin ────────────────────────────────────────
+// Kun hovedbackenden må kalde disse (routes/superPlaceringer.js, bag super-admin-
+// login). nginx lukker /api/intern/ udefra, og nøglen her er den anden lås: den
+// er afledt af JWT_SECRET, som begge containere får fra .env.
+const INTERN_NOEGLE = process.env.INTERN_HEMMELIGHED
+    ? crypto.createHmac('sha256', process.env.INTERN_HEMMELIGHED).update('stats-intern').digest('hex') : '';
+
+function kunIntern(req, res, next) {
+    if (!INTERN_NOEGLE) return res.status(503).json({ fejl: 'Udtrækket er ikke sat op på serveren (INTERN_HEMMELIGHED mangler hos statistik-tjenesten).' });
+    const faaet = Buffer.from(String(req.get('X-Intern-Noegle') || ''));
+    const ventet = Buffer.from(INTERN_NOEGLE);
+    if (faaet.length !== ventet.length || !crypto.timingSafeEqual(faaet, ventet)) return res.status(404).json({ fejl: 'Ukendt endpoint.' });
+    next();
+}
+app.use('/api/intern', kunIntern);
+
+app.post('/api/intern/placeringer/start', (req, res) => {
+    const b = req.body || {};
+    const klubId = String(b.clubId || ''), klubNavn = String(b.clubName || '').trim().slice(0, 80);
+    const fra = String(b.fra || ''), til = String(b.til || '');
+    if (!/^\d{1,7}$/.test(klubId) || !klubNavn) return res.status(400).json({ fejl: 'Vælg en klub.' });
+    const fejl = placeringer.periodeFejl(fra, til);
+    if (fejl) return res.status(400).json({ fejl });
+
+    const noegle = `placeringer:${klubId}:${fra}:${til}`;
+    for (const j of jobs.values()) if (j.noegle === noegle && (j.status === 'venter' || j.status === 'kører')) return res.json({ job: j });
+    if (koe.length >= KOE_MAKS || bp.pause()) return res.status(503).json({ fejl: ingenJobTekst() });
+    const job = {
+        id: `j${++jobTaeller}`, noegle, clubId: klubId, clubName: klubNavn, fra, til,
+        status: 'venter', fase: 'i kø', faerdig: 0, total: 0, koePlads: koe.length + (koerer ? 1 : 0), startet: null, sluttet: null, fejl: null, resultat: null,
+        koer: async (j) => {
+            const r = await placeringer.koer({ klubId, klubNavn, fra, til, onProgress: ({ fase, faerdig, total }) => { j.fase = fase; j.faerdig = faerdig; j.total = total; } });
+            j.resultat = placeringer.gemResultat(r);
+        }
+    };
+    jobs.set(job.id, job);
+    koe.push(job);
+    behandlKoe();
+    res.json({ job });
+});
+
+app.get('/api/intern/placeringer/jobs/:id', (req, res) => {
+    const job = jobs.get(req.params.id);
+    if (!job || !job.koer) return res.status(404).json({ fejl: 'Ukendt kørsel — den kan være ryddet op. Se listen over udtræk.' });
+    res.json({ job });
+});
+
+app.get('/api/intern/placeringer/liste', (req, res) => {
+    const igang = [...jobs.values()].filter((j) => j.koer && (j.status === 'venter' || j.status === 'kører'));
+    res.json({ udtraek: placeringer.listeResultater().slice(0, 50), igang });
+});
+
+app.get('/api/intern/placeringer/fil/:id', async (req, res) => {
+    const r = placeringer.laesResultat(req.params.id);
+    if (!r) return res.status(404).json({ fejl: 'Udtrækket findes ikke længere.' });
+    try {
+        const buf = await placeringer.excel(r);
+        res.set({
+            'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition': `attachment; filename="${placeringer.filnavn(r).replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(placeringer.filnavn(r))}`,
+            'Cache-Control': 'no-store'
+        });
+        res.send(buf);
+    } catch (e) {
+        res.status(500).json({ fejl: 'Excel-arket kunne ikke laves.', detalje: String(e.message || e) });
+    }
+});
+
+app.delete('/api/intern/placeringer/fil/:id', (req, res) => {
+    res.json({ slettet: placeringer.sletResultat(req.params.id) });
 });
 
 app.use((req, res) => res.status(404).json({ fejl: 'Ukendt endpoint.' }));

@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=3">
     <link rel="stylesheet" href="styles.css?v=13">
-    <link rel="stylesheet" href="super-admin-styles.css?v=21">
+    <link rel="stylesheet" href="super-admin-styles.css?v=22">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
 <body>
@@ -295,6 +295,36 @@
 
             </div><!-- /footballSection -->
 
+            <!-- Placeringer: en klubs 1., 2. og 3. pladser som Excel-ark (docs/placeringer-udtraek.md) -->
+            <div class="card" id="placeringerCard" data-fold="placeringer" data-fold-standard="sammen">
+                <div class="card-header">
+                    <span class="card-title">Placeringer (udtræk til Excel)</span>
+                </div>
+                <p class="yt-intro">En klubs 1., 2. og 3. pladser i en periode — individuelle turneringer og afsluttede puljer i holdturneringen — hentet fra badmintonplayer.dk. Første udtræk for en periode tager nogle minutter; det hentede gemmes, så senere udtræk kun henter det nye.</p>
+                <div class="create-form pl-form">
+                    <div class="form-group" style="margin-bottom:0">
+                        <label for="plKlubSoeg">Klub</label>
+                        <input type="text" id="plKlubSoeg" placeholder="Søg på klubnavn, fx Lyngby" autocomplete="off">
+                        <div id="plKlubValg" class="pl-valg"></div>
+                    </div>
+                    <div class="form-group" style="margin-bottom:0">
+                        <label for="plFra">Fra</label>
+                        <input type="date" id="plFra">
+                    </div>
+                    <div class="form-group" style="margin-bottom:0">
+                        <label for="plTil">Til</label>
+                        <input type="date" id="plTil">
+                    </div>
+                    <button id="plStartBtn" class="btn-primary" style="height:46px; margin-top:22px;">Lav udtræk</button>
+                </div>
+                <div id="plStatus" class="pl-status" style="display:none;">
+                    <div class="pl-bjaelke"><div id="plFyld"></div></div>
+                    <div id="plStatusTekst"></div>
+                </div>
+                <div id="plMsg" class="msg" style="display:none;"></div>
+                <div id="plListe" class="pl-liste"></div>
+            </div>
+
             <!-- Serverens helbred (delt for begge apps): Hetzners målinger + serverens egne -->
             <div class="card" id="helbredCard" data-fold="helbred">
                 <div class="card-header">
@@ -504,10 +534,10 @@
         </div>
     </div>
 
-    <script src="js/api.js?v=58"></script>
+    <script src="js/api.js?v=59"></script>
     <script src="js/session-vagt.js?v=2"></script>
     <script src="js/logo-match.js?v=2"></script>
     <script src="js/ikoner.js?v=3"></script>
-    <script src="super-admin-script.js?v=50"></script>
+    <script src="super-admin-script.js?v=51"></script>
 </body>
 </html>

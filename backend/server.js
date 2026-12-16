@@ -74,6 +74,7 @@ app.get('/health', async (req, res) => {
 const { loginLimiter, superAdminLoginLimiter } = require('./middleware/rateLimiter');
 
 app.use('/api/super-admin/login', superAdminLoginLimiter);
+app.use('/api/super-admin/placeringer', require('./routes/superPlaceringer'));
 app.use('/api/super-admin', require('./routes/superAdmin'));
 app.use('/api/auth', loginLimiter, require('./routes/auth'));
 app.use('/api/session', require('./routes/session'));
