@@ -169,6 +169,30 @@ async function playerProfile(playerId, seasonId) {
     }, { referer: SPILLER_REFERER });
 }
 
+// ── Individuelle turneringer (siden "Turneringsresultater og Program") ─────
+// Bruges kun af udtrækket af placeringer (scripts/placeringer), ikke af sitet.
+const TURNERING_REFERER = 'https://www.badmintonplayer.dk/DBF/Turnering/VisResultater/';
+
+/** Sæsonplanen for en periode (datoer som DD-MM-ÅÅÅÅ). Én side ad gangen; svaret er HTML. */
+async function seasonPlan({ season, fra, til, page = 0 }) {
+    const d = await post('GetSeasonPlan', {
+        seasonid: String(season), regionids: [], agegroupids: [], classids: [],
+        strfrom: fra, strto: til, strweekno: '', strweekno2: '', georegionids: null, clubid: null,
+        disciplines: null, playerid: null, birthdate: null, age: null, points: null, gender: null,
+        publicseasonplan: true, showleague: false, selectclientfunction: 'SelectTournament', page
+    }, { referer: TURNERING_REFERER });
+    return d.html || '';
+}
+
+/** Kampene i én kategori (event) i en turneringsrække. eventId '0' = rækkens første kategori. */
+async function tournamentMatches(classId, eventId = '0') {
+    const d = await post('SearchTournamentMatches', {
+        tournamentclassid: String(classId), tournamenteventid: String(eventId), clubid: '0', playerid: '0',
+        tabnumber: '0', groupnumber: '0', locationnumber: '0', clientselectfunction: 'X'
+    }, { referer: TURNERING_REFERER });
+    return { html: d.Html || '', classInfo: d.ClassInfo || '' };
+}
+
 function decodeEntities(s) {
     // &amp; afkodes SIDST. Ellers bliver "&amp;lt;" (som betyder teksten "&lt;")
     // fejlagtigt til "<" i to trin. Hex-entiteter (&#x26;) understøttes også.
@@ -183,4 +207,4 @@ function decodeEntities(s) {
         .replace(/&amp;/g, '&');
 }
 
-module.exports = { searchClub, standing, playerProfile, decodeEntities, refreshContextKey, MIN_DELAY_MS, pause, pauseTekst, nulstilPause, Afvist };
+module.exports = { searchClub, standing, playerProfile, seasonPlan, tournamentMatches, decodeEntities, refreshContextKey, MIN_DELAY_MS, pause, pauseTekst, nulstilPause, Afvist };

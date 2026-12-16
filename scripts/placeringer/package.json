@@ -1,0 +1,7 @@
+{
+  "name": "placeringer",
+  "private": true,
+  "description": "Udtræk af en klubs 1., 2. og 3. pladser fra badmintonplayer.dk til Excel",
+  "scripts": { "udtraek": "node udtraek.js" },
+  "dependencies": { "exceljs": "^4.4.0" }
+}

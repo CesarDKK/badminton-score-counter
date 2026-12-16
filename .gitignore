@@ -40,3 +40,6 @@ kiosk/ud/
 
 # Den deployede version (deploy.sh skriver den, backenden læser den — nr. 110)
 deploy-info/
+
+# Udtræk af placeringer: hentede data og Excel-ark (spillernavne — aldrig i repoet)
+scripts/placeringer/data/
