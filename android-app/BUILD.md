@@ -31,12 +31,16 @@ Din færdige APK finder du her:
 app/build/outputs/apk/debug/BadmintonApp.apk
 ```
 
+Med `-Release` ligger den i `app/build/outputs/apk/release/`, og scriptet kopierer den til
+`frontend/downloads/` med versionsfilen `badminton-app.json`, så den kan hentes i appen
+(kræver `keystore.properties`).
+
 ---
 
 ## 📱 Installer på Android
 
 ### Metode 1: Manuel installation
-1. Kopier `app-debug.apk` til din Android enhed
+1. Kopiér `BadmintonApp.apk` til din Android enhed
 2. Åbn filen på enheden
 3. Tryk "Installer"
 
@@ -149,7 +153,7 @@ Scriptet finder automatisk dit system Java og bruger det.
 
 ```cmd
 # Sæt JAVA_HOME til Java 17
-set JAVA_HOME=C:\Users\jespe\.local\bin\badminton-app\android-app\java-17\jdk-17.0.17+10
+set JAVA_HOME=%CD%\java-17\jdk-17.0.17+10
 gradlew.bat assembleDebug
 ```
 

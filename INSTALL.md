@@ -12,7 +12,7 @@ For Windows: se afsnittet [Installation på Windows](#installation-på-windows) 
 3. [Installer Docker](#3-installer-docker)
 4. [Installer Docker Compose](#4-installer-docker-compose)
 5. [Hent koden](#5-hent-koden)
-6. [Konfigurer miljøvariabler](#6-konfigurer-miljøvariabler)
+6. [Konfigurer miljøvariabler](#6-konfigurer-miljøvariabler-automatisk)
 7. [Start appen](#7-start-appen)
 8. [Første gang setup](#8-første-gang-setup)
 9. [Automatisk opstart ved boot](#9-automatisk-opstart-ved-boot)
@@ -28,10 +28,13 @@ For Windows: se afsnittet [Installation på Windows](#installation-på-windows) 
 
 | Komponent | Minimum | Anbefalet |
 |-----------|---------|-----------|
-| OS | Ubuntu 20.04 / Debian 11 | Ubuntu 22.04 LTS |
-| RAM | 1 GB | 2 GB+ |
-| Disk | 5 GB ledig | 10 GB+ |
+| OS | Ubuntu 22.04 / Debian 12 | Ubuntu 24.04 LTS |
+| RAM | 2 GB | 4 GB+ |
+| Disk | 10 GB ledig | 20 GB+ |
 | Netværk | Lokalt netværk | Lokalt netværk |
+
+Tjenesterne bruger tilsammen knap 1 GB RAM i tomgang. Planner-løseren kan bruge op til
+2 GB, mens den regner.
 
 Tjek din Ubuntu-version:
 ```bash
@@ -74,7 +77,7 @@ newgrp docker
 
 # Verificer installation
 docker --version
-# Forventet output: Docker version 27.x.x
+# Forventet output: Docker version 28.x.x eller nyere
 
 # Test at Docker virker
 docker run hello-world
@@ -119,7 +122,7 @@ cd badminton-score-counter
 ls
 ```
 
-Du bør se filer som: `docker-compose.yml`, `backend/`, `frontend/`, `.env.example` osv.
+Du bør se filer som: `deploy.sh`, `docker-compose.yml`, `backend/` og `frontend/`.
 
 ---
 
@@ -203,17 +206,27 @@ hostname -I
 
 ### Grundopsætning
 
-1. **Vælg antal baner** — f.eks. 4 eller 6
-2. Klik **"Admin Panel"**
-3. Log ind med standardadgangskoden: `admin123`
-4. Gå til **Admin → Indstillinger**
-5. **SKIFT ADGANGSKODEN MED DET SAMME** — standardkoden er ikke sikker
+1. Gå til **Admin**, og log ind med standardadgangskoden: `admin123`
+2. Åbn **Indstillinger → Sikkerhed**, og **SKIFT ADGANGSKODEN MED DET SAMME** —
+   standardkoden står i dokumentationen og er ikke sikker
+3. Sæt **antal baner** under **Indstillinger → Banestyring** (op til 20)
+4. Vælg en bane på forsiden for at tælle, eller et TV for at vise stillingen
 
 ### Klubber og super-admin
 
 Klubber på egne subdomæner (`klub.<APP_DOMAIN>`) oprettes i super-admin på
 `admin.<APP_DOMAIN>`. Første login er `superadmin` / `superadmin123`, og koden
 skal skiftes ved første login. `APP_DOMAIN` står i `installation.env`.
+
+På en klubs adresse får tablets og TV'er adgang med et adgangslink fra **Admin →
+Adgangslinks**.
+
+### Tablets og TV-skærme
+
+- **Tablet:** hent Android-appen under **Indstillinger → Tablet-app**.
+- **TV:** under **Indstillinger → TV-skærme** ligger et færdigt billede, der gør en
+  PC eller en Raspberry Pi til TV-skærm, med trin-for-trin-vejledning. Detaljer:
+  [kiosk/README.md](kiosk/README.md).
 
 ---
 
@@ -273,8 +286,16 @@ git pull
 ./deploy.sh
 ```
 
+Spilles der kampe lige nu, siger `deploy.sh` det og spørger, før noget ændres.
 Migrationerne kører af sig selv, når backenden starter; der skal ikke køres
 SQL i hånden, og `docker compose down` er ikke nødvendig.
+
+> **Fra version 2.5.0 eller ældre:** databasen skifter fra MySQL 8.0 til 8.4, og det
+> kan ikke rulles tilbage. Læs [Opdatering fra 2.5.0](CHANGELOG.md#opdatering-fra-250)
+> først.
+
+Linux, Docker og base-images opdateres med `./opdater-server.sh`, fx en gang om
+måneden (se [README → Opdatering](README.md#opdatering)).
 
 Hard-refresh i browseren: `Ctrl+Shift+R` (Windows/Linux) eller `Cmd+Shift+R` (Mac).
 
@@ -426,30 +447,19 @@ docker compose restart backend
 
 ### Installation
 
-Åbn **Git Bash** eller **PowerShell** og kør:
+Åbn **Git Bash** (følger med Git for Windows), og kør:
 
 ```bash
 # Klon repositoriet
 git clone https://github.com/CesarDKK/badminton-score-counter.git
 cd badminton-score-counter
 
-# Kopiér miljøfil (PowerShell)
-copy .env.example .env
-
-# Eller i Git Bash
-cp .env.example .env
+# Opret .env, byg og start
+./deploy.sh
 ```
 
-Åbn `.env` i Notesblok og sæt sikre adgangskoder for **alle** værdier i filen
-(også football-værdierne — compose stopper med en besked, hvis én mangler):
-```bash
-notepad .env
-```
-
-Start appen:
-```bash
-docker compose up -d --build
-```
+Brug Git Bash og ikke PowerShell: `deploy.sh` er et shell-script. Det opretter selv
+`.env` med tilfældige hemmeligheder, ligesom på Linux.
 
 Åbn `http://localhost:8080` i browseren.
 

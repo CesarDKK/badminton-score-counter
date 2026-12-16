@@ -2,6 +2,10 @@
 
 This guide will walk you through building the Badminton Score Counter Android app from source.
 
+> On Windows the script in [android-app/BUILD.md](android-app/BUILD.md) does it all. Clubs do
+> not need to build anything: the app can be downloaded from **Admin → Indstillinger →
+> Tablet-app**.
+
 ## Prerequisites
 
 Before you begin, make sure you have the following installed:
@@ -46,16 +50,12 @@ cd badminton-score-counter/android-app
 4. Click **"OK"**
 5. Wait for Gradle sync to complete (this may take a few minutes on first run)
 
-### Step 3: Configure Backend URL (Optional)
+### Step 3: Server address
 
-If you want to connect to a specific backend server:
-
-1. Open `android-app/app/src/main/res/values/strings.xml`
-2. Find the line with `backend_url`
-3. Change to your backend URL:
-   ```xml
-   <string name="backend_url">http://your-server-ip:8080</string>
-   ```
+Nothing to configure in the code. The app asks for the address the first time it
+starts: enter the court's access link (`https://<club>.badmintonapp.dk/t/…`, from
+**Admin → Adgangslinks**), or the server address and court number for a local
+installation.
 
 ### Step 4: Build the APK
 
@@ -64,7 +64,7 @@ If you want to connect to a specific backend server:
 1. In Android Studio, click **Build → Build Bundle(s) / APK(s) → Build APK(s)**
 2. Wait for the build to complete
 3. Click **"locate"** in the notification that appears
-4. The APK will be at: `android-app/app/build/outputs/apk/debug/app-debug.apk`
+4. The APK will be at: `android-app/app/build/outputs/apk/debug/BadmintonApp.apk`
 
 **Option B: Release APK (for distribution)**
 
@@ -74,7 +74,7 @@ If you want to connect to a specific backend server:
 4. Enter keystore details and click **Next**
 5. Select **release** build variant
 6. Click **Finish**
-7. The APK will be at: `android-app/app/build/outputs/apk/release/app-release.apk`
+7. The APK will be at: `android-app/app/build/outputs/apk/release/BadmintonApp.apk`
 
 ### Step 5: Install on Device
 
@@ -86,7 +86,7 @@ If you want to connect to a specific backend server:
 
 **Via ADB (manual installation):**
 ```bash
-adb install android-app/app/build/outputs/apk/debug/app-debug.apk
+adb install android-app/app/build/outputs/apk/debug/BadmintonApp.apk
 ```
 
 **Via File Transfer:**
@@ -155,13 +155,13 @@ gradlew.bat assembleRelease
 ```
 
 Output location:
-- Debug: `app/build/outputs/apk/debug/app-debug.apk`
-- Release: `app/build/outputs/apk/release/app-release.apk`
+- Debug: `app/build/outputs/apk/debug/BadmintonApp.apk`
+- Release: `app/build/outputs/apk/release/BadmintonApp.apk`
 
 ### Step 5: Install on Device
 
 ```bash
-adb install app/build/outputs/apk/debug/app-debug.apk
+adb install app/build/outputs/apk/debug/BadmintonApp.apk
 ```
 
 ---
@@ -247,9 +247,10 @@ The app is currently configured as follows:
 - **Package name:** `com.badminton.courtcounter`
 - **Min SDK:** 24 (Android 7.0)
 - **Target SDK:** 35 (Android 15)
-- **Version:** 1.6.2 (versionCode 7)
-- **Gradle Plugin:** 9.0.0
-- **Kotlin:** 2.0.21
+- **Version:** 1.8.0 (versionCode 13)
+- **Gradle:** 8.12 (wrapper included)
+- **Android Gradle Plugin:** 8.1.4
+- **Kotlin:** 1.9.20
 
 ---
 
@@ -258,8 +259,9 @@ The app is currently configured as follows:
 After building the APK:
 
 1. **Install on device** and test
-2. **Configure backend URL** in app settings if needed
-3. **Report any issues** on GitHub
+2. **Enter the access link** for the court
+3. **Lock the tablet to the app** if you want to: [android-app/KIOSK.md](android-app/KIOSK.md)
+4. **Report any issues** on GitHub
 
 ---
 
@@ -281,5 +283,5 @@ If you encounter issues:
 
 ---
 
-**Last Updated:** January 2026
-**App Version:** 1.6.2
+**Last Updated:** December 2026
+**App Version:** 1.8.0

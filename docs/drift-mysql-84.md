@@ -10,6 +10,9 @@ Første gang 8.4 starter på 8.0's datafiler, opgraderer den dem selv (dataordbo
 Det tog 8 s på en kopi af databasen (204 MB). **Det kan ikke rulles tilbage in-place**: 8.0 kan ikke læse 8.4's filer.
 Derfor tages en kopi af volumen først.
 
+Volumen hedder `<mappenavn>_mysql_data` — ret `badminton-app` i kommandoerne, hvis mappen hedder noget andet
+(`docker volume ls`).
+
 Forudsætninger, der er tjekket: alle brugere bruger `caching_sha2_password` (8.4 har slået `mysql_native_password` fra),
 der er ingen særlige serverflag i compose, og `mysql2` i backends taler 8.4 uden ændringer.
 
@@ -24,7 +27,7 @@ docker run --rm -v badminton-app_mysql_data:/from -v ~:/to alpine tar czf /to/my
 
 # 2. Opgradér: 8.4 starter på de samme datafiler og opgraderer dem
 git pull
-docker compose up -d
+./deploy.sh
 docker logs badminton-mysql 2>&1 | grep -E "Server upgrade|ready for connections"
 ```
 

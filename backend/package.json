@@ -1,6 +1,6 @@
 {
   "name": "badminton-counter-backend",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "description": "Backend API for Badminton Counter application",
   "main": "server.js",
   "scripts": {

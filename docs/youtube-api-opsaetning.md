@@ -15,8 +15,8 @@ udløber klubbens adgang efter 7 dage.
 
 ## 0. Hvilken Google-konto?
 
-Brug en Google-konto, der tilhører Badmintonapp (fx en konto på
-jesper@provebillede.dk eller en ny badmintonapp-konto) — ikke en klubs konto.
+Brug en Google-konto, der tilhører Badmintonapp (fx en ny
+badmintonapp-konto) — ikke en klubs konto.
 Projektet og login-klienten ejes af den konto. Tilføj gerne en ekstra ejer
 under *IAM & Admin → IAM*, så projektet ikke hænger på én person.
 
