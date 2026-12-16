@@ -1,13 +1,13 @@
-# App Ikon Note
+# App-ikonet
 
-Appen bruger standard Android launcher ikoner placeret i:
+Appen har sit eget ikon, en fjerbold. Det ligger i:
 - `app/src/main/res/mipmap-hdpi/`
 - `app/src/main/res/mipmap-mdpi/`
 - `app/src/main/res/mipmap-xhdpi/`
 - `app/src/main/res/mipmap-xxhdpi/`
 - `app/src/main/res/mipmap-xxxhdpi/`
 
-## Opret Tilpasset Ikon
+## Sådan skiftes ikonet
 
 ### Metode 1: Android Studio Image Asset Studio (Anbefalet)
 
@@ -40,16 +40,3 @@ Brug en online ikon generator som:
 - https://romannurik.github.io/AndroidAssetStudio/
 
 Upload dit design og download alle størrelser i én zip fil.
-
-## Anbefalet Ikon Design
-
-For badminton app, overvej:
-- Badminton bold/shuttle
-- Badminton ketcher
-- Point tæller/scoreboard symboler
-- Farver der matcher app temaet (#533483, #e94560)
-
-## Nuværende Status
-
-Appen bruger pt. Android's standard grønne robot ikon.
-For en professionel app, bør du erstatte disse med et tilpasset ikon.

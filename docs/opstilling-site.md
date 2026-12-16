@@ -6,9 +6,7 @@
 
 Status: **alle ungdomsformater er bygget** (december 2026) — 4 spillere / 4 piger
 (6 og 8 kampe), U9 3 spillere, 2+2, 4+2 (U17/U19 og U11) og 4+3, med point,
-regeltjek og Auto. Sæsonfordeling pr. hold og klubbens overblik er også bygget. Ikke sat i drift endnu: DNS for
-`hold.badmintonapp.dk` mangler, og sitet er kun afprøvet lokalt med
-testdata (ét rigtigt profilopslag er kontrolleret mod parseren).
+regeltjek og Auto. Sæsonfordeling pr. hold og klubbens overblik er også bygget.
 
 Selvstændigt site, hvor en holdleder kan sætte et lovligt hold til en holdkamp:
 vælg klub og hold, kryds af hvem der kan, og få en opstilling — i hånden eller
