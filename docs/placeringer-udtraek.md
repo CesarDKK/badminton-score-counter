@@ -43,8 +43,12 @@ Individuelt (`stats/backend/turnering.js`, testet i `tests/unit/turnering.test.j
   semifinaler — med mindre der er spillet en kamp om 3. pladsen.
 - En række spillet som én pulje (alle mod alle) afgøres på vundne kampe, så
   sæt, så bolde.
-- Kan placeringen ikke aflæses (fx flere puljer uden finale), kommer kategorien
-  på arket "Ikke afgjort" i stedet for at blive gættet.
+- Kan kampene ikke afgøre en pulje (stævner i én stor pulje, eller flere puljer
+  uden finale), bruges badmintonplayers egen puljestilling — kun for de puljer,
+  klubben har spillere i. Ved flere puljer uden finale gælder placeringen i den
+  enkelte pulje ("Pulje 3 af 6"), så der er en nr. 1 i hver pulje.
+- Har en af de tre øverste spillet færre kampe end de andre, eller viser
+  stillingen delte pladser, kommer kategorien på arket "Ikke afgjort".
 - Veteranrækker og "Andet" er ikke med.
 
 Holdturneringen (samme indsamling som statistiksiden, `harvest.js`):
