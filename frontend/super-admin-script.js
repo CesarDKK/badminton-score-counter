@@ -79,11 +79,9 @@ let currentFootballAdmins = [];
 let selectedFootballClubId = null;
 let pendingDeleteFootballClubId = null;
 let pendingDeleteFootballAdminId = null;
-let activeApp = 'badminton'; // 'badminton' | 'football'
 
 document.addEventListener('DOMContentLoaded', function () {
-    // Fold-ud-kortene sættes op før dashboardet vises (listerne skriver i overskrifterne)
-    opsaetFoldKort();
+    opsaetMenu();
 
     // Hvis allerede logget ind som super admin
     if (api.isSuperAdminSession()) {
@@ -116,12 +114,13 @@ document.addEventListener('DOMContentLoaded', function () {
     opsaetPlaceringer();
 
     // Opdater klubber
-    document.getElementById('refreshClubsBtn').addEventListener('click', loadClubs);
+    opdaterKnap('refreshClubsBtn', 'klubber');
+    opdaterKnap('overblikOpdaterBtn', 'overblik');
+    foldKnap('nyKlubBtn', 'nyKlubKort', 'newClubName');
     document.getElementById('klubSoeg').addEventListener('input', renderClubs);
-    document.getElementById('klubFilter').addEventListener('change', renderClubs);
 
     // Skærm-hændelser
-    document.getElementById('refreshSkaermLogBtn').addEventListener('click', loadSkaermLog);
+    opdaterKnap('refreshSkaermLogBtn', 'skaerme');
     document.getElementById('skaermLogDage').addEventListener('change', loadSkaermLog);
     ['skaermLogKlub', 'skaermLogType'].forEach(id => document.getElementById(id).addEventListener('change', function () {
         this.dataset.valgt = this.value;
@@ -132,12 +131,13 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('logoSoeg').addEventListener('input', visLogos);
     document.getElementById('udenLogoSoeg').addEventListener('input', visMissingLogos);
     document.getElementById('uploadLogoBtn').addEventListener('click', handleUploadLogo);
-    document.getElementById('refreshLogosBtn').addEventListener('click', loadLogos);
-    document.getElementById('refreshMissingLogosBtn').addEventListener('click', loadMissingLogos);
+    opdaterKnap('refreshLogosBtn', 'logoer');
+    document.querySelectorAll('[data-logofane]').forEach(k => k.addEventListener('click', () => visLogoFane(k.dataset.logofane)));
     document.getElementById('downloadSeedBundleBtn').addEventListener('click', downloadSeedBundle);
     document.getElementById('importSeedBundleBtn').addEventListener('click', triggerImportSeedBundle);
 
     // YouTube (login-klienten hos Google)
+    opdaterKnap('ytOpdaterBtn', 'youtube');
     document.getElementById('ytGemBtn').addEventListener('click', gemYoutube);
     document.getElementById('ytFjernBtn').addEventListener('click', fjernYoutube);
     document.getElementById('ytKvoteGemBtn').addEventListener('click', gemYoutubeKvote);
@@ -146,7 +146,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Serverens helbred (Hetzner)
     document.getElementById('helbredPeriode').addEventListener('change', loadHelbred);
-    document.getElementById('helbredOpdaterBtn').addEventListener('click', loadHelbred);
+    opdaterKnap('helbredOpdaterBtn', 'server');
     document.getElementById('helbredDiskKopierBtn').addEventListener('click', kopierDiskforbrug);
     document.getElementById('helbredGemBtn').addEventListener('click', gemHetzner);
     document.getElementById('helbredFjernBtn').addEventListener('click', fjernHetzner);
@@ -171,13 +171,10 @@ document.addEventListener('DOMContentLoaded', function () {
     // Skift adgangskode
     document.getElementById('changePasswordBtn').addEventListener('click', handleChangeSuperAdminPassword);
 
-    // App-tabs (Badminton / Football)
-    document.getElementById('tabBadminton').addEventListener('click', () => switchApp('badminton'));
-    document.getElementById('tabFootball').addEventListener('click', () => switchApp('football'));
-
     // Football-flow
     document.getElementById('createFootballClubBtn').addEventListener('click', handleCreateFootballClub);
-    document.getElementById('refreshFootballClubsBtn').addEventListener('click', loadFootballClubs);
+    opdaterKnap('refreshFootballClubsBtn', 'football');
+    foldKnap('nyFootballKlubBtn', 'nyFootballKlubKort', 'newFootballClubName');
     document.getElementById('footballAdminModalClose').addEventListener('click', closeFootballAdminModal);
     document.getElementById('createFootballAdminBtn').addEventListener('click', handleCreateFootballAdmin);
 
@@ -189,11 +186,26 @@ document.addEventListener('DOMContentLoaded', function () {
     bindEnterSubmit(['newFootballClubName', 'newFootballClubSubdomain'], handleCreateFootballClub);
     bindEnterSubmit(['newFootballAdminUsername', 'newFootballAdminPassword', 'newFootballAdminEmail'], handleCreateFootballAdmin);
 
-    // Auto-route based on hash so admin.footballapp.dk eller #football opens Football tab
-    const hostHasFootball = window.location.host.includes('footballapp.dk');
-    const hashWantsFootball = window.location.hash === '#football';
-    if (hostHasFootball || hashWantsFootball) activeApp = 'football';
 });
+
+// "Opdater" på en side: henter sidens data igen; knappen er slukket imens
+function opdaterKnap(id, side) {
+    const knap = document.getElementById(id);
+    knap.addEventListener('click', async () => {
+        knap.disabled = true;
+        try { await hentSide(side); } finally { knap.disabled = false; }
+    });
+}
+
+// En knap, der folder et kort ud og sætter markøren i det første felt
+function foldKnap(id, kortId, feltId) {
+    const knap = document.getElementById(id), kort = document.getElementById(kortId);
+    knap.addEventListener('click', () => {
+        kort.hidden = !kort.hidden;
+        knap.setAttribute('aria-expanded', String(!kort.hidden));
+        if (!kort.hidden) document.getElementById(feltId).focus();
+    });
+}
 
 // Bind Enter på en række felter: sidste felt kalder submit-handleren, de
 // øvrige flytter fokus til næste felt. Manglende felter springes stille over.
@@ -214,12 +226,26 @@ function bindEnterSubmit(ids, handler) {
     });
 }
 
-// ==================== FOLD-UD-KORT OG LANGE LISTER ====================
-// Kortene med data-fold foldes ud/sammen ved klik på overskriften, så siden
-// ikke bliver uendelig lang. Valget huskes i browseren; kan localStorage ikke
-// bruges (privat vindue), gælder kortets standard (data-fold-standard).
+// ==================== SIDERNE OG LANGE LISTER ====================
+// Én side ad gangen, valgt i menuen. Siden står i adressens #-del, så
+// tilbage-knappen og et bogmærke virker. Data hentes, når siden åbnes første
+// gang, og igen hvis de er over HENT_IGEN_MS gamle.
 
-const FOLD_NOEGLE = 'superAdminFold';
+const HENT_IGEN_MS = 2 * 60 * 1000;
+const SIDER = {
+    overblik: { titel: 'Overblik', hent: hentOverblik },
+    klubber: { titel: 'Klubber', hent: loadClubs },
+    skaerme: { titel: 'Skærm-hændelser', hent: loadSkaermLog },
+    logoer: { titel: 'Logoer', hent: () => Promise.all([loadLogos(), loadMissingLogos()]) },
+    youtube: { titel: 'YouTube', hent: loadYoutube },
+    placeringer: { titel: 'Placeringer', hent: loadPlaceringer },
+    football: { titel: 'Football-klubber', hent: loadFootballClubs },
+    server: { titel: 'Serverens helbred', hent: loadHelbred },
+    adgangskode: { titel: 'Skift adgangskode' }
+};
+const sideHentet = {};     // side → hvornår dens data sidst blev hentet
+let aktivSide = null;
+
 const LISTE_TRIN = 25;     // rækker ad gangen i de lange lister
 const visAntal = {};       // liste → antal viste rækker (Infinity = alle)
 const hentet = new Set();  // lister hvis data er hentet (før det står spinneren)
@@ -229,67 +255,60 @@ const LISTER = {
     logoer: () => visLogos()
 };
 
-function foldValg() {
-    try { return JSON.parse(localStorage.getItem(FOLD_NOEGLE)) || {}; } catch (e) { return {}; }
-}
-
-function gemFoldValg(valg) {
-    try { localStorage.setItem(FOLD_NOEGLE, JSON.stringify(valg)); } catch (e) { /* privat vindue */ }
-}
-
-function opsaetFoldKort() {
-    const valg = foldValg();
-    document.querySelectorAll('.card[data-fold]').forEach(kort => {
-        const titel = kort.querySelector('.card-header > .card-title');
-        const knap = document.createElement('button');
-        knap.type = 'button';
-        knap.className = 'fold-knap';
-        knap.innerHTML = '<svg class="fold-pil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
-        titel.replaceWith(knap);
-        const tekst = Object.assign(document.createElement('span'), { className: 'fold-tekst' });
-        tekst.append(titel, Object.assign(document.createElement('span'), { className: 'fold-resume' }));
-        knap.append(tekst);
-        knap.addEventListener('click', () => foldKort(kort.dataset.fold, !kort.classList.contains('card--sammen')));
-        const navn = kort.dataset.fold;
-        saetFold(kort, navn in valg ? !!valg[navn] : kort.dataset.foldStandard === 'sammen');
+function opsaetMenu() {
+    document.querySelectorAll('#saMenuPunkter a').forEach(a => {
+        a.innerHTML = `${Ikon(a.dataset.ikon)}<span>${escapeHtml(a.textContent)}</span><span class="sa-menu-maerke" hidden></span>`;
     });
-    document.getElementById('foldAltUdBtn').addEventListener('click', () => foldAlt(false));
-    document.getElementById('foldAltSammenBtn').addEventListener('click', () => foldAlt(true));
-}
-
-function saetFold(kort, sammen) {
-    kort.classList.toggle('card--sammen', sammen);
-    kort.querySelector('.fold-knap').setAttribute('aria-expanded', String(!sammen));
-}
-
-// Fold ét kort ud eller sammen og husk det
-function foldKort(navn, sammen) {
-    const kort = document.querySelector(`.card[data-fold="${navn}"]`);
-    if (!kort) return;
-    saetFold(kort, sammen);
-    const valg = foldValg();
-    valg[navn] = sammen;
-    gemFoldValg(valg);
-}
-
-// Alle kort; "ud" viser også alle rækker i de lange lister, "sammen" går
-// tilbage til de første LISTE_TRIN. Filtrene lades være — dem har man valgt.
-function foldAlt(sammen) {
-    const valg = foldValg();
-    document.querySelectorAll('.card[data-fold]').forEach(kort => {
-        saetFold(kort, sammen);
-        valg[kort.dataset.fold] = sammen;
+    document.getElementById('saMenuKnap').addEventListener('click', () => {
+        visMenu(!document.getElementById('saMenu').classList.contains('sa-menu--aaben'));
     });
-    gemFoldValg(valg);
-    Object.keys(LISTER).forEach(liste => {
-        visAntal[liste] = sammen ? LISTE_TRIN : Infinity;
-        if (hentet.has(liste)) LISTER[liste]();
-    });
+    // Også et klik på den side, man allerede er på, lukker menuen på mobilen
+    document.getElementById('saMenuPunkter').addEventListener('click', e => { if (e.target.closest('a')) visMenu(false); });
+    window.addEventListener('hashchange', () => { if (aktivSide) visSide(sideFraAdressen()); });
 }
 
-// Kort tekst efter overskriften (antal), så man kan se indholdet sammenfoldet
+// Menuen på mobilen (på skrivebordet er den altid fremme)
+function visMenu(aaben) {
+    document.getElementById('saMenu').classList.toggle('sa-menu--aaben', aaben);
+    document.getElementById('saMenuKnap').setAttribute('aria-expanded', String(aaben));
+}
+
+// Uden (kendt) side i adressen: overblikket — på admin.footballapp.dk football
+function sideFraAdressen() {
+    const navn = window.location.hash.slice(1);
+    if (Object.hasOwn(SIDER, navn)) return navn;
+    return window.location.host.includes('footballapp.dk') ? 'football' : 'overblik';
+}
+
+function visSide(navn) {
+    const skift = navn !== aktivSide;
+    aktivSide = navn;
+    document.querySelectorAll('.sa-side').forEach(s => { s.hidden = s.dataset.side !== navn; });
+    document.querySelectorAll('#saMenuPunkter a').forEach(a => {
+        if (a.getAttribute('href') === `#${navn}`) a.setAttribute('aria-current', 'page');
+        else a.removeAttribute('aria-current');
+    });
+    document.title = `${SIDER[navn].titel} — Super Admin`;
+    visMenu(false);
+    if (skift) window.scrollTo(0, 0);
+    if (navn === 'server') renderHelbredGrafer();   // graferne kræver sidens bredde
+    if (SIDER[navn].hent && !(Date.now() - sideHentet[navn] < HENT_IGEN_MS)) hentSide(navn);
+}
+
+function hentSide(navn) {
+    sideHentet[navn] = Date.now();
+    return SIDER[navn].hent();
+}
+
+// Gå til en side fra en knap eller et link på en anden side
+function gaaTil(navn) {
+    if (window.location.hash === `#${navn}`) visSide(navn);
+    else window.location.hash = navn;
+}
+
+// Kort tekst (antal) efter sidens overskrift
 function saetResume(navn, tekst) {
-    const el = document.querySelector(`.card[data-fold="${navn}"] .fold-resume`);
+    const el = document.querySelector(`.sa-resume[data-resume="${navn}"]`);
     if (el) el.textContent = tekst || '';
 }
 
@@ -396,112 +415,274 @@ function handleLogout() {
 
 function showDashboard() {
     document.getElementById('loginScreen').style.display = 'none';
-    document.getElementById('dashboard').style.display = 'block';
-    switchApp(activeApp);
-    loadHelbred();
+    document.getElementById('dashboard').style.display = '';
+    visSide(sideFraAdressen());
+    // Mærkerne i menuen (noget kræver handling) skal passe, uanset hvilken side
+    // der åbnes først
+    if (aktivSide !== 'overblik') hentSide('overblik');
 }
 
-function switchApp(app) {
-    activeApp = app;
-    const isBadminton = app === 'badminton';
+// ==================== OVERBLIK ====================
+// Det, der kræver handling, samlet fra klubberne, serveren og YouTube — så man
+// ikke skal lede efter det på siderne. Under det nøgletal og "godt at vide".
 
-    document.getElementById('badmintonSection').style.display = isBadminton ? 'block' : 'none';
-    document.getElementById('footballSection').style.display = isBadminton ? 'none' : 'block';
+const overblik = { klubber: null, youtube: null, helbredAdvarsler: [], fejl: {} };
+let klubFilter = '';
 
-    document.getElementById('tabBadminton').classList.toggle('app-tab-active', isBadminton);
-    document.getElementById('tabFootball').classList.toggle('app-tab-active', !isBadminton);
+function hentOverblik() {
+    return Promise.all([loadClubs(), loadHelbred(), loadYoutube()]);
+}
 
-    if (isBadminton) {
-        loadClubs();
-        loadSkaermLog();
-        loadLogos();
-        loadMissingLogos();
-        loadYoutube();
-        loadPlaceringer();
-    } else {
-        loadFootballClubs();
+// Punkterne: { niveau: 'kritisk'|'advarsel', side, titel, tekst, knap? }
+function overblikPunkter() {
+    const punkter = [];
+    const klubber = overblik.klubber || [];
+    for (const [side, tekst] of Object.entries(overblik.fejl)) {
+        if (tekst) punkter.push({ niveau: 'advarsel', side, titel: `${SIDER[side].titel}: kunne ikke hentes`, tekst });
     }
+    for (const k of klubber) {
+        if ((k.migrationsfejl || []).length) {
+            punkter.push({ niveau: 'kritisk', side: 'klubber', filter: 'problem', titel: `${k.name}: databasen er ikke opdateret`, tekst: migrationsTekst(k.migrationsfejl) });
+        }
+        if (k.last_auto_backup_error) {
+            punkter.push({ niveau: 'advarsel', side: 'klubber', filter: 'problem', titel: `${k.name}: automatisk backup fejlede`, tekst: k.last_auto_backup_error });
+        }
+    }
+    punkter.push(...overblik.helbredAdvarsler);
+    const y = overblik.youtube;
+    if (y && y.ulaeselig) {
+        punkter.push({ niveau: 'kritisk', side: 'youtube', titel: 'YouTube: den gemte secret kan ikke læses', tekst: 'Indtast Client ID og Client secret igen.' });
+    } else if (y && y.kilde && y.kvote && (y.kvote.opbrugt || y.kvote.enheder / y.kvote.graense >= 0.8)) {
+        punkter.push({ niveau: 'advarsel', side: 'youtube', titel: y.kvote.opbrugt ? 'YouTube: dagens kvote er brugt op' : 'YouTube: over 80 % af dagens kvote er brugt', tekst: `${ytTal(y.kvote.enheder)} af ${ytTal(y.kvote.graense)} enheder` });
+    }
+    return punkter.sort((a, b) => (a.niveau === 'kritisk' ? 0 : 1) - (b.niveau === 'kritisk' ? 0 : 1));
 }
+
+// Helbredssidens advarsler. Backend-flisens migrationsfejl tages kun med, når
+// en database uden for klubberne (master, football, demo) har fejl — klubbernes
+// egne står allerede med navn.
+function helbredTilOverblik(d, fliser) {
+    const l = d.lokal || {};
+    const m = (l.backend && l.backend.migrationer) || { databaser: [] };
+    const punkter = fliser.filter(f => f.niveau && !(f.titel === 'Backend' && l.backend.klar
+        && (overblik.klubber || []).length
+        && m.databaser.every(x => overblik.klubber.some(k => k.db_name === x.db))))
+        .map(f => ({ niveau: f.niveau, side: 'server', titel: `${f.titel}: ${f.niveauTekst}`, html: f.info }));
+    const o = l.serveropdatering;
+    if (o) serveropdateringMaerker(o).forEach(x => punkter.push({ niveau: x.niveau, side: 'server', titel: `Serveropdatering: ${x.tekst}`, tekst: '' }));
+    if (d.fejl) punkter.push({ niveau: 'advarsel', side: 'server', titel: 'Hetzner svarer ikke', tekst: d.fejl });
+    return punkter;
+}
+
+function renderOverblik() {
+    if (helbredData) overblik.helbredAdvarsler = helbredTilOverblik(helbredData, helbredFliser);
+    const punkter = overblikPunkter();
+    visMenuMaerker(punkter);
+
+    const boks = document.getElementById('overblikHandling');
+    const venter = !overblik.klubber && !overblik.fejl.klubber || !helbredData && !overblik.fejl.server;
+    if (punkter.length) {
+        boks.innerHTML = `<div class="card sa-handling"><div class="card-title">Kræver handling <span class="sa-resume">${punkter.length}</span></div>`
+            + punkter.map(p => `<div class="sa-punkt sa-punkt--${p.niveau}">
+                <span class="sa-punkt-ikon">${Ikon('advarsel')}</span>
+                <div class="sa-punkt-tekst"><strong>${escapeHtml(p.titel)}</strong>${p.html || p.tekst ? `<small>${p.html || escapeHtml(p.tekst)}</small>` : ''}</div>
+                <button type="button" class="btn-secondary btn-sm" onclick="${p.filter ? `visKlubber('${p.filter}')` : `gaaTil('${p.side}')`}">Se ${SIDE_KNAP[p.side]}</button>
+            </div>`).join('') + '</div>';
+    } else if (venter) {
+        boks.innerHTML = '<div class="empty-state"><div class="spinner"></div></div>';
+    } else {
+        boks.innerHTML = `<div class="card sa-alt-ok">${Ikon('flueben')} <strong>Alt ser godt ud</strong> <span>— intet kræver handling lige nu</span></div>`;
+    }
+    renderOverblikFliser();
+    renderOverblikInfo();
+}
+
+const SIDE_KNAP = { klubber: 'klubberne', server: 'serveren', youtube: 'YouTube' };
+
+function visMenuMaerker(punkter) {
+    document.querySelectorAll('#saMenuPunkter a').forEach(a => {
+        const side = a.getAttribute('href').slice(1);
+        const mine = side === 'overblik' ? punkter : punkter.filter(p => p.side === side);
+        const m = a.querySelector('.sa-menu-maerke');
+        m.hidden = !mine.length;
+        m.textContent = mine.length || '';
+        m.classList.toggle('sa-menu-maerke--kritisk', mine.some(p => p.niveau === 'kritisk'));
+        m.title = mine.length ? `${mine.length} ${mine.length === 1 ? 'punkt' : 'punkter'} kræver handling` : '';
+    });
+}
+
+function renderOverblikFliser() {
+    const fliser = [];
+    const flise = (side, titel, tal, info) => fliser.push(
+        `<a class="sh-flise sa-flise-link" href="#${side}"><div class="sh-flise-titel">${titel}</div><div class="sh-flise-tal">${tal}</div><div class="sh-flise-info">${info}</div></a>`);
+    const k = overblik.klubber;
+    if (k) {
+        const aktive = k.filter(c => c.is_active).length;
+        flise('klubber', 'Klubber', `${aktive} aktive`, k.length > aktive ? `${k.length - aktive} inaktive` : 'alle er aktive');
+        const ramte = k.filter(c => c.skaerm_haendelser_doegn > 0);
+        const antal = ramte.reduce((s, c) => s + c.skaerm_haendelser_doegn, 0);
+        flise('skaerme', 'Skærm-hændelser', antal, `seneste døgn${antal ? ` · ${ramte.length} ${ramte.length === 1 ? 'klub' : 'klubber'}` : ''}`);
+    }
+    const l = helbredData && helbredData.lokal;
+    if (l && l.disk && l.disk.total) {
+        flise('server', 'Ledig diskplads', `${shTal(l.disk.ledig / l.disk.total * 100)} %`, `${shBytes(l.disk.ledig)} af ${shBytes(l.disk.total)}`);
+    }
+    if (l && l.fuldBackup && l.fuldBackup.senesteGode) {
+        const sek = Math.max(0, (Date.now() - new Date(l.fuldBackup.senesteGode).getTime()) / 1000);
+        flise('server', 'Fuld backup', `${shVarighed(sek)} siden`, 'alle databaser og billeder');
+    }
+    const y = overblik.youtube;
+    if (y && y.kilde && y.kvote) {
+        flise('youtube', 'YouTube-kvote i dag', `${Math.min(100, Math.round(y.kvote.enheder / y.kvote.graense * 100))} %`, `${ytTal(y.kvote.enheder)} af ${ytTal(y.kvote.graense)} enheder`);
+    }
+    document.getElementById('overblikFliser').innerHTML = fliser.join('');
+}
+
+// Godt at vide: ikke fejl, men værd at have set
+function renderOverblikInfo() {
+    const klubber = overblik.klubber || [];
+    const raekker = klubber.filter(c => c.skaerm_haendelser_doegn > 0)
+        .sort((a, b) => b.skaerm_haendelser_doegn - a.skaerm_haendelser_doegn).slice(0, 5)
+        .map(c => `<div class="sa-punkt"><span class="sa-punkt-ikon">${Ikon('tv')}</span>
+            <div class="sa-punkt-tekst"><strong>${escapeHtml(c.name)}</strong><small>${c.skaerm_haendelser_doegn} skærm-${c.skaerm_haendelser_doegn === 1 ? 'hændelse' : 'hændelser'} seneste døgn</small></div>
+            <button type="button" class="btn-secondary btn-sm" onclick="visSkaermLogForKlub('${escapeHtml(c.db_name)}')">Se hændelser</button></div>`);
+    const stille = klubber.filter(KLUB_FILTRE.find(f => f.navn === 'login').passer);
+    if (stille.length) {
+        raekker.push(`<div class="sa-punkt"><span class="sa-punkt-ikon">${Ikon('ur')}</span>
+            <div class="sa-punkt-tekst"><strong>${stille.length} ${stille.length === 1 ? 'klub har' : 'klubber har'} ikke logget ind i en måned</strong><small>${escapeHtml(stille.slice(0, 6).map(c => c.name).join(', '))}${stille.length > 6 ? ' …' : ''}</small></div>
+            <button type="button" class="btn-secondary btn-sm" onclick="visKlubber('login')">Se klubberne</button></div>`);
+    }
+    document.getElementById('overblikInfo').innerHTML = raekker.length
+        ? `<div class="card"><div class="card-title">Godt at vide</div>${raekker.join('')}</div>` : '';
+}
+
+// ==================== KLUBBER ====================
 
 async function loadClubs() {
     const listEl = document.getElementById('clubList');
-    listEl.innerHTML = '<div class="empty-state"><div class="spinner"></div></div>';
-
+    if (!clubs.length) listEl.innerHTML = '<div class="empty-state"><div class="spinner"></div></div>';
     try {
         clubs = await api.getSuperAdminClubs();
+        sideHentet.klubber = Date.now();
+        overblik.fejl.klubber = '';
         renderClubs();
+        // Kvoten pr. klub står med klubbens navn, som først kendes nu
+        if (overblik.youtube) renderYoutubeKvote(overblik.youtube.kilde ? overblik.youtube.kvote : null);
     } catch (err) {
-        listEl.innerHTML = `<div class="empty-state">Fejl: ${err.message}</div>`;
+        overblik.fejl.klubber = err.message || 'ukendt fejl';
+        sideHentet.klubber = sideHentet.overblik = 0;   // prøv igen næste gang siden åbnes
+        listEl.innerHTML = `<div class="empty-state">Fejl: ${escapeHtml(err.message)}</div>`;
+        renderOverblik();
     }
+}
+
+// Knapperne over listen. Et filter uden klubber vises ikke.
+const KLUB_FILTRE = [
+    { navn: '', tekst: 'Alle', passer: () => true },
+    { navn: 'problem', tekst: 'Problemer', passer: c => !!c.last_auto_backup_error || (c.migrationsfejl || []).length > 0 },
+    { navn: 'skaerm', tekst: 'Skærm-hændelser seneste døgn', passer: c => c.skaerm_haendelser_doegn > 0 },
+    { navn: 'login', tekst: 'Ingen login i en måned', passer: c => !!c.is_active && sidstLoginGammel(c.last_login_at) },
+    { navn: 'inaktiv', tekst: 'Inaktive', passer: c => !c.is_active }
+];
+
+function vaelgKlubFilter(navn) {
+    klubFilter = navn;
+    renderClubs();
+}
+
+// Fra overblikket: klubberne med et filter slået til
+function visKlubber(filter) {
+    document.getElementById('klubSoeg').value = '';
+    vaelgKlubFilter(filter);
+    gaaTil('klubber');
+}
+
+function renderKlubFiltre() {
+    const antal = f => clubs.filter(f.passer).length;
+    if (klubFilter && !antal(KLUB_FILTRE.find(f => f.navn === klubFilter))) klubFilter = '';
+    document.getElementById('klubFiltre').innerHTML = clubs.length < 2 ? '' : KLUB_FILTRE
+        .filter(f => !f.navn || antal(f))
+        .map(f => `<button type="button" class="sa-chip" aria-pressed="${f.navn === klubFilter}" onclick="vaelgKlubFilter('${f.navn}')">${f.tekst} <span>${antal(f)}</span></button>`)
+        .join('');
+}
+
+// "Mere" folder oplysninger og de sjældne/farlige knapper ud under rækken.
+// Nøglen er k<id> for klubber og f<id> for football; huskes ved ny optegning.
+const aabneRaekker = new Set();
+
+function mereKnap(noegle, navn) {
+    const aaben = aabneRaekker.has(noegle);
+    return `<button type="button" class="btn-secondary club-mere-knap" aria-expanded="${aaben}" aria-controls="mere-${noegle}"
+        aria-label="Mere om ${escapeHtml(navn)}" onclick="visMere('${noegle}', this)">Mere ${Ikon('pilned')}</button>`;
+}
+
+function visMere(noegle, knap) {
+    const aaben = !aabneRaekker.has(noegle);
+    if (aaben) aabneRaekker.add(noegle); else aabneRaekker.delete(noegle);
+    document.getElementById(`mere-${noegle}`).hidden = !aaben;
+    knap.setAttribute('aria-expanded', String(aaben));
 }
 
 function renderClubs() {
     const listEl = document.getElementById('clubList');
+    overblik.klubber = clubs;
+    renderOverblik();
+    renderKlubFiltre();
 
     if (clubs.length === 0) {
         saetResume('klubber', '');
-        listEl.innerHTML = '<div class="empty-state">Ingen klubber endnu — opret den første ovenfor</div>';
+        listEl.innerHTML = '<div class="empty-state">Ingen klubber endnu — opret den første med "+ Ny klub"</div>';
         return;
     }
 
     const ord = soegeOrd('klubSoeg');
-    const filter = document.getElementById('klubFilter').value;
-    const viste = clubs.filter(club => passer(ord, club.name, club.subdomain, club.db_name) && (
-        !filter
-        || (filter === 'skaerm' && club.skaerm_haendelser_doegn > 0)
-        || (filter === 'login' && sidstLoginGammel(club.last_login_at))
-        || (filter === 'backup' && !!club.last_auto_backup_error)
-        || (filter === 'inaktiv' && !club.is_active)));
-    saetResume('klubber', `${clubs.length} ${clubs.length === 1 ? 'klub' : 'klubber'}`
-        + (viste.length < clubs.length ? ` · ${viste.length} vist` : ''));
+    const filter = KLUB_FILTRE.find(f => f.navn === klubFilter);
+    // Alfabetisk, de inaktive til sidst
+    const viste = clubs.filter(club => passer(ord, club.name, club.subdomain, club.db_name) && filter.passer(club))
+        .sort((a, b) => (b.is_active ? 1 : 0) - (a.is_active ? 1 : 0) || a.name.localeCompare(b.name, 'da'));
+    saetResume('klubber', viste.length < clubs.length ? `${viste.length} af ${clubs.length}` : String(clubs.length));
     if (!viste.length) {
-        listEl.innerHTML = '<div class="empty-state" style="padding:12px;">Ingen klubber passer til søgningen</div>';
+        listEl.innerHTML = '<div class="empty-state">Ingen klubber passer til søgningen</div>';
         return;
     }
 
     listEl.innerHTML = '<div class="club-list">' + viste.map(club => `
-        <div class="club-item" id="club-${club.id}">
+        <div class="club-item${club.is_active ? '' : ' club-item--inaktiv'}" id="club-${club.id}">
             <div class="club-info">
-                <div class="club-name">${escapeHtml(club.name)}</div>
+                <div class="club-name">${escapeHtml(club.name)}${club.is_active ? '' : ' <span class="badge badge-inactive">Inaktiv</span>'}</div>
                 <div class="club-meta">
-                    <span>${Ikon('globus')} ${escapeHtml(club.subdomain)}</span>
-                    <span>${Ikon('database')} ${escapeHtml(club.db_name)}</span>
-                    <span>${Ikon('kalender')} ${formatDate(club.created_at)}</span>
-                    <span class="club-sidst-login${sidstLoginGammel(club.last_login_at) ? ' club-sidst-login--gammel' : ''}"
-                        title="Seneste login af en klub-admin">
-                        ${Ikon('noegle')} Sidst logget ind: ${sidstLoginTekst(club.last_login_at)}${club.last_login_user ? ` · ${escapeHtml(club.last_login_user)}` : ''}
-                    </span>
-                    ${autoBackupLinje(club)}
+                    <span>${escapeHtml(club.subdomain)}</span>
+                    <span class="${sidstLoginGammel(club.last_login_at) ? 'club-gammel' : ''}" title="Seneste login af en af klubbens brugere">Sidst logget ind: ${sidstLoginTekst(club.last_login_at)}${club.last_login_user ? ` · ${escapeHtml(club.last_login_user)}` : ''}</span>
                     ${skaermLinje(club)}
+                    ${club.last_auto_backup_error ? autoBackupLinje(club) : ''}
                     ${migrationsLinje(club)}
                 </div>
             </div>
             <div class="club-actions">
-                <span class="badge ${club.is_active ? 'badge-active' : 'badge-inactive'}">
-                    ${club.is_active ? 'Aktiv' : 'Inaktiv'}
-                </span>
                 ${club.is_active ? `
                 <button class="btn-secondary" onclick="aabnKlubAdmin(${club.id})"
                     title="Åbn klubbens admin med fuld adgang i 4 timer (ny fane)">
                     Åbn admin
                 </button>` : ''}
                 <button class="btn-secondary" onclick="openAdminModal(${club.id})">
-                    Admins
+                    Brugere
                 </button>
-                <button class="btn-secondary" onclick="downloadClubBackup(${club.id})">
-                    Backup
-                </button>
-                <button class="btn-secondary" onclick="triggerClubRestore(${club.id})">
-                    Gendan
-                </button>
-                <button class="btn-danger" onclick="handleToggleClub(${club.id})">
-                    ${club.is_active ? 'Deaktiver' : 'Aktiver'}
-                </button>
-                ${!club.is_active ? `
-                <button class="btn-danger"
-                    onclick="handleDeleteClub(${club.id})">
-                    ${Ikon('slet')} Slet
-                </button>` : ''}
+                ${mereKnap(`k${club.id}`, club.name)}
+            </div>
+            <div class="club-mere" id="mere-k${club.id}"${aabneRaekker.has(`k${club.id}`) ? '' : ' hidden'}>
+                <div class="club-mere-info">
+                    <span>${Ikon('kalender')} Oprettet ${formatDate(club.created_at)}</span>
+                    <span>${Ikon('database')} ${escapeHtml(club.db_name)}</span>
+                    ${club.last_auto_backup_error ? '' : autoBackupLinje(club)}
+                </div>
+                <div class="club-mere-knapper">
+                    <button class="btn-secondary btn-sm" onclick="downloadClubBackup(${club.id})">Hent backup</button>
+                    <button class="btn-secondary btn-sm" onclick="triggerClubRestore(${club.id})">Gendan fra fil</button>
+                    ${club.is_active
+                        ? `<button class="btn-danger btn-sm" onclick="handleToggleClub(${club.id})">Deaktiver</button>`
+                        : `<button class="btn-secondary btn-sm" onclick="handleToggleClub(${club.id})">Aktiver</button>
+                    <button class="btn-danger btn-sm" onclick="handleDeleteClub(${club.id})">${Ikon('slet')} Slet</button>`}
+                </div>
             </div>
         </div>
     `).join('') + '</div>';
@@ -584,7 +765,7 @@ async function confirmDeleteClub() {
         // Pegede klubben på en systemdatabase eller en anden klubs, er kun
         // klubben fjernet — databasen står der endnu
         if (svar && svar.databaseBevaret) {
-            showMsg(document.getElementById('createClubMsg'),
+            showMsg(document.getElementById('klubBesked'),
                 `Klubben er fjernet fra listen, men databasen ${svar.databaseBevaret} er ikke slettet: den bruges af andet end klubben.`, 'error');
         }
     } catch (err) {
@@ -595,6 +776,7 @@ async function confirmDeleteClub() {
 }
 
 async function handleToggleClub(id) {
+    if (!await bekraeftDeaktiver(clubs.find(c => c.id === id))) return;
     try {
         const result = await api.toggleClub(id);
         const club = clubs.find(c => c.id === id);
@@ -603,6 +785,13 @@ async function handleToggleClub(id) {
     } catch (err) {
         notify('Fejl: ' + err.message, 'error');
     }
+}
+
+// Deaktivering lukker klubben for alle med det samme — spørg først. At aktivere
+// den igen kræver ingen bekræftelse.
+async function bekraeftDeaktiver(club) {
+    if (!club || !club.is_active) return true;
+    return confirmModal('Deaktiver klub', `Deaktiver "${club.name}"? Klubbens sider holder op med at virke for alle, til klubben aktiveres igen. Der slettes ikke noget.`, { danger: true, okText: 'Deaktiver' });
 }
 
 // "Åbn klubbens admin": super-admin kan altid komme ind i en klub — med fuld
@@ -635,7 +824,8 @@ async function aabnKlubAdmin(clubId) {
 function openAdminModal(clubId) {
     const club = clubs.find(c => c.id === clubId);
     selectedClubId = clubId;
-    document.getElementById('adminModalTitle').textContent = `Admins — ${club ? club.name : ''}`;
+    document.getElementById('adminModalTitle').textContent = `Brugere — ${club ? club.name : ''}`;
+    document.getElementById('nyBruger').open = false;
     document.getElementById('newAdminUsername').value = '';
     document.getElementById('newAdminPassword').value = '';
     document.getElementById('newAdminEmail').value = '';
@@ -692,7 +882,7 @@ function renderAdmins(admins) {
     currentAdmins = admins;
     const listEl = document.getElementById('adminModalList');
     if (admins.length === 0) {
-        listEl.innerHTML = '<div class="empty-state" style="padding:12px;">Ingen admins endnu</div>';
+        listEl.innerHTML = '<div class="empty-state" style="padding:12px;">Ingen brugere endnu</div>';
         return;
     }
     listEl.innerHTML = admins.map(a => `
@@ -929,7 +1119,7 @@ async function handleCreateAdmin() {
         showMsg(msgEl, err.message || 'Oprettelse mislykkedes', 'error');
     } finally {
         btn.disabled = false;
-        btn.textContent = 'Opret admin';
+        btn.textContent = 'Opret bruger';
     }
 }
 
@@ -1070,7 +1260,7 @@ async function doClubRestore(clubId, file, andenKlub = false) {
 
 async function loadFootballClubs() {
     const listEl = document.getElementById('footballClubList');
-    listEl.innerHTML = '<div class="empty-state"><div class="spinner"></div></div>';
+    if (!footballClubs.length) listEl.innerHTML = '<div class="empty-state"><div class="spinner"></div></div>';
     try {
         footballClubs = await api.getFootballClubs();
         renderFootballClubs();
@@ -1081,36 +1271,34 @@ async function loadFootballClubs() {
 
 function renderFootballClubs() {
     const listEl = document.getElementById('footballClubList');
-    saetResume('fb-klubber', footballClubs.length ? `${footballClubs.length} ${footballClubs.length === 1 ? 'klub' : 'klubber'}` : '');
+    saetResume('fb-klubber', footballClubs.length ? String(footballClubs.length) : '');
     if (footballClubs.length === 0) {
-        listEl.innerHTML = '<div class="empty-state">Ingen football-klubber endnu — opret den første ovenfor</div>';
+        listEl.innerHTML = '<div class="empty-state">Ingen football-klubber endnu — opret den første med "+ Ny klub"</div>';
         return;
     }
     listEl.innerHTML = '<div class="club-list">' + footballClubs.map(club => `
-        <div class="club-item" id="football-club-${club.id}">
+        <div class="club-item${club.is_active ? '' : ' club-item--inaktiv'}" id="football-club-${club.id}">
             <div class="club-info">
-                <div class="club-name">${escapeHtml(club.name)}</div>
+                <div class="club-name">${escapeHtml(club.name)}${club.is_active ? '' : ' <span class="badge badge-inactive">Inaktiv</span>'}</div>
                 <div class="club-meta">
-                    <span>${Ikon('globus')} ${escapeHtml(club.subdomain)}.footballapp.dk</span>
-                    <span>${Ikon('personer')} ${club.admin_count ?? 0} admin${(club.admin_count ?? 0) === 1 ? '' : 's'}</span>
-                    <span>${Ikon('kalender')} ${formatDate(club.created_at)}</span>
+                    <span>${escapeHtml(club.subdomain)}.footballapp.dk</span>
+                    <span>${club.admin_count ?? 0} ${(club.admin_count ?? 0) === 1 ? 'bruger' : 'brugere'}</span>
                 </div>
             </div>
             <div class="club-actions">
-                <span class="badge ${club.is_active ? 'badge-active' : 'badge-inactive'}">
-                    ${club.is_active ? 'Aktiv' : 'Inaktiv'}
-                </span>
                 <button class="btn-secondary" onclick="openFootballAdminModal(${club.id})">
-                    Admins
+                    Brugere
                 </button>
-                <button class="btn-danger" onclick="handleToggleFootballClub(${club.id})">
-                    ${club.is_active ? 'Deaktiver' : 'Aktiver'}
-                </button>
-                ${!club.is_active ? `
-                <button class="btn-danger"
-                    onclick="handleDeleteFootballClub(${club.id})">
-                    ${Ikon('slet')} Slet
-                </button>` : ''}
+                ${mereKnap(`f${club.id}`, club.name)}
+            </div>
+            <div class="club-mere" id="mere-f${club.id}"${aabneRaekker.has(`f${club.id}`) ? '' : ' hidden'}>
+                <div class="club-mere-info"><span>${Ikon('kalender')} Oprettet ${formatDate(club.created_at)}</span></div>
+                <div class="club-mere-knapper">
+                    ${club.is_active
+                        ? `<button class="btn-danger btn-sm" onclick="handleToggleFootballClub(${club.id})">Deaktiver</button>`
+                        : `<button class="btn-secondary btn-sm" onclick="handleToggleFootballClub(${club.id})">Aktiver</button>
+                    <button class="btn-danger btn-sm" onclick="handleDeleteFootballClub(${club.id})">${Ikon('slet')} Slet</button>`}
+                </div>
             </div>
         </div>
     `).join('') + '</div>';
@@ -1147,6 +1335,7 @@ async function handleCreateFootballClub() {
 }
 
 async function handleToggleFootballClub(id) {
+    if (!await bekraeftDeaktiver(footballClubs.find(c => c.id === id))) return;
     try {
         const result = await api.toggleFootballClub(id);
         const club = footballClubs.find(c => c.id === id);
@@ -1201,7 +1390,7 @@ function renderFootballAdmins(admins) {
     currentFootballAdmins = admins;
     const listEl = document.getElementById('footballAdminModalList');
     if (admins.length === 0) {
-        listEl.innerHTML = '<div class="empty-state" style="padding:12px;">Ingen admins endnu</div>';
+        listEl.innerHTML = '<div class="empty-state" style="padding:12px;">Ingen brugere endnu</div>';
         return;
     }
     listEl.innerHTML = admins.map(a => `
@@ -1314,7 +1503,7 @@ async function handleCreateFootballAdmin() {
         showMsg(msgEl, err.message || 'Oprettelse mislykkedes', 'error');
     } finally {
         btn.disabled = false;
-        btn.textContent = 'Opret admin';
+        btn.textContent = 'Opret bruger';
     }
 }
 
@@ -1323,12 +1512,19 @@ async function handleCreateFootballAdmin() {
 async function loadYoutube() {
     try {
         renderYoutube(await api.getSuperAdminYoutube());
+        sideHentet.youtube = Date.now();
+        overblik.fejl.youtube = '';
+        renderOverblik();
     } catch (err) {
+        overblik.fejl.youtube = err.message || 'ukendt fejl';
+        sideHentet.youtube = sideHentet.overblik = 0;
+        renderOverblik();
         document.getElementById('ytStatus').textContent = 'Fejl: ' + (err.message || 'kunne ikke hente YouTube-opsætningen');
     }
 }
 
 function renderYoutube(s) {
+    overblik.youtube = s;
     const status = document.getElementById('ytStatus');
     document.getElementById('ytTilbage').textContent = s.tilbageAdresse;
     const env = s.kilde === 'env';
@@ -1336,13 +1532,13 @@ function renderYoutube(s) {
         status.innerHTML = `<strong>✓ Sat op i serverens .env</strong> <small>(${escapeHtml(s.clientId)}) — ændres der, ikke her</small>`;
     } else if (s.kilde === 'admin') {
         const dato = s.opdateret ? ` · gemt ${escapeHtml(formatDate(s.opdateret))}` : '';
-        status.innerHTML = `<strong>✓ Sat op</strong> <small>${escapeHtml(s.clientId)}${dato}</small><br><small>Klubberne kan forbinde deres kanal. Gem nye nøgler herunder for at skifte dem — så skal klubberne forbinde igen.</small>`;
+        status.innerHTML = `<strong>✓ Sat op</strong> <small>${escapeHtml(s.clientId)}${dato}</small><br><small>Klubberne kan forbinde deres kanal. Gem nye nøgler under Opsætning for at skifte dem — så skal klubberne forbinde igen.</small>`;
     } else if (s.ulaeselig) {
         status.innerHTML = '<strong>Den gemte secret kan ikke læses</strong> <small>(serverens JWT_SECRET er skiftet) — indtast nøglerne igen</small>';
     } else {
         status.innerHTML = '<strong>Ikke sat op</strong> <small>— klubberne kan ikke forbinde YouTube endnu</small>';
     }
-    saetResume('youtube', s.kilde ? 'Sat op' : s.ulaeselig ? 'Secret kan ikke læses' : 'Ikke sat op');
+    if (!s.kilde) document.getElementById('ytOpsaetning').open = true;
     document.getElementById('ytFelter').style.display = env ? 'none' : '';
     document.getElementById('ytFjernBtn').style.display = s.kilde === 'admin' ? '' : 'none';
     document.getElementById('ytVejledning').open = !s.kilde;
@@ -1479,10 +1675,8 @@ function confirmModal(title, text, opts = {}) {
             document.removeEventListener('keydown', onKey);
             resolve(result);
         };
-        const onKey = (e) => {
-            if (e.key === 'Escape') cleanup(false);
-            else if (e.key === 'Enter') cleanup(true);
-        };
+        // OK har fokus, så Enter bekræfter af sig selv — men ikke, når Annuller har fokus
+        const onKey = (e) => { if (e.key === 'Escape') cleanup(false); };
         okBtn.onclick = () => cleanup(true);
         cancelBtn.onclick = () => cleanup(false);
         document.addEventListener('keydown', onKey);
@@ -1546,7 +1740,7 @@ function autoBackupLinje(club) {
     } else {
         tekst = club.is_active ? 'Automatisk backup: første tages mandag kl. 02.00' : 'Automatisk backup: ikke for deaktiverede klubber';
     }
-    return `<span class="club-sidst-login${fejl ? ' club-sidst-login--gammel' : ''}" title="Automatisk backup hver mandag kl. 02.00 — de 4 nyeste gemmes">
+    return `<span${fejl ? ' class="club-fejl"' : ''} title="Automatisk backup hver mandag kl. 02.00 — de 4 nyeste gemmes">
                 ${Ikon(fejl ? 'advarsel' : 'database')} ${tekst}
             </span>`;
 }
@@ -1562,17 +1756,17 @@ function migrationsTekst(fejl) {
 function migrationsLinje(club) {
     const fejl = club.migrationsfejl || [];
     if (!fejl.length) return '';
-    return `<span class="club-sidst-login club-sidst-login--gammel" title="${escapeHtml(fejl.map(f => `${f.fil || 'databasen'}: ${f.besked}`).join('\n'))}">
+    return `<span class="club-fejl" title="${escapeHtml(fejl.map(f => `${f.fil || 'databasen'}: ${f.besked}`).join('\n'))}">
                 ${Ikon('advarsel')} Databasen er ikke opdateret: ${escapeHtml(migrationsTekst(fejl))}
             </span>`;
 }
 
-// Skærm-hændelser det seneste døgn — klik viser klubbens hændelser i loggen nedenfor
+// Skærm-hændelser det seneste døgn — klik viser klubbens hændelser
 function skaermLinje(club) {
     const n = club.skaerm_haendelser_doegn || 0;
     if (!n) return '';
-    return `<span class="club-sidst-login" title="TV-skærme/oversigter der har stået stille, mistet forbindelsen eller er startet forfra">
-                ${Ikon('advarsel')} <a class="club-skaerm-link" onclick="visSkaermLogForKlub('${escapeHtml(club.db_name)}')">${n} skærm-${n === 1 ? 'hændelse' : 'hændelser'} seneste døgn</a>
+    return `<span title="TV-skærme/oversigter der har stået stille, mistet forbindelsen eller er startet forfra">
+                ${Ikon('advarsel')} <button type="button" class="club-skaerm-link" onclick="visSkaermLogForKlub('${escapeHtml(club.db_name)}')">${n} skærm-${n === 1 ? 'hændelse' : 'hændelser'} seneste døgn</button>
             </span>`;
 }
 
@@ -1655,8 +1849,8 @@ function visSkaermLogForKlub(dbName) {
     valg.dataset.valgt = dbName;
     document.getElementById('skaermLogType').dataset.valgt = '';
     document.getElementById('skaermLogDage').value = '1';
-    foldKort('skaerm', false);
-    loadSkaermLog().then(() => valg.closest('.card').scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    hentSide('skaerme');
+    gaaTil('skaerme');
 }
 
 // Slags-filteret samler hændelsestyperne i grupper; ukendte typer er "Andet"
@@ -1730,10 +1924,17 @@ function sidstLoginGammel(dateStr) {
 let logoCache = [];
 let missingLogoCache = [];
 
+// Logo-siden har to faner: navnene uden logo og selve biblioteket
+function visLogoFane(navn) {
+    document.getElementById('logoFaneUden').hidden = navn !== 'uden';
+    document.getElementById('logoFaneBibliotek').hidden = navn !== 'bibliotek';
+    document.querySelectorAll('[data-logofane]').forEach(k => k.setAttribute('aria-pressed', String(k.dataset.logofane === navn)));
+}
+
 async function loadLogos() {
     const listEl = document.getElementById('logoList');
     if (!listEl) return;
-    listEl.innerHTML = '<div class="empty-state"><div class="spinner"></div></div>';
+    if (!hentet.has('logoer')) listEl.innerHTML = '<div class="empty-state"><div class="spinner"></div></div>';
     try {
         const logos = await api.getLogos();
         renderLogos(logos);
@@ -1784,7 +1985,7 @@ function visLogos() {
 async function loadMissingLogos() {
     const listEl = document.getElementById('missingLogoList');
     if (!listEl) return;
-    listEl.innerHTML = '<div class="empty-state"><div class="spinner"></div></div>';
+    if (!hentet.has('uden-logo')) listEl.innerHTML = '<div class="empty-state"><div class="spinner"></div></div>';
     try {
         const [names, logos] = await Promise.all([api.getKnownClubNames(), api.getLogos()]);
         logoCache = logos || [];
@@ -1831,7 +2032,7 @@ function visMissingLogos() {
             </div>
             <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                 <button class="btn-primary btn-sm" onclick="prefillUploadLogo(${i})">Upload logo</button>
-                <select class="link-existing-sel" style="font-size:0.8em; padding:5px;">
+                <select class="link-existing-sel" aria-label="Knyt ${safe} til et logo">
                     <option value="">Knyt til…</option>${opts}
                 </select>
                 <button class="btn-secondary btn-sm" onclick="linkClubToLogo(${i}, this.previousElementSibling)">Knyt</button>
@@ -1843,7 +2044,7 @@ function visMissingLogos() {
 function prefillUploadLogo(index) {
     const entry = missingLogoCache[index];
     if (!entry) return;
-    foldKort('logoer', false);
+    visLogoFane('bibliotek');
     const inp = document.getElementById('newLogoClubName');
     if (inp) { inp.value = entry.name; inp.focus(); inp.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 }
@@ -2012,6 +2213,7 @@ async function handleDeleteLogo(id) {
 const HELBRED_GRAF_H = 170;
 let helbredData = null;
 let helbredHenter = false;
+let helbredFliser = [];   // flisernes titel, tekst og niveau — overblikket samler advarslerne
 
 const shTal = (n, dec = 0) => Number(n).toLocaleString('da-DK', { maximumFractionDigits: dec });
 
@@ -2037,7 +2239,13 @@ async function loadHelbred() {
     const periode = document.getElementById('helbredPeriode').value;
     try {
         renderHelbred(await api.getServerHelbred(periode));
+        sideHentet.server = Date.now();
+        overblik.fejl.server = '';
+        renderOverblik();
     } catch (err) {
+        overblik.fejl.server = err.message || 'ukendt fejl';
+        sideHentet.server = sideHentet.overblik = 0;
+        renderOverblik();
         document.getElementById('helbredStatus').textContent = 'Fejl: ' + (err.message || 'kunne ikke hente serverens tal');
     } finally {
         helbredHenter = false;
@@ -2103,12 +2311,14 @@ function renderHelbredNoegle(d) {
 // Én flise: titel, stort tal, lille tekst og evt. en bjælke (0–1) med niveau
 // ('advarsel' / 'kritisk' — altid med ikon og tekst, ikke kun farve)
 function shFlise(titel, tal, info, andel, niveau, niveauTekst) {
+    helbredFliser.push({ titel, info, niveau, niveauTekst });
     const bar = andel == null ? '' : `<div class="sh-bar" role="presentation"><div class="sh-bar-fyld${niveau ? ` sh-bar--${niveau}` : ''}" style="width:${Math.max(0, Math.min(100, andel * 100)).toFixed(1)}%"></div></div>`;
     const maerke = niveau ? `<div class="sh-maerke sh-maerke--${niveau}">${ikonAdvarsel()} ${niveauTekst}</div>` : '';
     return `<div class="sh-flise"><div class="sh-flise-titel">${titel}</div><div class="sh-flise-tal">${tal}</div>${bar}<div class="sh-flise-info">${info}</div>${maerke}</div>`;
 }
 
 function renderHelbredFliser(d) {
+    helbredFliser = [];
     const l = d.lokal || {};
     const s = d.hetzner && d.hetzner.server;
     const fliser = [];
@@ -2253,9 +2463,10 @@ const SH_GRAFER = [
 function renderHelbredGrafer() {
     const boks = document.getElementById('helbredGrafer');
     const h = helbredData && helbredData.hetzner;
+    boks.closest('.card').hidden = !h;
     if (!h) { boks.innerHTML = ''; return; }
     const bredde = boks.clientWidth;
-    if (!bredde) return;   // kortet er foldet sammen — tegnes, når det foldes ud
+    if (!bredde) return;   // en anden side er fremme — tegnes, når denne åbnes
     boks.innerHTML = '';
     SH_GRAFER.forEach(g => {
         const serier = g.serier.map(s => ({ ...s, punkter: h.serier[s.noegle] || [] }));
@@ -2554,20 +2765,15 @@ async function fjernHetzner() {
     }
 }
 
-// Graferne følger kortets bredde; et sammenfoldet kort tegnes, når det foldes ud
+// Graferne følger sidens bredde; de tegnes, når siden åbnes (visSide)
 let helbredResize = null;
 window.addEventListener('resize', () => {
     clearTimeout(helbredResize);
     helbredResize = setTimeout(renderHelbredGrafer, 150);
 });
-document.addEventListener('click', (e) => {
-    if (e.target.closest('#helbredCard .fold-knap')) requestAnimationFrame(renderHelbredGrafer);
-});
-// Hvert minut, mens siden ses og kortet er foldet ud (Hetzner måler pr. minut)
+// Hvert minut, mens serveren eller overblikket er fremme (Hetzner måler pr. minut)
 setInterval(() => {
-    const kort = document.getElementById('helbredCard');
-    if (document.hidden || !helbredData || !kort || kort.classList.contains('card--sammen')
-        || document.getElementById('dashboard').style.display === 'none') return;
+    if (document.hidden || !helbredData || !['server', 'overblik'].includes(aktivSide)) return;
     loadHelbred();
 }, 60 * 1000);
 
@@ -2697,8 +2903,7 @@ async function loadPlaceringer() {
     try {
         const r = await api.getPlaceringListe();
         const udtraek = r.udtraek || [];
-        saetResume('placeringer', udtraek.length ? `${udtraek.length} gemt` : '');
-        liste.innerHTML = udtraek.length ? '<div class="pl-overskrift">Gemte udtræk</div>' + udtraek.map(u => `
+        liste.innerHTML = udtraek.length ? '<div class="card-title">Gemte udtræk</div>' + udtraek.map(u => `
             <div class="pl-raekke">
                 <div class="pl-info">
                     <strong>${escapeHtml(u.klubNavn)}</strong> · ${plDato(u.fra)} til ${plDato(u.til)}

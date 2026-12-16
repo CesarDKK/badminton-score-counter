@@ -170,7 +170,7 @@
         try {
             data = await window.BadmintonAPI.getPlaceringData(id);
         } catch (e) {
-            besked.innerHTML = `${esc(e.message || 'Udtrækket kunne ikke hentes')}. <a href="super-admin.html" style="color:inherit">Tilbage til super-admin</a>`;
+            besked.innerHTML = `${esc(e.message || 'Udtrækket kunne ikke hentes')}. <a href="super-admin.html#placeringer" style="color:inherit">Tilbage til super-admin</a>`;
             return;
         }
         document.title = `Placeringer — ${data.klubNavn}`;
