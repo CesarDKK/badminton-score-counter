@@ -317,6 +317,12 @@ og hvem skal på dem. Reglerne og Auto ligger i `opstilling/frontend/holddannels
   sum vælges de stærkeste enkeltspillere. Ekstra pladser fyldes med de stærkeste, der
   ikke ændrer på, hvem der tæller. Auto bruger kun holdets egen aldersgruppe og kun
   spillere med kendte point — oprykninger laves ved at sætte spilleren på holdet.
+- **Foreslå hold ud fra truppen** (`HD.foreslaa`): bruger de spillere, der ikke står
+  på et hold. Pr. aldersgruppe, stærkeste spiller først: holdet lægges i den laveste
+  række, hvor spilleren må være med (bedste-loftet), og fyldes med de stærkeste, der
+  holder rækkens loft; giver rækken ikke et fuldt hold, prøves rækken over. Et hold
+  oprettes, når der højst mangler én spiller. Kun hold med 4 spillere (U9: 3) —
+  4+3, 4+2, 2+2, pigehold og holdfællesskaber opretter klubben selv først.
 - **Plan pr. sæson**: den aktuelle eller den næste. Planen gemmes i `hold_holddannelse`
   (én række pr. klub og sæson, JSON, `version` mod overskrivning) og slettes af den
   natlige oprydning, når den ikke er rørt i 400 dage.

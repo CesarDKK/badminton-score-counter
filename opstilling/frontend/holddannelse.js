@@ -357,5 +357,53 @@
         return { hold: paa, tilovers, noter };
     }
 
-    return { ALDRE, SPILLER_ALDRE, MAKS_HOLD, MAKS_PAA_HOLD, FAELLES_LOFT, raekker, raekkeTekst, sorter, numre, info, pladser, pladserIAlt, kanMed, tjek, auto };
+    /**
+     * Foreslå hold ud fra truppen: hvilke hold giver det mening at tilmelde?
+     * Bruger kun de spillere, der ikke allerede står på et hold, og laver kun hold med
+     * 4 spillere (U9: 3 spillere) — 4+3, 4+2, 2+2 og pigehold opretter klubben selv først.
+     *
+     * Pr. aldersgruppe, stærkeste spiller først: holdet lægges i den laveste række, hvor
+     * spilleren må være med (bedste-loftet), og fyldes med de stærkeste, der holder rækkens
+     * loft. Kan rækken ikke give et fuldt hold, prøves rækken over.
+     * → { hold: [nye hold med spillere], tilovers: [{ id, grund }] }
+     */
+    function foreslaa(plan, spillere) {
+        const ude = new Set(plan.ude || []), paa = new Set();
+        for (const h of plan.hold) for (const id of h.spillere || []) paa.add(id);
+        let naeste = plan.hold.reduce((m, h) => Math.max(m, Number(String(h.id).slice(1)) || 0), 0);
+        const nye = [], tilovers = [];
+        for (const alder of ALDRE) {
+            const ha = holdAlder(alder), type = alder === 'U9' ? '3spillere' : '4spillere';
+            const rk = R.SKEMA_1.filter((r) => r.alder === alder && r.type === type).sort((a, b) => a.bedsteMax - b.bedsteMax);
+            const grund = type === '3spillere' ? 3 : 4;
+            let rest = Object.values(spillere).filter((s) => !paa.has(s.id) && !ude.has(s.id) && harTal(s.niveau) && alderRang(s.alder) >= ha.min && alderRang(s.alder) <= ha.max)
+                .sort((a, b) => b.niveau - a.niveau || String(a.navn).localeCompare(String(b.navn), 'da'));
+            while (rest.length) {
+                const top = rest[0];
+                const mulige = rk.filter((r) => r.bedsteMax >= top.niveau);
+                let bedst = null;
+                for (const r of mulige) {
+                    const med = staerkeste(rest.slice(1).filter((s) => s.niveau <= r.bedsteMax), grund - 1, r.holdMax - top.niveau);
+                    if (!bedst || med.length > bedst.med.length) bedst = { r, med };
+                    if (med.length === grund - 1) break;
+                }
+                // Et hold oprettes, når der højst mangler én spiller
+                if (!bedst || bedst.med.length < grund - 2 || plan.hold.length + nye.length >= MAKS_HOLD) {
+                    tilovers.push({
+                        id: top.id,
+                        grund: !mulige.length ? `For mange niveaupoint til ${alder}-rækkerne med ${grund} spillere — overvej et andet hold eller aldersgruppen over`
+                            : (!bedst || bedst.med.length < grund - 2 ? 'For få spillere til endnu et hold — sæt spilleren på som reserve' : `Der kan højst være ${MAKS_HOLD} hold i planen`)
+                    });
+                    rest = rest.slice(1);
+                    continue;
+                }
+                const valgt = [top].concat(bedst.med);
+                nye.push({ id: `h${++naeste}`, alder, type, bogstav: bedst.r.bogstav, faelles: false, spillere: valgt.map((s) => s.id) });
+                rest = rest.filter((s) => !valgt.includes(s));
+            }
+        }
+        return { hold: nye, tilovers };
+    }
+
+    return { ALDRE, SPILLER_ALDRE, MAKS_HOLD, MAKS_PAA_HOLD, FAELLES_LOFT, raekker, raekkeTekst, sorter, numre, info, pladser, pladserIAlt, kanMed, tjek, auto, foreslaa };
 });

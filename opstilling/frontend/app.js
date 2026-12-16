@@ -50,7 +50,7 @@
         delPanel: $('delPanel'), delBoks: $('delBoks'),
         hdKnap: $('hdKnap'), dannelse: $('dannelse'), hdTilbage: $('hdTilbage'), hdNavn: $('hdNavn'), hdMeta: $('hdMeta'), hdSaeson: $('hdSaeson'),
         hdAuto: $('hdAuto'), hdFortryd: $('hdFortryd'), hdStatus: $('hdStatus'), hdBar: $('hdBar'), hdNoter: $('hdNoter'), hdNytForm: $('hdNytForm'),
-        hdRaekke: $('hdRaekke'), hdNytFaelles: $('hdNytFaelles'), hdFraSaeson: $('hdFraSaeson'), hdHold: $('hdHold'), hdLedigeTitel: $('hdLedigeTitel'),
+        hdRaekke: $('hdRaekke'), hdForeslaa: $('hdForeslaa'), hdNytFaelles: $('hdNytFaelles'), hdFraSaeson: $('hdFraSaeson'), hdHold: $('hdHold'), hdLedigeTitel: $('hdLedigeTitel'),
         hdAlder: $('hdAlder'), hdSoeg: $('hdSoeg'), hdVisUde: $('hdVisUde'), hdLedige: $('hdLedige'), hdEkstraForm: $('hdEkstraForm'), hdEkstra: $('hdEkstra')
     };
 
@@ -1413,6 +1413,20 @@
         hdGrunde = new Map(r.tilovers.map((t) => [t.id, t.grund]));
         const antal = hdPlan.hold.reduce((a, h) => a + h.spillere.length, 0);
         hdAendret(`Auto har fordelt ${antal} ${antal === 1 ? 'spiller' : 'spillere'} på ${hdPlan.hold.length} hold. Låste spillere er blevet stående.`);
+    }
+
+    /** Lad siden finde ud af, hvilke hold de ikke-placerede spillere rækker til. */
+    function hdForeslaa() {
+        const S = hdSpillere();
+        const r = HD.foreslaa(hdPlan, S);
+        if (!r.hold.length) return hdAendret('Der er ikke spillere nok med niveaupoint til at foreslå flere hold.');
+        hdFoer = JSON.stringify(hdPlan);
+        hdPlan.hold.push(...r.hold);
+        hdNoter = [];
+        hdGrunde = new Map(r.tilovers.map((t) => [t.id, t.grund]));
+        const antal = r.hold.reduce((a, h) => a + h.spillere.length, 0);
+        const mangler = r.hold.filter((h) => HD.tjek(h, S).mangler).length;
+        hdAendret(`Forslag: ${r.hold.length} hold med ${antal} spillere${mangler ? `, heraf ${mangler} hold der mangler en spiller` : ''}. Ret til, lås dem, der skal ligge fast, og brug "Fordel med Auto", hvis I ændrer i holdene.`);
     }
 
     /** Sæsonens tilmeldte hold som udgangspunkt: holdene og dem, der oftest har spillet på dem. */
@@ -3595,8 +3609,9 @@
     el.hdFortryd.addEventListener('click', () => {
         if (!hdFoer || !hdPlan) return;
         hdPlan = hdLaes(JSON.parse(hdFoer)); hdFoer = null; hdNoter = []; hdGrunde = new Map();
-        hdAendret('Fordelingen fra før Auto er lagt tilbage.');
+        hdAendret('Den forrige fordeling er lagt tilbage.');
     });
+    el.hdForeslaa.addEventListener('click', () => { if (hdPlan) hdForeslaa(); });
     el.hdFraSaeson.addEventListener('click', () => { if (hdPlan && !hdPlan.hold.length) hdFraSaeson(); });
     el.hdNytForm.addEventListener('submit', (e) => {
         e.preventDefault();

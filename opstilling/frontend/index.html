@@ -145,7 +145,7 @@
                     <select id="hdSaeson"></select>
                 </div>
                 <button type="button" class="knap" id="hdAuto" title="Fylder holdene i styrkeorden: førsteholdet bliver så stærkt, som pointloftet tillader, derefter det næste. Låste spillere bliver stående.">Fordel med Auto</button>
-                <button type="button" class="knap knap--sekundaer" id="hdFortryd" hidden>Fortryd Auto</button>
+                <button type="button" class="knap knap--sekundaer" id="hdFortryd" hidden>Fortryd</button>
             </div>
         </div>
         <p class="ob-status" id="hdStatus" role="status" aria-live="polite"></p>
@@ -154,7 +154,7 @@
 
         <section class="panel">
             <div class="titel"><h2>Ønskede hold</h2></div>
-            <p class="panel-sub">Tilføj de hold, klubben vil tilmelde. Sæt selv de spillere på, der skal ligge fast — de bliver låst — og lad Auto fordele resten. En spiller kan kun stå på ét hold.</p>
+            <p class="panel-sub">Lad siden foreslå holdene ud fra truppen, eller tilføj selv de hold, klubben vil tilmelde. Forslaget laver hold med 4 spillere (U9: 3); 4+3, 4+2, 2+2, pigehold og holdfællesskaber opretter I selv først, så bruger forslaget resten af spillerne. Sæt selv de spillere på, der skal ligge fast — de bliver låst — og lad Auto fordele resten. En spiller kan kun stå på ét hold.</p>
             <form class="holdvalg hd-nyt" id="hdNytForm">
                 <div class="felt felt--smal">
                     <label for="hdRaekke">Række</label>
@@ -162,6 +162,7 @@
                 </div>
                 <label class="brutto-ledige"><input type="checkbox" id="hdNytFaelles"> Holdfællesskab</label>
                 <button type="submit" class="knap knap--sekundaer">Tilføj hold</button>
+                <button type="button" class="knap" id="hdForeslaa" title="Finder ud af, hvilke hold de spillere, der ikke står på et hold, rækker til — hold med 4 spillere (U9: 3) i den række, der passer til spillernes point">Foreslå hold ud fra truppen</button>
                 <button type="button" class="knap knap--sekundaer" id="hdFraSaeson" title="Opretter sæsonens tilmeldte ungdomshold med de spillere, der oftest har spillet på dem" hidden>Start fra sæsonens hold</button>
             </form>
             <div class="hd-gitter" id="hdHold"></div>
@@ -554,7 +555,7 @@
 </dialog>
 
 <script src="opstilling-regler.js?v=15"></script>
-<script src="holddannelse.js?v=1"></script>
-<script src="app.js?v=27"></script>
+<script src="holddannelse.js?v=2"></script>
+<script src="app.js?v=28"></script>
 </body>
 </html>

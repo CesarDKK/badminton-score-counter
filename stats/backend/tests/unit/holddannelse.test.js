@@ -191,6 +191,42 @@ test('auto: 4+3 uden loft tager de bedste, og ekstra pladser fyldes med de næst
     assert.deepEqual(navne(r, 'et', S), ['Dreng 0', 'Dreng 1', 'Dreng 2', 'Dreng 3', 'Dreng 4', 'Pige 0', 'Pige 1', 'Pige 2']);
 });
 
+test('foreslaa: holdene lægges i den række, der passer til spillernes point', () => {
+    // 1600 må ikke spille C (bedste 1450) → B. Derefter er 1300 den stærkeste: C-D (bedste 1300).
+    const liste = [sp('Asta', 1600), sp('Bo', 1500), sp('Cilla', 1400), sp('Dan', 1300),
+        sp('Eva', 1100), sp('Finn', 1050), sp('Gry', 1000), sp('Hans', 950), sp('Ib', 900)];
+    const S = kort(liste);
+    const r = HD.foreslaa({ hold: [] }, S);
+    assert.deepEqual(r.hold.map((h) => `${h.alder} ${h.bogstav} ${h.type}`), ['U13 B 4spillere', 'U13 C-D 4spillere']);
+    assert.deepEqual(r.hold[0].spillere.map((x) => S[x].navn).sort(), ['Asta', 'Bo', 'Cilla', 'Eva']);   // 5600 — præcis loftet
+    for (const h of r.hold) {
+        const t = HD.tjek(h, S);
+        assert.ok(!t.fund.some((f) => f.niveau !== 'info'), JSON.stringify(t.fund));
+        assert.equal(t.mangler, 0);
+    }
+    assert.equal(r.tilovers.length, 1);
+    assert.match(r.tilovers[0].grund, /For få spillere til endnu et hold/);
+});
+
+test('foreslaa: bruger kun dem, der ikke står på et hold, og giver nye numre', () => {
+    const liste = [sp('Asta', 1600), sp('Bo', 1500), sp('Cilla', 1400), sp('Dan', 1300), sp('Eva', 1250), sp('Finn', 1200), sp('Gry', 1150), sp('Ude', 1100)];
+    const S = kort(liste);
+    const plan = { hold: [hold('h3', 'U13', '4spillere', 'B', { spillere: liste.slice(0, 4).map((s) => s.id) })], ude: [liste[7].id] };
+    const r = HD.foreslaa(plan, S);
+    assert.equal(r.hold.length, 1);
+    assert.equal(r.hold[0].id, 'h4');
+    assert.deepEqual(r.hold[0].spillere.map((x) => S[x].navn).sort(), ['Eva', 'Finn', 'Gry']);   // tre af fire: holdet oprettes og mangler én
+    assert.equal(HD.tjek(r.hold[0], S).mangler, 1);
+});
+
+test('foreslaa: U9 får hold med 3 spillere, og for stærke spillere bliver tilovers', () => {
+    const liste = [sp('Asta', 1000, { alder: 'U9' }), sp('Bo', 950, { alder: 'U9' }), sp('Cilla', 900, { alder: 'U9' }), sp('Dan', 2500), sp('Eva', null)];
+    const S = kort(liste);
+    const r = HD.foreslaa({ hold: [] }, S);
+    assert.deepEqual(r.hold.map((h) => `${h.alder} ${h.bogstav} ${h.type} ${h.spillere.length}`), ['U9 Dx 3spillere 3']);
+    assert.match(r.tilovers.find((t) => t.id === liste[3].id).grund, /For mange niveaupoint til U13-rækkerne/);
+});
+
 test('numre: holdene nummereres i styrkeorden inden for aldersgruppen', () => {
     const liste = [hold('c', 'U13', '4spillere', 'C'), hold('a', 'U13', '4+3', ''), hold('b', 'U13', '4spillere', 'B'), hold('x', 'U11', '4spillere', 'C'), hold('c2', 'U13', '4spillere', 'C')];
     assert.deepEqual(HD.numre(liste), { x: 1, a: 1, b: 2, c: 3, c2: 4 });
