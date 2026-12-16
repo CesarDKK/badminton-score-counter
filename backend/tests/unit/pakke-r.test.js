@@ -459,8 +459,9 @@ test('50: super-admins klubkort bryder knapperne under navnet på smal skærm', 
     const blok = medieblok(laes('frontend/super-admin-styles.css').replace(/\r\n/g, '\n'), '@media (max-width: 640px) {\n    .club-item');
     assert.match(blok, /\.club-item \{ flex-wrap: wrap; \}/);
     assert.match(blok, /\.club-info \{ flex-basis: 100%; \}/);
-    assert.match(blok, /\.club-actions \{ flex-wrap: wrap; \}/);
-    assert.match(blok, /\.club-actions \.btn-secondary \+ \.btn-danger \{ margin-left: 8px; \}/);
+    assert.match(blok, /\.club-actions \{ flex-wrap: wrap;/);
+    // Deaktiver/Slet ligger under "Mere" med luft til naboen
+    assert.match(laes('frontend/super-admin-styles.css'), /\.club-mere-knapper \.btn-danger \{ margin-left: 8px; \}/);
 });
 
 test('50: cache-versionerne er hævet', () => {
