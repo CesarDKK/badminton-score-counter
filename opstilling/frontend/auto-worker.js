@@ -4,7 +4,7 @@
  * Ud:   { id, fremdrift: 0-1 } undervejs og til sidst { id, res }
  */
 /* global importScripts, OpstillingRegler */
-importScripts('holdkamp-formater.js?v=1', 'opstilling-regler.js?v=14');
+importScripts('holdkamp-formater.js?v=1', 'opstilling-regler.js?v=15');
 
 self.onmessage = (e) => {
     const { id, ctx, valg } = e.data;

@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="fundament.css?v=3">
     <!-- Grundstilen er statistik-sitets (nav, hero, paneler, tabeller) — kopieres ind af Dockerfile.frontend -->
     <link rel="stylesheet" href="grundstil.css?v=14">
-    <link rel="stylesheet" href="styles.css?v=24">
+    <link rel="stylesheet" href="styles.css?v=25">
 </head>
 <body>
 
@@ -91,6 +91,7 @@
             <div class="eksport">
                 <button type="button" class="knap knap--sekundaer" id="kalKnap" title="Alle klubbens holdkampe: hvem spiller hvornår, med links til badmintonplayer.dk">Kalender</button>
                 <button type="button" class="knap knap--sekundaer" id="bruttoKnap" title="Alle klubbens ungdomsspillere: point, sædvanligt hold, afbud og hvem der er ledige i en runde" hidden>Bruttogruppe</button>
+                <button type="button" class="knap knap--sekundaer" id="hdKnap" title="Sæsonens hold: hvilke hold skal klubben tilmelde, og hvem skal på dem — med tjek af pointlofterne" hidden>Holddannelse</button>
                 <button type="button" class="knap knap--sekundaer" id="overblikKnap">Klubbens overblik</button>
             </div>
         </div>
@@ -128,6 +129,67 @@
         <p><button type="button" class="knap knap--sekundaer" id="bruttoForrige" title="Henter sidste sæsons holdkampe hos badmintonplayer.dk — det tager nogle minutter første gang">Tag sidste sæsons spillere med</button></p>
         <section class="panel" id="bruttoAfbud"></section>
         <p class="forbehold">Bruttogruppen bygges af dem, der har spillet holdkamp for klubben, og dem, holdlederne selv har lagt i en trup. "Ledig" betyder, at spilleren ikke står på en opstilling gemt her og ikke har afbud i runden — hold, der sættes direkte på badmintonplayer.dk, kan siden ikke se. Point hentes fra badmintonplayer.dk for de viste spillere.</p>
+    </div>
+
+    <!-- Holddannelse: sæsonens ønskede hold, og hvem der skal på dem -->
+    <div id="dannelse" hidden>
+        <div class="klubhoved">
+            <div>
+                <button type="button" class="tilbage" id="hdTilbage">← Alle hold</button>
+                <h2 id="hdNavn">Holddannelse</h2>
+                <p class="klubhoved-sub" id="hdMeta"></p>
+            </div>
+            <div class="holdvalg">
+                <div class="felt felt--smal">
+                    <label for="hdSaeson">Plan for sæson</label>
+                    <select id="hdSaeson"></select>
+                </div>
+                <button type="button" class="knap" id="hdAuto" title="Fylder holdene i styrkeorden: førsteholdet bliver så stærkt, som pointloftet tillader, derefter det næste. Låste spillere bliver stående.">Fordel med Auto</button>
+                <button type="button" class="knap knap--sekundaer" id="hdFortryd" hidden>Fortryd Auto</button>
+            </div>
+        </div>
+        <p class="ob-status" id="hdStatus" role="status" aria-live="polite"></p>
+        <div class="bar bar--lille" id="hdBar" hidden><div class="bar-fill"></div></div>
+        <div id="hdNoter"></div>
+
+        <section class="panel">
+            <div class="titel"><h2>Ønskede hold</h2></div>
+            <p class="panel-sub">Tilføj de hold, klubben vil tilmelde. Sæt selv de spillere på, der skal ligge fast — de bliver låst — og lad Auto fordele resten. En spiller kan kun stå på ét hold.</p>
+            <form class="holdvalg hd-nyt" id="hdNytForm">
+                <div class="felt felt--smal">
+                    <label for="hdRaekke">Række</label>
+                    <select id="hdRaekke"></select>
+                </div>
+                <label class="brutto-ledige"><input type="checkbox" id="hdNytFaelles"> Holdfællesskab</label>
+                <button type="submit" class="knap knap--sekundaer">Tilføj hold</button>
+                <button type="button" class="knap knap--sekundaer" id="hdFraSaeson" title="Opretter sæsonens tilmeldte ungdomshold med de spillere, der oftest har spillet på dem" hidden>Start fra sæsonens hold</button>
+            </form>
+            <div class="hd-gitter" id="hdHold"></div>
+        </section>
+
+        <section class="panel">
+            <div class="titel"><h2 id="hdLedigeTitel">Ikke placeret</h2></div>
+            <div class="holdvalg">
+                <div class="felt felt--smal">
+                    <label for="hdAlder">Aldersgruppe</label>
+                    <select id="hdAlder"><option value="">Alle</option></select>
+                </div>
+                <div class="felt felt--smal">
+                    <label for="hdSoeg">Spiller</label>
+                    <input type="search" id="hdSoeg" placeholder="Navn" autocomplete="off">
+                </div>
+                <label class="brutto-ledige"><input type="checkbox" id="hdVisUde"> Vis dem, der ikke er med i år</label>
+            </div>
+            <div id="hdLedige"></div>
+            <form class="holdvalg hd-nyt" id="hdEkstraForm">
+                <div class="felt">
+                    <label for="hdEkstra">Tilføj en spiller, der ikke står på listen</label>
+                    <input type="text" id="hdEkstra" placeholder="Spillerens nummer eller link til profilen på badmintonplayer.dk" autocomplete="off">
+                </div>
+                <button type="submit" class="knap knap--sekundaer">Tilføj spiller</button>
+            </form>
+        </section>
+        <p class="forbehold">Holddannelsen regner med tilmeldingsniveauet ved sæsonstart (1. juli), som det står på badmintonplayer.dk lige nu, og med spillerens nuværende aldersgruppe. Planlægger I næste sæson før 1. juli, er tallene derfor foreløbige — ret point og aldersgruppe med "Ret", hvor I ved bedre. De bedste på holdet tæller mod holdets pointloft (§ 9); Auto bruger kun holdets egen aldersgruppe, så oprykninger laver I selv ved at sætte spilleren på holdet. Tjek altid holdene mod reglementet og med turneringslederen, før I tilmelder.</p>
     </div>
 
     <!-- Kalender: alle klubbens holdkampe — hvem spiller hvornår -->
@@ -491,7 +553,8 @@
     </form>
 </dialog>
 
-<script src="opstilling-regler.js?v=14"></script>
-<script src="app.js?v=26"></script>
+<script src="opstilling-regler.js?v=15"></script>
+<script src="holddannelse.js?v=1"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>

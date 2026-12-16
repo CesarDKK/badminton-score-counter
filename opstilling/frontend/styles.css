@@ -634,3 +634,62 @@ body:has(.opdatering:not([hidden])) footer { padding-bottom: 120px; }
 
 /* Hjemmekamp i en anden hal */
 .kal-stednote { margin: 2px 0 0; color: var(--color-warning); font-weight: 600; }
+
+/* ── Holddannelse ─────────────────────────────────────────────────────── */
+.hd-nyt { margin: 14px 0 4px; }
+.hd-gitter { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; margin-top: 16px; align-items: start; }
+.hd-hold { border: 1px solid var(--border-soft); border-left: 4px solid rgba(var(--color-win-rgb), 0.7); border-radius: 12px; padding: 14px 16px; background: rgba(var(--primary-rgb), 0.14); min-width: 0; }
+.hd-hold--mangler { border-left-color: var(--color-warning); }
+.hd-hold--fejl { border-left-color: var(--color-danger-text); }
+.hd-hold--faelles { border-left-color: var(--primary-soft); }
+.hd-hoved { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.hd-hoved h3 { font-size: 1.05em; color: #fff; margin: 0; }
+.hd-hoved .maerke { margin-left: 6px; }
+.hd-nr { font-weight: 400; color: var(--primary-soft); font-size: 0.86em; margin-left: 4px; }
+.hd-tal { margin: 6px 0 10px; font-size: 0.88em; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hd-tal strong { color: #fff; }
+.hd-tal .hd-over { color: var(--color-warning); }
+.hd-spillere { list-style: none; margin: 0 0 10px; padding: 0; }
+.hd-spillere li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--border-soft); }
+.hd-spillere li:not(.hd-taeller) .hd-navn, .hd-spillere li:not(.hd-taeller) .hd-point { opacity: 0.75; }
+.hd-navn { min-width: 0; overflow-wrap: anywhere; }
+.hd-navn small { color: var(--muted); margin-left: 4px; }
+.hd-point { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.hd-info { font-size: 0.82em; color: var(--muted); }
+.hd-rettet { text-decoration: underline dotted; text-underline-offset: 3px; }
+.hd-knapper { display: flex; gap: 10px; align-items: center; justify-content: flex-end; }
+.hd-laas { font: inherit; font-size: 0.8em; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border-soft); background: transparent; color: var(--muted); cursor: pointer; }
+.hd-laas[aria-pressed="true"] { color: var(--color-win); border-color: rgba(var(--color-win-rgb), 0.6); font-weight: 600; }
+.hd-laas:hover { color: #fff; }
+.hd-laas:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.hd-flyt, .hd-saet, .hd-felt input, .hd-ret input, .hd-ret select {
+    font: inherit; font-size: 0.86em; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border-soft); background: var(--bg-raise); color: inherit; min-width: 0;
+}
+.hd-flyt { max-width: 110px; }
+.hd-saet { width: 100%; margin-bottom: 4px; }
+.hd-tomt { color: var(--muted); font-size: 0.9em; margin: 4px 0 10px; }
+.hd-hold .fundliste { margin-top: 10px; }
+.hd-indstil { margin-top: 12px; font-size: 0.9em; }
+.hd-indstil summary { cursor: pointer; color: var(--primary-soft); }
+.hd-felter { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end; margin: 10px 0 4px; }
+.hd-felt { display: grid; gap: 4px; font-size: 0.86em; color: var(--muted); }
+.hd-felt input { width: 110px; }
+.hd-kryds { display: flex; gap: 8px; align-items: center; padding-bottom: 6px; }
+.hd-fjern { margin-left: auto; padding-bottom: 6px; }
+.hd-ret { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; padding: 10px 0 4px; }
+.hd-ret .felt { flex: 0 1 170px; }
+.hd-ret label { font-size: 0.8em; color: var(--muted); display: block; margin-bottom: 4px; }
+.hd-ret input, .hd-ret select { width: 100%; }
+.hd-noter { list-style: none; margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(var(--color-warning-rgb), 0.4); color: var(--color-warning); font-size: 0.92em; display: grid; gap: 4px; }
+.hd-grund { color: var(--muted); font-size: 0.9em; }
+.hd-ude td { opacity: 0.6; }
+.tabel--hd .hd-til { max-width: 190px; }
+@media (max-width: 640px) {
+    .hd-gitter { grid-template-columns: 1fr; }
+    .hd-spillere li { grid-template-columns: minmax(0, 1fr) auto; }
+    .hd-knapper { grid-column: 1 / -1; justify-content: flex-start; flex-wrap: wrap; }
+    .hd-flyt { max-width: none; }
+    .tabel--hd .hd-til { max-width: none; }
+    .tabel--hd tr.hd-retrk { border-top: 0; padding-top: 0; }
+}
+@media print { #dannelse .holdvalg, #dannelse .tilbage, .hd-knapper, .hd-saet, .hd-indstil, #hdEkstraForm, #dannelse .c-brutto { display: none !important; } }

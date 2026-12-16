@@ -1307,7 +1307,7 @@
         SKEMA_1, SKEMA_1A, GRUNDTAL, MAKS_SPILLERE, ANTAL_DOUBLER, TYPE_NAVN, BLANDET, GRUND_KOEN,
         laesRaekke, formatFor, normAlder, tomOpstilling, seddelOrden,
         erBlandet, pladsListe, hentPlads, saetPlads, fjernSpiller,
-        ALDER_RANG, spillerStatus, laesIndsat,
+        ALDER_RANG, spillerStatus, laesIndsat, lovligEfterBogstav,
         brugte, tjekHold, tjek: tjekMedPladser, auto
     };
 });
