@@ -270,6 +270,51 @@ function tolkAfbud(b) {
     return { value: { spiller, navn, fra, til, note: tekst(b && b.note, 200) } };
 }
 
+// ── Holddannelse: sæsonens ønskede hold og hvem der skal på dem ──────────────
+const HD_ALDRE = ['U9', 'U11', 'U13', 'U15', 'U17/U19'];
+const HD_TYPER = ['3spillere', '4spillere', '4piger', '2+2', '4+2', '4+3'];
+const HD_BOGSTAVER = ['', 'M', 'A', 'B', 'C', 'C-D', 'D', 'Dx'];
+const HD_SPILLER_ALDRE = ['U9', 'U11', 'U13', 'U15', 'U17', 'U19'];
+
+/** Planen, som siden sender den — { value } eller { error }. En spiller kan kun stå på ét hold. */
+function tolkHolddannelse(d) {
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return { error: 'Planen mangler' };
+    if (!Array.isArray(d.hold) || d.hold.length > 40) return { error: 'Der kan højst være 40 hold i planen' };
+    const heltal = (v, max) => (Number.isInteger(v) && v >= 0 && v <= max ? v : null);
+    const ids = (liste, max) => [...new Set((Array.isArray(liste) ? liste : []).filter(erId))].slice(0, max);
+    const brugt = new Set(), holdIds = new Set(), hold = [];
+    for (const h of d.hold) {
+        if (!h || typeof h !== 'object') return { error: 'Et hold i planen kan ikke læses' };
+        if (typeof h.id !== 'string' || !/^h\d{1,4}$/.test(h.id) || holdIds.has(h.id)) return { error: 'Et hold i planen kan ikke læses' };
+        if (!HD_ALDRE.includes(h.alder) || !HD_TYPER.includes(h.type) || !HD_BOGSTAVER.includes(h.bogstav || '')) return { error: 'Holdets række kendes ikke' };
+        holdIds.add(h.id);
+        const ud = { id: h.id, alder: h.alder, type: h.type, bogstav: h.bogstav || '', faelles: h.faelles === true, spillere: [] };
+        for (const f of ['pladser', 'pladserM', 'pladserK']) { const v = heltal(h[f], 20); if (v != null) ud[f] = v; }
+        const andre = heltal(h.andre, 30000);
+        if (andre) ud.andre = andre;
+        for (const id of ids(h.spillere, 20)) { if (!brugt.has(id)) { brugt.add(id); ud.spillere.push(id); } }
+        hold.push(ud);
+    }
+    const manuel = {};
+    if (d.manuel && typeof d.manuel === 'object' && !Array.isArray(d.manuel)) {
+        for (const id of Object.keys(d.manuel).slice(0, 400)) {
+            const m = d.manuel[id];
+            if (!erId(id) || !m || typeof m !== 'object') continue;
+            const ud = {};
+            if (heltal(m.niveau, 30000) != null) ud.niveau = m.niveau;
+            if (HD_SPILLER_ALDRE.includes(m.alder)) ud.alder = m.alder;
+            if (m.koen === 'M' || m.koen === 'K') ud.koen = m.koen;
+            if (Object.keys(ud).length) manuel[id] = ud;
+        }
+    }
+    const ekstra = [];
+    for (const e of (Array.isArray(d.ekstra) ? d.ekstra : []).slice(0, 100)) {
+        if (!e || !erId(e.id) || ekstra.some((x) => x.id === e.id)) continue;
+        ekstra.push({ id: e.id, navn: tekst(e.navn, 100) });
+    }
+    return { value: { hold, laas: ids(d.laas, 400).filter((id) => brugt.has(id)), ude: ids(d.ude, 400).filter((id) => !brugt.has(id)), manuel, ekstra } };
+}
+
 async function rydHold(query) {
     // Afbud, der er over et år gamle
     await query(`DELETE FROM hold_afbud WHERE til_dag < CURDATE() - INTERVAL ${GEM_DAGE} DAY`);
@@ -280,9 +325,11 @@ async function rydHold(query) {
     // Gamle opstillinger (børns navne) gemmes ikke længere end nødvendigt
     await query(`DELETE FROM hold_opstillinger WHERE kamp_dag IS NOT NULL AND kamp_dag < CURDATE() - INTERVAL ${GEM_DAGE} DAY`);
     await query(`DELETE FROM hold_opstillinger WHERE kamp_nr = '' AND aendret < NOW() - INTERVAL ${GEM_DAGE} DAY`);
+    // Holddannelsen fra sæsoner, der er slut
+    await query(`DELETE FROM hold_holddannelse WHERE aendret < NOW() - INTERVAL ${GEM_DAGE} DAY`);
 }
 
 module.exports = {
     DEL_DAGE, GEM_DAGE,
-    tolkNoegle, tolkOps, tolkStand, tolkKamp, tolkDel, tolkDag, tolkKontakt, tolkAfbud, delUdloeber, kalenderUdloeber, bygKalender, halNoegle, tolkHaller, findHaller, spillesHjemme, nyKode, erKode, erHoldleder, rydHold
+    tolkNoegle, tolkOps, tolkStand, tolkHolddannelse, tolkKamp, tolkDel, tolkDag, tolkKontakt, tolkAfbud, delUdloeber, kalenderUdloeber, bygKalender, halNoegle, tolkHaller, findHaller, spillesHjemme, nyKode, erKode, erHoldleder, rydHold
 };

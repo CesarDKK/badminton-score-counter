@@ -351,6 +351,54 @@ router.put('/opstillinger', holdleder, async (req, res, next) => {
     } catch (e) { next(e); }
 });
 
+// ── Holddannelse: sæsonens ønskede hold og hvem der skal på dem ──────────────
+const HD_FIND = 'SELECT * FROM hold_holddannelse WHERE saeson = ? AND bp_klub = ?';
+const hdUd = (r) => (r ? { data: laesJson(r.data), version: r.version, aendretAf: r.aendret_af || '', aendret: tid(r.aendret) } : { data: null, version: 0, aendretAf: '', aendret: null });
+
+// GET /api/hold/holddannelse?saeson= — klubbens plan for sæsonen (data er null, når der ingen er)
+router.get('/holddannelse', holdleder, async (req, res, next) => {
+    try {
+        const saeson = String(req.query.saeson || '');
+        if (!/^20\d{2}$/.test(saeson)) return res.status(400).json({ error: 'Sæsonen mangler' });
+        const k = await medKlub(req, res);
+        if (!k) return;
+        res.json(hdUd(await queryOne(HD_FIND, [saeson, k.id])));
+    } catch (e) { next(e); }
+});
+
+// PUT /api/hold/holddannelse — gem planen. { saeson, data, version, tving? }
+// version er den, klienten sidst så (0 = ny). Har en anden gemt imens: 409 med den gemte plan.
+router.put('/holddannelse', holdleder, async (req, res, next) => {
+    try {
+        const saeson = String((req.body && req.body.saeson) || '');
+        if (!/^20\d{2}$/.test(saeson)) return res.status(400).json({ error: 'Sæsonen mangler' });
+        const t = H.tolkHolddannelse(req.body.data);
+        if (t.error) return res.status(400).json({ error: t.error });
+        const k = await medKlub(req, res);
+        if (!k) return;
+        const json = JSON.stringify(t.value), af = brugernavn(req), set = Number(req.body.version) || 0;
+        let nu = await queryOne(HD_FIND, [saeson, k.id]);
+        const konflikt = () => res.status(409).json({ error: 'En anden har gemt planen, siden du åbnede den', nu: hdUd(nu) });
+        if (!nu) {
+            try {
+                await query('INSERT INTO hold_holddannelse (saeson, bp_klub, data, version, aendret_af, aendret) VALUES (?, ?, ?, 1, ?, NOW())', [saeson, k.id, json, af]);
+            } catch (e) {
+                if (e.code !== 'ER_DUP_ENTRY') throw e;
+                nu = await queryOne(HD_FIND, [saeson, k.id]);
+                return konflikt();
+            }
+        } else {
+            if (nu.version !== set && req.body.tving !== true) return konflikt();
+            const r = await query(
+                'UPDATE hold_holddannelse SET data = ?, version = version + 1, aendret_af = ?, aendret = NOW() WHERE saeson = ? AND bp_klub = ? AND version = ?',
+                [json, af, saeson, k.id, nu.version]
+            );
+            if (!r.affectedRows) { nu = await queryOne(HD_FIND, [saeson, k.id]); return konflikt(); }
+        }
+        res.json({ success: true, ...hdUd(await queryOne(HD_FIND, [saeson, k.id])) });
+    } catch (e) { next(e); }
+});
+
 // DELETE /api/hold/opstillinger — fjern den gemte opstilling til en holdkamp (og dens link)
 router.delete('/opstillinger', holdleder, async (req, res, next) => {
     try {

@@ -209,6 +209,7 @@ trykker "Indlæs de nye" — opstillingen bevares.
 | `PUT /api/hold/holdledere` | holdleder | hvem har holdet |
 | `PUT /api/hold/kontakt` | holdleder | navn, telefon og mail på en holdleder (`brugernavn` udeladt = én selv) |
 | `POST` / `DELETE /api/hold/afbud` | holdleder | noter / fjern et afbud (`{ saeson, spiller, navn, fra, til, note }` / `{ id }`) |
+| `GET` / `PUT /api/hold/holddannelse` | holdleder | klubbens plan for sæsonens hold (`?saeson=` / `{ saeson, data, version, tving? }`) — 409 med den gemte plan, når en anden har gemt imens |
 | `GET /api/hold/delt/:kode` | åben | holdkampens gemte opstilling, uden point |
 | `POST|DELETE /api/hold/kalenderlink` | holdleder | lav, forny (`forny: true`) eller stop holdets kalenderlink |
 | `GET /api/hold/kalender/:kode` | åben | holdets kampe i sæsonen, uden point |
@@ -290,3 +291,44 @@ browseren virker, lægger siden et trin i historikken (`navSynk` i `app.js`), n�
 nuværende trin. Flere skift i samme handling samles i ét trin. `navTilbage` (popstate)
 gemmer det, der venter, og genskaber den visning, adressen peger på; fanen står i
 adressen som `f`.
+
+## Holddannelse (migration 068)
+
+Knappen **Holddannelse** på holdlisten: hvilke hold skal klubben tilmelde i sæsonen,
+og hvem skal på dem. Reglerne og Auto ligger i `opstilling/frontend/holddannelse.js`
+(ren logik, testes fra Node); visningen ligger i `app.js` (`visDannelse`, `tegnDannelse`).
+
+- **Spillerne** er bruttogruppen (sæsonens og sidste sæsons holdkampe, og dem
+  holdlederne har lagt i en trup) plus spillere tilføjet med nummer eller profil-link.
+  Point er tilmeldingsniveauet ved sæsonstart; point, aldersgruppe og køn kan rettes
+  pr. spiller ("Ret") og gemmes i planen.
+- **Ønskede hold** vælges fra rækkerne i skema 1 og 1A. Holdene står og nummereres i
+  styrkeorden (§ 12): 4+3, 4+2, 2+2, 4 spillere, 4 piger — og derefter efter række.
+- **En spiller står kun på ét hold** (§ 10 stk. 3). Sættes en spiller på med hånden,
+  låses vedkommende; Auto flytter ikke låste spillere.
+- **Holdfællesskab**: holdet får klubbens eget antal pladser og de andre klubbers
+  niveaupoint. Det vises som "ikke færdigt", og manglende spillere er ikke en fejl.
+- **Tjek af en trup** er ikke det samme som tjek af en holdkamp: de bedste (4, eller
+  pr. køn i 2+2/4+2/4+3) tæller mod loftet, flere fra aldersgruppen over er kun en
+  advarsel ("højst 1 pr. holdkamp"), og der regnes ingen strafpoint for manglende
+  spillere (§ 22 gælder holdkampen). Bedste-loft, alder og køn er fejl.
+- **Auto** fylder holdene ét ad gangen i styrkeorden: de tællende spillere vælges, så
+  summen bliver størst mulig under loftet (præcis beregning, ikke et skøn); ved samme
+  sum vælges de stærkeste enkeltspillere. Ekstra pladser fyldes med de stærkeste, der
+  ikke ændrer på, hvem der tæller. Auto bruger kun holdets egen aldersgruppe og kun
+  spillere med kendte point — oprykninger laves ved at sætte spilleren på holdet.
+- **Foreslå hold ud fra truppen** (`HD.foreslaa`): bruger de spillere, der ikke står
+  på et hold. Pr. aldersgruppe, stærkeste spiller først: holdet lægges i den laveste
+  række, hvor spilleren må være med (bedste-loftet), og fyldes med de stærkeste, der
+  holder rækkens loft; giver rækken ikke et fuldt hold, prøves rækken over. Et hold
+  oprettes, når der højst mangler én spiller. Kun hold med 4 spillere (U9: 3) —
+  4+3, 4+2, 2+2, pigehold og holdfællesskaber opretter klubben selv først.
+- **Plan pr. sæson**: den aktuelle eller den næste. Planen gemmes i `hold_holddannelse`
+  (én række pr. klub og sæson, JSON, `version` mod overskrivning) og slettes af den
+  natlige oprydning, når den ikke er rørt i 400 dage.
+
+Ikke med i første version: faste makkere, søskende og ønsker om kampdage, og
+overførsel af planen til holdenes trupper.
+
+Test: `stats/backend/tests/unit/holddannelse.test.js` (regler og Auto, opdigtede
+spillere) og `backend/tests/integration/99e-hold-holddannelse.test.js` (API).
