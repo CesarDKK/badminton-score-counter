@@ -149,9 +149,11 @@ function individuelleRaekker(turneringer, klubId) {
             const faelles = { dato: t.til || t.fra, turnering: t.titel, nummer: t.nummer, raekke: k.navn };
             for (const ev of Object.values(k.events)) {
                 for (const p of ev.pladser) {
-                    const egne = p.spillere.filter((s) => s.klub === klub.navn);
+                    // Seedningen ("(3/4) Navn") kan stå i ældre gemte filer — den hører ikke til navnet
+                    const alle = p.spillere.map((s) => ({ ...s, navn: T.udenSeedning(s.navn) }));
+                    const egne = alle.filter((s) => s.klub === klub.navn);
                     if (!egne.length) continue;
-                    const andre = p.spillere.filter((s) => s.klub !== klub.navn);
+                    const andre = alle.filter((s) => s.klub !== klub.navn);
                     pladser.push({
                         ...faelles, kategori: ev.navn, plads: p.plads, grundlag: p.pulje || '',
                         spiller: egne.map((s) => s.navn).join(' / '), makker: andre.map((s) => s.navn).join(' / '), makkerKlub: andre.map((s) => s.klub).join(' / ')

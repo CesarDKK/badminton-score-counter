@@ -1,0 +1,93 @@
+/* Statistik over et placeringsudtræk (super-admin). Selvstændigt ark: mørk flade som resten af super-admin. */
+:root {
+    --flade: #16222e;
+    --kort: #253746;
+    --kant: rgba(255, 255, 255, 0.1);
+    --tekst: #eef2f5;
+    --daempet: rgba(238, 242, 245, 0.66);
+    --accent: #5aa7f0;
+    /* Medaljefarverne er valgt for betydningen (guld, sølv, bronze) og står aldrig alene: hvert felt har sit tal */
+    --guld: #d9a62e;
+    --soelv: #a9b6c6;
+    --bronze: #c47a45;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--flade); color: var(--tekst); font-family: 'DM Sans', system-ui, sans-serif; font-size: 15px; line-height: 1.45; }
+h1, h2 { font-family: 'Bebas Neue', 'DM Sans', sans-serif; font-weight: 400; letter-spacing: 0.03em; margin: 0; }
+h1 { font-size: 2.3rem; line-height: 1; }
+h2 { font-size: 1.35rem; margin-bottom: 10px; }
+h2.luft { margin-top: 22px; }
+.daempet { color: var(--daempet); font-size: 0.88rem; margin: 2px 0 0; }
+
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 22px max(16px, calc((100vw - 1180px) / 2)) 6px; }
+.top-tekst { flex: 1 1 260px; }
+.tilbage { color: var(--daempet); text-decoration: none; font-size: 0.9rem; flex-basis: 100%; }
+.tilbage:hover { color: var(--tekst); }
+main { padding: 10px max(16px, calc((100vw - 1180px) / 2)) 48px; }
+
+.knap { background: var(--accent); color: #08131d; border: 0; border-radius: 8px; padding: 10px 16px; font: inherit; font-weight: 600; cursor: pointer; }
+.knap:hover { filter: brightness(1.08); }
+.knap--stille { background: transparent; color: var(--tekst); border: 1px solid var(--kant); margin-top: 12px; font-weight: 500; }
+
+.filter { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.filter button { background: transparent; color: var(--daempet); border: 1px solid var(--kant); border-radius: 999px; padding: 5px 13px; font: inherit; font-size: 0.88rem; cursor: pointer; }
+.filter button[aria-pressed="true"] { background: var(--tekst); color: #10202d; border-color: var(--tekst); font-weight: 600; }
+
+.fliser { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.flise { background: var(--kort); border-radius: 12px; padding: 14px 16px; border-top: 3px solid var(--kant); }
+.flise b { display: block; font-family: 'Bebas Neue', sans-serif; font-weight: 400; font-size: 2.6rem; line-height: 1; }
+.flise span { color: var(--daempet); font-size: 0.86rem; }
+.flise--1 { border-top-color: var(--guld); }
+.flise--2 { border-top-color: var(--soelv); }
+.flise--3 { border-top-color: var(--bronze); }
+
+.kort { background: var(--kort); border-radius: 12px; padding: 18px 20px; margin-bottom: 14px; }
+.kort-hoved { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 14px; }
+.to-kolonner { display: grid; grid-template-columns: 3fr 2fr; gap: 14px; }
+.to-kolonner > .kort { margin-bottom: 14px; }
+@media (max-width: 860px) { .to-kolonner { grid-template-columns: 1fr; gap: 0; } }
+
+.forklaring { display: flex; gap: 16px; font-size: 0.84rem; color: var(--daempet); margin-bottom: 10px; }
+.forklaring i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
+.m1 { background: var(--guld); } .m2 { background: var(--soelv); } .m3 { background: var(--bronze); }
+
+/* Vandrette bjælker: navn, stablet bjælke med tal i felterne, i alt */
+.bjaelker { display: grid; grid-template-columns: max-content 1fr max-content; gap: 7px 12px; align-items: center; }
+.bjaelker--spillere { grid-template-columns: minmax(120px, max-content) 1fr max-content; }
+.bjaelke-navn { font-size: 0.92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46vw; }
+.bjaelke-ialt { font-variant-numeric: tabular-nums; color: var(--daempet); font-size: 0.88rem; text-align: right; }
+.stak { display: flex; gap: 2px; height: 20px; min-width: 0; }
+.stak span { border-radius: 4px; min-width: 16px; color: #101820; font-size: 0.76rem; font-weight: 700; display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+
+/* Søjler pr. måned */
+.soejler { display: flex; align-items: flex-end; gap: 10px; height: 210px; padding-top: 18px; border-bottom: 1px solid var(--kant); }
+.soejle { flex: 1 1 0; max-width: 84px; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; position: relative; }
+.soejle-stak { display: flex; flex-direction: column-reverse; gap: 2px; }
+.soejle-stak span { border-radius: 4px; min-height: 3px; }
+.soejle-tal { text-align: center; font-size: 0.84rem; font-variant-numeric: tabular-nums; margin-bottom: 4px; }
+.soejle-navn { position: absolute; left: 0; right: 0; bottom: -24px; text-align: center; font-size: 0.8rem; color: var(--daempet); text-transform: capitalize; }
+#maaneder { margin-bottom: 26px; }
+
+.hold { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
+.holdkort { border: 1px solid var(--kant); border-radius: 10px; padding: 12px 14px; }
+.holdkort strong { font-size: 1.05rem; }
+.holdkort small { display: block; color: var(--daempet); margin: 2px 0 8px; }
+.plads { display: inline-block; min-width: 26px; text-align: center; border-radius: 6px; padding: 1px 6px; font-weight: 700; color: #101820; font-size: 0.85rem; margin-right: 6px; }
+
+details.turnering { border-top: 1px solid var(--kant); }
+details.turnering summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px 0; cursor: pointer; list-style: none; }
+details.turnering summary::-webkit-details-marker { display: none; }
+details.turnering summary::before { content: '›'; color: var(--daempet); transition: transform 0.15s; display: inline-block; width: 10px; }
+details.turnering[open] summary::before { transform: rotate(90deg); }
+.t-navn { flex: 1 1 240px; }
+.t-dato { color: var(--daempet); font-size: 0.86rem; font-variant-numeric: tabular-nums; }
+.t-medaljer { display: flex; gap: 4px; }
+table { width: 100%; border-collapse: collapse; font-size: 0.9rem; margin: 0 0 12px; }
+th { text-align: left; color: var(--daempet); font-weight: 500; font-size: 0.8rem; padding: 4px 10px 4px 0; }
+td { padding: 5px 10px 5px 0; border-top: 1px solid var(--kant); vertical-align: top; }
+.tabel-rul { overflow-x: auto; }
+
+.tip { position: fixed; z-index: 10; pointer-events: none; background: #0c151d; color: var(--tekst); border: 1px solid var(--kant); border-radius: 8px; padding: 7px 10px; font-size: 0.84rem; max-width: 260px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4); }
+.besked { text-align: center; color: var(--daempet); padding: 60px 16px; }
+.fod { margin-top: 18px; }
+[hidden] { display: none !important; }

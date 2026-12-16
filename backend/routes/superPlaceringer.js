@@ -61,6 +61,12 @@ router.get('/liste', async (req, res) => videre(res, await stats('/api/intern/pl
 
 const UDTRAEK_ID = /^\d{1,7}-\d{8}-\d{8}$/;
 
+// Udtrækket som data til statistiksiden (frontend/super-placeringer.html)
+router.get('/data/:id', async (req, res) => {
+    if (!UDTRAEK_ID.test(req.params.id)) return res.status(404).json({ error: 'Udtrækket findes ikke.' });
+    videre(res, await stats('/api/intern/placeringer/data/' + req.params.id));
+});
+
 router.get('/fil/:id', async (req, res) => {
     if (!UDTRAEK_ID.test(req.params.id)) return res.status(404).json({ error: 'Udtrækket findes ikke.' });
     const svar = await stats('/api/intern/placeringer/fil/' + req.params.id, { timeout: 60000 });

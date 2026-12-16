@@ -507,5 +507,6 @@ header .subtitle {
 .pl-overskrift { font-weight: 600; margin-bottom: 6px; }
 .pl-raekke { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 10px 0; border-top: 1px solid rgba(255, 255, 255, 0.1); }
 .pl-info small { display: block; color: var(--text-muted, rgba(255, 255, 255, 0.62)); margin-top: 2px; }
-.pl-knapper { display: flex; flex-wrap: wrap; gap: 6px; }
+.pl-knapper { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pl-link { text-decoration: none; display: inline-flex; align-items: center; }
 

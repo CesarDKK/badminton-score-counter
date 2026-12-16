@@ -39,11 +39,13 @@ function parseClassInfo(html) {
 }
 
 /** Én side af en kamp: "(3/4) <a …#123>Navn</a>, Klub<br />" pr. spiller. */
+const udenSeedning = (navn) => String(navn || '').replace(/^\(\d+(?:\/\d+)?\)\s*/, '');
+
 function parseSide(celle) {
     const spillere = [];
     for (const del of celle.split(/<br\s*\/?>/i)) {
         const a = /<a\b[^>]*VisSpiller\/#(\d+)[^>]*>([\s\S]*?)<\/a>([\s\S]*)/i.exec(del);
-        if (a) spillere.push({ id: a[1], navn: ren(a[2]), klub: ren(a[3]).replace(/^,\s*/, '') });
+        if (a) spillere.push({ id: a[1], navn: udenSeedning(ren(a[2])), klub: ren(a[3]).replace(/^,\s*/, '') });
         else if (ren(del)) spillere.push({ id: '', navn: ren(del).replace(/^\([^)]*\)\s*/, ''), klub: '' });
     }
     return spillere;
@@ -203,4 +205,4 @@ function placeringer(runder) {
     return { pladser: [], grund: puljer.length > 1 ? 'flere puljer uden finale' : `ukendt opbygning (${med.map((r) => r.navn).join(', ')})` };
 }
 
-module.exports = { parseSeasonPlan, parseClassInfo, parseEvent, placeringer, puljeStilling, parsePuljeStilling, pladserFraStilling, puljeNr, erPulje, datoer };
+module.exports = { parseSeasonPlan, parseClassInfo, parseEvent, placeringer, puljeStilling, parsePuljeStilling, pladserFraStilling, puljeNr, erPulje, datoer, udenSeedning };

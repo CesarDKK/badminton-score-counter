@@ -2685,7 +2685,7 @@ function plVisJob(job) {
     const msg = document.getElementById('plMsg');
     if (job.status === 'færdig' && job.resultat) {
         const r = job.resultat;
-        showMsg(msg, `${hvem}: ${r.placeringer} individuelle placeringer, ${r.hold} hold og ${r.uafgjort} uafgjorte kategorier. Arket ligger på listen herunder.`, 'success');
+        showMsg(msg, `${hvem}: ${r.placeringer} individuelle placeringer, ${r.hold} hold og ${r.uafgjort} uafgjorte kategorier. Statistik og Excel-ark ligger på listen herunder.`, 'success');
     } else {
         showMsg(msg, `${hvem}: udtrækket stoppede — ${job.fejl || 'ukendt fejl'}. Det, der nåede at blive hentet, er gemt, så et nyt forsøg fortsætter derfra.`, 'error');
     }
@@ -2705,7 +2705,8 @@ async function loadPlaceringer() {
                     <small>${u.placeringer} placeringer, ${u.hold} hold, ${u.uafgjort} uafgjorte${u.antal && u.antal.fejlede ? ` · ${u.antal.fejlede} turneringer kunne ikke hentes` : ''} · lavet ${formatDate(u.lavet)}</small>
                 </div>
                 <div class="pl-knapper">
-                    <button type="button" class="btn-primary btn-sm" data-pl="hent" data-id="${escapeHtml(u.id)}">Hent Excel</button>
+                    <a class="btn-primary btn-sm pl-link" href="super-placeringer.html?id=${encodeURIComponent(u.id)}">Se statistik</a>
+                    <button type="button" class="btn-secondary btn-sm" data-pl="hent" data-id="${escapeHtml(u.id)}">Hent Excel</button>
                     <button type="button" class="btn-secondary btn-sm" data-pl="igen" data-klub="${escapeHtml(u.klubId)}" data-navn="${escapeHtml(u.klubNavn)}" data-fra="${escapeHtml(u.fra)}" data-til="${escapeHtml(u.til)}">Kør igen</button>
                     <button type="button" class="btn-secondary btn-sm" data-pl="slet" data-id="${escapeHtml(u.id)}">Slet</button>
                 </div>

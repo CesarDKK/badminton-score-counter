@@ -10,6 +10,11 @@ klubben frem, vælg fra- og til-dato, og tryk *Lav udtræk*. Kørslen foregår p
 serveren og fortsætter, selv om siden lukkes; det færdige udtræk lægger sig på
 listen *Gemte udtræk*, hvor arket kan hentes, køres igen eller slettes.
 
+*Se statistik* på et gemt udtræk åbner `super-placeringer.html`: nøgletal,
+medaljer pr. måned, årgang, kategori og spiller, holdturneringen og hver
+turnerings placeringer — med filter på årgang og knap til Excel-arket. Siden
+viser samme data som arket (`/api/super-admin/placeringer/data/:id`).
+
 Kun super-admin kan bruge det:
 
 - `backend/routes/superPlaceringer.js` kræver super-admin-login og sender

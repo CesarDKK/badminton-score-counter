@@ -54,6 +54,14 @@ test('placering: finale giver 1 og 2, begge semifinaletabere er nr. 3', () => {
     assert.deepEqual(r.pladser.map((p) => [p.plads, p.spillere[0].navn]), [[1, 'Bo Prøve'], [2, 'Anna Test'], [3, 'Eva Fiktiv'], [3, 'Finn Påhit']]);
 });
 
+test('seedningen foran navnet hører ikke med til navnet', () => {
+    const seedet = spiller(7, '(3/4) Gry Seedet', 'Testby');
+    const e = T.parseEvent(side(runde('Finale') + kamp(1, seedet, spiller(8, '(1) Hans Topseedet', 'Andenby'), '15/1,15/2')));
+    assert.deepEqual(e.runder[0].kampe[0].sider.map((s) => s.spillere[0].navn), ['Gry Seedet', 'Hans Topseedet']);
+    assert.equal(T.udenSeedning('(5/8) Ib Test'), 'Ib Test');
+    assert.equal(T.udenSeedning('Ib (junior) Test'), 'Ib (junior) Test');
+});
+
 test('placering: finalen er ikke spillet endnu', () => {
     const tom = `<tr><td class='matchtime'>1</td><td class='player'>${A}</td><td class='sep'>-</td><td class='player'>${B}</td><td class='result'></td><td class='matchtime'></td></tr>`;
     assert.equal(T.placeringer(T.parseEvent(side(runde('Finale') + tom)).runder).grund, 'finalen er ikke spillet');

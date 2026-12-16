@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>Placeringer — Super Admin</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=5">
+    <link rel="stylesheet" href="fonts.css?v=2">
+    <link rel="stylesheet" href="super-placeringer.css?v=1">
+</head>
+<body>
+    <!-- Statistik over ét gemt placeringsudtræk (docs/placeringer-udtraek.md). Kun for super-admin. -->
+    <header class="top">
+        <a class="tilbage" href="super-admin.html">← Super-admin</a>
+        <div class="top-tekst">
+            <h1 id="klub">Placeringer</h1>
+            <p id="periode" class="daempet"></p>
+        </div>
+        <button type="button" id="hentExcel" class="knap" hidden>Hent Excel</button>
+    </header>
+
+    <main id="indhold" hidden>
+        <div class="filter" id="filter" role="group" aria-label="Vis årgang"></div>
+
+        <section class="fliser" id="fliser" aria-label="Nøgletal"></section>
+
+        <div class="to-kolonner">
+            <section class="kort">
+                <h2>Medaljer pr. måned</h2>
+                <div class="forklaring" id="forklaringMaaned"></div>
+                <div class="soejler" id="maaneder"></div>
+            </section>
+            <section class="kort">
+                <h2>Pr. årgang</h2>
+                <div class="bjaelker" id="aargange"></div>
+                <h2 class="luft">Pr. kategori</h2>
+                <div class="bjaelker" id="kategorier"></div>
+            </section>
+        </div>
+
+        <section class="kort">
+            <div class="kort-hoved">
+                <h2>Spillernes medaljer</h2>
+                <span class="daempet" id="spillerNote"></span>
+            </div>
+            <div class="forklaring" id="forklaringSpillere"></div>
+            <div class="bjaelker bjaelker--spillere" id="spillere"></div>
+            <button type="button" class="knap knap--stille" id="spillereFlere" hidden></button>
+        </section>
+
+        <section class="kort" id="holdKort" hidden>
+            <h2>Holdturneringen</h2>
+            <p class="daempet">Hold i top 3 i puljer, der er færdigspillet.</p>
+            <div class="hold" id="hold"></div>
+        </section>
+
+        <section class="kort">
+            <div class="kort-hoved">
+                <h2>Turneringer</h2>
+                <span class="daempet" id="turneringNote"></span>
+            </div>
+            <div id="turneringer"></div>
+        </section>
+
+        <section class="kort" id="uafgjortKort" hidden>
+            <h2>Ikke afgjort</h2>
+            <p class="daempet">Kategorier, hvor placeringen ikke kunne aflæses hos badmintonplayer.dk. De kan skjule en medalje.</p>
+            <div id="uafgjort"></div>
+        </section>
+
+        <p class="daempet fod" id="fod"></p>
+    </main>
+
+    <p id="besked" class="besked">Henter udtrækket …</p>
+    <div id="tip" class="tip" hidden></div>
+
+    <script src="js/api.js?v=60"></script>
+    <script src="super-placeringer.js?v=1"></script>
+</body>
+</html>

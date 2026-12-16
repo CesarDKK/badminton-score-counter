@@ -1449,6 +1449,10 @@ class BadmintonAPI {
         return this.request('/super-admin/placeringer/liste');
     }
 
+    async getPlaceringData(id) {
+        return this.request('/super-admin/placeringer/data/' + encodeURIComponent(id));
+    }
+
     async sletPlacering(id) {
         return this.request('/super-admin/placeringer/fil/' + encodeURIComponent(id), { method: 'DELETE' });
     }

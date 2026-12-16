@@ -566,6 +566,13 @@ app.get('/api/intern/placeringer/liste', (req, res) => {
     res.json({ udtraek: placeringer.listeResultater().slice(0, 50), igang });
 });
 
+// Det gemte udtræk som data — til statistiksiden i super-admin
+app.get('/api/intern/placeringer/data/:id', (req, res) => {
+    const r = placeringer.laesResultat(req.params.id);
+    if (!r) return res.status(404).json({ fejl: 'Udtrækket findes ikke længere.' });
+    res.set('Cache-Control', 'no-store').json({ id: req.params.id, ...r });
+});
+
 app.get('/api/intern/placeringer/fil/:id', async (req, res) => {
     const r = placeringer.laesResultat(req.params.id);
     if (!r) return res.status(404).json({ fejl: 'Udtrækket findes ikke længere.' });
