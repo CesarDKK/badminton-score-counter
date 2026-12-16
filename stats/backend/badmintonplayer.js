@@ -185,10 +185,11 @@ async function seasonPlan({ season, fra, til, page = 0 }) {
 }
 
 /** Kampene i én kategori (event) i en turneringsrække. eventId '0' = rækkens første kategori. */
-async function tournamentMatches(classId, eventId = '0') {
+async function tournamentMatches(classId, eventId = '0', pulje = 0) {
+    // pulje > 0: badmintonplayers egen stilling i den pulje (fanen "Puljestilling") i stedet for kampene
     const d = await post('SearchTournamentMatches', {
         tournamentclassid: String(classId), tournamenteventid: String(eventId), clubid: '0', playerid: '0',
-        tabnumber: '0', groupnumber: '0', locationnumber: '0', clientselectfunction: 'X'
+        tabnumber: pulje ? '5' : '0', groupnumber: String(pulje || 0), locationnumber: '0', clientselectfunction: 'X'
     }, { referer: TURNERING_REFERER });
     return { html: d.Html || '', classInfo: d.ClassInfo || '' };
 }

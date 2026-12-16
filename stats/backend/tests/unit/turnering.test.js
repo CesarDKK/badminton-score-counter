@@ -65,6 +65,25 @@ test('placering: én pulje afgøres på vundne kampe, så sæt', () => {
     assert.deepEqual(T.placeringer(e.runder).pladser.map((p) => [p.plads, p.spillere[0].id]), [[1, '1'], [2, '3'], [3, '2']]);
 });
 
+test('puljestilling fra badmintonplayer: nr. 1-3, kun når alle har spillet lige mange', () => {
+    const c = (t) => `<td style='text-align: center'>${t}</td>`;
+    const r = (nr, hvem, p, k, vt) => `<tr><td>${nr}</td><td class='player winner'>${hvem}</td>${c(p)}${c(k)}${c(vt)}${c('4-0')}${c('62-44')}</tr>`;
+    const tabel = (raekker) => `<table class='matchlist'><tr><td>Pulje 2</td></tr></table><table class='matchlistpulje'>
+<tr class='headrow'><td>Nr.</td><td>Spiller</td>${c('P')}${c('K')}${c('VT')}${c('S')}${c('B')}</tr>${raekker}</table>`;
+    const s = T.parsePuljeStilling(tabel(r(1, C, 4, 2, '2-0') + r(2, A + D, 2, 2, '1-1') + r(3, B, 0, 2, '0-2')));
+    assert.deepEqual(s.map((x) => [x.nr, x.spillere.length, x.point, x.kampe, x.vundet, x.tabt]), [[1, 1, 4, 2, 2, 0], [2, 2, 2, 2, 1, 1], [3, 1, 0, 2, 0, 2]]);
+    assert.deepEqual(T.pladserFraStilling(s).pladser.map((p) => [p.plads, p.spillere[0].id]), [[1, '3'], [2, '1'], [3, '2']]);
+
+    const ulige = T.parsePuljeStilling(tabel(r(1, C, 4, 2, '2-0') + r(2, A, 2, 1, '1-0') + r(3, B, 0, 1, '0-1')));
+    assert.match(T.pladserFraStilling(ulige).grund, /færre kampe/);
+    // En, der har trukket sig længere nede, ændrer ikke toppen
+    const afbud = T.parsePuljeStilling(tabel(r(1, C, 4, 2, '2-0') + r(2, A, 2, 2, '1-1') + r(3, B, 2, 2, '1-1') + r(4, D, 0, 0, '0-0')));
+    assert.deepEqual(T.pladserFraStilling(afbud).pladser.map((p) => p.plads), [1, 2, 3]);
+    assert.match(T.pladserFraStilling(T.parsePuljeStilling(tabel(`<tr><td colspan='6'>Der er desværre ingen data</td></tr>`))).grund, /ingen puljestilling/);
+    assert.equal(T.puljeNr('Pulje 12'), 12);
+    assert.equal(T.puljeNr('Finale'), 0);
+});
+
 test('placering: ufærdig pulje og flere puljer uden finale kan ikke afgøres', () => {
     const ufaerdig = T.parseEvent(side(runde('Pulje 1') + kamp('', A, B, '15/7,15/8') + kamp('', A, C, '15/7,15/9')));
     assert.match(T.placeringer(ufaerdig.runder).grund, /ikke færdigspillet/);

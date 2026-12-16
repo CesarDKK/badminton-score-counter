@@ -54,10 +54,49 @@ const skriv = (fil, data) => fs.writeFileSync(fil, JSON.stringify(data));
 const medRaekke = (navn) => !/\+\s*\d|^andet\b|veteran|motion/i.test(navn);
 
 // ── Individuelle turneringer ────────────────────────────────────────────────
+const PULJE_V = 2;          // hæves, når reglerne for puljestillinger ændres, så gemte kategorier prøves igen
+const UAFGJORT = new Set(['puljen er ikke færdigspillet eller står lige', 'flere puljer uden finale']);
+const harEgne = (runde, klubNavn) => runde.kampe.some((k) => k.sider.some((s) => s.spillere.some((p) => p.klub === klubNavn)));
+
+/**
+ * Puljer uden efterfølgende finale: badmintonplayers egen puljestilling afgør
+ * placeringen — én stilling pr. pulje, og kun de puljer, klubben har spillere i.
+ * Kaldes kun, når kampene alene ikke kunne afgøre det.
+ */
+async function puljePladser(klasseId, eventId, runder, klubNavn) {
+    const puljer = runder.filter((r) => r.kampe.length && T.erPulje(r.navn));
+    const pladser = [], grunde = [];
+    for (const r of puljer.filter((x) => harEgne(x, klubNavn))) {
+        const nr = T.puljeNr(r.navn);
+        const res = nr ? T.pladserFraStilling(T.parsePuljeStilling((await bp.tournamentMatches(klasseId, eventId, nr)).html)) : { pladser: [], grund: 'puljen har intet nummer' };
+        const maerke = puljer.length > 1 ? `${r.navn} af ${Math.max(puljer.length, ...puljer.map((x) => T.puljeNr(x.navn)))}` : '';
+        for (const p of res.pladser) pladser.push({ ...p, pulje: maerke || 'Puljestilling' });
+        if (res.grund) grunde.push((maerke ? r.navn + ': ' : '') + res.grund);
+    }
+    return { pladser, grund: grunde.join('; ') };
+}
+
+// Gemte turneringer fra før puljestillingerne kom med: kun de uafgjorte kategorier hentes igen
+async function efterhentPuljer(t, fil) {
+    let rettet = false;
+    for (const k of t.klasser || []) {
+        for (const ev of k.events || []) {
+            if (!ev.egne || ev.puljeTjek === PULJE_V || !(ev.puljeTjek ? ev.grund : !ev.pladser.length && UAFGJORT.has(ev.grund))) continue;
+            const runder = T.parseEvent((await bp.tournamentMatches(k.id, ev.id)).html).runder;
+            const r = T.placeringer(runder);
+            const res = r.pladser.length || !UAFGJORT.has(r.grund) ? r : await puljePladser(k.id, ev.id, runder, k.klubNavn);
+            Object.assign(ev, { pladser: res.pladser, grund: res.grund, puljeTjek: PULJE_V });
+            rettet = true;
+            skriv(fil, t);
+        }
+    }
+    return rettet;
+}
+
 async function hentTurnering(t) {
     const fil = path.join(DATA, `t-${t.turneringId}.json`);
     const gemt = laes(fil);
-    if (gemt && gemt.faerdig) return gemt;
+    if (gemt && gemt.faerdig) { await efterhentPuljer(gemt, fil); return gemt; }
 
     const ud = { turneringId: t.turneringId, planTitel: t.titel, hentet: IDAG, klasser: [], faerdig: false };
     const hentKlasse = async (klasseId, navn) => {
@@ -68,9 +107,11 @@ async function hentTurnering(t) {
         if (klub && medRaekke(navn)) {
             for (const ev of e.events) {
                 const runder = ev.id === e.valgt ? e.runder : T.parseEvent((await bp.tournamentMatches(klasseId, ev.id)).html).runder;
-                const r = T.placeringer(runder);
-                const egne = runder.some((x) => x.kampe.some((k) => k.sider.some((s) => s.spillere.some((p) => p.klub === klub.navn))));
-                klasse.events.push({ id: ev.id, navn: ev.navn, egne, pladser: r.pladser, grund: r.grund });
+                let r = T.placeringer(runder);
+                const egne = runder.some((x) => harEgne(x, klub.navn));
+                const puljeTjek = egne && !r.pladser.length && UAFGJORT.has(r.grund);
+                if (puljeTjek) r = await puljePladser(klasseId, ev.id, runder, klub.navn);
+                klasse.events.push({ id: ev.id, navn: ev.navn, egne, pladser: r.pladser, grund: r.grund, ...(puljeTjek ? { puljeTjek: PULJE_V } : {}) });
             }
         }
         return { klasse, info: T.parseClassInfo(foerste.classInfo) };
@@ -130,18 +171,19 @@ function individuelleRaekker(turneringer) {
                     if (!egne.length) continue;
                     const andre = p.spillere.filter((s) => s.klub !== k.klubNavn);
                     pladser.push({
-                        dato: t.til || t.fra, turnering: t.titel, nummer: t.nummer, raekke: k.navn, kategori: ev.navn, plads: p.plads,
+                        dato: t.til || t.fra, turnering: t.titel, nummer: t.nummer, raekke: k.navn, kategori: ev.navn, plads: p.plads, grundlag: p.pulje || '',
                         spiller: egne.map((s) => s.navn).join(' / '), makker: andre.map((s) => s.navn).join(' / '),
                         makkerKlub: andre.map((s) => s.klub).join(' / '), id: `${t.turneringId}|${k.id}|${ev.id}|${egne.map((s) => s.id).join('+')}`
                     });
                 }
-                if (ev.egne && !ev.pladser.length && ev.grund !== 'ingen kampe' && ev.grund !== 'finalen er ikke spillet') {
+                if (ev.egne && ev.grund && ev.grund !== 'ingen kampe' && ev.grund !== 'finalen er ikke spillet') {
                     uafgjort.push({ dato: t.til || t.fra, turnering: t.titel, nummer: t.nummer, raekke: k.navn, kategori: ev.navn, grund: ev.grund });
                 }
             }
         }
     }
-    const efter = (a, b) => a.dato.localeCompare(b.dato) || a.turnering.localeCompare(b.turnering, 'da') || a.raekke.localeCompare(b.raekke, 'da') || a.kategori.localeCompare(b.kategori, 'da') || (a.plads || 0) - (b.plads || 0);
+    const efter = (a, b) => a.dato.localeCompare(b.dato) || a.turnering.localeCompare(b.turnering, 'da') || a.raekke.localeCompare(b.raekke, 'da') || a.kategori.localeCompare(b.kategori, 'da')
+        || (a.grundlag || '').localeCompare(b.grundlag || '', 'da', { numeric: true }) || (a.plads || 0) - (b.plads || 0);
     return { pladser: pladser.sort(efter), uafgjort: uafgjort.sort(efter) };
 }
 
@@ -200,7 +242,7 @@ async function skrivExcel({ pladser, uafgjort, holdPladser, turneringer }) {
     ark(bog, 'Individuelt', [
         { titel: 'Dato', felt: 'dato', bredde: 12 }, { titel: 'Turnering', felt: 'turnering', bredde: 38 }, { titel: 'Turneringsnr.', felt: 'nummer', bredde: 13 },
         { titel: 'Række', felt: 'raekke', bredde: 10 }, { titel: 'Kategori', felt: 'kategori', bredde: 14 }, { titel: 'Placering', felt: 'plads', bredde: 10 },
-        { titel: `Spiller (${NAVN})`, felt: 'spiller', bredde: 34 }, { titel: 'Makker fra anden klub', felt: 'makker', bredde: 26 }, { titel: 'Makkers klub', felt: 'makkerKlub', bredde: 18 }
+        { titel: 'Puljestilling', felt: 'grundlag', bredde: 16 }, { titel: `Spiller (${NAVN})`, felt: 'spiller', bredde: 34 }, { titel: 'Makker fra anden klub', felt: 'makker', bredde: 26 }, { titel: 'Makkers klub', felt: 'makkerKlub', bredde: 18 }
     ], pladser.map((p) => ({ ...p, dato: dk(p.dato) })));
     if (holdPladser) {
         ark(bog, 'Holdturnering', [
@@ -221,8 +263,8 @@ async function skrivExcel({ pladser, uafgjort, holdPladser, turneringer }) {
         { a: 'Lavet', b: dk(IDAG) },
         { a: 'Kilde', b: 'badmintonplayer.dk: "Turneringsresultater og Program" og holdturneringen.' },
         { a: 'Turneringer gennemgået', b: turneringer.length ? `${turneringer.length} i sæsonplanen, heraf ${med.length} med ${NAVN}-spillere. ${turneringer.filter((t) => t.fejl).length} kunne ikke hentes.` : 'Ikke hentet i denne kørsel.' },
-        { a: 'Individuelt: sådan er placeringen fundet', b: 'Nr. 1 og 2 er vinder og taber af finalen. Nr. 3 er taberne af de to semifinaler (begge), med mindre der er spillet en kamp om 3. pladsen. Rækker spillet som én pulje (alle mod alle) er afgjort efter vundne kampe, så sæt, så bolde.' },
-        { a: 'Individuelt: ikke med', b: 'Veteranrækker og rækker under "Andet". Kategorier, hvor placeringen ikke kan aflæses af kampene (fx flere puljer uden finale), står på arket "Ikke afgjort". Turneringer, der kun ligger hos Tournament Software og ikke er overført til badmintonplayer.dk, er ikke med.' },
+        { a: 'Individuelt: sådan er placeringen fundet', b: 'Nr. 1 og 2 er vinder og taber af finalen. Nr. 3 er taberne af de to semifinaler (begge), med mindre der er spillet en kamp om 3. pladsen. Kunne kampene ikke afgøre en pulje, er badmintonplayers egen puljestilling brugt; det står i kolonnen "Puljestilling". "Pulje 3 af 6" betyder, at kategorien var delt i flere puljer uden finale bagefter, så placeringen gælder i den pulje — der er altså en nr. 1 i hver pulje. "Puljestilling" alene betyder, at hele kategorien var én pulje — typisk et stævne, hvor alle spiller samme antal runder uden at møde alle.' },
+        { a: 'Individuelt: ikke med', b: 'Veteranrækker og rækker under "Andet". Kategorier, hvor placeringen ikke kan aflæses af kampene (fx puljer, hvor en af de tre øverste har spillet færre kampe end de andre), står på arket "Ikke afgjort". Turneringer, der kun ligger hos Tournament Software og ikke er overført til badmintonplayer.dk, er ikke med.' },
         { a: 'Holdturnering: sådan er den fundet', b: 'Kun puljer, der er færdigspillet: holdet mangler ingen kampe, og alle hold i puljen har spillet lige mange. Spillerne er dem, der står på holdsedlerne i puljens kampe.' },
         { a: 'Klubskifte', b: 'En spiller tæller med, når vedkommende stod som spiller for klubben i den pågældende turnering.' }
     ]);

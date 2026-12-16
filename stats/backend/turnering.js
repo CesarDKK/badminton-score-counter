@@ -87,6 +87,39 @@ function parseEvent(html) {
 }
 
 // extractRows giver rækkens indhold uden <tr>-mærket, så overskriften kendes på sin colspan
+/**
+ * Badmintonplayers egen stilling i én pulje (fanen "Puljestilling"):
+ * [{ nr, spillere, point, kampe, vundet, tabt }] i sidens rækkefølge.
+ */
+function parsePuljeStilling(html) {
+    const tabel = /<table class='matchlistpulje'>([\s\S]*?)<\/table>/.exec(html);
+    const ud = [];
+    for (const raekke of tabel ? P.extractRows(tabel[1]) : []) {
+        const celler = [...raekke.matchAll(/<td\b([^>]*)>([\s\S]*?)<\/td>/g)];
+        if (celler.length < 5 || !/\bplayer\b/.test(celler[1][1])) continue;
+        const tal = (i) => { const t = ren(celler[i][2]); return /^-?\d+$/.test(t) ? Number(t) : null; };
+        const vt = /^(\d+)\s*-\s*(\d+)$/.exec(ren(celler[4][2])) || [];
+        ud.push({ nr: tal(0), spillere: parseSide(celler[1][2]), point: tal(2), kampe: tal(3), vundet: vt[1] ? Number(vt[1]) : null, tabt: vt[2] ? Number(vt[2]) : null });
+    }
+    return ud;
+}
+
+/**
+ * Nr. 1–3 efter badmintonplayers puljestilling. Kun når stillingen er til at
+ * stole på: de tre øverste har spillet alle puljens runder (en, der har trukket
+ * sig længere nede, ændrer ikke toppen), og numrene er 1, 2, 3 …
+ */
+function pladserFraStilling(stilling) {
+    if (stilling.length < 2) return { pladser: [], grund: 'badmintonplayer viser ingen puljestilling' };
+    const flest = Math.max(...stilling.map((s) => s.kampe || 0));
+    const top = stilling.slice(0, 3);
+    if (!flest || top.some((s) => s.kampe !== flest)) return { pladser: [], grund: 'en af de tre øverste i puljen har spillet færre kampe end de andre' };
+    if (top.some((s, i) => s.nr !== i + 1)) return { pladser: [], grund: 'puljestillingen har delte eller manglende placeringer' };
+    return { pladser: stilling.slice(0, 3).map((s) => ({ plads: s.nr, spillere: s.spillere })), grund: '' };
+}
+
+const puljeNr = (navn) => { const m = /^pulje\s+(\d+)/i.exec(navn || ''); return m ? Number(m[1]) : 0; };
+
 const erPulje = (navn) => /^pulje\b/i.test(navn);
 const erFinale = (navn) => /^finale\b/i.test(navn);
 const erSemi = (navn) => /^semifinale/i.test(navn);
@@ -170,4 +203,4 @@ function placeringer(runder) {
     return { pladser: [], grund: puljer.length > 1 ? 'flere puljer uden finale' : `ukendt opbygning (${med.map((r) => r.navn).join(', ')})` };
 }
 
-module.exports = { parseSeasonPlan, parseClassInfo, parseEvent, placeringer, puljeStilling, datoer };
+module.exports = { parseSeasonPlan, parseClassInfo, parseEvent, placeringer, puljeStilling, parsePuljeStilling, pladserFraStilling, puljeNr, erPulje, datoer };
