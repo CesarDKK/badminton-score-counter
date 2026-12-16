@@ -94,7 +94,7 @@ jobs:
             -v "$PWD/nginx-security-headers.conf:/etc/nginx/snippets/security-headers.conf:ro" \
             -v "$PWD/nginx-planner-csp.conf:/etc/nginx/snippets/planner-csp.conf:ro" \
             -v "$PWD/nginx-statiske-sider-csp.conf:/etc/nginx/snippets/statiske-sider-csp.conf:ro" \
-            nginx:alpine nginx -t
+            public.ecr.aws/docker/library/nginx:alpine nginx -t
 
   integration:
     name: Integrationstest (backend + MySQL 8.4)
@@ -102,7 +102,9 @@ jobs:
     timeout-minutes: 10
     services:
       mysql:
-        image: mysql:8.4
+        # Docker Officials egne images hos Amazon: GitHubs maskiner kunne ikke hente fra
+        # Docker Hub (2026-12-16, tre kørsler i træk)
+        image: public.ecr.aws/docker/library/mysql:8.4
         env:
           MYSQL_ROOT_PASSWORD: rod-opdigtet   # kun til testen — ingen rigtig hemmelighed
         ports:
