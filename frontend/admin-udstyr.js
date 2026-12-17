@@ -47,7 +47,7 @@ async function loadDeviceTokens() {
     try {
         sidsteAdgangslinks = await api.getDeviceTokens() || [];
     } catch (err) {
-        document.getElementById('deviceTokensList').innerHTML = `<p class="tekst-fare">Adgangslinkene kunne ikke hentes: ${escapeHtml(err.message)}</p>`;
+        document.getElementById('deviceTokensList').innerHTML = `<div class="am-kort"><p class="tekst-fare">Adgangslinkene kunne ikke hentes: ${escapeHtml(err.message)}</p></div>`;
         return;
     }
     tegnLinks();
@@ -195,30 +195,37 @@ function tegnLinks() {
 
     const liste = document.getElementById('deviceTokensList');
     if (!links.length) {
-        liste.innerHTML = '<p class="am-lille">Ingen tablets eller skærme endnu. Tryk "Nyt adgangslink" for at lave det første.</p>';
+        liste.innerHTML = '<div class="am-kort"><p class="am-lille">Ingen tablets eller skærme endnu. Tryk "Nyt adgangslink" for at lave det første.</p></div>';
         return;
     }
-    // Problemerne øverst, de røde først
-    const alvor = (x) => (!x.problem ? 0 : x.prik === 'fare' ? 2 : 1);
+    // Altid i baneorden, så en linje står samme sted hver gang. Problemerne har prikken og deres eget filter.
     const vises = (filtre.find(f => f.id === _dtFilter) || filtre[0]).liste
         .map(t => ({ t, tilstand: linkTilstand(t) }))
-        .sort((a, b) => alvor(b.tilstand) - alvor(a.tilstand) || sammenlignDt(a.t, b.t));
+        .sort((a, b) => sammenlignDt(a.t, b.t));
     if (!vises.length) {
-        liste.innerHTML = `<p class="am-lille">${_dtFilter === 'problemer' ? 'Ingen problemer lige nu.' : 'Her er ikke noget.'}</p>`;
+        liste.innerHTML = `<div class="am-kort"><p class="am-lille">${_dtFilter === 'problemer' ? 'Ingen problemer lige nu.' : 'Her er ikke noget.'}</p></div>`;
         return;
     }
-    liste.innerHTML = `
+    // TV'er og tablets hver for sig: de ses efter på forskellige tidspunkter og af forskellige grunde
+    const grupper = [
+        { navn: 'TV og oversigt', detalje: 'Version', liste: vises.filter(x => !erTablet(x.t)) },
+        { navn: 'Tablets', detalje: 'Batteri', liste: vises.filter(x => erTablet(x.t)) }
+    ].filter(g => g.liste.length);
+    liste.innerHTML = grupper.map(g => `
+        <section class="am-kort am-kort--tabel dt-gruppe">
+        <h2 class="am-kort__titel dt-gruppe__titel">${g.navn} <small>${g.liste.length}</small></h2>
         <table class="am-tabel am-tabel--kort am-tabel--klik dt-tabel">
-            <thead><tr><th>Navn</th><th>Viser</th><th>Tilstand</th><th>Version / batteri</th><th>Sidst set</th></tr></thead>
-            <tbody>${vises.map(({ t, tilstand }) => `
+            <thead><tr><th>Navn</th><th>Viser</th><th>Tilstand</th><th>${g.detalje}</th><th>Sidst set</th></tr></thead>
+            <tbody>${g.liste.map(({ t, tilstand }) => `
                 <tr data-link="${t.id}"${_dtAaben === t.id ? ' aria-current="true"' : ''}>
                     <td><button type="button" class="am-tabel__navn">${escapeHtml(t.name)}</button>${linkEnheder(t)}</td>
                     <td data-navn="Viser">${escapeHtml(linkVises(t))}</td>
                     <td data-navn="Tilstand">${prikHtml(tilstand.prik)}${escapeHtml(tilstand.tekst)}</td>
-                    <td data-navn="${erTablet(t) ? 'Batteri' : 'Version'}">${linkDetalje(t)}</td>
+                    <td data-navn="${g.detalje}">${linkDetalje(t)}</td>
                     <td data-navn="Sidst set">${escapeHtml(linkSidstSet(t))}</td>
                 </tr>`).join('')}</tbody>
-        </table>`;
+        </table>
+        </section>`).join('');
 }
 
 // ── Skuffen: et link — eller et nyt ──
