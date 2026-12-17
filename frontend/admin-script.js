@@ -4172,6 +4172,7 @@ async function loadActiveTournaments() {
         // Med en turnering i gang fylder kontrolcenteret skærmen — "Opret" og
         // "Importér" vises kun, når admin beder om dem (⋯ i kontrolcenteret)
         const visOpret = !activeTeamMatch && (!(tournaments && tournaments.length) || kcOpretAaben);
+        if (visOpret) fyldSkaermValg(document.getElementById('opretSkaermValg'));
         if (createForm) createForm.style.display = visOpret ? 'block' : 'none';
         if (tsImportForm) tsImportForm.style.display = visOpret ? 'block' : 'none';
 
@@ -4221,6 +4222,54 @@ function renderTournamentBlocker(activeTeamMatch) {
     `;
 }
 
+// ---- Turneringstilstand og QR-kode, der følger turneringen ----
+// Den, der opretter, får det at vide på forhånd og kan sige nej
+// (backend/config/turneringSkaerme.js). Samme felter under "Opret" og "Importer".
+const SKJULTE_KNAPPER = '"Ryd banen", "Skift til double", "Format" og "Del banen til U9"';
+
+// import: kampenes tider er kendt, så tilstanden kan vente til første kampdag
+function skaermValgHtml(tilImport = false) {
+    const naar = tilImport
+        ? 'Det sker på dagen for den første kamp — er det i dag, så med det samme —'
+        : 'Det sker med det samme, når du opretter turneringen,';
+    const qrVist = adminSettings?.hideTvQr !== true;   // QR-koden bliver, som klubben har den
+    return `<div class="skaerm-valg">
+        <div class="skaerm-valg__titel">${Ikon('laas')} Imens turneringen er i gang</div>
+        <label class="am-kontakt"><span>Slå turneringstilstand til
+            <small>Skjuler ${SKJULTE_KNAPPER} på alle tablets, så ingen rammer dem ved en fejl. ${naar} og slås fra igen, når turneringen afsluttes eller slettes.</small></span>
+            <input type="checkbox" data-skaerm="tilstand" checked onchange="skaermValgAendret(this)"></label>
+        <label class="am-kontakt"><span>Vis QR-koden på TV'et
+            <small>Spillerne kan scanne koden og tælle fra telefonen.</small></span>
+            <input type="checkbox" data-skaerm="qr" ${qrVist ? 'checked' : ''}></label>
+    </div>`;
+}
+
+function fyldSkaermValg(boks) {
+    if (boks && !boks.firstElementChild) boks.innerHTML = skaermValgHtml();
+}
+
+// QR-valget hører til turneringstilstanden — uden den bestemmer Indstillinger
+function skaermValgAendret(felt) {
+    const qr = felt.closest('.skaerm-valg').querySelector('[data-skaerm="qr"]');
+    qr.disabled = !felt.checked;
+}
+
+function laesSkaermValg(boks) {
+    const tilstand = boks?.querySelector('[data-skaerm="tilstand"]');
+    if (!tilstand) return null;
+    return { tilstand: tilstand.checked, visQr: boks.querySelector('[data-skaerm="qr"]').checked };
+}
+
+const skaermDato = (dag) => `${Number(dag.slice(8, 10))}/${Number(dag.slice(5, 7))}`;
+
+// Det, der skete med skærmene, i én sætning (svaret fra serveren)
+function skaermBesked(s) {
+    if (!s) return '';
+    if (s.venter) return `Turneringstilstand slås til den ${skaermDato(s.venter)}.`;
+    if (!s.tilstand) return 'Turneringstilstand er slået fra.';
+    return `Turneringstilstand er slået til, og QR-koden ${s.qr ? 'vises' : 'er skjult'} på TV'et.`;
+}
+
 async function handleCreateTournament() {
     const input = document.getElementById('tournamentNameInput');
     const name = input.value.trim();
@@ -4229,8 +4278,9 @@ async function handleCreateTournament() {
         return;
     }
     try {
-        await api.createTournament(name);
+        const svar = await api.createTournament(name, null, laesSkaermValg(document.getElementById('opretSkaermValg')));
         input.value = '';
+        AdminUI.kvittering(`Turneringen er oprettet. ${skaermBesked(svar.skaerme)}`.trim());
         await loadActiveTournaments();
     } catch (err) {
         // 409: backend afviste fordi en holdkamp er aktiv — vis dens besked direkte
@@ -4658,7 +4708,8 @@ async function confirmDeleteTournamentMatch(tournamentId, matchId) {
 async function handleFinishTournament(tournamentId, name) {
     if (!await BadmintonUtils.confirmDialog('Afslut turnering', `Afslut turneringen "${name}"? Den flyttes til historikken.`, { okText: 'Afslut' })) return;
     try {
-        await api.finishTournament(tournamentId);
+        const svar = await api.finishTournament(tournamentId);
+        AdminUI.kvittering(`Turneringen er afsluttet${svar.tilstandSlaaetFra ? ', og turneringstilstand er slået fra' : ''}`);
         await loadActiveTournaments();
     } catch (err) {
         showMessage('Fejl', 'Kunne ikke afslutte turnering: ' + (err.message || err));
@@ -4668,7 +4719,8 @@ async function handleFinishTournament(tournamentId, name) {
 async function handleDeleteTournament(tournamentId, name) {
     if (!await BadmintonUtils.confirmDialog('Slet turnering', `Slet turneringen "${name}" og alle dens kampe? Dette kan ikke fortrydes.`, { danger: true, okText: 'Slet' })) return;
     try {
-        await api.deleteTournament(tournamentId);
+        const svar = await api.deleteTournament(tournamentId);
+        AdminUI.kvittering(`Turneringen er slettet${svar.tilstandSlaaetFra ? ', og turneringstilstand er slået fra' : ''}`);
         tournamentDraftState.delete(String(tournamentId));
         await loadActiveTournaments();
     } catch (err) {
@@ -4944,6 +4996,8 @@ function renderTournamentImportPreview(data) {
             ${rows}
         </div>
 
+        ${skaermValgHtml(true)}
+
         <button type="button" id="tsConfirmImportBtn" class="btn-primary btn-block btn-lg">
             Opret turnering med valgte kampe
         </button>
@@ -5078,7 +5132,8 @@ async function confirmTournamentImport() {
 
     try {
         // Turnering og kampe oprettes i ét kald — fejler det, er intet oprettet
-        const created = await api.importTournament(name, tsImportData.tournamentId || null, matches, sourceLocations);
+        const created = await api.importTournament(name, tsImportData.tournamentId || null, matches, sourceLocations,
+            laesSkaermValg(document.getElementById('tsImportPreview')));
         const bulkResult = created;
 
         // Kampene er oprettet. Er turneringen TS-importeret, henter serveren nu
@@ -5089,7 +5144,7 @@ async function confirmTournamentImport() {
             await pollClubCaptureProgress(created.id);
         }
 
-        tsImportStatus(`✓ Importeret: "${name}" med ${matches.length} kampe`, 'success');
+        tsImportStatus(`✓ Importeret: "${name}" med ${matches.length} kampe. ${skaermBesked(created.skaerme)}`, 'success');
         // Nulstil import-state
         tsImportData = null;
         document.getElementById('tsImportUrl').value = '';

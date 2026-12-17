@@ -912,19 +912,19 @@ class BadmintonAPI {
     }
 
     /** Importér en turnering med alle kampe i ét kald — alt eller intet (nr. 75/81). */
-    async importTournament(name, sourceTournamentId, matches, sourceLocations = null) {
+    async importTournament(name, sourceTournamentId, matches, sourceLocations = null, skaerme = null) {
         return this.request('/tournaments/import', {
             method: 'POST',
-            body: JSON.stringify({ name, sourceTournamentId, matches, sourceLocations }),
+            body: JSON.stringify({ name, sourceTournamentId, matches, sourceLocations, skaerme }),
             timeout: 60000 // mange kampe i én transaktion
         });
     }
 
     /** Create a new tournament. sourceTournamentId (valgfri) = TS-UUID, gør senere "Opdater" muligt. */
-    async createTournament(name, sourceTournamentId = null) {
+    async createTournament(name, sourceTournamentId = null, skaerme = null) {
         return this.request('/tournaments', {
             method: 'POST',
-            body: JSON.stringify({ name, sourceTournamentId })
+            body: JSON.stringify({ name, sourceTournamentId, skaerme })
         });
     }
 
@@ -968,6 +968,15 @@ class BadmintonAPI {
         return this.request(`/tournaments/${tournamentId}/skjul`, {
             method: 'PUT',
             body: JSON.stringify({ ids, skjult: !!skjult })
+        });
+    }
+
+    /** Turneringstilstand og QR-kode på skærmene under turneringen.
+     *  valg: { tilstand, visQr, nu } — nu: vent ikke til første kampdag. */
+    async setTurneringSkaerme(valg) {
+        return this.request('/tournaments/skaerme', {
+            method: 'PUT',
+            body: JSON.stringify(valg)
         });
     }
 

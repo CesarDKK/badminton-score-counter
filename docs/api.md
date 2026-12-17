@@ -94,7 +94,7 @@ Slideshow-billeder skaleres ned til højst 1920×1080. Bane-bannere beskæres ti
 | `/api/screens` | `screens.js` | Skærmenes livstegn, hændelser, fejllog og opdatering |
 | `/api/livestream` | `livestream.js` | Livestream til YouTube og klubbens live-side |
 | `/api/team-matches` | `teamMatches.js` | Holdkampe og delkampe |
-| `/api/tournaments` | `tournaments.js` | Turneringer, kø pr. bane og program |
+| `/api/tournaments` | `tournaments.js` | Turneringer, kø pr. bane og program. `PUT /api/tournaments/skaerme` slår turneringstilstand og QR-kode til og fra |
 | `/api/import` | `importHoldkamp.js`, `importTournament.js` | Hent holdkampe fra badmintonplayer.dk og turneringer fra Tournament Software |
 | `/api/bp-livescore` | `bpLivescore.js` | Send livescore og resultater til badmintonplayer.dk |
 | `/api/hold` | `hold.js` | Holdleder: opstillinger, kalender, afbud og holddannelse |

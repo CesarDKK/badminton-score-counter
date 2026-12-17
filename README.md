@@ -94,7 +94,9 @@ bane uden at røre skærmen. Kører appen lokalt uden klubber, kræver tælling 
 login.
 
 **Turneringstilstand** (*Admin → Indstillinger*) skjuler de knapper på tælleren,
-der kan ændre banen ved et uheld, fx "Ryd banen" og "Skift til double".
+der kan ændre banen ved et uheld, fx "Ryd banen" og "Skift til double". Den slås
+til og fra af sig selv sammen med en turnering (valgfrit ved oprettelsen), på dagen
+for første kamp, og kan ændres undervejs på *Turnering*. Koden: `backend/config/turneringSkaerme.js`.
 
 ## Android-appen
 

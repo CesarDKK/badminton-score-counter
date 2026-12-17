@@ -20,6 +20,13 @@
     else rod.NYHEDER = nyheder;
 })(typeof self !== 'undefined' ? self : this, [
     {
+        id: 'turneringstilstand-automatisk',
+        dato: '2026-12-18',
+        titel: 'Turneringstilstand slås til og fra af sig selv',
+        tekst: 'Når I opretter en turnering, skjules "Ryd banen", "Skift til double" m.m. på tabletterne, til turneringen er afsluttet eller slettet. I vælger selv, om QR-koden skal blive på TV\'et, og begge dele kan ændres undervejs på Turnering-siden. Holdkampe er som før.',
+        hvor: { tekst: 'Turnering i menuen', href: 'admin.html#tournament' }
+    },
+    {
         id: 'resten-af-admin',
         dato: '2026-12-17',
         titel: 'Resten af admin er lagt om',

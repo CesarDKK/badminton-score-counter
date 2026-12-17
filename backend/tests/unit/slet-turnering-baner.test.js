@@ -70,7 +70,7 @@ test('slet turnering: kampe i gang og "Kamp vundet" ryddes — en fremmed kamp p
     ]);
     const krop = await koer(rute(tournaments, 'delete', '/:id'), { params: { id: '36' }, body: {} });
     assert.ok(v.slettet);
-    assert.deepEqual(krop, { success: true, ryddet: [2, 3, 4] });
+    assert.deepEqual(krop, { success: true, ryddet: [2, 3, 4], tilstandSlaaetFra: false });
     assert.deepEqual([...v.gs.keys()], [15], 'kun den fremmede kamp på bane 5 står tilbage');
     assert.deepEqual(v.sidste, ['Ida Net'], 'kun den færdige kamp gemmes til TV\'ets seneste resultat');
     for (const nr of [2, 3, 4]) {
@@ -81,7 +81,7 @@ test('slet turnering: kampe i gang og "Kamp vundet" ryddes — en fremmed kamp p
 test('slet turnering uden kampe på baner: ingen bane røres', async () => {
     const v = verden({ 2: stilling('A', 'B') }, []);
     const krop = await koer(rute(tournaments, 'delete', '/:id'), { params: { id: '7' }, body: {} });
-    assert.deepEqual(krop, { success: true, ryddet: [] });
+    assert.deepEqual(krop, { success: true, ryddet: [], tilstandSlaaetFra: false });
     assert.equal(v.gs.size, 1);
     assert.deepEqual(haendelser, []);
 });

@@ -1978,7 +1978,9 @@ function plannerQrNoegle(gs) {
 }
 
 function showQrCounter(mode = 'idle', noegle = '') {
-    if (!qrCounterEnabled) return;
+    // Slået fra, mens koden står på skærmen (Indstillinger eller en turnering):
+    // tag den ned — før blev den stående, til banen skiftede tilstand
+    if (!qrCounterEnabled) { hideQrCounter(); return; }
     const cfg = QR_MODES[mode] || QR_MODES.idle;
     const container = document.getElementById('qrCounter');
     const img = document.getElementById('qrCounterImage');

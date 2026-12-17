@@ -17,6 +17,7 @@ const { saetNaesteKampPaa } = require('../config/turneringKoe');
 const { historikSide } = require('../config/historikSide');
 const demo = require('../config/demo');
 const testTurnering = require('../config/testTurnering');
+const skaerme = require('../config/turneringSkaerme');
 
 // Testturneringer (config/testTurnering.js) hører ikke til historikken og
 // eksporten — de er kun til at prøve turneringsdelen af. (SQL; alias t = tournaments)
@@ -368,13 +369,15 @@ function nyKampRaekke(tournamentId, matchOrder, m, kilde) {
 router.get('/active', async (req, res, next) => {
     try {
         const tournaments = await query(
-            `SELECT id, name, status, source_tournament_id, source_locations, auto_sync, created_at
+            `SELECT id, name, status, source_tournament_id, source_locations, auto_sync, created_at, skaerm_tilstand, skaerm_qr
              FROM tournaments WHERE status = 'active'
              ORDER BY created_at DESC`
         );
 
         const tenant = req.clubDbName || 'direct';
         if (demo.erDemo(req)) for (const t of tournaments) _demoSidstSet.set(t.id, Date.now());
+        // Turneringstilstand og QR-kode, som de gælder for alle skærme lige nu (kontrolcenteret)
+        const nuPaaSkaermene = tournaments.length ? await skaerme.laes() : null;
         const result = [];
         for (const t of tournaments) {
             const matches = await getMatchesForTournament(t.id);
@@ -382,6 +385,13 @@ router.get('/active', async (req, res, next) => {
                 ...t,
                 auto_sync: !!t.auto_sync,
                 source_locations: laesSpillesteder(t.source_locations),
+                skaerme: {
+                    ...nuPaaSkaermene,
+                    // Slås først til på dagen for første kamp (og QR-valget, der følger med)
+                    venter: t.skaerm_tilstand === 'venter' ? await skaerme.foersteDag(t.id) : null,
+                    venterQr: !!t.skaerm_qr,
+                    foelger: t.skaerm_tilstand === 'sat'
+                },
                 matches,
                 // Seneste serverbaserede auto-sync-kørsel (null hvis ingen endnu)
                 autoSyncStatus: _autoSyncStatus.get(tenantSyncKey(tenant, t.id)) || null
@@ -539,7 +549,7 @@ router.get('/history', authMiddleware, requirePage('history'), async (req, res, 
 // POST /api/tournaments - Opret turnering (kræver auth)
 router.post('/', authMiddleware, requirePage('tournament'), async (req, res, next) => {
     try {
-        const { name, sourceTournamentId } = req.body;
+        const { name, sourceTournamentId, skaerme: valg } = req.body;
         if (!name || !name.trim()) {
             return res.status(400).json({ error: 'Navn er påkrævet' });
         }
@@ -559,7 +569,8 @@ router.post('/', authMiddleware, requirePage('tournament'), async (req, res, nex
             [name.trim(), sourceTournamentId || null]
         );
 
-        res.json({ success: true, id: result.insertId });
+        const paaSkaermene = await skaerme.start(req, result.insertId, valg, koebenhavnNu().dato);
+        res.json({ success: true, id: result.insertId, skaerme: paaSkaermene });
     } catch (error) {
         next(error);
     }
@@ -672,7 +683,7 @@ async function startKlubOpsamling(id) {
 // som spærrede holdkamp-køen, og et nyt forsøg lavede en turnering mere.
 router.post('/import', authMiddleware, requirePage('tournament'), async (req, res, next) => {
     try {
-        const { name, sourceTournamentId, matches, sourceLocations } = req.body || {};
+        const { name, sourceTournamentId, matches, sourceLocations, skaerme: valg } = req.body || {};
         if (!name || !String(name).trim()) {
             return res.status(400).json({ error: 'Navn er påkrævet' });
         }
@@ -717,8 +728,10 @@ router.post('/import', authMiddleware, requirePage('tournament'), async (req, re
             const { inserted, skipped } = await indsaetKampe(tx, r.insertId, matches);
             return { id: r.insertId, inserted, skipped };
         });
+        // Efter transaktionen: kampenes tider er gemt (venter til første kampdag)
+        const paaSkaermene = await skaerme.start(req, svar.id, valg, koebenhavnNu().dato);
         const clubCapture = await startKlubOpsamling(svar.id);
-        res.json({ success: true, ...svar, clubCapture });
+        res.json({ success: true, ...svar, clubCapture, skaerme: paaSkaermene });
     } catch (error) {
         if (error.status === 409) return res.status(409).json({ error: error.message });
         next(error);
@@ -914,15 +927,21 @@ async function syncTournamentCore(tournament, { skipClubs = false, idag = null }
 async function runTournamentAutoSync(dbLabel, nu = new Date()) {
     // Testturneringer slettes et døgn efter deres start (kampene følger med, CASCADE)
     const tests = await query(
-        `SELECT id, source_tournament_id FROM tournaments WHERE source_tournament_id LIKE 'test-%'`);
+        `SELECT id, source_tournament_id, status, skaerm_tilstand FROM tournaments WHERE source_tournament_id LIKE 'test-%'`);
     for (const t of (Array.isArray(tests) ? tests : [])) {
         if (testTurnering.udloebet(t.source_tournament_id, nu.getTime())) {
             const kampe = await kampePaaBaner(t.id);
             await query('DELETE FROM tournaments WHERE id = ?', [t.id]);
             await rydBanerForSlettedeKampe(kampe, { clubDbName: dbLabel });
+            await skaerme.slut({ clubDbName: dbLabel }, t.skaerm_tilstand);
             console.log(`  🗑 ${dbLabel}: testturnering ${t.id} slettet (et døgn gammel)`);
         }
     }
+    // Første kampdag er kommet for en turnering, der blev importeret i forvejen
+    try {
+        const n = await skaerme.tjekVentende({ clubDbName: dbLabel }, koebenhavnNu(nu).dato);
+        if (n) console.log(`  🔒 ${dbLabel}: turneringstilstand slået til (første kampdag)`);
+    } catch (e) { console.error(`❌ ${dbLabel}: turneringstilstand på første kampdag fejlede:`, e.message); }
     const tournaments = await query(
         `SELECT id, source_tournament_id FROM tournaments
          WHERE status = 'active' AND auto_sync = 1 AND source_tournament_id IS NOT NULL
@@ -1349,6 +1368,24 @@ router.put('/:id/matches/:matchId', requireWriteAuthInClubMode, requirePage('tou
     }
 });
 
+// PUT /api/tournaments/skaerme - turneringstilstand og QR-kode på skærmene, fra
+// kontrolcenteret. Gælder alle aktive turneringer (indstillingen er klubbens).
+// Kræver kun Turnering, så turneringslederen kan selv uden adgang til Indstillinger.
+// Body: { tilstand: bool, visQr: bool, nu?: bool } — nu: vent ikke til første kampdag.
+router.put('/skaerme', authMiddleware, requirePage('tournament'), async (req, res, next) => {
+    try {
+        const { tilstand, visQr, nu } = req.body || {};
+        if (typeof tilstand !== 'boolean' || typeof visQr !== 'boolean') {
+            return res.status(400).json({ error: 'tilstand og visQr skal være true eller false' });
+        }
+        const aktive = await query("SELECT id, skaerm_tilstand FROM tournaments WHERE status = 'active' ORDER BY id");
+        if (!aktive.length) return res.status(409).json({ error: 'Der er ingen turnering i gang' });
+        res.json({ success: true, skaerme: await skaerme.vaelg(req, aktive, { tilstand, visQr, nu: nu === true }, koebenhavnNu().dato) });
+    } catch (error) {
+        next(error);
+    }
+});
+
 // PUT /api/tournaments/:id/finish - Marker turnering som afsluttet (kræver auth)
 router.put('/:id/finish', authMiddleware, requirePage('tournament'), async (req, res, next) => {
     try {
@@ -1361,11 +1398,13 @@ router.put('/:id/finish', authMiddleware, requirePage('tournament'), async (req,
             [id]
         );
 
+        const foer = await queryOne("SELECT skaerm_tilstand FROM tournaments WHERE id = ? AND status = 'active'", [id]);
         await query(`UPDATE tournaments SET status = 'finished' WHERE id = ?`, [id]);
 
         for (const row of assignedMatches) publishGameStateChange(req, row.court_number, 'assignment');
 
-        res.json({ success: true });
+        const tilstandSlaaetFra = await skaerme.slut(req, foer && foer.skaerm_tilstand);
+        res.json({ success: true, tilstandSlaaetFra });
     } catch (error) {
         next(error);
     }
@@ -1414,9 +1453,11 @@ router.delete('/:id', authMiddleware, requirePage('tournament'), async (req, res
     try {
         const { id } = req.params;
         const kampe = await kampePaaBaner(id);
+        const foer = await queryOne("SELECT skaerm_tilstand FROM tournaments WHERE id = ? AND status = 'active'", [id]);
         await query('DELETE FROM tournaments WHERE id = ?', [id]);
         const ryddet = await rydBanerForSlettedeKampe(kampe, req);
-        res.json({ success: true, ryddet });
+        const tilstandSlaaetFra = await skaerme.slut(req, foer && foer.skaerm_tilstand);
+        res.json({ success: true, ryddet, tilstandSlaaetFra });
     } catch (error) {
         next(error);
     }

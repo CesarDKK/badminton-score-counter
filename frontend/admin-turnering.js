@@ -265,6 +265,34 @@ function kcPrikker(label) {
     return `<summary class="kc-ikonknap kc-prikker" aria-label="${kcEsc(label)}">${Ikon('prikker')}</summary>`;
 }
 
+// Turneringstilstand og QR-kode på skærmene. Gælder alle baner og alle aktive
+// turneringer — t.skaerme er det, der gælder lige nu (config/turneringSkaerme.js)
+function kcSkaermeHtml(t) {
+    const s = t.skaerme;
+    if (!s) return '';
+    const venter = !s.tilstand && s.venter;
+    const status = s.tilstand ? 'Turneringstilstand: til' : venter ? `Turneringstilstand starter ${skaermDato(s.venter)}` : 'Turneringstilstand: slået fra';
+    const qr = venter ? s.venterQr : s.qr;
+    const qrKontakt = `<label class="am-kontakt"><span>Vis QR-koden på TV'et
+            <small>Spillerne kan scanne koden og tælle fra telefonen.</small></span>
+            <input type="checkbox" ${qr ? 'checked' : ''} onchange="kcSaetSkaerme(this, { tilstand: true, visQr: this.checked })"></label>`;
+    const indhold = venter ? `
+        <p class="kc-skaerme__tekst">Slås til af sig selv den ${skaermDato(s.venter)}, når første kamp skal spilles. Indtil da har alle tablets deres knapper.</p>
+        ${qrKontakt}
+        <div class="kc-skaerme__knapper">
+            <button class="btn-secondary btn-sm" type="button" onclick="kcSaetSkaerme(this, { tilstand: true, visQr: ${!!qr}, nu: true })">Slå til nu</button>
+            <button class="btn-secondary btn-sm" type="button" onclick="kcSaetSkaerme(this, { tilstand: false, visQr: ${!!qr} })">Slå den ikke til</button>
+        </div>` : `
+        <label class="am-kontakt"><span>Turneringstilstand
+            <small>Skjuler ${SKJULTE_KNAPPER} på alle tablets.${s.foelger ? ' Slås fra af sig selv, når turneringen afsluttes eller slettes.' : ''}</small></span>
+            <input type="checkbox" ${s.tilstand ? 'checked' : ''} onchange="kcSaetSkaerme(this, { tilstand: this.checked, visQr: ${!!qr}, nu: true })"></label>
+        ${s.tilstand ? qrKontakt : ''}`;
+    return `<details class="kc-menu kc-skaerme">
+        <summary class="kc-skaerme__knap${s.tilstand ? ' kc-skaerme__knap--til' : ''}" title="Tabletternes knapper og QR-koden på TV'et">${Ikon('laas')} ${status}</summary>
+        <div class="kc-menu__liste">${indhold}</div>
+    </details>`;
+}
+
 function kcTopHtml(t, baner) {
     const synlige = kcSynlige(t);
     const faerdige = synlige.filter(m => m.status === 'finished').length;
@@ -299,6 +327,7 @@ function kcTopHtml(t, baner) {
         <div class="kc-top__hoejre">
             ${mangler ? `<button class="kc-mangler" type="button" aria-pressed="${f.mangler}" onclick="kcSkiftFilter(${t.id}, 'mangler')"
                 title="Kampe inden for 30 min, der mangler navne">${Ikon('advarsel')} ${mangler} ${mangler === 1 ? 'kamp mangler' : 'kampe mangler'} navne</button>` : ''}
+            ${kcSkaermeHtml(t)}
             <span class="kc-ur kc-tal" data-kc-klok>${kcKl(Date.now())}</span>
             <details class="kc-menu">
                 ${kcPrikker('Flere valg for turneringen')}
@@ -812,6 +841,9 @@ document.addEventListener('toggle', (e) => {
     } else {
         Object.assign(liste.style, { bottom: 'auto', top: `${r.bottom + 6}px`, maxHeight: `${under - 16}px` });
     }
+    // Telefon: en bred menu under en knap midt på skærmen må ikke stikke ud til venstre
+    const ud = 8 - liste.getBoundingClientRect().left;
+    if (ud > 0) liste.style.right = `${Math.max(8, window.innerWidth - r.right - ud)}px`;
 }, true);
 // Rulles der (siden eller en liste), lukker de åbne menuer — de står fast på skærmen
 document.addEventListener('scroll', (e) => {
@@ -843,6 +875,21 @@ async function kcHentKamera() {
 }
 
 // ==================== Handlinger ====================
+// Skærmene skifter med det samme (config-event); går det galt, hopper kontakten tilbage
+async function kcSaetSkaerme(felt, valg) {
+    felt.disabled = true;
+    try {
+        const { skaerme } = await api.setTurneringSkaerme(valg);
+        AdminUI.kvittering(skaermBesked(skaerme));
+        kcLukMenuer();
+        await loadActiveTournaments();
+    } catch (err) {
+        if (felt.type === 'checkbox') felt.checked = !felt.checked;
+        showMessage('Fejl', 'Kunne ikke ændre skærmene: ' + (err.message || err));
+    }
+    felt.disabled = false;
+}
+
 function kcFind(tid, mid) {
     const t = sidsteTurneringer.find(x => x.id === tid);
     return t && (t.matches || []).find(m => m.id === mid);
