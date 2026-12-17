@@ -2,7 +2,7 @@
  * Pakke O — Jespers beslutninger i nr. 12–14 (gennemgangen nov. 2026):
  *   12B  bekræftelse på tabletten før "Start livestream"
  *   12C  appens egne udsendelser bliver "kun med linket" efter 60 dage
- *   13   spillerlisten (player-info) kræver admin
+ *   13   spillerlisten (player-info) — fjernet igen 2026-12
  *   14A  TV- og oversigt-links kan kun læse (plus skærmens egne ruter)
  * (12A — titlen uden spillernavne — står i livestream-youtube.test.js.)
  *
@@ -358,38 +358,14 @@ klubAdminSession._saetKlubAdminOpslag(async (id) => ({
     2: { password_hash: 'h2', page_permissions: JSON.stringify(['holdkamp']) }
 })[id] || null);
 const fuldAdmin = generateClubAdminToken(1, 'formand', 'lyngby', null, 'h1');
-const holdkampAdmin = generateClubAdminToken(2, 'holdleder', 'lyngby', ['holdkamp'], 'h2');
-const qrToken = jwt.sign({ role: 'device', tokenId: 9, destination: 'court/3', tokenType: 'match_session', clubSubdomain: 'lyngby' }, process.env.JWT_SECRET);
-const tvToken = jwt.sign({ role: 'device', tokenId: 7, destination: 'tv/3', tokenType: 'permanent', clubSubdomain: 'lyngby' }, process.env.JWT_SECRET);
 
-test('13: spillerlisten, én spiller og søgningen — 401 uden token, 403 for adgangslinks, 200 for admin', async () => {
-    dbSvar = async (sql) => sql.includes('FROM player_info') ? [{ id: 5, name: 'Ella Hansen', club: 'Lyngby', gender: 'Dame', age_group: 'U11' }] : [];
-    const hent = klubApp(a => a.use('/api/player-info', require('../../routes/playerInfo')));
-    for (const sti of ['/api/player-info', '/api/player-info/5', '/api/player-info/search?q=Ella']) {
-        assert.equal((await hent(sti)).status, 401, `${sti} uden token`);
-        assert.equal((await hent(sti, bearer(qrToken))).status, 403, `${sti} med QR-telefonens token`);
-        assert.equal((await hent(sti, bearer(tvToken))).status, 403, `${sti} med TV'ets token`);
-        const r = await hent(sti, bearer(fuldAdmin));
-        assert.equal(r.status, 200, `${sti} med admin`);
-    }
-    assert.equal((await (await hent('/api/player-info/search?q=Ella', bearer(fuldAdmin))).json())[0].name, 'Ella Hansen');
-    // Admin uden siden Spillere: ikke listen — men navneforslagene i holdkamp og baneredigering
-    assert.equal((await hent('/api/player-info', bearer(holdkampAdmin))).status, 403);
-    assert.equal((await hent('/api/player-info/5', bearer(holdkampAdmin))).status, 403);
-    assert.equal((await hent('/api/player-info/search?q=Ella', bearer(holdkampAdmin))).status, 200);
-});
-
-test('13: frontenden sender admin-tokenet til spillerlisten — og kun admin kalder den', () => {
-    const api = laes('frontend/js/api.js');
-    assert.doesNotMatch(api, /\/player-info[^\n]*requiresAuth: false/);
-    assert.match(api, /async searchPlayers\(q\)/);
-    const admin = laes('frontend/admin-script.js');
-    assert.doesNotMatch(admin, /fetch\(`\/api\/player-info/);
-    assert.match(admin, /await api\.searchPlayers\(searchTerm\)/);
-    // Tablet, TV, oversigt, ur, /live og QR-telefonen (samme side som tabletten) rører den ikke
-    for (const f of ['frontend/court-script-v3.js', 'frontend/tv-script-v3.js', 'frontend/oversigt-script.js', 'frontend/ur-script.js', 'frontend/live-script.js']) {
-        if (!fs.existsSync(path.join(ROD, f))) continue;
-        assert.doesNotMatch(laes(f), /player-info|getPlayers\(|getPlayer\(|searchPlayers\(/, f);
+test('13: spillerlisten findes ikke længere — hverken ruten, tabellen i backuppen eller siden', () => {
+    assert.ok(!fs.existsSync(path.join(ROD, 'backend/routes/playerInfo.js')));
+    assert.ok(!fs.existsSync(path.join(ROD, 'frontend/player-info.html')));
+    assert.doesNotMatch(laes('backend/server.js'), /player-info/);
+    assert.ok(!require('../../config/klubBackup').BACKUP_TABLES.includes('player_info'));
+    for (const f of ['frontend/js/api.js', 'frontend/js/admin-menu.js', 'frontend/admin-script.js', 'backend/routes/playerClubs.js', 'backend/routes/livestream.js', 'backend/routes/superAdmin.js']) {
+        assert.doesNotMatch(laes(f), /player-info|player_info|playerinfo|searchPlayers/, f);
     }
 });
 

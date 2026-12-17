@@ -1,4 +1,4 @@
-/* Menuen i klubbens admin — én kilde til alle siderne: admin.html, player-info.html,
+/* Menuen i klubbens admin — én kilde til alle siderne: admin.html,
  * sponsor.html, settings.html, nyheder.html og hold/index.html.
  *
  *   <body class="am-side">
@@ -27,7 +27,6 @@
         { id: 'tournament', navn: 'Turnering', ikon: 'pokal', href: 'admin.html#tournament' },
         { id: 'history', navn: 'Kamphistorik', ikon: 'ur', href: 'admin.html#history' },
         { gruppe: 'Klub' },
-        { id: 'playerinfo', navn: 'Spillere', ikon: 'person', href: 'player-info.html' },
         { id: 'holdleder', navn: 'Holdleder', ikon: 'kalender', href: 'hold/' },
         { id: 'sponsors', navn: 'Sponsorer', ikon: 'maerke', href: 'sponsor.html' },
         { gruppe: 'I hallen' },

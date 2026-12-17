@@ -11,7 +11,6 @@ const { SIDER } = require('../../config/klubBrugere');
 const laes = (f) => fs.readFileSync(path.join(__dirname, '../../..', f), 'utf8');
 const SIDEFILER = {
     'frontend/admin.html': '',
-    'frontend/player-info.html': '',
     'frontend/sponsor.html': '',
     'frontend/settings.html': '',
     'frontend/nyheder.html': '',
@@ -73,7 +72,7 @@ test('links mellem siderne spørger om adgang', () => {
         assert.match(a, /data-kraever=/, a);
     }
     // Siderne henter intet, mens brugeren sendes videre
-    for (const f of ['admin-script', 'player-info-script', 'sponsor-script', 'settings-script']) {
+    for (const f of ['admin-script', 'sponsor-script', 'settings-script']) {
         assert.match(laes(`frontend/${f}.js`), /AdminMenu\.adgang/, f);
     }
 });

@@ -36,7 +36,6 @@ const BACKUP_TABLES = [
     'match_history',
     'team_matches',
     'team_match_games',
-    'player_info',
     'tournaments',
     'tournament_matches',
     'tournament_player_clubs',

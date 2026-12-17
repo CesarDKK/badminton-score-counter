@@ -73,7 +73,7 @@ function kcManglerNavneSnart(m, nu = Date.now()) {
 const kcErTest = (t) => /^test-/.test(String(t.source_tournament_id || ''));
 
 // ---- Spillerens klub og klublogo (samme opslag som oversigten og TV'et:
-// spiller-logo, ellers klubben fra turneringen/Spiller info → centralt logo) ----
+// spiller-logo, ellers klubben fra turneringen → centralt logo) ----
 function kcKlub(navn) {
     if (kcManglerNavn(navn) || !window.LogoMatch) return '';
     return (typeof _adminClubByName === 'object' && _adminClubByName && _adminClubByName[LogoMatch.normalizeName(navn)]) || '';

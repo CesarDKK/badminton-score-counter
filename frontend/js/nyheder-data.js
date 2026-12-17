@@ -23,7 +23,7 @@
         id: 'resten-af-admin',
         dato: '2026-12-17',
         titel: 'Resten af admin er lagt om',
-        tekst: 'Spillere, Tablets og TV, Brugere, Sponsorer og Kamphistorik er nu lister, man kan søge i — tryk på en linje for at rette. Indstillinger vises ét emne ad gangen, og Tema er flyttet derind. Kan I ikke finde noget, så se i menuen til venstre.',
+        tekst: 'Tablets og TV, Brugere, Sponsorer og Kamphistorik er nu overskuelige lister — tryk på en linje for at rette. Indstillinger vises ét emne ad gangen, og Tema er flyttet derind. Siden Spillere er fjernet, fordi den ikke blev brugt: navnene kommer fra importen eller tastes ind.',
         hvor: { tekst: 'Indstillinger → Tema', href: 'settings.html#tema' }
     },
     {

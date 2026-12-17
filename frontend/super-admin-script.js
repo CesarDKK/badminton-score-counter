@@ -9,7 +9,6 @@ const PAGE_OPTIONS = [
     { key: 'holdkamp',   label: 'Holdkamp' },
     { key: 'tournament', label: 'Turnering' },
     { key: 'history',    label: 'Kamphistorik' },
-    { key: 'playerinfo', label: 'Spiller info' },
     { key: 'settings',   label: 'Indstillinger' },
     { key: 'sponsors',   label: 'Sponsorer' },
     { key: 'devicetokens', label: 'Tablets og TV' },

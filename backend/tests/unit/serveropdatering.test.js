@@ -180,7 +180,7 @@ test('super-admin: afsnittet findes, teksten vises som ren tekst, og versionerne
     const html = laes('frontend/super-admin.html');
     assert.match(html, /id="helbredOpdatering"/);
     assert.match(html, /id="helbredOpdateringResume"/);
-    assert.match(html, /super-admin-script\.js\?v=54/);
+    assert.match(html, /super-admin-script\.js\?v=55/);
     assert.match(html, /super-admin-styles\.css\?v=24/);
     const js = laes('frontend/super-admin-script.js');
     assert.match(js, /renderHelbredOpdatering\(d\.lokal && d\.lokal\.serveropdatering\)/);

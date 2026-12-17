@@ -27,7 +27,7 @@ router.get('/', async (req, res, next) => {
 });
 
 // PUT /api/player-logos — upsert override for et spillernavn (auth)
-router.put('/', authMiddleware, requirePage('tournament', 'playerinfo'), async (req, res, next) => {
+router.put('/', authMiddleware, requirePage('tournament'), async (req, res, next) => {
     try {
         const playerName = (req.body.playerName || '').trim();
         // logo_id: >0 = bestemt logo, 0 = intet logo (vis ikke). Fravaer af raekke = auto.
@@ -47,7 +47,7 @@ router.put('/', authMiddleware, requirePage('tournament', 'playerinfo'), async (
 });
 
 // DELETE /api/player-logos?name=<navn> — fjern override (auth)
-router.delete('/', authMiddleware, requirePage('tournament', 'playerinfo'), async (req, res, next) => {
+router.delete('/', authMiddleware, requirePage('tournament'), async (req, res, next) => {
     try {
         const playerName = (req.query.name || '').trim();
         if (!playerName) return res.status(400).json({ error: 'Spillernavn er påkrævet' });

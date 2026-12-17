@@ -25,11 +25,12 @@ Det, klubberne selv kan se og bruge, står også i appen på siden
 - Holdkamp: delkampene som tabel med live stilling og det, der skal gøres, øverst;
   spillere og resultat rettes under "Ret".
 - Resten af admin i samme stil: Indstillinger viser ét emne ad gangen med Tema
-  indeni (`theme.html` sender videre), Kamphistorik er tabeller, Spillere står i
-  kolonner, Tablets og TV og Brugere er tabeller, hvor en linje åbner en skuffe,
-  Badmintonplanner har faner, og sponsorbilleder rettes ved at trykke på dem.
-- Rettet: en bruger med adgang til Spillere, men ikke Turnering, fik en fejl, når en
-  spiller blev gemt.
+  indeni (`theme.html` sender videre), Kamphistorik er tabeller, Tablets og TV og
+  Brugere er tabeller, hvor en linje åbner en skuffe, Badmintonplanner har faner,
+  og sponsorbilleder rettes ved at trykke på dem.
+- Siden Spillere er fjernet, fordi den ikke blev brugt: navnene kommer fra
+  badmintonplayer.dk, Tournament Software eller tastes ind. Den gemte spillerliste
+  slettes (migration 070). Logo valgt pr. spiller under Turnering virker som før.
 - Rettet: "Slet alle" under Sponsorer lod billeder, der var slået fra, ligge.
 - Rettet: et holdkampresultat på tre sæt, indtastet i hånden, viste kun andet sæt i
   Kamphistorik.
