@@ -52,7 +52,7 @@
         hdAuto: $('hdAuto'), hdFortryd: $('hdFortryd'), hdStatus: $('hdStatus'), hdBar: $('hdBar'), hdNoter: $('hdNoter'), hdNytForm: $('hdNytForm'),
         hdRaekke: $('hdRaekke'), hdForeslaa: $('hdForeslaa'), hdNytFaelles: $('hdNytFaelles'), hdFraSaeson: $('hdFraSaeson'), hdHold: $('hdHold'), hdLedigeTitel: $('hdLedigeTitel'),
         hdAlder: $('hdAlder'), hdSoeg: $('hdSoeg'), hdVisUde: $('hdVisUde'), hdLedige: $('hdLedige'), hdEkstraForm: $('hdEkstraForm'), hdEkstra: $('hdEkstra'),
-        hdSammen: $('hdSammen'), hdValgBar: $('hdValgBar'), hdValgTekst: $('hdValgTekst'), hdSaml: $('hdSaml'), hdRydValg: $('hdRydValg')
+        hdMangler: $('hdMangler'), hdSammen: $('hdSammen'), hdValgBar: $('hdValgBar'), hdValgTekst: $('hdValgTekst'), hdSaml: $('hdSaml'), hdRydValg: $('hdRydValg')
     };
 
     // ── Tilstand ────────────────────────────────────────────────────────────
@@ -1560,6 +1560,26 @@
         el.hdAuto.disabled = !hdPlan.hold.length;
         vis(el.hdFraSaeson, !hdPlan.hold.length && data.hold.some((h) => erUngdom(h) && holdRaekke(h).understoettet));
         el.hdNoter.innerHTML = hdNoter.length ? `<ul class="hd-noter">${hdNoter.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
+
+        // ── Mangler oplysninger: uden aldersgruppe eller niveaupoint kommer spilleren ikke med i Auto ──
+        const slaaetOp = (s) => s.harProfil || hdForsoegt.has(s.id);
+        const ufuld = alle.filter((s) => !ude.has(s.id) && slaaetOp(s) && (!s.alder || !s.koen || typeof s.niveau !== 'number'))
+            .sort((a, b) => a.navn.localeCompare(b.navn, 'da'));
+        const tael = (f) => ufuld.filter(f).length;
+        const uAlder = tael((s) => !s.alder), uKoen = tael((s) => !s.koen), uPoint = tael((s) => typeof s.niveau !== 'number');
+        const udenfor = tael((s) => !s.alder || typeof s.niveau !== 'number');
+        el.hdMangler.innerHTML = ufuld.length ? `<section class="hd-mangler" aria-label="Spillere, der mangler oplysninger">
+            <h3>${ufuld.length} ${ufuld.length === 1 ? 'spiller mangler' : 'spillere mangler'} oplysninger</h3>
+            <p>${[uAlder ? `${uAlder} mangler aldersgruppe` : '', uPoint ? `${uPoint} mangler niveaupoint` : '', uKoen ? `${uKoen} mangler køn` : ''].filter(Boolean).join(' · ')}.
+                ${udenfor ? `<strong>${udenfor === 1 ? '1 spiller kommer' : `${udenfor} spillere kommer`} slet ikke med</strong>, når holdene fordeles eller foreslås — det kræver både aldersgruppe og niveaupoint. ` : ''}${uKoen ? 'Uden køn kan en spiller ikke komme på pigehold eller hold med drenge- og pigepladser (2+2, 4+2 og 4+3). ' : ''}Udfyld her, og tryk så "Fordel med Auto" igen — I skal ikke starte forfra.</p>
+            <ul>${ufuld.map((s) => `<li data-id="${esc(s.id)}">
+                <span class="hd-navn">${navn(s)}${paa.has(s.id) ? ' <small>står på et hold</small>' : ''}</span>
+                ${!s.alder ? `<label>Aldersgruppe <select data-hd-mangel="alder"><option value="">Vælg …</option>${HD.SPILLER_ALDRE.map((a) => `<option>${a}</option>`).join('')}</select></label>` : ''}
+                ${!s.koen ? '<label>Køn <select data-hd-mangel="koen"><option value="">Vælg …</option><option value="K">Pige</option><option value="M">Dreng</option></select></label>' : ''}
+                ${typeof s.niveau !== 'number' ? '<label>Niveaupoint <input type="number" data-hd-mangel="niveau" min="0" max="30000" step="1" inputmode="numeric" placeholder="ved sæsonstart"></label>' : ''}
+                <button type="button" class="tekstknap" data-hd="ude">Ikke med i år</button>
+            </li>`).join('')}</ul>
+        </section>` : '';
 
         // ── Holdene ──
         el.hdHold.innerHTML = holdene.length ? holdene.map((h) => {
@@ -3771,6 +3791,24 @@
     function hdSkift(e) {
         const t = e.target;
         if (!hdPlan) return;
+        if (t.dataset.hdMangel) {
+            // Udfyldt i boksen "mangler oplysninger": gem, og sæt markøren på det næste felt
+            const id = hdIdAf(t), felt = t.dataset.hdMangel, m = { ...(hdPlan.manuel[id] || {}) };
+            const raekker = [...el.hdMangler.querySelectorAll('li[data-id]')], plads = raekker.findIndex((r) => r.dataset.id === id);
+            if (felt === 'niveau') {
+                const v = Number(t.value);
+                if (t.value.trim() === '' || !Number.isFinite(v) || v < 0) return;
+                m.niveau = Math.min(30000, Math.round(v));
+            } else if (t.value) m[felt] = t.value; else return;
+            hdPlan.manuel[id] = m;
+            hdGrunde.delete(id);
+            hdAendret('');
+            const nu = [...el.hdMangler.querySelectorAll('li[data-id]')];
+            const maal = nu.find((r) => r.dataset.id === id) || nu[Math.min(plads, nu.length - 1)];
+            const naeste = maal && maal.querySelector('[data-hd-mangel]');
+            if (naeste) naeste.focus();
+            return;
+        }
         if (t.classList.contains('hd-vaelg')) {
             const id = hdIdAf(t);
             if (t.checked) hdValgt.add(id); else hdValgt.delete(id);
@@ -3809,7 +3847,8 @@
         hdRet = ''; hdGrunde.delete(id);
         hdAendret('');
     }
-    [el.hdHold, el.hdLedige, el.hdStatus, el.hdSammen].forEach((n) => n.addEventListener('click', hdKlik));
+    [el.hdHold, el.hdLedige, el.hdStatus, el.hdSammen, el.hdMangler].forEach((n) => n.addEventListener('click', hdKlik));
+    el.hdMangler.addEventListener('change', hdSkift);
     el.hdSaml.addEventListener('click', () => { if (hdPlan) hdSaetSammen(); });
     el.hdRydValg.addEventListener('click', () => { hdValgt.clear(); if (hdPlan) tegnDannelse(); });
     [el.hdHold, el.hdLedige].forEach((n) => { n.addEventListener('change', hdSkift); n.addEventListener('submit', hdRetGem); });

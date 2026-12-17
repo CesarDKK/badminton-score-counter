@@ -333,6 +333,13 @@ overførsel af planen til holdenes trupper.
 Test: `stats/backend/tests/unit/holddannelse.test.js` (regler og Auto, opdigtede
 spillere) og `backend/tests/integration/99e-hold-holddannelse.test.js` (API).
 
+### Mangler oplysninger
+
+Øverst i Holddannelse står en boks med de spillere (ikke "ikke med i år"), der mangler
+aldersgruppe, køn eller niveaupoint, med felter til at udfylde det på stedet (gemmes i
+`plan.manuel`). Uden aldersgruppe eller niveaupoint kommer en spiller ikke med i Auto og
+forslaget; uden køn ikke på pigehold og hold med drenge- og pigepladser.
+
 ### Sat sammen (`plan.sammen`)
 
 Spillere, der skal på samme hold: `sammen: [{ id: 'g1', spillere: [id, …], ned?: true }]`
