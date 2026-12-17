@@ -139,11 +139,19 @@ function linkTilstand(t) {
     const igang = skaerme.find(s => s.opdatering && SKAERM_OPDATERING_IGANG.has(s.opdatering.status));
     if (igang) return { prik: 'adv', tekst: 'Opdaterer …', problem: false };
     if (alder[0] >= 60) return { prik: 'adv', tekst: `Intet livstegn i ${skaermVarighed(alder[0])}`, problem: false };
-    const antal = skaerme.filter(s => s.sekunderSiden < 60).length + tablets.filter(b => batteriAlder(b) < 60).length;
-    return { prik: 'win', tekst: antal > 1 ? `Kører (${antal} enheder)` : 'Kører', problem: false };
+    // Flere på samme link (fx et TV i hver ende af banen): sig til, når ikke alle kører
+    const koerer = alder.filter(a => a < 60).length;
+    return { prik: 'win', tekst: alder.length > 1 ? (koerer === alder.length ? (koerer === 2 ? 'Begge kører' : `Alle ${koerer} kører`) : `${koerer} af ${alder.length} kører`) : 'Kører', problem: false };
 }
 
 const prikHtml = (prik) => `<i class="am-prik${prik === 'win' ? '' : ` am-prik--${prik}`}"></i>`;
+
+// Navnene under linkets navn, når flere skærme bruger det samme link
+function linkEnheder(t) {
+    const navne = _skaerme.filter(s => s.tokenId === t.id).map(s => s.navn || 'uden navn')
+        .sort((a, b) => a.localeCompare(b, 'da', { numeric: true }));
+    return navne.length > 1 ? `<small class="dt-navne">${escapeHtml(navne.join(' · '))}</small>` : '';
+}
 
 // Version for TV, batteri for tablets
 function linkDetalje(t) {
@@ -204,7 +212,7 @@ function tegnLinks() {
             <thead><tr><th>Navn</th><th>Viser</th><th>Tilstand</th><th>Version / batteri</th><th>Sidst set</th></tr></thead>
             <tbody>${vises.map(({ t, tilstand }) => `
                 <tr data-link="${t.id}"${_dtAaben === t.id ? ' aria-current="true"' : ''}>
-                    <td><button type="button" class="am-tabel__navn">${escapeHtml(t.name)}</button></td>
+                    <td><button type="button" class="am-tabel__navn">${escapeHtml(t.name)}</button>${linkEnheder(t)}</td>
                     <td data-navn="Viser">${escapeHtml(linkVises(t))}</td>
                     <td data-navn="Tilstand">${prikHtml(tilstand.prik)}${escapeHtml(tilstand.tekst)}</td>
                     <td data-navn="${erTablet(t) ? 'Batteri' : 'Version'}">${linkDetalje(t)}</td>
@@ -273,11 +281,18 @@ function visLinkFelter() {
 
 // Kun statussen tegnes om hvert 15. sekund — felterne, man er ved at udfylde, røres ikke
 function tegnLinkStatus() {
-    if (typeof _dtAaben !== 'number') { dtEl('dtStatus').innerHTML = ''; return; }
+    if (typeof _dtAaben !== 'number') { dtEl('dtStatus').innerHTML = ''; dtEl('dtFaelles').hidden = true; return; }
     const id = _dtAaben;
     const skaerme = _skaerme.filter(s => s.tokenId === id);
-    dtEl('dtStatus').innerHTML = renderSkaerme(skaerme)
+    const antal = skaerme.length;
+    // Hver skærm i sin egen boks; det fælles (forklaringen, hvor mange de er) uden for boksene
+    dtEl('dtStatus').innerHTML = (antal > 1 ? `<h3 class="dt-antal">${antal} skærme bruger linket</h3>` : '')
+        + renderSkaerme(skaerme)
+        + (skaerme.some(kanSpejles) ? `<p class="am-lille">Spejlvendt er til TV'et i den modsatte ende af en delt U9-bane: halvbanerne
+            vises byttet om. Det skifter selv inden for 20 sekunder.</p>` : '')
         + renderTabletBatterier(_tablets.filter(b => b.tokenId === id));
+    dtEl('dtFaelles').hidden = antal < 2;
+    dtEl('dtFaelles').textContent = antal === 2 ? 'Linket og indstillingerne herunder gælder begge skærme.' : `Linket og indstillingerne herunder gælder alle ${antal} skærme.`;
 }
 
 async function gemLink(e) {
@@ -792,10 +807,11 @@ function skaermOpdateringFejlHtml(noegle, paaNyeste) {
 // modsatte ende af en delt bane viser B til venstre og A til højre. To TV'er kan
 // derfor bruge det samme adgangslink — kun den ene slås til her. Skærmen skifter
 // selv inden for 20 sekunder (svaret på dens livstegn).
+const kanSpejles = (s) => !!s.tokenId && s.side !== 'oversigt';
+
 function skaermSpejlHtml(s) {
-    if (!s.tokenId || s.side === 'oversigt') return '';
-    return `<label class="am-kontakt dt-spejl"><span>Spejlvendt
-            <small>Til TV'et i den modsatte ende af en delt U9-bane: halvbanerne vises byttet om. Skifter selv inden for 20 sekunder.</small></span>
+    if (!kanSpejles(s)) return '';
+    return `<label class="dt-enhed__valg am-kontakt"><span>Spejlvendt</span>
         <input type="checkbox" ${s.spejlvendt ? 'checked' : ''} onchange="saetSkaermSpejl(this.dataset.klient, this)" data-klient="${escapeHtml(s.klientId)}"></label>`;
 }
 
@@ -835,16 +851,25 @@ function renderSkaerme(skaerme) {
         // Kører den nyeste udgivne version (eller en nyere testudgave)?
         const paaNyeste = skaermPaaNyeste(s);
         const version = !s.kioskVersion ? ''
-            : `Badminton TV ${escapeHtml(s.kioskVersion)}` + (!_nyesteVersion ? ''
+            : `${escapeHtml(s.kioskVersion)}` + (!_nyesteVersion ? ''
                 : paaNyeste ? ' (nyeste)' : ` <span class="tekst-advarsel">(${escapeHtml(_nyesteVersion)} er udgivet)</span>`);
         const opd = skaermOpdateringHtml(s, kl, paaNyeste);
         const fejllog = skaermFejllogHtml(s, kl);
         const knapper = opd.knap + fejllog.knap + (s.sekunderSiden >= 60 ? `<button type="button" class="btn-secondary btn-sm" onclick="fjernSkaerm('${escapeHtml(s.klientId)}')"
                 title="Fjern skærmen fra listen. Tænder den igen, kommer den tilbage af sig selv.">Fjern</button>` : '');
-        return `<div class="dt-enhed">
-            <div class="dt-enhed__top">${prikHtml(prik)}<strong>${s.navn ? escapeHtml(s.navn) : 'Skærm uden navn'}</strong><span>${status}</span></div>
-            <div class="dt-linje tekst-daempet">${[s.side === 'oversigt' ? 'Oversigt' : `Bane ${s.bane || '?'}`, version, `IP ${escapeHtml(s.ip || '?')}`,
-                s.navn ? '' : `id ${escapeHtml(s.klientId)}`].filter(Boolean).join(' · ')}</div>
+        // Banen kun, når skærmen viser en anden end linkets (et ulåst link)
+        const link = sidsteAdgangslinks.find(t => t.id === s.tokenId);
+        const viser = s.side === 'oversigt' ? 'oversigt' : `tv/${s.bane || '?'}`;
+        const navn = s.navn ? escapeHtml(s.navn) : 'Skærm uden navn';
+        const data = [
+            !link || link.destination !== viser ? ['Viser', s.side === 'oversigt' ? 'Oversigt' : `Bane ${s.bane || '?'}`] : null,
+            version ? ['Version', version] : null,
+            ['IP', escapeHtml(s.ip || '?')],
+            s.navn ? null : ['Id', escapeHtml(s.klientId)]
+        ].filter(Boolean);
+        return `<section class="dt-enhed" aria-label="${navn}">
+            <div class="dt-enhed__top"><strong>${navn}</strong><span>${prikHtml(prik)}${status}</span></div>
+            <dl class="dt-data">${data.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
             ${s.dataAlderSek != null && s.dataAlderSek > 30 ? `<div class="dt-linje tekst-advarsel">Viser tal, der er ${skaermVarighed(s.dataAlderSek)} gamle</div>` : ''}
             ${haendelser ? `<div class="dt-linje tekst-advarsel">${haendelser}</div>` : ''}
             ${iLog ? `<div class="dt-linje"><a href="#" onclick="visSkaermLog(this.dataset.skaerm);return false;" data-skaerm="${escapeHtml(noegle)}">${iLog} ${iLog === 1 ? 'hændelse' : 'hændelser'} det seneste døgn</a></div>` : ''}
@@ -853,6 +878,6 @@ function renderSkaerme(skaerme) {
             ${fejllog.linje}
             ${skaermSpejlHtml(s)}
             ${knapper ? `<div class="am-knaprad">${knapper}</div>` : ''}
-        </div>`;
+        </section>`;
     }).join('');
 }

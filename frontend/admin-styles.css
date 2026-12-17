@@ -614,13 +614,22 @@ body::before {
 /* ---- Tablets og TV (admin-udstyr.js): listen, skuffen og hændelserne ---- */
 .dt-tabel td:nth-child(5) { white-space: nowrap; color: var(--text-muted); }
 
-/* En skærm eller tablet i skuffen */
-.dt-enhed { padding: 12px 0; border-top: 1px solid rgba(255, 255, 255, 0.07); font-size: 0.92em; line-height: 1.5; }
-.dt-enhed__top { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
-.dt-enhed__top .am-prik { margin-right: 0; }
-.dt-linje { font-size: 0.92em; overflow-wrap: anywhere; }
+.dt-navne { display: block; margin-top: 2px; font-size: 0.82em; color: var(--text-muted); overflow-wrap: anywhere; }
+
+/* Skuffen: hver skærm eller tablet i sin egen boks — navn, tal, kontakt og knapper
+   hører synligt sammen, også når to TV'er bruger det samme link */
+#dtStatus:not(:empty) { margin-top: 14px; }
+.am-side .dt-antal { margin: 0 0 10px; font-size: 1em; font-weight: 600; color: #fff; }
+.dt-enhed { margin-bottom: 12px; padding: 14px 16px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 12px; background: rgba(0, 0, 0, 0.22); font-size: 0.92em; line-height: 1.5; }
+.dt-enhed__top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
+.dt-enhed__top strong { font-size: 1.1em; color: #fff; overflow-wrap: anywhere; }
+.dt-data { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 14px; margin: 8px 0 0; font-size: 0.92em; }
+.dt-data dt { color: var(--text-muted); }
+.dt-data dd { margin: 0; overflow-wrap: anywhere; }
+.dt-linje { margin-top: 4px; font-size: 0.92em; overflow-wrap: anywhere; }
 .dt-linje a { color: inherit; }
-.dt-spejl { margin-top: 10px; padding-bottom: 0; }
+.dt-enhed__valg.am-kontakt { align-items: center; margin-top: 8px; padding: 6px 0; border-top: 0; }
+.dt-enhed .am-knaprad { margin: 8px 0 0; }
 
 /* Hændelserne: tid · skærm og hvad */
 .am-indhold .dt-dag { margin: 12px 0 4px; font-size: 0.82em; font-weight: 600; color: var(--text-muted); }
