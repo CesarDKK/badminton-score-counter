@@ -231,3 +231,124 @@ test('numre: holdene nummereres i styrkeorden inden for aldersgruppen', () => {
     const liste = [hold('c', 'U13', '4spillere', 'C'), hold('a', 'U13', '4+3', ''), hold('b', 'U13', '4spillere', 'B'), hold('x', 'U11', '4spillere', 'C'), hold('c2', 'U13', '4spillere', 'C')];
     assert.deepEqual(HD.numre(liste), { x: 1, a: 1, b: 2, c: 3, c2: 4 });
 });
+
+// ── Sat sammen ──────────────────────────────────────────────────────────────
+
+test('gruppeNavn og gruppeMaal: bogstav, oprykning og nedrykning', () => {
+    assert.equal(HD.gruppeNavn('g1'), 'A');
+    assert.equal(HD.gruppeNavn('g27'), 'A2');
+    const u11 = sp('Ung', 900, { alder: 'U11' }), u13 = sp('Mellem', 1200), u13b = sp('Mellem2', 1100), u15 = sp('Stor', 1500, { alder: 'U15' });
+    const S = kort([u11, u13, u13b, u15]);
+    assert.deepEqual(pluk(HD.gruppeMaal({ spillere: [u13.id, u13b.id] }, S), ['alder', 'blandet']), { alder: 'U13', blandet: false });
+    const op = HD.gruppeMaal({ spillere: [u11.id, u13.id] }, S);
+    assert.equal(op.alder, 'U13'); assert.deepEqual(op.op.map((s) => s.navn), ['Ung']); assert.equal(op.kanNed, true);
+    const ned = HD.gruppeMaal({ spillere: [u11.id, u13.id], ned: true }, S);
+    assert.equal(ned.alder, 'U11'); assert.deepEqual(ned.aeldre.map((s) => s.navn), ['Mellem']);
+    assert.match(HD.gruppeMaal({ spillere: [u11.id, u13.id, u13b.id], ned: true }, S).fejl, /højst være 1 ældre/);
+    assert.match(HD.gruppeMaal({ spillere: [u11.id, u15.id] }, S).fejl, /mere end én aldersgruppe/);
+});
+
+test('auto: en gruppe holdes samlet på den stærkestes hold — også når holdet bliver svagere', () => {
+    const l = [sp('Et', 1600), sp('To', 1500), sp('Tre', 1300), sp('Fire', 1200), sp('Fem', 1100), sp('Seks', 1000), sp('Syv', 900), sp('Svag', 400)];
+    const S = kort(l);
+    const plan = { hold: [hold('h1', 'U13', '4spillere', 'B'), hold('h2', 'U13', '4spillere', 'D')], sammen: [{ id: 'g1', spillere: [l[0].id, l[7].id] }] };
+    const r = HD.auto(plan, S);
+    assert.ok(r.hold.h1.includes(l[0].id) && r.hold.h1.includes(l[7].id));
+    assert.equal(r.hold.h1.length, 4);
+    assert.ok(r.noter.some((t) => /svagere, fordi gruppe A holdes samlet/.test(t)), r.noter.join('|'));
+    // Uden gruppen var Svag ikke kommet på førsteholdet
+    assert.ok(!HD.auto({ ...plan, sammen: [] }, S).hold.h1.includes(l[7].id));
+});
+
+test('auto: en gruppe, der ikke kan stå samlet, deles aldrig', () => {
+    const l = [sp('Top', 1800), sp('Ven', 1000), sp('A', 1500), sp('B', 1400), sp('C', 1300), sp('D', 1200)];
+    const S = kort(l);
+    const plan = { hold: [hold('h1', 'U13', '4spillere', 'B')], sammen: [{ id: 'g1', spillere: [l[0].id, l[1].id] }] };
+    const r = HD.auto(plan, S);
+    assert.ok(!r.hold.h1.includes(l[0].id) && !r.hold.h1.includes(l[1].id));
+    assert.equal(r.hold.h1.length, 4);
+    const grund = r.tilovers.find((t) => t.id === l[1].id).grund;
+    assert.match(grund, /^Gruppe A: kan ikke stå samlet på U13 B .*bedste spiller må højst have 1650/);
+    assert.ok(r.noter.some((t) => /^Gruppe A er ikke placeret/.test(t)));
+});
+
+test('auto: gruppen sættes først på et lavere hold, når den ikke er lovlig på det øverste', () => {
+    const l = [sp('Et', 1600), sp('To', 1500), sp('Tre', 1400), sp('Fire', 1100), sp('Fem', 1000), sp('Seks', 950), sp('Syv', 900), sp('Otte', 800)];
+    const S = kort(l);
+    // Fem og Otte hører naturligt til andetholdet og bliver dér
+    const plan = { hold: [hold('h1', 'U13', '4spillere', 'B'), hold('h2', 'U13', '4spillere', 'D')], sammen: [{ id: 'g1', spillere: [l[4].id, l[7].id] }] };
+    const r = HD.auto(plan, S);
+    assert.ok(r.hold.h2.includes(l[4].id) && r.hold.h2.includes(l[7].id));
+    assert.equal(r.hold.h1.length, 4); assert.equal(r.hold.h2.length, 4);
+    for (const id of ['h1', 'h2']) { const t = HD.tjek({ ...plan.hold.find((h) => h.id === id), spillere: r.hold[id] }, S); assert.ok(t.sum <= t.loft); }
+});
+
+test('auto: blandet gruppe rykker den yngste op — eller ned med den ældre som holdets ene', () => {
+    const ung = sp('Ung', 1000, { alder: 'U11' }), stor = sp('Stor', 1050);
+    const u13 = [sp('A', 1100), sp('B', 1000), sp('C', 900)], u11 = [sp('X', 900, { alder: 'U11' }), sp('Y', 800, { alder: 'U11' }), sp('Z', 700, { alder: 'U11' })];
+    const S = kort([ung, stor, ...u13, ...u11]);
+    const holdene = () => [hold('h1', 'U13', '4spillere', 'D'), hold('h2', 'U11', '4spillere', 'D')];
+    const op = HD.auto({ hold: holdene(), sammen: [{ id: 'g1', spillere: [ung.id, stor.id] }] }, S);
+    assert.ok(op.hold.h1.includes(ung.id) && op.hold.h1.includes(stor.id));
+    assert.ok(op.noter.some((t) => /Gruppe A: Ung \(U11\) er rykket op på U13 D/.test(t)), op.noter.join('|'));
+    const ned = HD.auto({ hold: holdene(), sammen: [{ id: 'g1', spillere: [ung.id, stor.id], ned: true }] }, S);
+    assert.ok(ned.hold.h2.includes(ung.id) && ned.hold.h2.includes(stor.id));
+    assert.ok(ned.noter.some((t) => /Stor \(U13\) som holdets ene ældre spiller/.test(t)), ned.noter.join('|'));
+    // Holdet har allerede en ældre spiller låst: gruppen kan ikke også komme ned
+    const h = holdene(); h[1].spillere = [u13[2].id];
+    const fuld = HD.auto({ hold: h, laas: [u13[2].id], sammen: [{ id: 'g1', spillere: [ung.id, stor.id], ned: true }] }, S);
+    assert.ok(!fuld.hold.h2.includes(stor.id) && !fuld.hold.h2.includes(ung.id));
+    assert.match(fuld.tilovers.find((t) => t.id === ung.id).grund, /højst være 1 spiller fra aldersgruppen over/);
+});
+
+test('auto: en oprykket gruppe havner på det hold, den ældre hører til — ikke på førsteholdet', () => {
+    const ung = sp('Ung', 1000, { alder: 'U11' }), ven = sp('Ven', 800);
+    const u13 = [sp('A', 1600), sp('B', 1500), sp('C', 1300), sp('D', 1200), sp('E', 1000), sp('F', 900), sp('G', 850)];
+    const S = kort([ung, ven, ...u13]);
+    const plan = { hold: [hold('h0', 'U11', '4spillere', 'D'), hold('h1', 'U13', '4spillere', 'B'), hold('h2', 'U13', '4spillere', 'D')], sammen: [{ id: 'g1', spillere: [ung.id, ven.id] }] };
+    const r = HD.auto(plan, S);
+    assert.ok(r.hold.h2.includes(ung.id) && r.hold.h2.includes(ven.id), JSON.stringify(r.hold));
+    assert.equal(r.hold.h1.length, 4);
+});
+
+test('auto: er én fra gruppen låst til et hold, følger resten med', () => {
+    const l = [sp('Et', 1600), sp('To', 1500), sp('Tre', 1300), sp('Fire', 1200), sp('Laast', 700), sp('Makker', 1000)];
+    const S = kort(l);
+    const h = [hold('h1', 'U13', '4spillere', 'B'), hold('h2', 'U13', '4spillere', 'D')];
+    h[1].spillere = [l[4].id];
+    const r = HD.auto({ hold: h, laas: [l[4].id], sammen: [{ id: 'g1', spillere: [l[4].id, l[5].id] }] }, S);
+    assert.ok(r.hold.h2.includes(l[4].id) && r.hold.h2.includes(l[5].id));
+    assert.ok(!r.hold.h1.includes(l[5].id));
+});
+
+test('kanSammen og tjek: plads, loft og besked om oprykning', () => {
+    const l = [sp('A', 1500), sp('B', 1400), sp('C', 1300), sp('G1', 1000), sp('G2', 900, { alder: 'U11' })];
+    const S = kort(l);
+    const g = { id: 'g2', spillere: [l[3].id, l[4].id] };
+    const h = hold('h1', 'U13', '4spillere', 'B', { spillere: [l[0].id, l[1].id, l[2].id] });
+    assert.match(HD.kanSammen(h, { hold: [h] }, S, g), /ikke plads til hele gruppen/);
+    h.spillere = [l[0].id, l[1].id];
+    assert.equal(HD.kanSammen(h, { hold: [h] }, S, g), '');
+    h.pladser = 6; h.spillere = [l[0].id, l[1].id, l[2].id, sp('Ekstra', 1600).id];
+    h.spillere.pop();
+    const t = HD.tjek({ ...h, spillere: [l[0].id, l[1].id, l[3].id, l[4].id] }, S, [g]);
+    assert.ok(t.fund.some((f) => f.niveau === 'info' && /Gruppe B: G2 \(U11\) er rykket op på et U13-hold/.test(f.tekst)));
+});
+
+test('foreslaa: en gruppe kommer samlet på et hold, og en umulig gruppe bliver samlet tilovers', () => {
+    const l = [sp('Et', 1600), sp('To', 1500), sp('Tre', 1300), sp('Fire', 1200), sp('Fem', 1000), sp('Seks', 950), sp('Syv', 900), sp('Otte', 500)];
+    const S = kort(l);
+    const r = HD.foreslaa({ hold: [], sammen: [{ id: 'g1', spillere: [l[0].id, l[7].id] }] }, S);
+    const medEt = r.hold.find((h) => h.spillere.includes(l[0].id));
+    assert.ok(medEt && medEt.spillere.includes(l[7].id));
+    assert.equal(medEt.spillere.length, 4);
+    for (const h of r.hold) { const t = HD.tjek(h, S); assert.ok(t.sum <= t.loft); }
+    // U9-hold må ikke have ældre spillere: gruppen kan ikke rykkes ned dertil
+    const lille = sp('Lille', 300, { alder: 'U9' }), stor = sp('StorU11', 500, { alder: 'U11' });
+    const u9 = [sp('P', 400, { alder: 'U9' }), sp('Q', 350, { alder: 'U9' }), sp('R', 320, { alder: 'U9' })];
+    const S2 = kort([lille, stor, ...u9]);
+    const r2 = HD.foreslaa({ hold: [], sammen: [{ id: 'g1', spillere: [lille.id, stor.id], ned: true }] }, S2);
+    assert.ok(r2.hold.every((h) => !h.spillere.includes(lille.id) && !h.spillere.includes(stor.id)));
+    assert.match(r2.tilovers.find((t) => t.id === lille.id).grund, /^Gruppe A: StorU11: På dette hold kan der ikke deltage ældre/);
+    assert.ok(r2.tilovers.some((t) => t.id === stor.id));
+});

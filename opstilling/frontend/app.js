@@ -51,7 +51,8 @@
         hdKnap: $('hdKnap'), dannelse: $('dannelse'), hdTilbage: $('hdTilbage'), hdNavn: $('hdNavn'), hdMeta: $('hdMeta'), hdSaeson: $('hdSaeson'),
         hdAuto: $('hdAuto'), hdFortryd: $('hdFortryd'), hdStatus: $('hdStatus'), hdBar: $('hdBar'), hdNoter: $('hdNoter'), hdNytForm: $('hdNytForm'),
         hdRaekke: $('hdRaekke'), hdForeslaa: $('hdForeslaa'), hdNytFaelles: $('hdNytFaelles'), hdFraSaeson: $('hdFraSaeson'), hdHold: $('hdHold'), hdLedigeTitel: $('hdLedigeTitel'),
-        hdAlder: $('hdAlder'), hdSoeg: $('hdSoeg'), hdVisUde: $('hdVisUde'), hdLedige: $('hdLedige'), hdEkstraForm: $('hdEkstraForm'), hdEkstra: $('hdEkstra')
+        hdAlder: $('hdAlder'), hdSoeg: $('hdSoeg'), hdVisUde: $('hdVisUde'), hdLedige: $('hdLedige'), hdEkstraForm: $('hdEkstraForm'), hdEkstra: $('hdEkstra'),
+        hdSammen: $('hdSammen'), hdValgBar: $('hdValgBar'), hdValgTekst: $('hdValgTekst'), hdSaml: $('hdSaml'), hdRydValg: $('hdRydValg')
     };
 
     // ── Tilstand ────────────────────────────────────────────────────────────
@@ -1273,7 +1274,8 @@
     let hdFoer = null, hdNoter = [], hdGrunde = new Map(), hdNote = '', hdRet = '', hdHenter = false;
     let hdGemTimer = null, hdUgemt = false, hdGemTekst = '', hdGemLoefte = Promise.resolve();
     const hdForsoegt = new Set(), hdAabne = new Set();   // hold, hvor "Pladser og holdfællesskab" er slået ud
-    const hdTom = () => ({ hold: [], laas: [], ude: [], manuel: {}, ekstra: [] });
+    const hdValgt = new Set();                            // flueben: spillere, der skal sættes sammen
+    const hdTom = () => ({ hold: [], laas: [], ude: [], manuel: {}, ekstra: [], sammen: [] });
     const hdLaes = (d) => ({ ...hdTom(), ...(d && typeof d === 'object' ? d : {}) });
 
     /** Alle spillere, planen kan bruge: bruttogruppen og dem, holdlederne selv har tilføjet. */
@@ -1300,6 +1302,8 @@
         return ud;
     }
     const hdPaa = () => { const m = new Map(); for (const h of hdPlan.hold) for (const id of h.spillere) m.set(id, h.id); return m; };
+    const hdGruppeAf = (id) => hdPlan.sammen.find((g) => g.spillere.includes(id)) || null;
+    const hdMedlemmer = (id) => { const g = hdGruppeAf(id); return g ? g.spillere.slice() : [id]; };
     const hdHoldNavn = (h, nr) => `${HD.raekkeTekst(h)} — hold ${nr[h.id]}`;
     const hdInfo = (s) => [s.alder || 'gruppe?', s.koen === 'K' ? 'pige' : (s.koen === 'M' ? 'dreng' : 'køn?')].join(' · ');
     const hdPoint = (s) => (typeof s.niveau === 'number' ? nf.format(s.niveau) : (hdHenter && !hdForsoegt.has(s.id) ? '…' : '–'));
@@ -1330,7 +1334,7 @@
 
     async function hdHent() {
         const gen = ++hdGen;
-        hdPlan = null; hdFoer = null; hdNoter = []; hdGrunde = new Map();
+        hdPlan = null; hdFoer = null; hdNoter = []; hdGrunde = new Map(); hdValgt.clear();
         el.hdStatus.classList.remove('fejl');
         el.hdStatus.textContent = 'Henter planen …';
         el.hdHold.innerHTML = ''; el.hdLedige.innerHTML = '';
@@ -1375,7 +1379,7 @@
             hdGemTekst = hdUgemt ? 'Gemmer …' : 'Gemt';
         } else if (r && r.status === 409 && r.json.nu) {
             hdPlan = hdLaes(r.json.nu.data); hdVersion = r.json.nu.version || 0;
-            hdUgemt = false; hdFoer = null; hdNoter = []; hdGrunde = new Map(); hdRet = '';
+            hdUgemt = false; hdFoer = null; hdNoter = []; hdGrunde = new Map(); hdRet = ''; hdValgt.clear();
             hdGemTekst = '';
             hdNote = `${r.json.nu.aendretAf ? lederNavn(r.json.nu.aendretAf) : 'En anden holdleder'} har ændret planen imens — den nyeste er hentet, og din seneste ændring er ikke med.`;
         } else {
@@ -1404,6 +1408,71 @@
         hdGrunde.delete(id);
     }
 
+    /** Flyt en spiller — og hele gruppen, hvis spilleren er sat sammen med andre. */
+    function hdFlytSamlet(id, holdId) {
+        const g = hdGruppeAf(id), h = hdPlan.hold.find((x) => x.id === holdId) || null;
+        if (!g) { hdFlyt(id, holdId, true); return hdAendret(''); }
+        const navn = HD.gruppeNavn(g.id);
+        if (h) {
+            const fejl = HD.kanSammen(h, hdPlan, hdSpillere(), g);
+            if (fejl) return hdAendret(`Gruppe ${navn} kan ikke stå samlet på ${hdHoldNavn(h, HD.numre(hdPlan.hold))} — ${fejl}. Ingen er flyttet.`);
+        }
+        for (const x of g.spillere) hdFlyt(x, holdId, true);
+        hdAendret(h ? `Gruppe ${navn} er flyttet samlet til ${hdHoldNavn(h, HD.numre(hdPlan.hold))} og låst dér.` : `Gruppe ${navn} er taget af holdet samlet.`);
+    }
+
+    /** Tag en spiller ud af sin gruppe. En gruppe på én er ingen gruppe. → besked */
+    function hdForlad(id) {
+        const g = hdGruppeAf(id);
+        if (!g) return '';
+        const navn = HD.gruppeNavn(g.id);
+        g.spillere = g.spillere.filter((x) => x !== id);
+        if (g.spillere.length >= 2) return `Spilleren er taget ud af gruppe ${navn}.`;
+        hdPlan.sammen = hdPlan.sammen.filter((x) => x !== g);
+        return `Gruppe ${navn} er opløst.`;
+    }
+
+    /** En gruppe står samlet på ét hold eller slet ikke: er den delt, tages alle af holdene. → antal grupper */
+    function hdSamlGrupper() {
+        const paa = hdPaa();
+        let n = 0;
+        for (const g of hdPlan.sammen) {
+            const steder = new Set(g.spillere.map((id) => paa.get(id) || ''));
+            if (steder.size <= 1) continue;
+            g.spillere.forEach((id) => hdFlyt(id, '', false));
+            n++;
+        }
+        return n;
+    }
+
+    /** Sæt de afkrydsede spillere sammen, så de kommer på samme hold. */
+    function hdSaetSammen() {
+        const S = hdSpillere();
+        const ids = [...hdValgt].filter((id) => S[id] && !hdGruppeAf(id));
+        if (ids.length < 2) return hdAendret('Sæt flueben ved mindst to spillere, der skal på samme hold.');
+        if (ids.length > HD.MAKS_I_GRUPPE) return hdAendret(`Der kan højst være ${HD.MAKS_I_GRUPPE} spillere i en gruppe.`);
+        if (hdPlan.sammen.length >= HD.MAKS_GRUPPER) return hdAendret(`Der kan højst være ${HD.MAKS_GRUPPER} grupper i planen.`);
+        let n = 1;
+        while (hdPlan.sammen.some((g) => g.id === `g${n}`)) n++;
+        const g = { id: `g${n}`, spillere: ids }, navn = HD.gruppeNavn(g.id);
+        const m = HD.gruppeMaal(g, S);
+        if (m.fejl) return hdAendret(`Spillerne kan ikke sættes sammen: ${m.fejl}.`);
+        hdPlan.sammen.push(g);
+        hdPlan.ude = hdPlan.ude.filter((x) => !ids.includes(x));
+        hdValgt.clear();
+        const delt = hdSamlGrupper();
+        hdAendret(`Gruppe ${navn} er sat sammen: ${ids.map((id) => S[id].navn).join(', ')}.`
+            + (m.blandet ? ` ${m.op.map((s) => `${s.navn} (${s.alder})`).join(' og ')} rykkes op på et ${m.alder}-hold — det kan ændres under "Sat sammen".` : '')
+            + (delt ? ' Spillerne stod ikke på samme hold og er taget af holdene — tryk "Fordel med Auto", eller sæt gruppen på et hold.' : ''));
+    }
+
+    function tegnValg() {
+        const n = [...hdValgt].length;
+        vis(el.hdValgBar, n > 0);
+        el.hdValgTekst.textContent = n === 1 ? '1 spiller valgt — vælg mindst én til' : `${n} spillere valgt`;
+        el.hdSaml.disabled = n < 2;
+    }
+
     function hdKoerAuto() {
         const S = hdSpillere();
         hdFoer = JSON.stringify(hdPlan);
@@ -1422,7 +1491,7 @@
         if (!r.hold.length) return hdAendret('Der er ikke spillere nok med niveaupoint til at foreslå flere hold.');
         hdFoer = JSON.stringify(hdPlan);
         hdPlan.hold.push(...r.hold);
-        hdNoter = [];
+        hdNoter = r.hold.flatMap((h) => HD.tjek(h, S, hdPlan.sammen).fund.filter((f) => /^Gruppe /.test(f.tekst)).map((f) => f.tekst));
         hdGrunde = new Map(r.tilovers.map((t) => [t.id, t.grund]));
         const antal = r.hold.reduce((a, h) => a + h.spillere.length, 0);
         const mangler = r.hold.filter((h) => HD.tjek(h, S).mangler).length;
@@ -1448,6 +1517,7 @@
             if (i.koen) { h.pladserM = mindst(sp.filter((s) => s.koen === 'M').length, i.koen.M); h.pladserK = mindst(sp.filter((s) => s.koen === 'K').length, i.koen.K); }
             else h.pladser = mindst(sp.length, i.grund);
         }
+        hdSamlGrupper();
         hdAendret(hdPlan.hold.length ? `${hdPlan.hold.length} hold er hentet fra sæson ${saeson}/${Number(saeson) + 1} med de spillere, der oftest har spillet på dem.` : 'Der var ingen ungdomshold at hente.');
     }
 
@@ -1473,6 +1543,17 @@
         const ledige = alle.filter((s) => !paa.has(s.id) && !ude.has(s.id));
         const navn = (s) => `<a class="spiller-link" href="${esc(profilUrl(s.id))}" target="_blank" rel="noopener">${esc(s.navn)}<span class="ud" aria-hidden="true">↗</span></a>`;
         const efterStyrke = (a, b) => (b.niveau || 0) - (a.niveau || 0) || a.navn.localeCompare(b.navn, 'da');
+        const gruppeAf = new Map();
+        for (const g of hdPlan.sammen) for (const id of g.spillere) gruppeAf.set(id, g);
+        const grFarve = (g) => (Number(g.id.slice(1)) - 1) % 6;
+        const grMaerke = (id) => {
+            const g = gruppeAf.get(id);
+            if (!g) return '';
+            const andre = g.spillere.filter((x) => x !== id).map((x) => (S[x] ? S[x].navn : `Spiller ${x}`));
+            return ` <span class="hd-gr hd-gr--${grFarve(g)}" title="Sat sammen med ${esc(andre.join(', '))}">Gruppe ${HD.gruppeNavn(g.id)}</span>`;
+        };
+        const kryds = (s) => (s.mangler || gruppeAf.has(s.id) ? '' : `<input type="checkbox" class="hd-vaelg" aria-label="Vælg ${esc(s.navn)} til at blive sat sammen med andre" title="Vælg spillere, der skal på samme hold"${hdValgt.has(s.id) ? ' checked' : ''}> `);
+        for (const id of [...hdValgt]) if (!S[id] || gruppeAf.has(id)) hdValgt.delete(id);
 
         el.hdMeta.textContent = [`${alle.length} spillere`, `${paa.size} på hold`, `${ledige.length} ikke placeret`, hdGemTekst].filter(Boolean).join(' · ');
         vis(el.hdFortryd, !!hdFoer);
@@ -1482,7 +1563,7 @@
 
         // ── Holdene ──
         el.hdHold.innerHTML = holdene.length ? holdene.map((h) => {
-            const i = HD.info(h), t = HD.tjek(h, S), p = HD.pladser(h), taeller = new Set(t.taeller);
+            const i = HD.info(h), t = HD.tjek(h, S, hdPlan.sammen), p = HD.pladser(h), taeller = new Set(t.taeller);
             const sp = h.spillere.map((id) => S[id] || { id, navn: `Spiller ${id}`, mangler: true }).sort(efterStyrke);
             const andre = holdene.filter((x) => x.id !== h.id);
             const kanSaettes = ledige.filter((s) => HD.kanMed(s, h).ok).sort(efterStyrke);
@@ -1500,7 +1581,7 @@
                 </header>
                 <p class="hd-tal">${loft}${bedste}</p>
                 ${sp.length ? `<ul class="hd-spillere">${sp.map((s) => `<li data-id="${esc(s.id)}"${taeller.has(s.id) ? ' class="hd-taeller"' : ''}>
-                    <span class="hd-navn">${s.mangler ? esc(s.navn) : navn(s)}${taeller.has(s.id) ? '' : ' <small>reserve</small>'}</span>
+                    <span class="hd-navn">${kryds(s)}${s.mangler ? esc(s.navn) : navn(s)}${grMaerke(s.id)}${taeller.has(s.id) ? '' : ' <small>reserve</small>'}</span>
                     <span class="hd-point${s.rettet ? ' hd-rettet' : ''}"${s.rettet ? ' title="Rettet af en holdleder"' : ''}>${s.mangler ? '' : hdPoint(s)}</span>
                     <span class="hd-info">${s.mangler ? '' : esc(hdInfo(s))}</span>
                     <span class="hd-knapper">
@@ -1525,6 +1606,30 @@
             </article>`;
         }).join('') : '<p class="ingen">Der er ingen hold i planen endnu. Vælg en række herover og tryk "Tilføj hold" — ét hold ad gangen, så mange I ønsker.</p>';
 
+        // ── Sat sammen ──
+        el.hdSammen.innerHTML = hdPlan.sammen.length ? `<ul class="hd-grupper">${hdPlan.sammen.map((g) => {
+            const m = HD.gruppeMaal(g, S), gn = HD.gruppeNavn(g.id);
+            const steder = [...new Set(g.spillere.map((id) => paa.get(id) || ''))];
+            const h = steder.length === 1 && steder[0] ? hdPlan.hold.find((x) => x.id === steder[0]) : null;
+            const hvorfor = (hdGrunde.get(g.spillere[0]) || '').replace(/^Gruppe \S+: /, '');
+            const sted = h ? `Står på ${esc(hdHoldNavn(h, nr))}` : `Ikke placeret${m.fejl ? ` — ${esc(m.fejl)}` : (hvorfor ? ` — ${esc(hvorfor)}` : '')}`;
+            const med = (l) => l.map((s) => `${s.navn} (${s.alder})`).join(' og ');
+            const retning = !m.blandet ? '' : (g.ned
+                ? `<p class="hd-gr-info"><span class="fund-type">Info</span> Gruppen sættes på et ${esc(m.ung)}-hold${m.aeldre && m.aeldre.length ? ` med ${esc(med(m.aeldre))} som holdets ene ældre spiller (§ 8 stk. 2)` : ''}.</p>`
+                : `<p class="hd-gr-info"><span class="fund-type">Info</span> ${esc(med(m.op))} rykkes op på et ${esc(m.alder)}-hold for at spille med resten af gruppen.</p>`);
+            const skift = !m.blandet ? '' : (g.ned
+                ? `<button type="button" class="tekstknap" data-hd="retning">Ryk op på et ${esc(m.gammel)}-hold i stedet</button>`
+                : (m.kanNed ? `<button type="button" class="tekstknap" data-hd="retning" title="En spiller fra aldersgruppen over må gerne spille på holdet — men kun én pr. hold (§ 8 stk. 2)">Ryk ned på et ${esc(m.ung)}-hold i stedet</button>` : ''));
+            return `<li data-gruppe="${esc(g.id)}">
+                <span class="hd-gr hd-gr--${grFarve(g)}">Gruppe ${gn}</span>
+                <span class="hd-gr-navne">${g.spillere.map((id) => (S[id] ? `${esc(S[id].navn)} <small>${esc(S[id].alder || 'gruppe?')} · ${hdPoint(S[id])}</small>` : `Spiller ${esc(id)}`)).join(' + ')}</span>
+                <span class="hd-gr-sted${h ? '' : ' hd-gr-sted--ude'}">${sted}</span>
+                ${retning}
+                <span class="hd-knapper">${skift}<button type="button" class="tekstknap" data-hd="oploes">Opløs gruppen</button></span>
+            </li>`;
+        }).join('')}</ul>` : '<p class="ingen">Ingen spillere er sat sammen endnu.</p>';
+        tegnValg();
+
         // ── Ikke placeret ──
         const rang = (a) => R.ALDER_RANG[a] || 9;
         const grupper = [...new Set(alle.map((s) => s.alder || 'Ukendt'))].sort((a, b) => rang(a) - rang(b));
@@ -1541,7 +1646,7 @@
         el.hdLedige.innerHTML = viste.length ? `<div class="tabel-hylster"><table class="tabel tabel--trup tabel--brutto tabel--hd">
             <thead><tr><th>Spiller</th><th>Gruppe</th><th class="tal" title="Tilmeldingsniveau ved sæsonstart">Niveau 1/7</th><th>Bemærkning</th><th></th></tr></thead>
             <tbody>${viste.map((s) => `<tr data-id="${esc(s.id)}"${ude.has(s.id) ? ' class="hd-ude"' : ''}>
-                <td class="navn" data-etiket="Spiller">${navn(s)}${s.kilde ? ` <span class="maerke">${esc(s.kilde)}</span>` : ''}</td>
+                <td class="navn" data-etiket="Spiller">${kryds(s)}${navn(s)}${grMaerke(s.id)}${s.kilde ? ` <span class="maerke">${esc(s.kilde)}</span>` : ''}</td>
                 <td data-etiket="Gruppe">${esc(hdInfo(s))}${s.bogstav ? ` · ${esc(s.bogstav)}` : ''}</td>
                 <td class="tal${s.rettet ? ' hd-rettet' : ''}" data-etiket="Niveau 1/7"${s.rettet ? ' title="Rettet af en holdleder"' : ''}>${hdPoint(s)}</td>
                 <td data-etiket="Bemærkning" class="hd-grund">${esc(grund(s))}</td>
@@ -3633,12 +3738,28 @@
         if (!k || !hdPlan) return;
         const id = hdIdAf(k), h = hdHoldAf(k);
         switch (k.dataset.hd) {
-        case 'laas':
-            hdPlan.laas = hdPlan.laas.includes(id) ? hdPlan.laas.filter((x) => x !== id) : hdPlan.laas.concat(id);
+        case 'laas': {
+            // En gruppe låses og låses op samlet
+            const med = hdMedlemmer(id), laas = !hdPlan.laas.includes(id);
+            hdPlan.laas = hdPlan.laas.filter((x) => !med.includes(x)).concat(laas ? med : []);
             return hdAendret('');
+        }
+        case 'oploes': case 'retning': {
+            const li = k.closest('[data-gruppe]'), g = li && hdPlan.sammen.find((x) => x.id === li.dataset.gruppe);
+            if (!g) return;
+            const gn = HD.gruppeNavn(g.id);
+            if (k.dataset.hd === 'oploes') {
+                hdPlan.sammen = hdPlan.sammen.filter((x) => x !== g);
+                return hdAendret(`Gruppe ${gn} er opløst. Spillerne står, hvor de stod.`);
+            }
+            if (g.ned) delete g.ned; else g.ned = true;
+            const stod = g.spillere.some((x) => hdPaa().has(x));
+            g.spillere.forEach((x) => hdFlyt(x, '', false));
+            return hdAendret(`Gruppe ${gn} skal nu på et ${HD.gruppeMaal(g, hdSpillere()).alder || 'andet'}-hold.${stod ? ' Den er taget af sit hold.' : ''} Tryk "Fordel med Auto", eller sæt gruppen på et hold.`);
+        }
         case 'ret': hdRet = hdRet === id ? '' : id; return tegnDannelse();
         case 'retluk': hdRet = ''; return tegnDannelse();
-        case 'ude': hdPlan.ude = hdPlan.ude.filter((x) => x !== id).concat(id); return hdAendret('');
+        case 'ude': { const note = hdForlad(id); hdPlan.ude = hdPlan.ude.filter((x) => x !== id).concat(id); return hdAendret(note); }
         case 'ind': hdPlan.ude = hdPlan.ude.filter((x) => x !== id); return hdAendret('');
         case 'fjernhold':
             if (!h || (h.spillere.length && !confirm(`Fjern ${HD.raekkeTekst(h)} fra planen? Holdets ${h.spillere.length} spillere bliver "ikke placeret".`))) return;
@@ -3650,16 +3771,19 @@
     function hdSkift(e) {
         const t = e.target;
         if (!hdPlan) return;
+        if (t.classList.contains('hd-vaelg')) {
+            const id = hdIdAf(t);
+            if (t.checked) hdValgt.add(id); else hdValgt.delete(id);
+            return tegnValg();
+        }
         if (t.classList.contains('hd-flyt') || t.classList.contains('hd-til')) {
             if (!t.value) return;
-            hdFlyt(hdIdAf(t), t.value === '-' ? '' : t.value, true);
-            return hdAendret('');
+            return hdFlytSamlet(hdIdAf(t), t.value === '-' ? '' : t.value);
         }
         if (t.classList.contains('hd-saet')) {
             const h = hdHoldAf(t);
             if (!t.value || !h) return;
-            hdFlyt(t.value, h.id, true);
-            return hdAendret('');
+            return hdFlytSamlet(t.value, h.id);
         }
         const felt = t.dataset.hdFelt, h = hdHoldAf(t);
         if (!felt || !h) return;
@@ -3685,7 +3809,9 @@
         hdRet = ''; hdGrunde.delete(id);
         hdAendret('');
     }
-    [el.hdHold, el.hdLedige, el.hdStatus].forEach((n) => n.addEventListener('click', hdKlik));
+    [el.hdHold, el.hdLedige, el.hdStatus, el.hdSammen].forEach((n) => n.addEventListener('click', hdKlik));
+    el.hdSaml.addEventListener('click', () => { if (hdPlan) hdSaetSammen(); });
+    el.hdRydValg.addEventListener('click', () => { hdValgt.clear(); if (hdPlan) tegnDannelse(); });
     [el.hdHold, el.hdLedige].forEach((n) => { n.addEventListener('change', hdSkift); n.addEventListener('submit', hdRetGem); });
     el.hdHold.addEventListener('toggle', (e) => {
         const h = e.target.classList && e.target.classList.contains('hd-indstil') ? e.target.closest('[data-hold]') : null;

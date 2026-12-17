@@ -332,3 +332,24 @@ overførsel af planen til holdenes trupper.
 
 Test: `stats/backend/tests/unit/holddannelse.test.js` (regler og Auto, opdigtede
 spillere) og `backend/tests/integration/99e-hold-holddannelse.test.js` (API).
+
+### Sat sammen (`plan.sammen`)
+
+Spillere, der skal på samme hold: `sammen: [{ id: 'g1', spillere: [id, …], ned?: true }]`
+(højst 40 grupper á 2–8 spillere; en spiller kun i én gruppe). Gruppen hedder efter
+id'et: g1 = A, g2 = B.
+
+- **Garanti:** Auto og "Foreslå hold" placerer gruppen samlet eller slet ikke. Kan den
+  ikke stå samlet noget sted, bliver alle dens spillere "ikke placeret" med grunden.
+- **Hvor:** på det hold, gruppens bedst placerede spiller ville være havnet på uden
+  gruppen — eller det første hold derefter, hvor hele gruppen er lovlig (alder, køn,
+  bedste-loft, pladser, holdets loft). Gruppen går forud for styrke; Auto skriver, hvor
+  mange point holdet bliver svagere.
+- **To aldersgrupper:** de yngste rykkes op på den ældstes hold (§ 8 stk. 1), og det
+  står som info på gruppen og på holdet. Med `ned: true` står gruppen i stedet på de
+  yngstes hold med den ældre som holdets ene ældre spiller (§ 8 stk. 2) — kun muligt
+  med én ældre i gruppen og ikke i 4+3, U11 4+2 og U9.
+- **Med hånden:** flyttes, tages af eller låses én fra gruppen, følger resten med.
+  Er der ikke plads eller point til alle på holdet, flyttes ingen.
+- En gruppe står altid samlet på ét hold eller helt uden for holdene; sættes spillere
+  fra forskellige hold sammen, tages de af holdene.
