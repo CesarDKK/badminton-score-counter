@@ -47,6 +47,8 @@ const MILJOE = {
     MYSQL_ROOT_PASSWORD: ROOT_PW,
     JWT_SECRET: 'integrationstest-opdigtet-hemmelighed-0123456789abcdef',
     APP_DOMAIN: 'test.local',
+    // Ingen stats-backend i testene: 97-hold.test.js starter selv en lille efterligning på porten
+    STATS_URL: 'http://127.0.0.1:' + (PORT - 1),
     UPLOAD_DIR: path.join(tmp, 'uploads'),
     CLUB_BACKUP_DIR: path.join(tmp, 'club-backups'),
     FULD_BACKUP_DIR: path.join(tmp, 'fuld-backup'),

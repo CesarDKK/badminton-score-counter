@@ -161,6 +161,9 @@ function findHaller(alleHold) {
     return bedst && bedst.n >= 2 ? [bedst.navn] : [];
 }
 
+/** Sæsonens startår: fra og med juli hører vi til den nye sæson (som /api/seasons i stats-backenden). */
+const saesonNu = (nu) => (nu.getMonth() >= 6 ? nu.getFullYear() : nu.getFullYear() - 1);
+
 /** Spilles kampen i en af klubbens haller? Uden kendt hal eller sted gælder kampprogrammets hjemmehold. */
 function spillesHjemme(k, holdNavn, haller) {
     const n = halNoegle(k && k.sted);
@@ -344,5 +347,5 @@ async function rydHold(query) {
 
 module.exports = {
     DEL_DAGE, GEM_DAGE,
-    tolkNoegle, tolkOps, tolkStand, tolkHolddannelse, tolkKamp, tolkDel, tolkDag, tolkKontakt, tolkAfbud, delUdloeber, kalenderUdloeber, bygKalender, halNoegle, tolkHaller, findHaller, spillesHjemme, nyKode, erKode, erHoldleder, rydHold
+    tolkNoegle, tolkOps, tolkStand, tolkHolddannelse, tolkKamp, tolkDel, tolkDag, tolkKontakt, tolkAfbud, delUdloeber, kalenderUdloeber, bygKalender, halNoegle, tolkHaller, findHaller, saesonNu, spillesHjemme, nyKode, erKode, erHoldleder, rydHold
 };

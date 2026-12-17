@@ -70,6 +70,71 @@ function visBpKlub(k) {
     }
 }
 
+// Klubbens hjemmehal. Har klubben ikke selv skrevet en, viser feltet den, kampprogrammet
+// peger på (backend: fundneHaller). Den fundne gemmes ikke, så den følger med, når
+// kampprogrammet ændrer sig — og den kan aldrig overskrive det, klubben selv har skrevet.
+let _hal = { haller: [], fundet: [] };
+let _halVist = '';
+
+function visHjemmehal() {
+    const felt = document.getElementById('hjemmehal');
+    const selv = _hal.haller.length > 0;
+    // Er man midt i at skrive, må et svar fra serveren ikke rive teksten væk
+    const roert = felt.value !== _halVist;
+    _halVist = (selv ? _hal.haller : _hal.fundet || []).join(', ');
+    if (!roert) felt.value = _halVist;
+    const fundet = (_hal.fundet || []).join(', ');
+    document.getElementById('hjemmehalStatus').textContent = selv
+        ? 'Skrevet af jer — den bliver ikke ændret automatisk.'
+        : fundet ? 'Fundet i kampprogrammet hos badmintonplayer.dk. Følger selv med, hvis den ændrer sig.'
+            : !_hal.fundet ? 'Kampprogrammet kan ikke hentes lige nu. Prøv igen om lidt.'
+            : 'Ikke fundet endnu. Hallen kommer frem her, når Holdleder har hentet jeres kampe.';
+    const auto = document.getElementById('hjemmehalAuto');
+    auto.hidden = !selv;
+    auto.textContent = fundet ? `Brug den fundne: ${fundet}` : 'Find den automatisk';
+    visHalKnap();
+}
+
+// Gem kan kun trykkes, når der er skrevet noget nyt: ellers kunne et tryk låse den fundne hal fast
+function visHalKnap() {
+    document.getElementById('hjemmehalBtn').disabled = document.getElementById('hjemmehal').value.trim() === _halVist;
+}
+
+async function hentHjemmehal() {
+    try {
+        _hal = await api.request('/hold/hjemmehal', { timeout: 40000 }, 1);
+    } catch {
+        document.getElementById('hjemmehalStatus').textContent = 'Hallen kunne ikke hentes lige nu. Genindlæs siden, og prøv igen.';
+        return;
+    }
+    visHjemmehal();
+}
+
+async function gemHjemmehal(haller) {
+    const felt = document.getElementById('hjemmehal');
+    const knapper = [document.getElementById('hjemmehalBtn'), document.getElementById('hjemmehalAuto')];
+    knapper.forEach(k => { k.disabled = true; });
+    try {
+        const svar = await api.request('/hold/hjemmehal', { method: 'PUT', body: JSON.stringify({ haller }) }, 1);
+        _hal = { ..._hal, haller: svar.haller || [] };
+        felt.value = _halVist;   // det skrevne er gemt — vis det, der nu gælder
+        AdminUI.kvittering(_hal.haller.length ? 'Klubbens hjemmehal er gemt.' : 'Hjemmehallen findes nu automatisk i kampprogrammet.');
+        visHjemmehal();
+    } catch (e) {
+        showMessage('Fejl', e.message || 'Hallen kunne ikke gemmes.');
+        visHalKnap();
+    }
+    knapper[1].disabled = false;
+}
+
+function startHjemmehal() {
+    const felt = document.getElementById('hjemmehal');
+    felt.addEventListener('input', visHalKnap);
+    document.getElementById('hjemmehalBtn').addEventListener('click', () => gemHjemmehal(felt.value));
+    document.getElementById('hjemmehalAuto').addEventListener('click', () => gemHjemmehal(''));
+    hentHjemmehal();
+}
+
 async function initBpKlub() {
     let valgt;
     try {
@@ -79,20 +144,7 @@ async function initBpKlub() {
         return;
     }
     visBpKlub(valgt.bpKlub);
-    const hal = document.getElementById('hjemmehal');
-    const halKnap = document.getElementById('hjemmehalBtn');
-    hal.value = (valgt.haller || []).join(', ');
-    halKnap.addEventListener('click', async () => {
-        halKnap.disabled = true;
-        try {
-            const svar = await api.request('/hold/hjemmehal', { method: 'PUT', body: JSON.stringify({ haller: hal.value }) }, 1);
-            hal.value = (svar.haller || []).join(', ');
-            AdminUI.kvittering(svar.haller.length ? 'Klubbens hjemmehal er gemt.' : 'Hjemmehallen findes nu automatisk ud fra kampprogrammet.');
-        } catch (e) {
-            showMessage('Fejl', e.message || 'Hallen kunne ikke gemmes.');
-        }
-        halKnap.disabled = false;
-    });
+    startHjemmehal();
     const felt = document.getElementById('bpKlubSoeg');
     const knap = document.getElementById('bpKlubSoegBtn');
     const traef = document.getElementById('bpKlubTraef');
@@ -108,6 +160,7 @@ async function initBpKlub() {
                 try {
                     const svar = await api.request('/hold/bp-klub', { method: 'PUT', body: JSON.stringify({ id: String(k.id), navn: k.navn }) }, 1);
                     visBpKlub(svar.bpKlub);
+                    hentHjemmehal();   // en anden klub har en anden hal
                     traef.textContent = '';
                     felt.value = '';
                 } catch (e) {

@@ -152,6 +152,31 @@ router.put('/bp-klub', indstillinger, async (req, res, next) => {
     } catch (e) { next(e); }
 });
 
+// Den hal, kampprogrammet peger på — kun ud fra det, stats-backenden allerede har hentet
+// (passiv). Nyeste sæson først; er dens program ikke hentet endnu, bruges sæsonen før.
+async function fundneHaller() {
+    const k = await hentBpKlub();
+    if (!k) return [];
+    const nyeste = H.saesonNu(new Date());
+    for (const aar of [nyeste, nyeste - 1]) {
+        // Et tomt svar må ikke hænge i cachen her: så kom hallen først frem 5 minutter efter hentningen
+        const alle = await klubbensHold(k.id, k.navn, String(aar), { tomIgen: true });
+        if (!alle) return null;   // stats-backenden svarer ikke — det er ikke det samme som "ingen hal"
+        const fundet = H.findHaller(alle);
+        if (fundet.length) return fundet;
+    }
+    return [];
+}
+
+// GET /api/hold/hjemmehal — til Indstillinger: { haller: det klubben selv har skrevet, fundet: det kampprogrammet peger på }.
+// Det fundne gemmes aldrig, så det følger kampprogrammet og kan ikke overskrive klubbens eget valg.
+router.get('/hjemmehal', indstillinger, async (req, res, next) => {
+    try {
+        const haller = await hentHaller();
+        res.json({ haller, fundet: await fundneHaller() });
+    } catch (e) { next(e); }
+});
+
 // PUT /api/hold/hjemmehal — klubbens egen hal. { haller: 'Hal A, Hal B' }; tom tekst = find den automatisk.
 router.put('/hjemmehal', indstillinger, async (req, res, next) => {
     try {
@@ -501,10 +526,10 @@ router.delete('/kalenderlink', holdleder, async (req, res, next) => {
 // så et kalenderlink aldrig kan sætte opslag hos badmintonplayer.dk i gang.
 const klubCache = new Map();   // 'id|saeson' → { tid, hold }
 const KLUB_CACHE_MS = 5 * 60 * 1000;
-async function klubbensHold(id, navn, saeson) {
+async function klubbensHold(id, navn, saeson, { tomIgen = false } = {}) {
     const n = `${id}|${saeson}`;
     const c = klubCache.get(n);
-    if (c && Date.now() - c.tid < KLUB_CACHE_MS) return c.hold;
+    if (c && Date.now() - c.tid < KLUB_CACHE_MS && (c.hold.length || !tomIgen)) return c.hold;
     let hold = null;
     try {
         const qs = new URLSearchParams({ clubId: id, clubName: navn || 'klub', season: saeson, passiv: '1' });

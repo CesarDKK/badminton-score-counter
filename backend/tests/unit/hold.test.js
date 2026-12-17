@@ -196,6 +196,12 @@ test('spillesHjemme: hallen afgør det — uden hal eller sted gælder kampprogr
     assert.equal(H.spillesHjemme({ hjemme: 'Mod', sted: 'Testhallen' }, 'Test 1', []), false);
 });
 
+test('saesonNu: sæsonen skifter 1. juli', () => {
+    assert.equal(H.saesonNu(new Date(2026, 11, 17)), 2026);
+    assert.equal(H.saesonNu(new Date(2027, 5, 30)), 2026);
+    assert.equal(H.saesonNu(new Date(2027, 6, 1)), 2027);
+});
+
 test('tolkHaller: op til fire haller, tom tekst betyder automatisk', () => {
     assert.deepEqual(H.tolkHaller({ haller: ' Testhallen , Byhal 3\n' }), { value: ['Testhallen', 'Byhal 3'] });
     assert.deepEqual(H.tolkHaller({ haller: '' }), { value: [] });
