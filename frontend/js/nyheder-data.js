@@ -20,10 +20,17 @@
     else rod.NYHEDER = nyheder;
 })(typeof self !== 'undefined' ? self : this, [
     {
+        id: 'holdleder',
+        dato: '2026-12-17',
+        titel: 'Holdleder: sæt ungdomsholdene i admin',
+        tekst: 'Holdlederne kan krydse af, hvem der kan spille, og få hjælp til en lovlig opstilling. Forældrene kan få et link til holdets kalender. Første gang: vælg jeres klub under Indstillinger, og giv holdlederne adgang til Holdleder under Brugere.',
+        hvor: { tekst: 'Indstillinger → Holdleder', href: 'settings.html#holdleder' }
+    },
+    {
         id: 'menu-i-siden',
         dato: '2026-12-17',
         titel: 'Admin har fået en fast menu i siden',
-        tekst: 'Alle sider har nu den samme menu til venstre, og siderne bruger hele skærmens bredde. "Adgangslinks" hedder nu "Tablets og TV", nyhederne har deres egen side, og hver bruger ser kun de sider, de har adgang til.'
+        tekst: 'Alle sider i admin har nu samme menu til venstre og bruger hele skærmens bredde. "Adgangslinks" hedder nu "Tablets og TV", og Nyheder har fået sin egen side. Hver bruger ser kun de sider, vedkommende har adgang til.'
     },
     {
         id: 'tv-vejledning-pc-pi',
