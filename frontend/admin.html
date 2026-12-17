@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="fundament.css?v=3">
     <link rel="stylesheet" href="styles.css?v=13">
     <link rel="stylesheet" href="admin-menu.css?v=3">
-    <link rel="stylesheet" href="admin-styles.css?v=51">
+    <link rel="stylesheet" href="admin-styles.css?v=52">
     <link rel="stylesheet" href="admin-turnering.css?v=5">
     <link rel="stylesheet" href="admin-oversigt.css?v=2">
     <link rel="stylesheet" href="admin-planner.css?v=1">
@@ -340,7 +340,7 @@
                 <div class="am-spalter">
                     <div>
                         <div class="am-filtre" id="dtFiltre" role="group" aria-label="Vis"></div>
-                        <div class="am-kort am-kort--tabel" id="deviceTokensList"><p class="am-lille">Henter …</p></div>
+                        <div id="deviceTokensList"><div class="am-kort"><p class="am-lille">Henter …</p></div></div>
                         <p class="am-lille" style="margin-bottom:16px" data-kraever="settings">Ny tablet? Hent appen under <a href="settings.html#tablet-app">Indstillinger → Tablet-app</a>.
                             Nyt TV? Se <a href="settings.html#tv-skaerme">Indstillinger → TV-skærme</a>.</p>
                     </div>
@@ -359,6 +359,7 @@
 
                 <div id="dtLinkAfsnit" hidden>
                     <h3 class="skuffe__afsnit">Adgangslink</h3>
+                    <p class="am-lille" id="dtFaelles" hidden></p>
                     <div class="am-linje">
                         <label class="am-felt"><span class="am-kun-laeser">Linkets adresse</span><input type="text" id="dtLink" readonly onclick="this.select()"></label>
                         <button type="button" class="btn-secondary btn-sm" onclick="copyLink(document.getElementById('dtLink').value, this)">Kopiér</button>
@@ -591,9 +592,9 @@
     <script src="js/turnering-estimat.js?v=1"></script>
     <script src="js/halvbaner.js?v=1"></script>
     <script src="js/admin-handling.js?v=1"></script>
-    <script src="admin-script.js?v=151"></script>
+    <script src="admin-script.js?v=152"></script>
     <script src="admin-historik.js?v=1"></script>
-    <script src="admin-udstyr.js?v=1"></script>
+    <script src="admin-udstyr.js?v=2"></script>
     <script src="admin-brugere.js?v=1"></script>
     <script src="admin-planner.js?v=1"></script>
     <script src="admin-turnering.js?v=7"></script>
