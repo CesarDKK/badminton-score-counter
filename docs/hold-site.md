@@ -267,7 +267,9 @@ kampprogrammet (fællesstævner giver "hjemmekampe" i andre haller, og udehold k
 - **Hallen findes automatisk** (`findHaller`): den hal, flest af klubbens hjemmehold spiller i
   (mindst 2 kampe). Banegruppen til sidst i stedet ("Hallen 1-2") regnes ikke med (`halNoegle`).
 - **Kan vælges** under Indstillinger → Holdleder (`PUT /api/hold/hjemmehal`, indstillingen
-  `hold_hjemmehal`, op til 4 haller adskilt af komma). Tomt felt = automatisk.
+  `hold_hjemmehal`, op til 4 haller adskilt af komma). Er intet valgt, viser feltet den fundne hal
+  (`GET /api/hold/hjemmehal` → `{ haller, fundet }`, kun ud fra det, stats-backenden allerede har hentet).
+  Det fundne gemmes aldrig: det følger kampprogrammet og kan ikke overskrive klubbens eget valg.
 - **Mærket** "hjemme"/"ude" i kalenderen, på forældrenes sider og i "Del med holdet" følger hallen.
   Står holdet som hjemmehold et andet sted, skrives "Hjemmekamp, men spilles i …". Uden kendt hal
   eller sted bruges kampprogrammets hjemmehold.
