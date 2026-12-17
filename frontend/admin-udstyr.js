@@ -295,8 +295,6 @@ function tegnLinkStatus() {
     // Hver skærm i sin egen boks; det fælles (forklaringen, hvor mange de er) uden for boksene
     dtEl('dtStatus').innerHTML = (antal > 1 ? `<h3 class="dt-antal">${antal} skærme bruger linket</h3>` : '')
         + renderSkaerme(skaerme)
-        + (skaerme.some(kanSpejles) ? `<p class="am-lille">Spejlvendt er til TV'et i den modsatte ende af en delt U9-bane: halvbanerne
-            vises byttet om. Det skifter selv inden for 20 sekunder.</p>` : '')
         + renderTabletBatterier(_tablets.filter(b => b.tokenId === id));
     dtEl('dtFaelles').hidden = antal < 2;
     dtEl('dtFaelles').textContent = antal === 2 ? 'Linket og indstillingerne herunder gælder begge skærme.' : `Linket og indstillingerne herunder gælder alle ${antal} skærme.`;
@@ -814,11 +812,10 @@ function skaermOpdateringFejlHtml(noegle, paaNyeste) {
 // modsatte ende af en delt bane viser B til venstre og A til højre. To TV'er kan
 // derfor bruge det samme adgangslink — kun den ene slås til her. Skærmen skifter
 // selv inden for 20 sekunder (svaret på dens livstegn).
-const kanSpejles = (s) => !!s.tokenId && s.side !== 'oversigt';
-
 function skaermSpejlHtml(s) {
-    if (!kanSpejles(s)) return '';
-    return `<label class="dt-enhed__valg am-kontakt"><span>Spejlvendt</span>
+    if (!s.tokenId || s.side === 'oversigt') return '';
+    return `<label class="dt-enhed__valg am-kontakt" title="Slås til på det ene af to TV'er, der hænger i hver sin ende af banen. Betyder kun noget, når banen er delt til U9. TV'et skifter selv inden for 20 sekunder.">
+        <span>Spejlvendt<small>Til TV'et i den modsatte ende, når banen er delt til U9: halvbane A og B bytter side.</small></span>
         <input type="checkbox" ${s.spejlvendt ? 'checked' : ''} onchange="saetSkaermSpejl(this.dataset.klient, this)" data-klient="${escapeHtml(s.klientId)}"></label>`;
 }
 
