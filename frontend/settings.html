@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="fundament.css?v=3">
     <link rel="stylesheet" href="styles.css?v=13">
     <link rel="stylesheet" href="admin-menu.css?v=3">
-    <link rel="stylesheet" href="admin-styles.css?v=51">
+    <link rel="stylesheet" href="admin-styles.css?v=52">
     <link rel="stylesheet" href="settings-styles.css?v=12">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
@@ -108,7 +108,7 @@
                             Siden <a href="hold/" data-kraever="holdleder">Holdleder</a> henter klubbens holdkampe og spillernes point fra badmintonplayer.dk.
                             Vælg her, hvilken klub der er jeres — det gøres kun én gang og gælder for alle holdledere.
                         </p>
-                        <p id="bpKlubNu"></p>
+                        <p id="bpKlubNu" class="luft-over-12 luft-under-12"></p>
                         <div class="am-linje">
                             <label class="am-felt">Find klubben hos badmintonplayer.dk
                                 <input type="text" id="bpKlubSoeg" placeholder="fx Lyngby" autocomplete="off" spellcheck="false"></label>
@@ -117,13 +117,14 @@
                         <div id="bpKlubTraef" class="indst-traef"></div>
                         <div class="am-linje">
                             <label class="am-felt">Klubbens hjemmehal
-                                <input type="text" id="hjemmehal" placeholder="Findes automatisk ud fra kampprogrammet" autocomplete="off" spellcheck="false" maxlength="340"></label>
-                            <button id="hjemmehalBtn" class="btn-primary">Gem hal</button>
+                                <input type="text" id="hjemmehal" placeholder="Hallens navn" autocomplete="off" spellcheck="false" maxlength="340"></label>
+                            <button id="hjemmehalBtn" class="btn-primary" disabled>Gem hal</button>
                         </div>
-                        <p class="am-lille">
+                        <p class="am-lille" id="hjemmehalStatus" role="status"></p>
+                        <button type="button" id="hjemmehalAuto" class="btn-secondary btn-sm luft-over-8" hidden></button>
+                        <p class="am-lille luft-over-12">
                             En holdkamp vises som "hjemme", når den spilles i klubbens egen hal — også selv om holdet står som udehold.
-                            Lad feltet stå tomt, så bruges den hal, flest af klubbens hjemmekampe spilles i. Skriv hallens navn, som det står
-                            på badmintonplayer.dk, hvis det bliver forkert. Flere haller adskilles med komma.
+                            Er den fundne hal forkert, så skriv navnet, som det står på badmintonplayer.dk. Flere haller adskilles med komma.
                         </p>
                     </section>
 
@@ -270,6 +271,6 @@
     <script src="js/session-vagt.js?v=2"></script>
     <script src="js/auth-guard.js?v=4"></script>
     <script src="theme-script.js?v=15"></script>
-    <script src="settings-script.js?v=34"></script>
+    <script src="settings-script.js?v=35"></script>
 </body>
 </html>

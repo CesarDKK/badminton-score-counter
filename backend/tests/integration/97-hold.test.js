@@ -130,3 +130,43 @@ test('hjemmehal: kræver Indstillinger, gemmes, og tom tekst nulstiller', async 
     assert.deepEqual(nulstil.body.haller, []);
     assert.deepEqual((await valgt(K.adminToken)).body.haller, []);
 });
+
+test('hjemmehal: den fundne vises, men erstatter aldrig klubbens eget valg', async () => {
+    const http = require('node:http');
+    const hal = (token) => kald('/api/hold/hjemmehal', { host: K.host, token });
+    const gem = (haller) => kald('/api/hold/hjemmehal', { method: 'PUT', host: K.host, token: K.adminToken, body: { haller } });
+    assert.equal((await hal(null)).status, 401);
+    assert.equal((await hal(kunHold)).status, 403);
+    assert.equal((await saetKlub({ id: '990097', navn: 'Halklubben' }, K.adminToken)).status, 200);
+    assert.equal((await gem('')).status, 200);
+
+    // stats-backenden svarer ikke: det er ikke det samme som "ingen hal"
+    assert.deepEqual((await hal(K.adminToken)).body, { haller: [], fundet: null });
+
+    let hold = null;
+    const set = [];
+    const stats = http.createServer((req, res) => {
+        set.push(new URL(req.url, 'http://x').searchParams);
+        res.writeHead(hold ? 200 : 404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(hold ? { data: { hold } } : { fejl: 'ikke hentet endnu' }));
+    });
+    await new Promise((ok) => stats.listen(Number(process.env.TEST_PORT || 3999) - 1, '127.0.0.1', ok));
+    try {
+        assert.deepEqual((await hal(K.adminToken)).body, { haller: [], fundet: [] });
+        // Så snart kampene er hentet, er hallen der — det tomme svar må ikke blive hængende
+        hold = [{ hold: 'Halklub 1', kampe: [{ hjemme: 'Halklub 1', sted: 'Fundethallen 1-2' }, { hjemme: 'Halklub 1', sted: 'Fundethallen 3-4' }] }];
+        assert.deepEqual((await hal(K.adminToken)).body, { haller: [], fundet: ['Fundethallen'] });
+        assert.ok(set.length && set.every((q) => q.get('passiv') === '1'), 'må aldrig sætte en hentning i gang');
+
+        await gem('Egen Hal');
+        assert.deepEqual((await hal(K.adminToken)).body, { haller: ['Egen Hal'], fundet: ['Fundethallen'] });
+        assert.deepEqual((await mig(K.adminToken)).body.haller, ['Egen Hal']);
+        await gem('');
+        assert.deepEqual((await hal(K.adminToken)).body, { haller: [], fundet: ['Fundethallen'] });
+        // Det fundne er aldrig gemt som klubbens valg
+        assert.deepEqual((await mig(K.adminToken)).body.haller, []);
+    } finally {
+        stats.closeAllConnections();
+        await new Promise((ok) => stats.close(ok));
+    }
+});

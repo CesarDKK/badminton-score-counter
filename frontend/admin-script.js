@@ -379,9 +379,10 @@ function renderTabletBatterier(liste) {
     return liste.map(b => {
         const alder = batteriAlder(b);
         const hvornaar = alder > BATTERI_GAMMEL_SEK ? `sidst set for ${skaermVarighed(alder)} siden` : 'lige nu';
-        return `
-        <div class="tekst-daempet tekst-lille luft-over-4">${batteriMaerke(b)}
-            ${escapeHtml(b.enhed || 'Tablet')}${b.bane ? ` på bane ${b.bane}` : ''}${b.lader ? ' · lader' : ''} · ${hvornaar}</div>`;
+        return `<section class="dt-enhed">
+            <div class="dt-enhed__top"><strong>${escapeHtml(b.enhed || 'Tablet')}</strong><span>${batteriMaerke(b)}</span></div>
+            <div class="dt-linje tekst-daempet">${[b.bane ? `Bane ${b.bane}` : '', b.lader ? 'lader' : '', hvornaar].filter(Boolean).join(' · ')}</div>
+        </section>`;
     }).join('');
 }
 
