@@ -85,11 +85,11 @@ test('gendanBackup: tabeller i backuppen erstattes (også tomme); manglende rør
     const conn = falskForbindelse();
     await gendanBackup(conn, {
         version: '1.0',
-        tables: { courts: [{ id: 1, court_number: 1 }], tournaments: [] }, // ingen player_info
+        tables: { courts: [{ id: 1, court_number: 1 }], tournaments: [] }, // ingen player_logos
     }, 'lyngby');
     assert.ok(conn.kald.includes('DELETE FROM `courts`'));
     assert.ok(conn.kald.includes('DELETE FROM `tournaments`'), 'tom tabel i backuppen tømmes');
-    assert.ok(!conn.kald.includes('DELETE FROM `player_info`'), 'tabel uden for backuppen røres ikke');
+    assert.ok(!conn.kald.includes('DELETE FROM `player_logos`'), 'tabel uden for backuppen røres ikke');
     assert.ok(!conn.kald.some(s => s.includes('club_admins')));
     assert.equal(conn.kald.at(-1), 'COMMIT');
 });

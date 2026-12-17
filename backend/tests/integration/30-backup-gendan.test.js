@@ -39,7 +39,6 @@ before(async () => {
 
 test('Backup → gendan: rækker og den uploadede fil kommer tilbage; ændringer efter backuppen forsvinder', async () => {
     await rodQuery(C.db, "INSERT INTO match_history (court_id, winner_name, loser_name, games_won, duration) VALUES (1, 'Før backup', 'Taber', '2-0', '20:00')");
-    await rodQuery(C.db, "INSERT INTO player_info (name, club, gender, age_group) VALUES ('Spiller i backup', 'Backup C', 'Dame', 'U11')");
     const up = await kald('/api/sponsors/upload', {
         method: 'POST', host: C.host, token: C.adminToken,
         body: { multipart: { felt: 'images', filnavn: 'sponsor.png', type: 'image/png', data: billede } }
@@ -61,10 +60,12 @@ test('Backup → gendan: rækker og den uploadede fil kommer tilbage; ændringer
     await rodQuery(C.db, 'DELETE FROM sponsor_images');
     fs.rmSync(sti);
 
+    // En backup fra før siden Spillere blev fjernet har spillerlisten med: den springes over
+    backup.tables.player_info = [{ id: 1, name: 'Gammel Spiller', club: 'Backup C', gender: 'Dame', age_group: 'U11' }];
     const g = await gendan(C, backup);
     assert.equal(g.status, 200, JSON.stringify(g.body));
     assert.deepEqual(await kampe(C), ['Før backup']);
-    assert.equal((await rodQuery(C.db, "SELECT COUNT(*) AS n FROM player_info WHERE name = 'Spiller i backup'"))[0].n, 1);
+    assert.equal((await rodQuery(C.db, "SHOW TABLES LIKE 'player_info'")).length, 0);
     const [igen] = await rodQuery(C.db, 'SELECT filename FROM sponsor_images');
     assert.equal(igen && igen.filename, sponsor.filename);
     assert.deepEqual(fs.readFileSync(filSti(C, igen.filename)), indhold, 'filen er tilbage, byte for byte');

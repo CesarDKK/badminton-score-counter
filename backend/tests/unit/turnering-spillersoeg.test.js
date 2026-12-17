@@ -107,7 +107,7 @@ test('begge formularer bruger turneringens spillere; listen lukker når man går
     const kilde = laes('frontend/admin-script.js');
     assert.match(kilde, /setupPlayerNameAutocomplete\(inputId,\s*\(term\) => turneringSpillerForslag\(t\.id, term, `t\$\{t\.id\}_label`\)\)/);
     assert.match(kilde, /setupPlayerNameAutocomplete\(inputId,\s*\(term\) => turneringSpillerForslag\(t\.id, term, `te_\$\{m\.id\}_label`\)\)/);
-    const opsaet = udsnit(kilde, 'function setupPlayerNameAutocomplete(', 'async function searchPlayers(');
+    const opsaet = udsnit(kilde, 'function setupPlayerNameAutocomplete(', 'function showAutocompleteResults(');
     assert.match(opsaet, /if \(document\.activeElement !== input\)/);
     // Fri indtastning: intet i opsætningen låser feltet til listen
     assert.doesNotMatch(opsaet, /readonly|input\.value = ''/);

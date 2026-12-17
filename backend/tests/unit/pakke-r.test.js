@@ -488,6 +488,6 @@ test('50: alle sider, der indlæser admin-styles.css, bruger samme version', () 
         const v = Number((laes(`frontend/${side}`).match(/href="admin-styles\.css\?v=(\d+)"/) || [])[1]);   // ikke super-admin-styles
         if (v) versioner.set(side, v);
     }
-    assert.ok(versioner.size >= 6, [...versioner.keys()].join(', '));
+    assert.ok(versioner.size >= 5, [...versioner.keys()].join(', '));
     assert.equal(new Set(versioner.values()).size, 1, JSON.stringify(Object.fromEntries(versioner)));
 });

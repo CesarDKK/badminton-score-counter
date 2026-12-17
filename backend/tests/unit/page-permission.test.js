@@ -26,7 +26,7 @@ test('requirePage: admin med siden får adgang', () => {
 });
 
 test('requirePage: admin uden siden afvises med 403', () => {
-    for (const side of ['settings', 'sponsors', 'playerinfo', 'tournament', 'history']) {
+    for (const side of ['settings', 'sponsors', 'livestream', 'tournament', 'history']) {
         const r = run(requirePage(side), kunHoldkamp);
         assert.equal(r.status, 403, side);
         assert.equal(r.nexted, false, side);
@@ -39,20 +39,12 @@ test('requirePage: fuld adgang (permissions = null), super-admin, adgangslinks o
     }
 });
 
-test('requirePage: flere sider — adgang til én af dem er nok (spillernes logo)', () => {
-    const mw = requirePage('tournament', 'playerinfo');
-    for (const side of ['tournament', 'playerinfo']) {
-        assert.equal(run(mw, { role: 'club_admin', permissions: [side] }).nexted, true, side);
-    }
-    assert.equal(run(mw, kunHoldkamp).status, 403);
-});
-
 test('requirePage: en tom liste betyder ingen sider', () => {
     assert.equal(run(requirePage('holdkamp'), { role: 'club_admin', permissions: [] }).status, 403);
 });
 
 test('requireFuldAdgang: backup kræver adgang til alle sider', () => {
-    const r = run(requireFuldAdgang, { ...kunHoldkamp, permissions: ['holdkamp', 'tournament', 'history', 'playerinfo', 'settings', 'sponsors', 'devicetokens'] });
+    const r = run(requireFuldAdgang, { ...kunHoldkamp, permissions: ['holdkamp', 'tournament', 'history', 'settings', 'sponsors', 'devicetokens'] });
     assert.equal(r.status, 403);
     assert.match(r.body.error, /alle sider/);
     assert.equal(run(requireFuldAdgang, alleSider).nexted, true);

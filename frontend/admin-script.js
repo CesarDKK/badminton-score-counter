@@ -170,11 +170,6 @@ function setupEventListeners() {
     document.getElementById('editTournamentMatchSelect').addEventListener('change', onEditTournamentMatchChange);
     document.getElementById('editTournamentMatchSearch').addEventListener('input', visTurneringsValg);
 
-    // Setup autocomplete for player name fields
-    setupPlayerNameAutocomplete('editPlayer1Name');
-    setupPlayerNameAutocomplete('editPlayer1Name2');
-    setupPlayerNameAutocomplete('editPlayer2Name');
-    setupPlayerNameAutocomplete('editPlayer2Name2');
 }
 
 function toggleEditDoublesMode() {
@@ -2223,7 +2218,7 @@ function tPlayerLogoBtn(name) {
 }
 
 // Saet/ret en turneringsspillers klub-logo (gemmes pr. navn i player_logos -> slaar
-// igennem alle kampe spilleren er i, og i Spiller info).
+// igennem alle kampe spilleren er i).
 async function setTournamentPlayerLogo(playerName) {
     if (!playerName) return;
     await ensureAdminLogos();
@@ -2380,27 +2375,15 @@ function formatHistoryDate(raw) {
 // Cleanup on page unload — pagehide (ikke beforeunload) bevarer browserens bfcache
 window.addEventListener('pagehide', function() {
     stopAutoRefresh();
-
-    // Clear autocomplete timeout to prevent memory leaks
-    if (autocompleteTimeout) {
-        clearTimeout(autocompleteTimeout);
-        autocompleteTimeout = null;
-    }
 });
 
-// ===== Player Name Autocomplete Functionality =====
-// Forslag under et navnefelt. Uden lokalKilde: klubbens spillerdatabase (søges på
-// serveren). Med lokalKilde (turneringens felter): turneringens egne spillere først,
-// med klub og logo, og klubbens database bagefter. Fri indtastning virker altid.
-
-let autocompleteTimeout = null;
-let activeAutocompleteField = null;
-
-function setupPlayerNameAutocomplete(inputId, lokalKilde = null) {
+// Navneforslag i turneringens felter: lokalKilde(det skrevne) giver turneringens egne
+// spillere ([{ name, info, logoUrl }]). Fri indtastning virker stadig.
+function setupPlayerNameAutocomplete(inputId, lokalKilde) {
     const input = document.getElementById(inputId);
     if (!input) return;
     input.setAttribute('autocomplete', 'off');
-    if (lokalKilde) input.parentNode.classList.add('har-forslag');
+    input.parentNode.classList.add('har-forslag');
 
     // Create autocomplete container
     const autocompleteContainer = document.createElement('div');
@@ -2411,43 +2394,9 @@ function setupPlayerNameAutocomplete(inputId, lokalKilde = null) {
     // Insert after input field
     input.parentNode.insertBefore(autocompleteContainer, input.nextSibling);
 
-    const visLokale = () => {
-        const lokale = lokalKilde(input.value.trim());
-        showAutocompleteResults(lokale, inputId);
-        return lokale;
-    };
+    const visForslag = () => showAutocompleteResults(lokalKilde(input.value.trim()), inputId);
 
-    // Add input event listener
-    input.addEventListener('input', function(e) {
-        const searchTerm = e.target.value.trim();
-
-        // Clear previous timeout
-        if (autocompleteTimeout) {
-            clearTimeout(autocompleteTimeout);
-            autocompleteTimeout = null;
-        }
-
-        // Turneringens spillere vises med det samme
-        const lokale = lokalKilde ? visLokale() : [];
-
-        // Hide dropdown if search term is empty
-        if (searchTerm.length === 0) {
-            if (!lokalKilde) hideAutocomplete(inputId);
-            return;
-        }
-
-        // Debounce search - wait 300ms after user stops typing
-        autocompleteTimeout = setTimeout(async () => {
-            try {
-                await searchPlayers(searchTerm, inputId, lokale);
-            } catch (error) {
-                console.error('Autocomplete search failed:', error);
-                if (!lokale.length) hideAutocomplete(inputId);
-            } finally {
-                autocompleteTimeout = null;
-            }
-        }, 300);
-    });
+    input.addEventListener('input', visForslag);
 
     // Piletaster, Enter og Escape i listen
     input.addEventListener('keydown', function(e) {
@@ -2470,8 +2419,7 @@ function setupPlayerNameAutocomplete(inputId, lokalKilde = null) {
 
     // Handle focus — turneringsfelter viser rækkens spillere straks
     input.addEventListener('focus', function() {
-        activeAutocompleteField = inputId;
-        if (lokalKilde) visLokale();
+        visForslag();
     });
 
     // Handle blur with delay to allow clicking on dropdown
@@ -2483,21 +2431,6 @@ function setupPlayerNameAutocomplete(inputId, lokalKilde = null) {
             }
         }, 200);
     });
-}
-
-async function searchPlayers(searchTerm, inputId, lokale = []) {
-    try {
-        // Med admin-tokenet: søgningen kræver admin (nr. 13)
-        const players = await api.searchPlayers(searchTerm);
-        // Svaret kom for sent: der er skrevet videre, eller feltet er forladt
-        const input = document.getElementById(inputId);
-        if (!input || input.value.trim() !== searchTerm || document.activeElement !== input) return;
-        const set = new Set(lokale.map(p => turneringNavn(p.name)));
-        const ekstra = (players || []).filter(p => p && p.name && !set.has(turneringNavn(p.name)));
-        showAutocompleteResults(lokale.concat(ekstra).slice(0, Math.max(10, lokale.length)), inputId);
-    } catch (error) {
-        console.error('Error searching players:', error);
-    }
 }
 
 function showAutocompleteResults(players, inputId) {
@@ -2521,10 +2454,6 @@ function showAutocompleteResults(players, inputId) {
         item.className = 'autocomplete-item';
         item.dataset.navn = player.name;
 
-        // Display name with club and age group info
-        const infoText = player.info != null
-            ? player.info
-            : [player.club, player.age_group, player.gender].filter(x => x).join(' • ');
 
         const logo = !logoKolonne ? ''
             : player.logoUrl
@@ -2535,7 +2464,7 @@ function showAutocompleteResults(players, inputId) {
             ${logo}
             <div class="autocomplete-tekst">
                 <div class="autocomplete-name">${escapeHtml(player.name)}</div>
-                ${infoText ? `<div class="autocomplete-info">${escapeHtml(infoText)}</div>` : ''}
+                ${player.info ? `<div class="autocomplete-info">${escapeHtml(player.info)}</div>` : ''}
             </div>
         `;
 
@@ -2562,9 +2491,6 @@ function hideAutocomplete(inputId) {
     const container = document.getElementById(`${inputId}-autocomplete`);
     if (container) {
         container.style.display = 'none';
-    }
-    if (activeAutocompleteField === inputId) {
-        activeAutocompleteField = null;
     }
 }
 

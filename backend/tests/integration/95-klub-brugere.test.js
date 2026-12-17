@@ -234,15 +234,18 @@ test('super-admin er ikke bundet af "mindst én med Brugere"', async () => {
     assert.equal((await kald(`/api/super-admin/clubs/${L.id}/admins/${ejer.id}`, { method: 'DELETE', host: ADMIN_HOST, token: superT })).status, 200);
 });
 
-// Spillernes logo gemmes fra siden Spillere — også for den, der kun har den side
-test('spillerens logo: adgang til Spillere eller Turnering er nok', async () => {
-    const spillere = await nyBruger('kun-spillere', ['playerinfo']);
-    const andre = await nyBruger('kun-holdkampe', ['holdkamp']);
-    const put = (token) => kald('/api/player-logos', { method: 'PUT', host: K.host, token, body: { playerName: 'Ane Logo', logoId: 0 } });
-    const a = await put(spillere.token);
-    assert.equal(a.status, 200, JSON.stringify(a.body));
-    assert.equal((await put(andre.token)).status, 403);
-    const fjern = (token) => kald('/api/player-logos?name=' + encodeURIComponent('Ane Logo'), { method: 'DELETE', host: K.host, token });
-    assert.equal((await fjern(andre.token)).status, 403);
-    assert.equal((await fjern(spillere.token)).status, 200);
+// Siden Spillere er fjernet (migration 070): rettigheden ryddes hos dem, der havde den
+test('migration 070: "playerinfo" fjernes fra brugernes adgang, resten bevares', async () => {
+    const { splitStatements } = require('../../config/migrationRunner');
+    const sql = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../migrations/070_fjern_spillere.sql'), 'utf8');
+    const for_ = { 'm070-flere': ['holdkamp', 'playerinfo', 'history'], 'm070-kun': ['playerinfo'], 'm070-uden': ['holdkamp'], 'm070-alle': null };
+    for (const [navn, sider] of Object.entries(for_)) {
+        await rodQuery(K.db, 'INSERT INTO club_admins (username, password_hash, page_permissions) VALUES (?, ?, ?)', [navn, 'x', sider && JSON.stringify(sider)]);
+    }
+    for (const s of splitStatements(sql)) await rodQuery(K.db, s);
+    const efter = Object.fromEntries((await rodQuery(K.db, "SELECT username, page_permissions FROM club_admins WHERE username LIKE 'm070-%'"))
+        .map(r => [r.username, r.page_permissions && JSON.parse(r.page_permissions)]));
+    assert.deepEqual(efter, { 'm070-flere': ['holdkamp', 'history'], 'm070-kun': [], 'm070-uden': ['holdkamp'], 'm070-alle': null });
+    await rodQuery(K.db, "DELETE FROM club_admins WHERE username LIKE 'm070-%'");
+    assert.equal((await rodQuery(K.db, "SHOW TABLES LIKE 'player_info'")).length, 0);
 });

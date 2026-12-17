@@ -15,7 +15,6 @@ const SIDER = [
     { key: 'holdkamp', navn: 'Holdkamp' },
     { key: 'tournament', navn: 'Turnering' },
     { key: 'history', navn: 'Kamphistorik' },
-    { key: 'playerinfo', navn: 'Spillere' },
     { key: 'settings', navn: 'Indstillinger' },
     { key: 'sponsors', navn: 'Sponsorer' },
     { key: 'devicetokens', navn: 'Tablets og TV' },

@@ -857,7 +857,6 @@ router.get('/known-club-names', superAdminAuth, async (req, res, next) => {
                 (await q('SELECT DISTINCT club FROM tournament_player_clubs')).forEach(r => add(r.club, 'turnering'));
                 (await q('SELECT DISTINCT team1_name FROM team_matches')).forEach(r => add(r.team1_name, 'holdkamp'));
                 (await q('SELECT DISTINCT team2_name FROM team_matches')).forEach(r => add(r.team2_name, 'holdkamp'));
-                (await q('SELECT DISTINCT club FROM player_info')).forEach(r => add(r.club, 'spiller'));
             } catch (e) {
                 console.error(`known-club-names: tenant ${dbName} sprunget over:`, e.message);
             } finally {

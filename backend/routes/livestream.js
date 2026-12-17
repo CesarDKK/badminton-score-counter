@@ -258,15 +258,14 @@ async function centraleLogoer() {
 async function klubLogoData(req) {
     const gemt = _klubLogoData.get(tenantKey(req));
     if (gemt && Date.now() - gemt.t < LOGO_CACHE_MS) return gemt;
-    const [klub, playerLogos, info, tpc] = await Promise.all([
+    const [klub, playerLogos, tpc] = await Promise.all([
         req.clubSubdomain ? masterDb.queryOne('SELECT name FROM clubs WHERE subdomain = ?', [req.clubSubdomain]) : null,
         query('SELECT player_name, logo_id FROM player_logos'),
-        query('SELECT name, club FROM player_info'),
         query('SELECT player_name AS name, club FROM tournament_player_clubs')
     ]);
-    // Som /api/player-clubs: player_info vinder over turneringernes klubber
+    // Som /api/player-clubs: klubberne fra turneringerne
     const clubByName = {};
-    for (const r of [...tpc, ...info]) {
+    for (const r of tpc) {
         if (r.name && r.club) clubByName[LogoMatch.normalizeName(r.name)] = r.club;
     }
     const data = { t: Date.now(), klubnavn: klub ? klub.name : null, playerLogos, clubByName };

@@ -1,4 +1,4 @@
-/* Små fælles dele til klubbens admin (admin.html, player-info.html, sponsor.html,
+/* Små fælles dele til klubbens admin (admin.html, sponsor.html,
  * settings.html): skuffen, der glider ind fra højre, kvitteringen "Gemt" og
  * fanerne. Udseendet ligger i admin-menu.css.
  *
