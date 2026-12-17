@@ -216,6 +216,8 @@ router.put('/tv-qr', authMiddleware, requirePage('settings'), async (req, res, n
             'INSERT INTO settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = ?',
             ['hide_tv_qr', hideTvQr.toString(), hideTvQr.toString()]
         );
+        // Klubben vælger selv: så skal turneringens slutning ikke stille den tilbage (config/turneringSkaerme.js)
+        await query("DELETE FROM settings WHERE setting_key = 'turnering_qr_foer'");
         res.json({ success: true });
     } catch (error) {
         next(error);

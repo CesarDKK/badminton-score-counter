@@ -15,6 +15,11 @@ Det, klubberne selv kan se og bruge, står også i appen på siden
 
 ## På vej
 
+- Turneringstilstand slås til af sig selv, når en turnering oprettes (på dagen for
+  første kamp), og fra, når den sidste turnering afsluttes eller slettes. Den, der
+  opretter, får det at vide og vælger, om QR-koden skal blive på TV'et. Begge dele
+  kan ændres i turneringens kontrolcenter (migration 071).
+- Rettet: slog man QR-koden fra, blev den stående på TV'et ved en ledig bane.
 - Klubbens admin: én fast menu til venstre på alle sider (også Holdleder), fuld
   bredde, "Adgangslinks" hedder nu "Tablets og TV", og Nyheder har sin egen side.
   Menuen viser kun de sider, brugeren har adgang til.

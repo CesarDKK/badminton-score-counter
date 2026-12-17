@@ -83,6 +83,14 @@ body.kc-fuld #tournamentSection > div:first-child { display: none; }
     font: inherit; font-weight: 600; font-size: 13px; white-space: nowrap; cursor: pointer;
     background: rgba(var(--color-warning-rgb), 0.15); color: var(--color-warning); border: 1px solid rgba(var(--color-warning-rgb), 0.45); }
 .kc-mangler[aria-pressed="true"] { background: var(--color-warning); color: var(--color-bg-card); }
+.kc-skaerme__knap { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 6px 14px; border-radius: var(--r-pill, 999px);
+    border: 1px solid var(--kant-staerk); color: var(--text-muted); font-weight: 600; font-size: 13px; white-space: nowrap; }
+.kc-skaerme__knap:hover { color: var(--hvid); background: var(--flade-2); }
+.kc-skaerme__knap--til { color: var(--hvid); background: var(--flade-2); }
+.kc-skaerme .kc-menu__liste { width: min(380px, calc(100vw - 24px)); padding: 4px 16px 10px; }
+.kc-skaerme .am-kontakt:first-child { border-top: 0; }
+.kc-skaerme__tekst { margin: 10px 0 8px; font-size: 13.5px; line-height: 1.5; color: var(--text-secondary); }
+.kc-skaerme__knapper { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 6px; }
 .kc-ur { font-family: var(--font-display); font-size: 30px; letter-spacing: 1.5px; color: var(--hvid); line-height: 1; }
 
 /* ── Hovedflade ── */
@@ -337,3 +345,8 @@ select.kc-felt { padding-right: 8px; max-width: 170px; }
 .kc-navn .kc-logo { width: 26px; height: 18px; max-width: none; }
 .kc-navne--double .kc-navn .kc-logo { height: 16px; }
 .kc-logo--tom { display: inline-block; }
+
+/* Turneringstilstand og QR-kode, når en turnering oprettes eller importeres.
+   Smal, så kontakten står ved sin tekst og ikke ude i siden */
+.skaerm-valg { max-width: 640px; margin: 14px 0; padding: 12px 16px 4px; border: 1px solid var(--kant, rgba(255, 255, 255, 0.12)); border-radius: var(--r-md, 10px); background: rgba(0, 0, 0, 0.14); }
+.skaerm-valg__titel { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-weight: 600; color: var(--text-secondary); }
