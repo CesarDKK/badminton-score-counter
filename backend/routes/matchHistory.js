@@ -62,6 +62,37 @@ router.get('/export.csv', authMiddleware, requirePage('history'), async (req, re
     }
 });
 
+// GET /api/match-history/seneste-slut - hvornår den seneste kamp sluttede på hver
+// bane den seneste uge: { "7": "2026-12-17T17:42:00.000Z" }. Til Oversigt i admin
+// ("Seneste kamp slut kl. 18.42" på de ledige baner) i ét kald i stedet for ét pr.
+// bane. Kun tidspunkter, så alle klubbens admins må se det. Skal stå før /:courtId.
+router.get('/seneste-slut', authMiddleware, async (req, res, next) => {
+    try {
+        const raekker = [
+            ...await query(
+                `SELECT c.court_number AS bane, MAX(mh.match_date) AS slut
+                   FROM match_history mh JOIN courts c ON c.id = mh.court_id
+                  WHERE mh.match_date > NOW() - INTERVAL 7 DAY GROUP BY c.court_number`),
+            ...await query(
+                `SELECT court_number AS bane, MAX(finished_at) AS slut FROM tournament_matches
+                  WHERE status = 'finished' AND court_number IS NOT NULL
+                    AND finished_at > NOW() - INTERVAL 7 DAY GROUP BY court_number`),
+            ...await query(
+                `SELECT court_number AS bane, MAX(finished_at) AS slut FROM team_match_games
+                  WHERE status = 'finished' AND court_number IS NOT NULL
+                    AND finished_at > NOW() - INTERVAL 7 DAY GROUP BY court_number`)
+        ];
+        const ud = {};
+        for (const { bane, slut } of raekker) {
+            const t = new Date(slut);
+            if (!ud[bane] || t > new Date(ud[bane])) ud[bane] = t.toISOString();
+        }
+        res.json(ud);
+    } catch (error) {
+        next(error);
+    }
+});
+
 // GET /api/match-history/:courtId/latest - Newest match on court across all sources (public)
 // match_history rummer kun ad-hoc kampe og holdkampe (turneringskampe gemmes ikke
 // dér for at undgaa duplikater i Historik-fanen). Saa for at "Seneste kamp"-knappen
@@ -183,6 +214,7 @@ router.get('/:courtId/latest', async (req, res, next) => {
                 duration: varighedTekst(r.started_at, r.finished_at),
                 set_scores: r.set_scores,
                 match_date: r.finished_at,
+                winner_team: r.winner_team,
                 tournament_name: r.tournament_name,
                 label: r.label
             };
@@ -202,6 +234,7 @@ router.get('/:courtId/latest', async (req, res, next) => {
                 duration: varighedTekst(r.started_at, r.finished_at),
                 set_scores: r.set_scores,
                 match_date: r.finished_at,
+                winner_team: r.winner_team,
                 team1_name: r.team1_name,
                 team2_name: r.team2_name,
                 category: r.category

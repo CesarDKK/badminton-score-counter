@@ -122,12 +122,14 @@ test('tælleren sender kun batteriet fra et fast bane-adgangslink', () => {
 
 test('admin: mærke på banekortet og linjer under adgangslinket', () => {
     const a = laes('frontend/admin-script.js');
-    assert.match(a, /const batteriHtml = baneBatteriHtml\(courtNumber\);/);
-    assert.equal((a.match(/<span class="court-header__hoejre">\$\{batteriHtml\}/g) || []).length, 3, 'alle tre udgaver af banekortet');
+    // Banekortet viser kun et batteri, der er ved at være tomt (ledig og i brug)
+    const o = laes('frontend/admin-oversigt.js');
+    assert.equal((o.match(/\$\{ovBatteri\(n\)\}/g) || []).length, 2, 'begge udgaver af banekortet');
+    assert.match(o, /b\.lader \|\| b\.procent > AdminHandling\.BATTERI_LAV/);
     assert.match(a, /renderTabletBatterier\(tablets\.filter\(b => b\.tokenId === id\)\)/);
     assert.match(a, /b\.lader \? 'vundet' : b\.procent <= 10 \? 'fare' : b\.procent <= 20 \? 'afventer' : 'neutral'/);
     // Hentes hvert 30. sekund, ikke i hvert 2,5 s-tick
-    assert.match(a, /if \(Date\.now\(\) - _batterierHentet > BATTERI_HENT_MS\) hentTabletBatterier\(\);/);
+    assert.match(o, /if \(nu - ov\.udstyrHentet > OV_UDSTYR_MS\)/);
     assert.ok(Number((laes('frontend/admin.html').match(/admin-script\.js\?v=(\d+)/) || [])[1]) >= 136, 'admin-script.js er talt op');
     assert.match(laes('frontend/js/ikoner.js'), /batteri: +'M4 7h13/);
 });

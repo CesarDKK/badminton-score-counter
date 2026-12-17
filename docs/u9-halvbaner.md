@@ -13,7 +13,7 @@ to kampe samtidig. Det bruges kun ved holdkampe og turneringer.
 |---|---|
 | Model | En U9-bane deles i to **halvbaner**. Hver halvbane opfører sig som en almindelig bane med egen stilling, egen tæller, egen QR og egen historik. |
 | Navne | **Bane 3A / 3B** på TV, tablet, admin, oversigt og live. |
-| Opsætning | Bruges sjældent, så det fylder ikke i admin. Admin slår det til med kontakten **"U9-halvbane (del i 3A/3B)"** i den eksisterende dialog "Redigér bane", under Double-tilstand og Spiltilstand. Når det er slået til, får banekortet et lille "U9"-mærke. Der er ikke et eget panel. Banens egen tablet kan også dele banen (og gøre den hel) fra sin menu ("Del banen til U9"), så de i hallen kan gøre det uden en admin — ikke QR-telefonen og ikke andre baners tablets. I turneringstilstand vises knappen ikke (og serveren afviser), for der er det admin, der bestemmer, om banen er U9. Telefonen på 3B viser en halv bane (3B nederst, 3A tonet ned øverst). |
+| Opsætning | Bruges sjældent, så det fylder ikke i admin. Admin slår det til med kontakten **"U9-halvbane (del i 3A/3B)"** i banens skuffe på Oversigt (tryk på banen), under Double-tilstand og Spiltilstand. Når det er slået til, får banekortet et lille "U9"-mærke. Der er ikke et eget panel. Banens egen tablet kan også dele banen (og gøre den hel) fra sin menu ("Del banen til U9"), så de i hallen kan gøre det uden en admin — ikke QR-telefonen og ikke andre baners tablets. I turneringstilstand vises knappen ikke (og serveren afviser), for der er det admin, der bestemmer, om banen er U9. Telefonen på 3B viser en halv bane (3B nederst, 3A tonet ned øverst). |
 | Automatisk nulstilling | Er der ikke tildelt eller startet en kamp på nogen af halvdelene i **2 timer**, bliver banen automatisk en normal bane igen, så ikke-U9-spillere kan bruge den. |
 | U9-genkendelse | Ingen automatik. Admin markerer banerne, fordi ikke alle U9-holdkampe skal bruge halvbaner. |
 | Kontrol ved placering | Systemet ved ikke, hvad en U9-kamp er. Der advares derfor kun ved det, det kan se: en **double** lagt på en halvbane. Admin vælger så en anden bane eller gør banen hel igen. |
@@ -42,7 +42,7 @@ to kampe samtidig. Det bruges kun ved holdkampe og turneringer.
 - 3A kan genbruge bane 3's egen række. Så bliver eksisterende tablets og links ikke brudt.
 - Spejlvendt pr. skærm: tabellen `skaerm_spejl` (migration 062, link + skærmnavn). Svaret på skærmens livstegn siger, om den er spejlvendt. (Kolonnen `device_tokens.spejlvendt` fra migration 061 bruges ikke længere.)
 - TV-siden får en delt visning, når banen er en U9-bane. Den abonnerer på begge halvbaners SSE.
-- Double kan ikke slås til på en delt bane: kontakten i "Redigér bane" er låst, og `PUT /api/courts/:id` afviser (409 `halvbane_double`), medmindre det er bekræftet (`tilladDoubleHalvbane`). En double, der allerede står på banen, må gemmes igen.
+- Double kan ikke slås til på en delt bane: kontakten i banens skuffe er låst, og `PUT /api/courts/:id` afviser (409 `halvbane_double`), medmindre det er bekræftet (`tilladDoubleHalvbane`). En double, der allerede står på banen, må gemmes igen.
 - "Del banen til U9" fra tabletten (`PUT /api/courts/:id/u9/tablet`): banens egen faste tablet (court/N) eller en klub-admin; ikke i turneringstilstand.
 - "Stående visning" findes ikke på en halvbane (den er bygget til den hele bane).
 - Pausen på det delte TV: en stor nedtælling erstatter pointene i halvdelen; stillingen midt i sættet står i sættets egen boks.
@@ -51,5 +51,5 @@ to kampe samtidig. Det bruges kun ved holdkampe og turneringer.
 Fable lavede skitser 2026-12-06. Ændringer i forhold til dem:
 - Ingen spejlvendt-markering på TV'et.
 - Spillerne bytter ikke op/ned på det spejlvendte TV.
-- U9-panelet øverst i Baneoversigt erstattes af en kontakt i "Redigér bane".
+- U9-panelet øverst i Baneoversigt erstattes af en kontakt, når man åbner banen.
 - Ingen ur-kode på 3B.

@@ -193,20 +193,23 @@ test('serveren: ruten, lytteren, migrationen og admin', () => {
     // De offentlige holdkamp-svar sender ikke koden
     assert.doesNotMatch(laes('backend/routes/teamMatches.js'), /bp_livescore_kode/);
     const a = laes('frontend/admin-script.js');
-    assert.match(a, /\$\{renderBpLivescoreBlok\(teamMatch\)\}/);
-    assert.match(a, /await hentBpLivescoreStatus\(teamMatches\);/);
+    assert.match(a, /function renderBpLivescoreBlok\(tm\)/);
+    const h = laes('frontend/admin-holdkamp.js');
+    assert.match(h, /const bp = renderBpLivescoreBlok\(tm\);/);
+    assert.match(h, /await hentBpLivescoreStatus\(aktive\);/);
     assert.ok(Number((laes('frontend/admin.html').match(/admin-script\.js\?v=(\d+)/) || [])[1]) >= 133, 'admin-script.js er talt op');
 });
 
-test('admin: "Send livescore" tegner kodeformularen, før gentegningen spærres', () => {
-    // Fejlen i prod 2026-11-25: holdkampEditOpen blev sat før gentegningen,
-    // så loadActiveHoldkamp sprang den over, og der skete intet ved klik.
+test('admin: "Send livescore" tegner kodeformularen med det samme', () => {
+    // Fejlen i prod 2026-11-25: en spærre blev sat før gentegningen, så
+    // loadActiveHoldkamp sprang den over, og der skete intet ved klik. Spærren
+    // findes ikke mere (hvert kort tegnes for sig, admin-holdkamp.js).
     const a = fs.readFileSync(path.join(__dirname, '../../../frontend/admin-script.js'), 'utf8');
     const fn = a.slice(a.indexOf('async function aabnBpLivescore'), a.indexOf('function lukBpLivescore'));
     assert.ok(fn.length > 0, 'aabnBpLivescore er async');
-    const tegn = fn.indexOf('await tegnHoldkampeIgen()');
-    const spaer = fn.indexOf('holdkampEditOpen = true');
-    assert.ok(tegn > 0 && spaer > tegn, 'formularen tegnes før holdkampEditOpen sættes');
+    const aaben = fn.indexOf('bpLivescoreFormAaben = ');
+    assert.ok(aaben > 0 && fn.indexOf('await tegnHoldkampeIgen()') > aaben, 'formularen tegnes straks');
+    assert.doesNotMatch(a, /holdkampEditOpen/);
     assert.match(a, /function tegnHoldkampeIgen\(\) \{[^}]*return loadActiveHoldkamp\(\);/);
 });
 
