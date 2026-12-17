@@ -27,6 +27,7 @@
     // Skema 1A: lofter, der kun gælder holdfællesskaber (§ 11)
     const FAELLES_LOFT = { 'U11|4+2': 8500, 'U13|4+3': 11500, 'U15|4+3': 14000, 'U17/U19|4+3': 16500 };
     const SPILLER_ALDRE = ['U9', 'U11', 'U13', 'U15', 'U17', 'U19'];
+    const FORSLAG_TYPER = ['4+3', '4+2', '2+2', '4piger'];   // holdtyper, forslaget kan lave ud over 4 spillere
     const MAKS_HOLD = 40, MAKS_PAA_HOLD = 20, MAKS_GRUPPER = 40, MAKS_I_GRUPPE = 8;
 
     const pt = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
@@ -495,15 +496,18 @@
 
     /**
      * Foreslå hold ud fra truppen: hvilke hold giver det mening at tilmelde?
-     * Bruger kun de spillere, der ikke allerede står på et hold, og laver kun hold med
-     * 4 spillere (U9: 3 spillere) — 4+3, 4+2, 2+2 og pigehold opretter klubben selv først.
+     * Bruger kun de spillere, der ikke allerede står på et hold. Uden videre laves kun hold
+     * med 4 spillere (U9: 3 spillere). Med typer (FORSLAG_TYPER) laves først — i § 12's orden
+     * og kun som fulde hold — ét 4+3 og ét 4+2 pr. aldersgruppe med de stærkeste, derefter
+     * 2+2-hold, så længe der er drenge og piger nok, og pigehold af de piger, der er tilbage.
      *
      * Pr. aldersgruppe, stærkeste spiller først: holdet lægges i den laveste række, hvor
      * spilleren må være med (bedste-loftet), og fyldes med de stærkeste, der holder rækkens
      * loft. Kan rækken ikke give et fuldt hold, prøves rækken over.
      * → { hold: [nye hold med spillere], tilovers: [{ id, grund }] }
      */
-    function foreslaa(plan, spillere) {
+    function foreslaa(plan, spillere, typer) {
+        const ekstra = new Set((typer || []).filter((t) => FORSLAG_TYPER.includes(t)));
         const ude = new Set(plan.ude || []), paa = new Set();
         for (const h of plan.hold) for (const id of h.spillere || []) paa.add(id);
         let naeste = plan.hold.reduce((m, h) => Math.max(m, Number(String(h.id).slice(1)) || 0), 0);
@@ -531,6 +535,46 @@
             const grund = type === '3spillere' ? 3 : 4;
             let rest = Object.values(spillere).filter((s) => !paa.has(s.id) && !ude.has(s.id) && harTal(s.niveau) && hoerTil(s, ha))
                 .sort((a, b) => b.niveau - a.niveau || String(a.navn).localeCompare(String(b.navn), 'da'));
+            // Blandede hold og pigehold først — kun fulde hold, i den laveste række spillerne må stå i
+            const byg = (t, raekker, top) => {
+                const gr = iGruppe.get(top.id), faste = gr ? gr.sp : [top];
+                const frie = rest.filter((s) => !iGruppe.has(s.id) && !faste.includes(s));
+                const sum = faste.reduce((a, s) => a + s.niveau, 0), antal = (l, koen) => l.filter((s) => s.koen === koen);
+                for (const r of raekker) {
+                    const h = { alder, type: t, bogstav: r.bogstav, faelles: false }, i = info(h);
+                    const tjekket = faste.map((s) => kanMed(s, h));
+                    if (tjekket.some((k) => !k.ok) || tjekket.filter((k) => k.aeldre).length > 1) continue;
+                    const loft = i.holdMax == null ? null : i.holdMax - sum;
+                    if (loft != null && loft < 0) continue;
+                    const kan = frie.filter((s) => kanMed(s, h).ok);
+                    let valgt;
+                    if (i.koen) {
+                        const mM = i.koen.M - antal(faste, 'M').length, mK = i.koen.K - antal(faste, 'K').length;
+                        if (mM < 0 || mK < 0 || antal(kan, 'M').length < mM || antal(kan, 'K').length < mK) continue;
+                        const par = staerkestePar(antal(kan, 'M'), mM, antal(kan, 'K'), mK, loft);
+                        valgt = faste.concat(par.m, par.k);
+                    } else {
+                        if (faste.length > i.grund || kan.length < i.grund - faste.length) continue;
+                        valgt = faste.concat(staerkeste(kan, i.grund - faste.length, loft));
+                    }
+                    if (valgt.length === i.grund) return { h, valgt };
+                }
+                return null;
+            };
+            for (const t of FORSLAG_TYPER) {
+                if (!ekstra.has(t)) continue;
+                const raekker = FAELLES_LOFT[`${alder}|${t}`] ? [{ bogstav: '' }]
+                    : R.SKEMA_1.concat(R.SKEMA_1A).filter((r) => r.alder === alder && r.type === t).sort((a, b) => a.holdMax - b.holdMax);
+                if (!raekker.length) continue;
+                for (let n = 0; n < rest.length && plan.hold.length + nye.length < MAKS_HOLD;) {
+                    const fundet = byg(t, raekker, rest[n]);
+                    if (!fundet) { n++; continue; }
+                    nye.push({ id: `h${++naeste}`, ...fundet.h, spillere: fundet.valgt.map((s) => s.id) });
+                    rest = rest.filter((s) => !fundet.valgt.includes(s));
+                    if (t === '4+3' || t === '4+2') break;      // ét pr. aldersgruppe pr. forslag
+                    n = 0;
+                }
+            }
             while (rest.length) {
                 const top = rest[0], gr = iGruppe.get(top.id);
                 const makkere = gr ? gr.sp.filter((s) => s !== top) : [];
@@ -575,5 +619,5 @@
         return { hold: nye, tilovers };
     }
 
-    return { ALDRE, SPILLER_ALDRE, MAKS_HOLD, MAKS_PAA_HOLD, MAKS_GRUPPER, MAKS_I_GRUPPE, FAELLES_LOFT, gruppeNavn, gruppeMaal, kanSammen, raekker, raekkeTekst, sorter, numre, info, pladser, pladserIAlt, kanMed, tjek, auto, foreslaa };
+    return { ALDRE, SPILLER_ALDRE, FORSLAG_TYPER, MAKS_HOLD, MAKS_PAA_HOLD, MAKS_GRUPPER, MAKS_I_GRUPPE, FAELLES_LOFT, gruppeNavn, gruppeMaal, kanSammen, raekker, raekkeTekst, sorter, numre, info, pladser, pladserIAlt, kanMed, tjek, auto, foreslaa };
 });

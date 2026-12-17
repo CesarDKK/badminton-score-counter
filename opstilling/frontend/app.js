@@ -52,6 +52,8 @@
         hdAuto: $('hdAuto'), hdFortryd: $('hdFortryd'), hdStatus: $('hdStatus'), hdBar: $('hdBar'), hdNoter: $('hdNoter'), hdNytForm: $('hdNytForm'),
         hdRaekke: $('hdRaekke'), hdForeslaa: $('hdForeslaa'), hdNytFaelles: $('hdNytFaelles'), hdFraSaeson: $('hdFraSaeson'), hdHold: $('hdHold'), hdLedigeTitel: $('hdLedigeTitel'),
         hdAlder: $('hdAlder'), hdSoeg: $('hdSoeg'), hdVisUde: $('hdVisUde'), hdLedige: $('hdLedige'), hdEkstraForm: $('hdEkstraForm'), hdEkstra: $('hdEkstra'),
+        hdUdgave: $('hdUdgave'), hdUdgaveNavn: $('hdUdgaveNavn'), hdUdgaveEtiket: $('hdUdgaveEtiket'), hdKopier: $('hdKopier'), hdSammenlign: $('hdSammenlign'),
+        hdTyper: $('hdTyper'), hdUdskriv: $('hdUdskriv'), hdPrint: $('hdPrint'),
         hdMangler: $('hdMangler'), hdSammen: $('hdSammen'), hdValgBar: $('hdValgBar'), hdValgTekst: $('hdValgTekst'), hdSaml: $('hdSaml'), hdRydValg: $('hdRydValg')
     };
 
@@ -314,7 +316,7 @@
             vis: q.get('vis'), periode: q.get('periode'), prioritet: q.get('pri'),
             tildelt: q.get('tr'), uden: liste('ud'), soeg: q.get('soeg'),
             kalVis: q.get('kv'), kalHold: q.get('kh'), kalSpiller: q.get('ks'),
-            ba: q.get('ba'), br: q.get('br'), bl: q.get('bl'), fane: q.get('f'), hs: q.get('hs')
+            ba: q.get('ba'), br: q.get('br'), bl: q.get('bl'), fane: q.get('f'), hs: q.get('hs'), hu: q.get('hu')
         };
     }
 
@@ -332,6 +334,7 @@
         if (hdAktiv) {
             q.set('vis', 'dannelse');
             if (hdSaeson && hdSaeson !== saeson) q.set('hs', hdSaeson);
+            if (hdUdgave === 2) q.set('hu', '2');
         } else if (bruttoAktiv) {
             q.set('vis', 'brutto');
             if (el.bruttoAlder.value) q.set('ba', el.bruttoAlder.value);
@@ -424,7 +427,7 @@
         try {
             await gemStraks();      // det, der ventede på at blive gemt i den visning, vi forlader
             const lukHold = () => { hold = null; ops = null; trup = []; aktivKamp = ''; konflikt = null; clearTimeout(pointTimer); };
-            if (u.vis === 'dannelse' && egen()) { lukHold(); if (!hdAktiv || (u.hs || saeson) !== hdSaeson) visDannelse(u); }
+            if (u.vis === 'dannelse' && egen()) { lukHold(); if (!hdAktiv || (u.hs || saeson) !== hdSaeson || (u.hu === '2' ? 2 : 1) !== hdUdgave) visDannelse(u); }
             else if (u.vis === 'brutto' && egen() && !el.bruttoKnap.disabled) { lukHold(); visBrutto(u); }
             else if (u.vis === 'kalender' && !el.kalKnap.disabled) { lukHold(); visKalender(u); }
             else if (u.vis === 'overblik' && !el.overblikKnap.disabled) {
@@ -1274,6 +1277,8 @@
     let hdFoer = null, hdNoter = [], hdGrunde = new Map(), hdNote = '', hdRet = '', hdHenter = false;
     let hdGemTimer = null, hdUgemt = false, hdGemTekst = '', hdGemLoefte = Promise.resolve();
     const hdForsoegt = new Set(), hdAabne = new Set();   // hold, hvor "Pladser og holdfællesskab" er slået ud
+    let hdUdgave = 1, hdAnden = null;                     // planen findes i to udgaver: den viste og den anden
+    const hdBogstav = (u) => 'AB'[u - 1];
     const hdValgt = new Set();                            // flueben: spillere, der skal sættes sammen
     const hdTom = () => ({ hold: [], laas: [], ude: [], manuel: {}, ekstra: [], sammen: [] });
     const hdLaes = (d) => ({ ...hdTom(), ...(d && typeof d === 'object' ? d : {}) });
@@ -1323,6 +1328,7 @@
         const naeste = String(Number(saeson) + 1);
         el.hdSaeson.innerHTML = [saeson, naeste].map((s) => `<option value="${s}">${s}/${Number(s) + 1}</option>`).join('');
         hdSaeson = f && f.hs === naeste ? naeste : saeson;
+        hdUdgave = f && f.hu === '2' ? 2 : 1;
         el.hdSaeson.value = hdSaeson;
         el.hdRaekke.innerHTML = HD.ALDRE.map((a) => `<optgroup label="${a}">${HD.raekker().filter((r) => r.alder === a)
             .map((r) => `<option value="${esc(r.noegle)}">${esc(r.tekst)}</option>`).join('')}</optgroup>`).join('');
@@ -1338,8 +1344,9 @@
         el.hdStatus.classList.remove('fejl');
         el.hdStatus.textContent = 'Henter planen …';
         el.hdHold.innerHTML = ''; el.hdLedige.innerHTML = '';
-        let r;
-        try { r = await api(`/api/hold/holddannelse?saeson=${encodeURIComponent(hdSaeson)}`); } catch { r = null; }
+        hdAnden = null;
+        const sti = (u) => `/api/hold/holddannelse?saeson=${encodeURIComponent(hdSaeson)}&udgave=${u}`;
+        const [r, r2] = await Promise.all([api(sti(hdUdgave)).catch(() => null), api(sti(3 - hdUdgave)).catch(() => null)]);
         if (gen !== hdGen || !hdAktiv) return;
         if (!r || r.status !== 200) {
             el.hdStatus.classList.add('fejl');
@@ -1347,9 +1354,21 @@
             return;
         }
         hdPlan = hdLaes(r.json.data);
+        hdAnden = r2 && r2.status === 200 && r2.json.data ? hdLaes(r2.json.data) : null;
+        hdFlet();
         hdVersion = r.json.version || 0;
         hdGemTekst = r.json.aendretAf ? `Sidst gemt af ${lederNavn(r.json.aendretAf)}` : '';
         tegnDannelse();
+    }
+
+    /**
+     * Det, holdlederne har rettet om spillerne (point, alder, køn) og dem, de selv har tilføjet,
+     * gælder i begge udgaver: det, den anden udgave ved og denne mangler, tages med.
+     */
+    function hdFlet() {
+        if (!hdAnden || !hdPlan) return;
+        for (const id of Object.keys(hdAnden.manuel)) if (!hdPlan.manuel[id]) hdPlan.manuel[id] = { ...hdAnden.manuel[id] };
+        for (const e of hdAnden.ekstra) if (hdPlan.ekstra.length < 100 && !hdPlan.ekstra.some((x) => x.id === e.id)) hdPlan.ekstra.push({ ...e });
     }
 
     function hdGemSnart() {
@@ -1370,7 +1389,7 @@
         try {
             r = await api('/api/hold/holddannelse', {
                 method: 'PUT', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ saeson: hdSaeson, data: plan, version: hdVersion })
+                body: JSON.stringify({ saeson: hdSaeson, udgave: hdUdgave, data: plan, version: hdVersion })
             });
         } catch { r = null; }
         if (plan !== hdPlan) return;                 // en anden sæson eller plan er åbnet imens
@@ -1379,6 +1398,7 @@
             hdGemTekst = hdUgemt ? 'Gemmer …' : 'Gemt';
         } else if (r && r.status === 409 && r.json.nu) {
             hdPlan = hdLaes(r.json.nu.data); hdVersion = r.json.nu.version || 0;
+            hdFlet();
             hdUgemt = false; hdFoer = null; hdNoter = []; hdGrunde = new Map(); hdRet = ''; hdValgt.clear();
             hdGemTekst = '';
             hdNote = `${r.json.nu.aendretAf ? lederNavn(r.json.nu.aendretAf) : 'En anden holdleder'} har ændret planen imens — den nyeste er hentet, og din seneste ændring er ikke med.`;
@@ -1473,6 +1493,60 @@
         el.hdSaml.disabled = n < 2;
     }
 
+    /** Gør den viste udgave til en kopi af den anden — navnet beholdes. */
+    async function hdKopierUdgave() {
+        if (!hdPlan || !hdAnden) return;
+        const her = hdBogstav(hdUdgave), der = hdBogstav(3 - hdUdgave);
+        if (hdPlan.hold.length && !confirm(`Erstat udgave ${her} med en kopi af udgave ${der}? Holdene i udgave ${her} forsvinder (det kan fortrydes med "Fortryd").`)) return;
+        await hdGemNu();
+        if (!hdPlan || !hdAnden) return;
+        const foer = JSON.stringify(hdPlan), navn = hdPlan.navn;
+        hdPlan = hdLaes(JSON.parse(JSON.stringify(hdAnden)));
+        if (navn) hdPlan.navn = navn; else delete hdPlan.navn;
+        hdFoer = foer; hdNoter = []; hdGrunde = new Map(); hdValgt.clear(); hdRet = '';
+        hdAendret(`Udgave ${her} er nu en kopi af udgave ${der}. Ret til her — udgave ${der} ændres ikke.`);
+    }
+
+    /** Tilmeldingslisten og holdene på papir: bygges til udskrift og vises kun dér. */
+    function hdUdskriv() {
+        if (!hdPlan) return;
+        const S = hdSpillere(), nr = HD.numre(hdPlan.hold), holdene = HD.sorter(hdPlan.hold);
+        const paa = hdPaa(), ude = new Set(hdPlan.ude), gruppe = new Map();
+        for (const g of hdPlan.sammen) for (const id of g.spillere) gruppe.set(id, HD.gruppeNavn(g.id));
+        const efterStyrke = (a, b) => (b.niveau || 0) - (a.niveau || 0) || a.navn.localeCompare(b.navn, 'da');
+        const tal = (s) => (typeof s.niveau === 'number' ? nf.format(s.niveau) : '–');
+        const koen = (s) => (s.koen === 'K' ? 'Pige' : (s.koen === 'M' ? 'Dreng' : '–'));
+        const tjek = new Map(holdene.map((h) => [h.id, HD.tjek(h, S, hdPlan.sammen)]));
+        const status = (h, t) => [h.faelles ? 'Holdfællesskab' : '', t.status === 'fejl' ? 'Tjek holdet' : '', t.mangler ? `Mangler ${t.mangler}` : '', t.loft != null && t.sum > t.loft ? 'Over loftet' : ''].filter(Boolean).join(' · ');
+        const ledige = Object.values(S).filter((s) => !paa.has(s.id) && !ude.has(s.id)).sort((a, b) => (R.ALDER_RANG[a.alder] || 9) - (R.ALDER_RANG[b.alder] || 9) || efterStyrke(a, b));
+        const prAlder = HD.ALDRE.map((a) => [a, holdene.filter((h) => h.alder === a).length]).filter((x) => x[1]);
+        el.hdPrint.innerHTML = `
+            <h1>${esc(data.klub)} — holdtilmelding ${esc(hdSaeson)}/${Number(hdSaeson) + 1}</h1>
+            <p class="hdp-sub">Udgave ${hdBogstav(hdUdgave)}${hdPlan.navn ? ` — ${esc(hdPlan.navn)}` : ''} · udskrevet ${new Date().toLocaleDateString('da-DK')} · ${holdene.length} hold · ${paa.size} spillere på hold</p>
+            <h2>Hold, der skal tilmeldes</h2>
+            <p class="hdp-sub">${prAlder.map(([a, n]) => `${a}: ${n} hold`).join(' · ')}</p>
+            <table><thead><tr><th>Række</th><th>Hold i aldersgruppen</th><th>Spillere</th><th>Niveaupoint</th><th>Bemærkning</th></tr></thead>
+            <tbody>${holdene.map((h) => { const t = tjek.get(h.id); return `<tr><td>${esc(HD.raekkeTekst(h))}</td><td>Hold ${nr[h.id]}</td><td>${t.antal} af ${HD.pladserIAlt(h)}</td>
+                <td>${nf.format(t.sum)}${t.loft != null ? ` af ${nf.format(t.loft)}` : ' (intet loft)'}</td><td>${esc(status(h, t))}</td></tr>`; }).join('')}</tbody></table>
+            <div class="hdp-ny"><h2>Holdene</h2>
+            ${holdene.map((h) => {
+        const t = tjek.get(h.id), taeller = new Set(t.taeller);
+        const sp = h.spillere.map((id) => S[id] || { id, navn: `Spiller ${id}` }).sort(efterStyrke);
+        return `<section class="hdp-hold"><h3>${esc(hdHoldNavn(h, nr))}${status(h, t) ? ` <small>${esc(status(h, t))}</small>` : ''}</h3>
+                <p class="hdp-sub">${nf.format(t.sum)}${t.loft != null ? ` af ${nf.format(t.loft)}` : ''} niveaupoint${t.loft == null ? ' · intet loft' : ''}</p>
+                ${sp.length ? `<table><thead><tr><th>Spiller</th><th>Gruppe</th><th>Køn</th><th>Niveau 1/7</th><th></th></tr></thead><tbody>${sp.map((s) => `<tr><td>${esc(s.navn)}</td><td>${esc(s.alder || '–')}</td><td>${koen(s)}</td><td>${tal(s)}</td>
+                    <td>${[taeller.has(s.id) ? '' : 'reserve', gruppe.has(s.id) ? `sat sammen (${gruppe.get(s.id)})` : ''].filter(Boolean).join(' · ')}</td></tr>`).join('')}</tbody></table>` : '<p>Ingen spillere endnu.</p>'}
+                ${t.fund.filter((f) => f.niveau !== 'info').length ? `<ul>${t.fund.filter((f) => f.niveau !== 'info').map((f) => `<li>${esc(f.tekst)}</li>`).join('')}</ul>` : ''}
+            </section>`;
+    }).join('')}</div>
+            ${ledige.length ? `<section class="hdp-hold"><h2>Ikke placeret (${ledige.length})</h2>
+                <table><thead><tr><th>Spiller</th><th>Gruppe</th><th>Køn</th><th>Niveau 1/7</th><th>Bemærkning</th></tr></thead><tbody>${ledige.map((s) => `<tr><td>${esc(s.navn)}</td><td>${esc(s.alder || '–')}</td><td>${koen(s)}</td><td>${tal(s)}</td><td>${esc(hdGrunde.get(s.id) || '')}</td></tr>`).join('')}</tbody></table></section>` : ''}
+            <p class="hdp-sub">Niveaupoint er tilmeldingsniveauet ved sæsonstart (1. juli), som det stod på badmintonplayer.dk, da listen blev lavet. Kun holdene tilmeldes på badmintonplayer.dk — spillerne er klubbens egen plan.</p>`;
+        document.body.classList.add('hd-udskriver');
+        window.print();
+    }
+    window.addEventListener('afterprint', () => document.body.classList.remove('hd-udskriver'));
+
     function hdKoerAuto() {
         const S = hdSpillere();
         hdFoer = JSON.stringify(hdPlan);
@@ -1487,7 +1561,8 @@
     /** Lad siden finde ud af, hvilke hold de ikke-placerede spillere rækker til. */
     function hdForeslaa() {
         const S = hdSpillere();
-        const r = HD.foreslaa(hdPlan, S);
+        const typer = [...el.hdTyper.querySelectorAll('input:checked')].map((i) => i.value);
+        const r = HD.foreslaa(hdPlan, S, typer);
         if (!r.hold.length) return hdAendret('Der er ikke spillere nok med niveaupoint til at foreslå flere hold.');
         hdFoer = JSON.stringify(hdPlan);
         hdPlan.hold.push(...r.hold);
@@ -1495,7 +1570,10 @@
         hdGrunde = new Map(r.tilovers.map((t) => [t.id, t.grund]));
         const antal = r.hold.reduce((a, h) => a + h.spillere.length, 0);
         const mangler = r.hold.filter((h) => HD.tjek(h, S).mangler).length;
-        hdAendret(`Forslag: ${r.hold.length} hold med ${antal} spillere${mangler ? `, heraf ${mangler} hold der mangler en spiller` : ''}. Ret til, lås dem, der skal ligge fast, og brug "Fordel med Auto", hvis I ændrer i holdene.`);
+        const pr = new Map();
+        for (const h of r.hold) pr.set(h.type, (pr.get(h.type) || 0) + 1);
+        const fordelt = pr.size > 1 ? ` (${[...pr].map(([t, n]) => `${n} × ${(R.TYPE_NAVN[t] || t).replace('U9 ', '')}`).join(', ')})` : '';
+        hdAendret(`Forslag: ${r.hold.length} hold${fordelt} med ${antal} spillere${mangler ? `, heraf ${mangler} hold der mangler en spiller` : ''}. Ret til, lås dem, der skal ligge fast, og brug "Fordel med Auto", hvis I ændrer i holdene.`);
     }
 
     /** Sæsonens tilmeldte hold som udgangspunkt: holdene og dem, der oftest har spillet på dem. */
@@ -1625,6 +1703,55 @@
                 </details>
             </article>`;
         }).join('') : '<p class="ingen">Der er ingen hold i planen endnu. Vælg en række herover og tryk "Tilføj hold" — ét hold ad gangen, så mange I ønsker.</p>';
+
+        // ── Udgaver ──
+        const andenU = 3 - hdUdgave, uNavn = (u, p) => `Udgave ${hdBogstav(u)}${p && p.navn ? ` — ${p.navn}` : ''}`;
+        el.hdUdgave.innerHTML = [1, 2].map((u) => `<option value="${u}"${u === hdUdgave ? ' selected' : ''}>${esc(uNavn(u, u === hdUdgave ? hdPlan : hdAnden))}${u !== hdUdgave && !hdAnden ? ' (tom)' : ''}</option>`).join('');
+        if (document.activeElement !== el.hdUdgaveNavn) el.hdUdgaveNavn.value = hdPlan.navn || '';
+        el.hdUdgaveEtiket.textContent = `Navn på udgave ${hdBogstav(hdUdgave)}`;
+        vis(el.hdKopier, !!hdAnden && hdAnden.hold.length > 0);
+        el.hdKopier.textContent = `Kopiér udgave ${hdBogstav(andenU)} hertil`;
+        if (hdAnden && hdAnden.hold.length && hdPlan.hold.length) {
+            const tal = (plan) => {
+                const sat = new Set(plan.hold.flatMap((h) => h.spillere)), fra = new Set(plan.ude);
+                const t = plan.hold.map((h) => HD.tjek(h, S, plan.sammen));
+                const luft = t.filter((x) => x.loft != null && x.antal).map((x) => x.loft - x.sum);
+                const numre = HD.numre(plan.hold), sted = new Map();
+                // raekke: til sammenligningen — holdets nummer flytter sig, når et andet hold kommer til eller fjernes
+                for (const h of plan.hold) for (const id of h.spillere) sted.set(id, { navn: hdHoldNavn(h, numre), raekke: HD.raekkeTekst(h) });
+                return {
+                    hold: plan.hold.length, paa: sat.size, ledige: alle.filter((s) => !sat.has(s.id) && !fra.has(s.id)).length,
+                    mangler: t.filter((x) => x.mangler).length, over: t.filter((x) => x.loft != null && x.sum > x.loft).length,
+                    luft: luft.length ? Math.min(...luft) : null, sted,
+                    alder: (a) => HD.sorter(plan.hold).filter((h) => h.alder === a).map((h) => HD.raekkeTekst(h).replace(`${a} `, '').replace(/^\((.*)\)$/, '$1') + (h.faelles ? ' — fællesskab' : ''))
+                };
+            };
+            const A = hdUdgave === 1 ? tal(hdPlan) : tal(hdAnden), B = hdUdgave === 1 ? tal(hdAnden) : tal(hdPlan);
+            const rk = (etiket, a, b, tip) => `<tr${String(a) !== String(b) ? ' class="hd-forskel"' : ''}><th scope="row"${tip ? ` title="${esc(tip)}"` : ''}>${esc(etiket)}</th><td>${a}</td><td>${b}</td></tr>`;
+            const luft = (v) => (v == null ? '–' : (v < 0 ? `${nf.format(-v)} over` : nf.format(v)));
+            const ingen = { navn: 'ikke på hold', raekke: '' };
+            const forskel = alle.map((s) => ({ s, a: A.sted.get(s.id) || ingen, b: B.sted.get(s.id) || ingen })).filter((x) => x.a.raekke !== x.b.raekke)
+                .sort((x, y) => x.s.navn.localeCompare(y.s.navn, 'da'));
+            el.hdSammenlign.innerHTML = `<div class="tabel-hylster"><table class="tabel hd-sml">
+                <thead><tr><th></th>${[1, 2].map((u) => `<th scope="col">${esc(uNavn(u, u === hdUdgave ? hdPlan : hdAnden))}${u === hdUdgave ? ' <small>vises nu</small>' : ''}</th>`).join('')}</tr></thead>
+                <tbody>
+                    ${rk('Hold i alt', A.hold, B.hold)}
+                    ${HD.ALDRE.filter((a) => A.alder(a).length || B.alder(a).length).map((a) => rk(`${a}-hold`, `${A.alder(a).length}<small>${esc(A.alder(a).join(' · '))}</small>`, `${B.alder(a).length}<small>${esc(B.alder(a).join(' · '))}</small>`)).join('')}
+                    ${rk('Spillere på hold', A.paa, B.paa)}
+                    ${rk('Ikke placeret', A.ledige, B.ledige)}
+                    ${rk('Hold, der mangler spillere', A.mangler, B.mangler)}
+                    ${rk('Hold over loftet', A.over, B.over)}
+                    ${rk('Mindste luft til loftet', luft(A.luft), luft(B.luft), 'Det hold, der ligger tættest på sit pointloft: så mange niveaupoint er der at give af')}
+                </tbody></table></div>
+                ${forskel.length ? `<details class="hd-forskelle"><summary>${forskel.length} ${forskel.length === 1 ? 'spiller står' : 'spillere står'} forskelligt i de to udgaver</summary>
+                    <ul>${forskel.slice(0, 150).map((x) => `<li><span>${esc(x.s.navn)}</span><span>A: ${esc(x.a.navn)}</span><span>B: ${esc(x.b.navn)}</span></li>`).join('')}</ul></details>`
+                : '<p class="panel-sub">Alle spillere står ens i de to udgaver.</p>'}
+                <p class="panel-sub">Udgave ${hdBogstav(andenU)} er vist, som den så ud, da siden blev åbnet.</p>`;
+        } else {
+            el.hdSammenlign.innerHTML = `<p class="ingen">${hdAnden && hdAnden.hold.length
+                ? `Der er ingen hold i udgave ${hdBogstav(hdUdgave)} endnu. Tryk "Kopiér udgave ${hdBogstav(andenU)} hertil" for at prøve en anden løsning med samme udgangspunkt.`
+                : `Udgave ${hdBogstav(andenU)} er tom. Vælg den under "Udgave" øverst, og kopiér denne udgave dertil — så kan I prøve en anden løsning og sammenligne de to her.`}</p>`;
+        }
 
         // ── Sat sammen ──
         el.hdSammen.innerHTML = hdPlan.sammen.length ? `<ul class="hd-grupper">${hdPlan.sammen.map((g) => {
@@ -3730,6 +3857,20 @@
         skrivUrl();
         hdHent();
     });
+    el.hdUdgave.addEventListener('change', async () => {
+        await hdGemNu();
+        hdUdgave = el.hdUdgave.value === '2' ? 2 : 1; hdNote = ''; hdRet = '';
+        skrivUrl();
+        hdHent();
+    });
+    el.hdUdgaveNavn.addEventListener('change', () => {
+        if (!hdPlan) return;
+        const navn = el.hdUdgaveNavn.value.replace(/\s+/g, ' ').trim().slice(0, 40);
+        if (navn) hdPlan.navn = navn; else delete hdPlan.navn;
+        hdAendret('');
+    });
+    el.hdKopier.addEventListener('click', hdKopierUdgave);
+    el.hdUdskriv.addEventListener('click', hdUdskriv);
     el.hdAuto.addEventListener('click', () => { if (hdPlan) hdKoerAuto(); });
     el.hdFortryd.addEventListener('click', () => {
         if (!hdFoer || !hdPlan) return;

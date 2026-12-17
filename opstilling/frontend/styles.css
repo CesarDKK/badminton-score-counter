@@ -730,3 +730,36 @@ body:has(.opdatering:not([hidden])) footer { padding-bottom: 120px; }
 .hd-mangler select, .hd-mangler input { font: inherit; padding: 5px 8px; border-radius: 8px; border: 1px solid rgba(var(--color-warning-rgb), 0.6); background: var(--bg); color: inherit; }
 .hd-mangler input { width: 9.5em; }
 @media print { .hd-mangler { display: none; } }
+
+/* Holddannelse: holdtyper til forslaget, udgaver og udskrift */
+.hd-typer { border: 0; margin: 0 0 14px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: center; font-size: 0.92em; }
+.hd-typer legend { float: left; padding: 0; margin-right: 4px; color: var(--muted); }
+.hd-typer label { display: inline-flex; align-items: baseline; gap: 6px; cursor: pointer; }
+.hd-typer small { color: var(--muted); }
+.hd-typer input { accent-color: var(--red); }
+.hd-sml th[scope="row"] { text-align: left; font-weight: 500; }
+.hd-sml td small, .hd-sml thead small { display: block; color: var(--muted); font-weight: 400; }
+.hd-sml thead small { display: inline; margin-left: 6px; }
+.hd-sml tr.hd-forskel td { color: var(--color-warning); }
+.hd-forskelle { margin: 12px 0; }
+.hd-forskelle summary { cursor: pointer; }
+.hd-forskelle ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.hd-forskelle li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1.3fr); gap: 4px 12px; padding: 5px 0; border-top: 1px solid var(--border-soft); font-size: 0.92em; }
+@media (max-width: 640px) { .hd-forskelle li { grid-template-columns: 1fr; } }
+#hdPrint { display: none; }
+@media print {
+    body.hd-udskriver { background: #fff !important; }
+    body.hd-udskriver > *:not(#hdPrint) { display: none !important; }
+    body.hd-udskriver #hdPrint { display: block; color: #000; font-size: 10.5pt; line-height: 1.35; }
+    #hdPrint h1 { font-size: 17pt; margin: 0 0 2pt; color: #000; }
+    #hdPrint h2 { font-size: 13pt; margin: 14pt 0 3pt; color: #000; break-after: avoid; }
+    #hdPrint h3 { font-size: 11.5pt; margin: 12pt 0 1pt; color: #000; break-after: avoid; }
+    #hdPrint h3 small { font-weight: 400; font-size: 9.5pt; margin-left: 6pt; }
+    #hdPrint .hdp-sub { margin: 0 0 5pt; color: #444; font-size: 9.5pt; }
+    #hdPrint table { width: 100%; border-collapse: collapse; }
+    #hdPrint th, #hdPrint td { text-align: left; padding: 2.5pt 6pt 2.5pt 0; border-bottom: 0.5pt solid #bbb; vertical-align: top; color: #000; }
+    #hdPrint th { font-size: 9pt; color: #444; }
+    #hdPrint ul { margin: 4pt 0 0; padding-left: 14pt; font-size: 9.5pt; }
+    #hdPrint .hdp-hold { break-inside: avoid; }
+    #hdPrint .hdp-ny { break-before: page; }
+}

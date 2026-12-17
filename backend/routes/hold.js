@@ -352,50 +352,56 @@ router.put('/opstillinger', holdleder, async (req, res, next) => {
 });
 
 // ── Holddannelse: sæsonens ønskede hold og hvem der skal på dem ──────────────
-const HD_FIND = 'SELECT * FROM hold_holddannelse WHERE saeson = ? AND bp_klub = ?';
+const HD_FIND = 'SELECT * FROM hold_holddannelse WHERE saeson = ? AND bp_klub = ? AND udgave = ?';
+// Udgave 1 eller 2 (mangler den, er det 1). → tal eller null
+const hdUdgave = (v) => (v === undefined || v === null || v === '' ? 1 : ([1, 2].includes(Number(v)) ? Number(v) : null));
 const hdUd = (r) => (r ? { data: laesJson(r.data), version: r.version, aendretAf: r.aendret_af || '', aendret: tid(r.aendret) } : { data: null, version: 0, aendretAf: '', aendret: null });
 
-// GET /api/hold/holddannelse?saeson= — klubbens plan for sæsonen (data er null, når der ingen er)
+// GET /api/hold/holddannelse?saeson=&udgave= — klubbens plan for sæsonen (data er null, når der ingen er)
 router.get('/holddannelse', holdleder, async (req, res, next) => {
     try {
         const saeson = String(req.query.saeson || '');
         if (!/^20\d{2}$/.test(saeson)) return res.status(400).json({ error: 'Sæsonen mangler' });
+        const udgave = hdUdgave(req.query.udgave);
+        if (!udgave) return res.status(400).json({ error: 'Udgaven kendes ikke' });
         const k = await medKlub(req, res);
         if (!k) return;
-        res.json(hdUd(await queryOne(HD_FIND, [saeson, k.id])));
+        res.json(hdUd(await queryOne(HD_FIND, [saeson, k.id, udgave])));
     } catch (e) { next(e); }
 });
 
-// PUT /api/hold/holddannelse — gem planen. { saeson, data, version, tving? }
+// PUT /api/hold/holddannelse — gem planen. { saeson, udgave?, data, version, tving? }
 // version er den, klienten sidst så (0 = ny). Har en anden gemt imens: 409 med den gemte plan.
 router.put('/holddannelse', holdleder, async (req, res, next) => {
     try {
         const saeson = String((req.body && req.body.saeson) || '');
         if (!/^20\d{2}$/.test(saeson)) return res.status(400).json({ error: 'Sæsonen mangler' });
+        const udgave = hdUdgave(req.body.udgave);
+        if (!udgave) return res.status(400).json({ error: 'Udgaven kendes ikke' });
         const t = H.tolkHolddannelse(req.body.data);
         if (t.error) return res.status(400).json({ error: t.error });
         const k = await medKlub(req, res);
         if (!k) return;
         const json = JSON.stringify(t.value), af = brugernavn(req), set = Number(req.body.version) || 0;
-        let nu = await queryOne(HD_FIND, [saeson, k.id]);
+        let nu = await queryOne(HD_FIND, [saeson, k.id, udgave]);
         const konflikt = () => res.status(409).json({ error: 'En anden har gemt planen, siden du åbnede den', nu: hdUd(nu) });
         if (!nu) {
             try {
-                await query('INSERT INTO hold_holddannelse (saeson, bp_klub, data, version, aendret_af, aendret) VALUES (?, ?, ?, 1, ?, NOW())', [saeson, k.id, json, af]);
+                await query('INSERT INTO hold_holddannelse (saeson, bp_klub, udgave, data, version, aendret_af, aendret) VALUES (?, ?, ?, ?, 1, ?, NOW())', [saeson, k.id, udgave, json, af]);
             } catch (e) {
                 if (e.code !== 'ER_DUP_ENTRY') throw e;
-                nu = await queryOne(HD_FIND, [saeson, k.id]);
+                nu = await queryOne(HD_FIND, [saeson, k.id, udgave]);
                 return konflikt();
             }
         } else {
             if (nu.version !== set && req.body.tving !== true) return konflikt();
             const r = await query(
-                'UPDATE hold_holddannelse SET data = ?, version = version + 1, aendret_af = ?, aendret = NOW() WHERE saeson = ? AND bp_klub = ? AND version = ?',
-                [json, af, saeson, k.id, nu.version]
+                'UPDATE hold_holddannelse SET data = ?, version = version + 1, aendret_af = ?, aendret = NOW() WHERE saeson = ? AND bp_klub = ? AND udgave = ? AND version = ?',
+                [json, af, saeson, k.id, udgave, nu.version]
             );
-            if (!r.affectedRows) { nu = await queryOne(HD_FIND, [saeson, k.id]); return konflikt(); }
+            if (!r.affectedRows) { nu = await queryOne(HD_FIND, [saeson, k.id, udgave]); return konflikt(); }
         }
-        res.json({ success: true, ...hdUd(await queryOne(HD_FIND, [saeson, k.id])) });
+        res.json({ success: true, ...hdUd(await queryOne(HD_FIND, [saeson, k.id, udgave])) });
     } catch (e) { next(e); }
 });
 

@@ -109,3 +109,30 @@ test('holddannelse: planen hører til klubben og sæsonen', async () => {
     assert.equal((await gem(anden.adminToken, { data: { hold: [] }, version: 0 }, anden.host)).status, 200);
     assert.equal((await hent(leder)).body.data.hold[0].spillere[0], '101');
 });
+
+test('holddannelse: to udgaver af samme sæson gemmes hver for sig', async () => {
+    const sti = (udgave) => `/api/hold/holddannelse?saeson=2031${udgave ? `&udgave=${udgave}` : ''}`;
+    const put = (body) => kald('/api/hold/holddannelse', { method: 'PUT', host: K.host, token: leder, body: { saeson: '2031', ...body } });
+    assert.equal((await kald(sti(3), { host: K.host, token: leder })).status, 400);
+    assert.equal((await put({ udgave: 3, data: { hold: [] }, version: 0 })).status, 400);
+
+    const a = await put({ data: { hold: [hold('h1', { spillere: ['201'] })], navn: '  Fem   U13-hold ' }, version: 0 });
+    assert.equal(a.status, 200, JSON.stringify(a.body));
+    const b = await put({ udgave: 2, data: { hold: [hold('h1', { bogstav: 'C' }), hold('h2')], navn: 'x'.repeat(60) }, version: 0 });
+    assert.equal(b.status, 200, JSON.stringify(b.body));
+    assert.equal(b.body.version, 1);
+
+    // Uden udgave er det udgave 1 — og de to rører ikke hinanden
+    const a1 = await kald(sti(), { host: K.host, token: leder });
+    const a2 = await kald(sti(1), { host: K.host, token: leder });
+    const b1 = await kald(sti(2), { host: K.host, token: leder });
+    assert.deepEqual(a1.body.data, a2.body.data);
+    assert.equal(a1.body.data.navn, 'Fem   U13-hold');
+    assert.equal(a1.body.data.hold.length, 1);
+    assert.equal(b1.body.data.hold.length, 2);
+    assert.equal(b1.body.data.navn.length, 40);
+
+    const a3 = await put({ udgave: 1, data: { hold: [] }, version: 1 });
+    assert.equal(a3.body.version, 2);
+    assert.equal((await kald(sti(2), { host: K.host, token: leder })).body.version, 1);
+});
