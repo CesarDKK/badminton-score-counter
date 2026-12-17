@@ -322,7 +322,10 @@ function tolkHolddannelse(d) {
         gruppeIds.add(g.id);
         sammen.push(g.ned === true ? { id: g.id, spillere: med, ned: true } : { id: g.id, spillere: med });
     }
-    return { value: { hold, laas: ids(d.laas, 400).filter((id) => brugt.has(id)), ude: ids(d.ude, 400).filter((id) => !brugt.has(id) && !iGruppe.has(id)), manuel, ekstra, sammen } };
+    const value = { hold, laas: ids(d.laas, 400).filter((id) => brugt.has(id)), ude: ids(d.ude, 400).filter((id) => !brugt.has(id) && !iGruppe.has(id)), manuel, ekstra, sammen };
+    const navn = tekst(d.navn, 40);          // udgavens navn, fx "fem U13-hold"
+    if (navn) value.navn = navn;
+    return { value };
 }
 
 async function rydHold(query) {

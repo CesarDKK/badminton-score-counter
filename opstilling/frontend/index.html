@@ -14,7 +14,7 @@
     <!-- Grundstilen er statistik-sitets (nav, hero, paneler, tabeller) — kopieres ind af Dockerfile.frontend -->
     <link rel="stylesheet" href="grundstil.css?v=14">
     <link rel="stylesheet" href="../admin-menu.css?v=2">
-    <link rel="stylesheet" href="styles.css?v=28">
+    <link rel="stylesheet" href="styles.css?v=29">
 </head>
 <body class="am-side">
 
@@ -128,8 +128,13 @@
                     <label for="hdSaeson">Plan for sæson</label>
                     <select id="hdSaeson"></select>
                 </div>
+                <div class="felt felt--smal">
+                    <label for="hdUdgave">Udgave</label>
+                    <select id="hdUdgave" title="Planen kan laves i to udgaver, som kan sammenlignes nederst på siden"></select>
+                </div>
                 <button type="button" class="knap" id="hdAuto" title="Fylder holdene i styrkeorden: førsteholdet bliver så stærkt, som pointloftet tillader, derefter det næste. Låste spillere bliver stående.">Fordel med Auto</button>
                 <button type="button" class="knap knap--sekundaer" id="hdFortryd" hidden>Fortryd</button>
+                <button type="button" class="knap knap--sekundaer" id="hdUdskriv" title="Liste over de hold, der skal tilmeldes på badmintonplayer.dk, og holdene med spillere — til udskrift eller PDF">Udskriv</button>
             </div>
         </div>
         <p class="ob-status" id="hdStatus" role="status" aria-live="polite"></p>
@@ -139,7 +144,7 @@
 
         <section class="panel">
             <div class="titel"><h2>Ønskede hold</h2></div>
-            <p class="panel-sub">Lad siden foreslå holdene ud fra truppen, eller tilføj selv de hold, klubben vil tilmelde. Forslaget laver hold med 4 spillere (U9: 3); 4+3, 4+2, 2+2, pigehold og holdfællesskaber opretter I selv først, så bruger forslaget resten af spillerne. Sæt selv de spillere på, der skal ligge fast — de bliver låst — og lad Auto fordele resten. En spiller kan kun stå på ét hold.</p>
+            <p class="panel-sub">Lad siden foreslå holdene ud fra truppen, eller tilføj selv de hold, klubben vil tilmelde. Forslaget laver hold med 4 spillere (U9: 3) — sæt flueben herunder, hvis det også må lave 4+3, 4+2, 2+2 eller pigehold. Holdfællesskaber opretter I selv først, så bruger forslaget resten af spillerne. Sæt selv de spillere på, der skal ligge fast — de bliver låst — og lad Auto fordele resten. En spiller kan kun stå på ét hold.</p>
             <form class="holdvalg hd-nyt" id="hdNytForm">
                 <div class="felt felt--smal">
                     <label for="hdRaekke">Række</label>
@@ -150,6 +155,13 @@
                 <button type="button" class="knap" id="hdForeslaa" title="Finder ud af, hvilke hold de spillere, der ikke står på et hold, rækker til — hold med 4 spillere (U9: 3) i den række, der passer til spillernes point">Foreslå hold ud fra truppen</button>
                 <button type="button" class="knap knap--sekundaer" id="hdFraSaeson" title="Opretter sæsonens tilmeldte ungdomshold med de spillere, der oftest har spillet på dem" hidden>Start fra sæsonens hold</button>
             </form>
+            <fieldset class="hd-typer" id="hdTyper">
+                <legend>Forslaget må også lave</legend>
+                <label><input type="checkbox" value="4+3"> 4+3 <small>ét pr. aldersgruppe med de stærkeste</small></label>
+                <label><input type="checkbox" value="4+2"> 4+2 <small>ét pr. aldersgruppe</small></label>
+                <label><input type="checkbox" value="2+2"> 2+2 <small>så længe der er piger nok</small></label>
+                <label><input type="checkbox" value="4piger"> Pigehold <small>af de piger, der er tilbage</small></label>
+            </fieldset>
             <div class="hd-gitter" id="hdHold"></div>
         </section>
 
@@ -180,6 +192,18 @@
                 </div>
                 <button type="submit" class="knap knap--sekundaer">Tilføj spiller</button>
             </form>
+        </section>
+        <section class="panel">
+            <div class="titel"><h2>Udgaver af planen</h2></div>
+            <p class="panel-sub">Planen kan laves i to udgaver — fx "fem U13-hold" over for "fire U13-hold og et holdfællesskab" — som I skifter mellem under "Udgave" øverst. Det, I har rettet om spillerne (point, aldersgruppe og køn), gælder i begge.</p>
+            <div class="holdvalg">
+                <div class="felt">
+                    <label for="hdUdgaveNavn" id="hdUdgaveEtiket">Navn på udgaven</label>
+                    <input type="text" id="hdUdgaveNavn" maxlength="40" placeholder="fx Fem U13-hold" autocomplete="off">
+                </div>
+                <button type="button" class="knap knap--sekundaer" id="hdKopier" hidden>Kopiér den anden udgave hertil</button>
+            </div>
+            <div id="hdSammenlign"></div>
         </section>
         <div class="hd-valgbar" id="hdValgBar" role="region" aria-label="Valgte spillere" hidden>
             <span id="hdValgTekst" aria-live="polite"></span>
@@ -552,6 +576,8 @@
     </form>
 </dialog>
 
+<div id="hdPrint"></div>
+
 <script src="../js/api.js?v=60"></script>
 <script src="../js/ikoner.js?v=5"></script>
 <script src="../js/logo-match.js?v=2"></script>
@@ -559,7 +585,7 @@
 <script src="../js/nyheder-data.js?v=3"></script>
 <script src="../js/nyheder.js?v=4"></script>
 <script src="opstilling-regler.js?v=15"></script>
-<script src="holddannelse.js?v=3"></script>
-<script src="app.js?v=31"></script>
+<script src="holddannelse.js?v=4"></script>
+<script src="app.js?v=32"></script>
 </body>
 </html>

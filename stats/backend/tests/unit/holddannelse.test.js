@@ -352,3 +352,55 @@ test('foreslaa: en gruppe kommer samlet på et hold, og en umulig gruppe bliver 
     assert.match(r2.tilovers.find((t) => t.id === lille.id).grund, /^Gruppe A: StorU11: På dette hold kan der ikke deltage ældre/);
     assert.ok(r2.tilovers.some((t) => t.id === stor.id));
 });
+
+// ── Forslag med blandede hold og pigehold ───────────────────────────────────
+
+test('foreslaa: 4+3 tager de stærkeste drenge og piger — også dem, der er for stærke til 4-spiller-rækkerne', () => {
+    const d = [2400, 2100, 1900, 1700, 1500, 1300, 1200, 1100].map((p, i) => sp(`D${i}`, p));
+    const p = [1900, 1500, 1200, 900].map((x, i) => sp(`P${i}`, x, { koen: 'K' }));
+    const S = kort([...d, ...p]);
+    const uden = HD.foreslaa({ hold: [] }, S);
+    assert.ok(uden.tilovers.some((t) => t.id === d[0].id), 'uden 4+3 er den stærkeste tilovers');
+    const r = HD.foreslaa({ hold: [] }, S, ['4+3']);
+    const top = r.hold[0];
+    assert.equal(top.type, '4+3');
+    assert.deepEqual(top.spillere.slice().sort(), [d[0], d[1], d[2], d[3], p[0], p[1], p[2]].map((s) => s.id).sort());
+    assert.equal(r.hold.filter((h) => h.type === '4+3').length, 1);
+    assert.ok(r.hold.some((h) => h.type === '4spillere' && h.spillere.includes(d[4].id)));
+    assert.ok(!r.tilovers.some((t) => t.id === d[0].id));
+});
+
+test('foreslaa: 2+2 så længe der er piger nok, og alle hold holder lofterne', () => {
+    const d = [1500, 1400, 1300, 1250, 1100, 1000].map((p, i) => sp(`D${i}`, p));
+    const p = [1300, 1200, 1100, 900].map((x, i) => sp(`P${i}`, x, { koen: 'K' }));
+    const S = kort([...d, ...p]);
+    const r = HD.foreslaa({ hold: [] }, S, ['2+2']);
+    const blandet = r.hold.filter((h) => h.type === '2+2');
+    assert.equal(blandet.length, 2);
+    for (const h of r.hold) {
+        const t = HD.tjek(h, S);
+        assert.ok(t.loft == null || t.sum <= t.loft, `${h.type} ${h.bogstav}: ${t.sum} > ${t.loft}`);
+        assert.ok(!t.fund.some((f) => f.niveau === 'fejl'), JSON.stringify(t.fund));
+        if (h.type === '2+2') assert.deepEqual(h.spillere.map((id) => S[id].koen).sort(), ['K', 'K', 'M', 'M']);
+    }
+    // De to drenge, der ikke kom på 2+2, er ikke blevet væk
+    const brugt = new Set(r.hold.flatMap((h) => h.spillere).concat(r.tilovers.map((t) => t.id)));
+    assert.equal(brugt.size, 10);
+});
+
+test('foreslaa: pigehold samler pigerne, og en gruppe følges ad på et blandet hold', () => {
+    const d = [1200, 1100, 1000, 900].map((p, i) => sp(`D${i}`, p));
+    const p = [1100, 1000, 900, 800, 700, 600].map((x, i) => sp(`P${i}`, x, { koen: 'K' }));
+    const S = kort([...d, ...p]);
+    const piger = HD.foreslaa({ hold: [] }, S, ['4piger']);
+    const ph = piger.hold.filter((h) => h.type === '4piger');
+    assert.equal(ph.length, 1);
+    assert.ok(ph[0].spillere.every((id) => S[id].koen === 'K'));
+    assert.ok(piger.hold.some((h) => h.type === '4spillere' && h.spillere.every((id) => S[id].koen === 'M')));
+    // Dreng og pige sat sammen: de kommer på samme 2+2-hold
+    const g = [{ id: 'g1', spillere: [d[3].id, p[0].id] }];
+    const r = HD.foreslaa({ hold: [], sammen: g }, S, ['2+2']);
+    const fael = r.hold.find((h) => h.spillere.includes(d[3].id));
+    assert.ok(fael && fael.type === '2+2' && fael.spillere.includes(p[0].id), JSON.stringify(r.hold));
+    assert.deepEqual(HD.foreslaa({ hold: [] }, S, ['findes-ikke']).hold.map((h) => h.type), HD.foreslaa({ hold: [] }, S).hold.map((h) => h.type));
+});

@@ -333,6 +333,31 @@ overførsel af planen til holdenes trupper.
 Test: `stats/backend/tests/unit/holddannelse.test.js` (regler og Auto, opdigtede
 spillere) og `backend/tests/integration/99e-hold-holddannelse.test.js` (API).
 
+### Udgaver (migration 069)
+
+Planen findes i to udgaver pr. klub og sæson (`udgave` 1 = A, 2 = B i tabellens nøgle;
+API'et tager `udgave` i query/body, og uden den er det 1). `data.navn` (højst 40 tegn) er
+udgavens navn. Siden henter begge, viser den valgte (`hu=2` i adressen for B) og
+sammenligner dem nederst: antal hold pr. aldersgruppe, spillere på hold, ikke placeret,
+hold der mangler spillere, hold over loftet, mindste luft til loftet og hvem der står
+forskelligt. "Kopiér udgave X hertil" gør den viste udgave til en kopi af den anden.
+Rettelser om spillerne (`manuel`) og tilføjede spillere (`ekstra`) flettes ind fra den
+anden udgave, når siden åbnes, så de kun skal laves ét sted. `ude` er pr. udgave.
+
+### Forslag med flere holdtyper
+
+`HD.foreslaa(plan, spillere, typer)`: uden `typer` kun hold med 4 spillere (U9: 3). Med
+`typer` (flueben på siden: `4+3`, `4+2`, `2+2`, `4piger`) laves først — i § 12's orden og
+kun som fulde hold — ét 4+3 og ét 4+2 pr. aldersgruppe med de stærkeste drenge og piger,
+derefter 2+2-hold, så længe der er spillere af begge køn, og pigehold af de piger, der er
+tilbage. Resten går på hold med 4 spillere som før. Grupper ("sat sammen") følges ad.
+
+### Udskrift
+
+"Udskriv" bygger `#hdPrint` (direkte under `<body>`) og kalder `window.print()`: først
+listen over de hold, der skal tilmeldes på badmintonplayer.dk, derefter hvert hold med
+spillere og til sidst de ikke-placerede. Den læser kun planen.
+
 ### Mangler oplysninger
 
 Øverst i Holddannelse står en boks med de spillere (ikke "ikke med i år"), der mangler
