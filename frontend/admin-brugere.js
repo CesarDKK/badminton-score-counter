@@ -9,6 +9,7 @@ let _brugerAaben = null;  // id på brugeren i skuffen, 'ny' eller null
 
 document.addEventListener('DOMContentLoaded', () => {
     const el = (id) => document.getElementById(id);
+    el('nyBrugerBtn').insertAdjacentHTML('afterbegin', Ikon('plus'));
     el('nyBrugerBtn').addEventListener('click', () => aabnBruger('ny'));
     el('brugereListe').addEventListener('click', (e) => {
         const raekke = e.target.closest('[data-bruger]');

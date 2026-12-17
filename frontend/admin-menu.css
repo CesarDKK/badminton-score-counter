@@ -150,10 +150,10 @@ body.am-side .container .login-wrap { min-height: 100vh; padding: 20px; }
 
 body.am-side [hidden] { display: none !important; }
 
-/* Titlen med knapper til højre */
+/* Titlen med sidens knapper lige efter: på en bred skærm ser man dem ikke helt ude til højre */
 .am-top { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin-bottom: 14px; }
 .am-indhold .am-top .am-titel { margin: 0; }
-.am-top__knapper { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.am-top__knapper { display: flex; flex-wrap: wrap; gap: 8px; margin-left: 8px; }
 
 /* Hovedindhold og en smal spalte til højre. Er der ikke plads, kommer spalten
    under (--under) eller over (--stak) hovedindholdet. --en: ingen spalte */
@@ -183,7 +183,9 @@ body.am-side [hidden] { display: none !important; }
     color: #fff;
 }
 .am-kort__titel small { font-family: var(--font-body); font-size: 0.6em; letter-spacing: 0; color: var(--text-muted); }
-.am-kort__titel .btn-sm { margin-left: auto; font-size: 0.56em; letter-spacing: 0; }
+.am-kort__titel .btn-sm { margin-left: 6px; font-size: 0.56em; letter-spacing: 0; }
+/* I den smalle højre spalte er kanten tæt på titlen */
+.am-spalter > :last-child .am-kort__titel .btn-sm { margin-left: auto; }
 .am-lille { font-size: 0.86em; line-height: 1.5; color: var(--text-muted); }
 .am-lille a { color: inherit; }
 .am-lille a:hover { color: #fff; }
@@ -218,6 +220,7 @@ body.am-side [hidden] { display: none !important; }
 
 /* Telefon: --kort viser hver række som et lille kort i stedet for kolonner */
 @media (max-width: 700px) {
+    .am-top__knapper, .am-kort__titel .btn-sm { margin-left: auto; }
     .am-kort { padding: 14px; }
     .am-tabel--kort, .am-tabel--kort > tbody, .am-tabel--kort > tbody > tr, .am-tabel--kort > tbody > tr > td { display: block; }
     .am-tabel--kort > thead { display: none; }

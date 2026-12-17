@@ -18,6 +18,7 @@ function adgangslinkNavn(id) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('nytLinkBtn').insertAdjacentHTML('afterbegin', Ikon('plus'));
     document.getElementById('nytLinkBtn').addEventListener('click', () => aabnLink('ny'));
     document.getElementById('dtFiltre').addEventListener('click', (e) => {
         const chip = e.target.closest('[data-filter]');

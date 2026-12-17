@@ -201,7 +201,7 @@ function ovBaneHtml(n, s) {
         ? `<div class="ov-bane__fod"><span class="tekst-fare">Færdig, resultat mangler</span>
             <button type="button" class="btn-secondary btn-sm" onclick="ovHentResultat(${hvad.hent[0]}, ${hvad.hent[1]})">Hent resultat</button></div>`
         : hvad.mangler
-            ? `<div class="ov-bane__fod"><span class="tekst-fare">Færdig, resultat mangler</span><a class="btn-secondary btn-sm" href="#tournament">Indtast</a></div>`
+            ? `<div class="ov-bane__fod"><span class="tekst-fare">Færdig, resultat mangler</span><a class="btn-secondary" href="#tournament">Indtast</a></div>`
             : s.matchCompleted ? `<div class="ov-bane__fod">${Ikon('flueben')} ${wo}</div>`
                 : s.restBreakActive ? '<div class="ov-bane__fod">Pause</div>' : '';
     return `<div class="ov-bane__hoved">${knap}<span class="ov-bane__hvad" title="${ovEsc(hvad.tekst)}">${ovEsc(hvad.tekst)}</span>
@@ -330,7 +330,7 @@ function ovTegn() {
     const tur = (ov.turneringer || []).length, hold = (ov.holdkampe || []).length;
     const klar = ov.holdkampe && ov.turneringer;
     saetHtml(document.getElementById('oversigtKnapper'),
-        (klar && AdminMenu.maaSe('holdkamp') && !tur ? `<button type="button" class="btn-secondary btn-sm" onclick="aabnNyHoldkamp()">${Ikon('plus')} Ny holdkamp</button>` : '')
+        (klar && AdminMenu.maaSe('holdkamp') && !tur ? `<button type="button" class="btn-secondary" onclick="aabnNyHoldkamp()">${Ikon('plus')} Ny holdkamp</button>` : '')
         + (klar && AdminMenu.maaSe('tournament') && !tur && !hold ? `<a class="btn-secondary btn-sm" href="#tournament">${Ikon('plus')} Ny turnering</a>` : ''));
 
     // "Alt kører" først, når vi har spurgt

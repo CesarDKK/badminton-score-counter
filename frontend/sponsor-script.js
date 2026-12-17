@@ -36,6 +36,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    el('visTiderBtn').insertAdjacentHTML('afterbegin', Ikon('ur'));
     el('visTiderBtn').addEventListener('click', aabnTider);
     el('tidForm').addEventListener('submit', gemTider);
 

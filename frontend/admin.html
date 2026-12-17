@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=3">
     <link rel="stylesheet" href="styles.css?v=13">
-    <link rel="stylesheet" href="admin-menu.css?v=3">
+    <link rel="stylesheet" href="admin-menu.css?v=4">
     <link rel="stylesheet" href="admin-styles.css?v=52">
     <link rel="stylesheet" href="admin-turnering.css?v=5">
     <link rel="stylesheet" href="admin-oversigt.css?v=2">
@@ -68,7 +68,7 @@
                 <div class="am-top">
                     <h1 class="am-titel">Holdkamp <small id="holdkampUnder"></small></h1>
                     <div class="am-top__knapper">
-                        <button type="button" id="nyHoldkampBtn" class="btn-secondary btn-sm" aria-controls="nyHoldkampBoks" onclick="skiftNyHoldkamp()" hidden></button>
+                        <button type="button" id="nyHoldkampBtn" class="btn-secondary" aria-controls="nyHoldkampBoks" onclick="skiftNyHoldkamp()" hidden></button>
                     </div>
                 </div>
                 <div id="holdkampBlokering" class="advarsel-boks" hidden></div>
@@ -231,8 +231,8 @@
                 <div class="am-top">
                     <h1 class="am-titel">Kamphistorik</h1>
                     <div class="am-top__knapper">
-                        <button type="button" class="btn-secondary btn-sm" id="historikEksportBtn">Eksportér til Excel</button>
-                        <button type="button" class="btn-danger btn-sm" id="deleteAllMatchHistoryBtn">Slet historik …</button>
+                        <button type="button" class="btn-secondary" id="historikEksportBtn">Eksportér til Excel</button>
+                        <button type="button" class="btn-danger" id="deleteAllMatchHistoryBtn">Slet historik …</button>
                     </div>
                 </div>
                 <!-- Faner, søgning og tabeller: admin-historik.js -->
@@ -332,7 +332,7 @@
             <div id="deviceTokensSection" class="overview-section" style="display: none;">
                 <div class="am-top">
                     <h1 class="am-titel">Tablets og TV <small id="dtAntal"></small></h1>
-                    <div class="am-top__knapper"><button type="button" class="btn-primary btn-sm" id="nytLinkBtn">Nyt adgangslink</button></div>
+                    <div class="am-top__knapper"><button type="button" class="btn-primary" id="nytLinkBtn">Nyt adgangslink</button></div>
                 </div>
                 <!-- TV-skærme, der ikke har opdateret sig selv (js/nyheder.js) -->
                 <div id="tvHandling" class="tv-handling" role="status" hidden></div>
@@ -425,7 +425,7 @@
             <div id="brugereSection" class="overview-section" style="display: none;">
                 <div class="am-top">
                     <h1 class="am-titel">Brugere <small id="brugereAntal"></small></h1>
-                    <div class="am-top__knapper"><button type="button" class="btn-primary btn-sm" id="nyBrugerBtn">Ny bruger</button></div>
+                    <div class="am-top__knapper"><button type="button" class="btn-primary" id="nyBrugerBtn">Ny bruger</button></div>
                 </div>
                 <div class="am-kort am-kort--tabel" id="brugereListe"><p class="am-lille">Henter …</p></div>
                 <details class="am-kort am-fold-ud">
@@ -594,11 +594,11 @@
     <script src="js/admin-handling.js?v=1"></script>
     <script src="admin-script.js?v=153"></script>
     <script src="admin-historik.js?v=1"></script>
-    <script src="admin-udstyr.js?v=3"></script>
-    <script src="admin-brugere.js?v=1"></script>
+    <script src="admin-udstyr.js?v=4"></script>
+    <script src="admin-brugere.js?v=2"></script>
     <script src="admin-planner.js?v=1"></script>
     <script src="admin-turnering.js?v=8"></script>
-    <script src="admin-oversigt.js?v=1"></script>
+    <script src="admin-oversigt.js?v=2"></script>
     <script src="admin-holdkamp.js?v=1"></script>
 </body>
 </html>
