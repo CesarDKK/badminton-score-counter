@@ -152,7 +152,7 @@ test('tabletten: "Del banen til U9" vises kun for banens egen tablet, admin og l
     const fs = require('fs');
     const path = require('path');
     const vm = require('vm');
-    const kilde = fs.readFileSync(path.join(__dirname, '../../../frontend/court-script-v3.js'), 'utf8');
+    const kilde = fs.readFileSync(path.join(__dirname, '../../../frontend/court-script-v3.js'), 'utf8').replace(/\r\n/g, '\n');   // Windows: git giver CRLF
     const start = kilde.indexOf('function kanDeleBanen()');
     const krop = kilde.slice(start, kilde.indexOf('\n}\n', start) + 3);
     const kan = (courtId, payload, turnering = false) => {
