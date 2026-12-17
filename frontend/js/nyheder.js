@@ -117,7 +117,7 @@
             liste.append(li);
         }
         boks.append(liste);
-        boks.append(el('p', null, 'Genstart skærmen, så henter den normalt selv den nye version. Hjælper det ikke, så tryk "Installér nyeste nu" ved skærmen herunder.'));
+        boks.append(el('p', null, 'Genstart skærmen, så henter den normalt selv den nye version. Hjælper det ikke, så åbn skærmen i listen, og tryk "Installér nyeste nu".'));
         boks.hidden = false;
     }
 

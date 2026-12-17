@@ -20,6 +20,13 @@
     else rod.NYHEDER = nyheder;
 })(typeof self !== 'undefined' ? self : this, [
     {
+        id: 'resten-af-admin',
+        dato: '2026-12-17',
+        titel: 'Resten af admin er lagt om',
+        tekst: 'Spillere, Tablets og TV, Brugere, Sponsorer og Kamphistorik er nu lister, man kan søge i — tryk på en linje for at rette. Indstillinger vises ét emne ad gangen, og Tema er flyttet derind. Kan I ikke finde noget, så se i menuen til venstre.',
+        hvor: { tekst: 'Indstillinger → Tema', href: 'settings.html#tema' }
+    },
+    {
         id: 'oversigt-og-holdkamp',
         dato: '2026-12-17',
         titel: 'Ny Oversigt og Holdkamp i admin',

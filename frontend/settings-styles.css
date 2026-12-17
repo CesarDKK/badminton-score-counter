@@ -1,4 +1,4 @@
-/* Settings & sub-page specific styles */
+/* Indstillinger og Nyheder */
 
 /* ── Nyheder (nyheder.html, js/nyheder.js) ── */
 .nyheder-kort {
@@ -76,379 +76,208 @@
     }
 }
 
-.settings-grid {
+/* ── Indstillinger: emnerne til venstre, ét emne ad gangen til højre ── */
+.indst {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
-    gap: 18px;
-    animation: fadeUp 0.4s ease 0.08s both;
+    grid-template-columns: 200px minmax(0, 820px);
+    gap: 22px;
     align-items: start;
 }
 
-/* Kortene i hver kolonne stables; kolonnerne fordeles i settings.html */
-.settings-kolonne {
+.indst-menu {
     display: flex;
     flex-direction: column;
-    gap: 18px;
-    min-width: 0;
+    gap: 2px;
 }
 
-/* setting-card overrides admin-styles base */
-.setting-card {
-    background: rgba(255, 255, 255, 0.03);
-    padding: 28px;
-    border-radius: 16px;
-    border: 1px solid rgba(255, 255, 255, 0.07);
-}
-
-.setting-card h3 {
-    font-family: 'Bebas Neue', sans-serif;
-    font-size: 1.5em;
-    letter-spacing: 2px;
-    color: #ffffff;
-    margin-bottom: 20px;
-    font-weight: 400;
-}
-
-.setting-card label {
-    display: block;
-    margin: 14px 0 8px;
-    font-size: 0.82em;
-    font-weight: 600;
-    color: var(--text-muted, rgba(255, 255, 255, 0.62));
-    text-transform: uppercase;
-    letter-spacing: 0.8px;
-}
-
-.setting-card input[type="number"],
-.setting-card input[type="password"],
-.setting-card input[type="text"],
-.setting-card select {
-    width: 100%;
-    padding: 12px 16px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 10px;
-    font-size: 1em;
-    font-family: 'DM Sans', sans-serif;
-    background: rgba(255, 255, 255, 0.05);
-    color: var(--text-primary, #eaeaea);
-    margin-bottom: 14px;
-    transition: border-color 0.2s ease, background 0.2s ease;
-}
-
-.setting-card input:focus,
-.setting-card select:focus {
-    outline: none;
-    border-color: var(--color-primary);
-    background: rgba(var(--color-primary-rgb, 74, 92, 106), 0.08);
-}
-
-.setting-card select {
-    cursor: pointer;
-    appearance: none;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23aaaaaa' d='M6 9L1 4h10z'/%3E%3C/svg%3E");
-    background-repeat: no-repeat;
-    background-position: right 14px center;
-    padding-right: 40px;
-}
-
-.setting-card select option {
-    background: var(--color-bg-container);
-    color: var(--text-primary, #eaeaea);
-}
-
-.setting-card button {
-    width: 100%;
-    margin-top: 8px;
-}
-
-.theme-description {
-    color: var(--text-muted, rgba(255, 255, 255, 0.62));
-    font-size: 0.9em;
-    margin-bottom: 20px;
-    line-height: 1.5;
-}
-
-/* ---- Preset Themes ---- */
-.preset-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-    gap: 10px;
-    margin-top: 16px;
-}
-
-.preset-btn {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
-    padding: 16px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 12px;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    color: rgba(255, 255, 255, 0.7);
-    font-family: 'DM Sans', sans-serif;
-    font-weight: 500;
-    font-size: 0.88em;
-}
-
-.preset-btn:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
-    border-color: rgba(var(--color-primary-rgb, 74, 92, 106), 0.4);
-    color: white;
-}
-
-.preset-btn.active {
-    border-color: var(--color-accent);
-    border-width: 1px;
-    background: rgba(var(--color-accent-rgb, 233, 69, 96), 0.08);
-    color: white;
-}
-
-.preset-preview {
-    display: flex;
-    gap: 6px;
-    justify-content: center;
-}
-
-.color-dot {
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    border: 2px solid rgba(255, 255, 255, 0.15);
-}
-
-.preset-name {
-    font-size: 0.88em;
-    text-align: center;
-}
-
-/* ---- Custom Colors ---- */
-.color-picker-row {
-    margin: 18px 0;
-}
-
-.color-input-group {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-}
-
-.color-input-group input[type="color"] {
-    width: 64px;
-    height: 44px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+.indst-menu a {
+    padding: 9px 12px;
     border-radius: 8px;
-    cursor: pointer;
-    background: transparent;
-    transition: border-color 0.2s ease;
-    padding: 2px;
+    color: var(--text-secondary);
+    text-decoration: none;
 }
 
-.color-input-group input[type="color"]:hover {
-    border-color: var(--color-primary);
+.indst-menu a:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: #fff;
 }
 
-.color-input-group input[type="text"] {
-    flex: 1;
-    padding: 12px 16px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 10px;
-    font-size: 0.95em;
-    font-family: 'Courier New', monospace;
-    background: rgba(255, 255, 255, 0.05);
-    color: var(--text-primary, #eaeaea);
-    transition: border-color 0.2s ease;
-    margin-bottom: 0;
+.indst-menu a[aria-current="page"] {
+    background: rgba(255, 255, 255, 0.11);
+    color: #fff;
+    font-weight: 600;
 }
 
-.color-input-group input[type="text"]:focus {
-    outline: none;
-    border-color: var(--color-primary);
+/* Browseren ruller selv til emnet i adressen — hold toppen af siden fremme */
+.indst-emne {
+    scroll-margin-top: 2000px;
 }
 
-.theme-hint {
-    margin-top: 14px;
-    font-size: 0.82em;
-    color: var(--text-muted, rgba(255, 255, 255, 0.62));
-    line-height: 1.5;
-}
-
-/* ---- Current Theme Display ---- */
-.theme-display {
-    padding: 20px;
-    background: rgba(255, 255, 255, 0.04);
-    border-radius: 12px;
-    border: 1px solid rgba(var(--color-primary-rgb, 74, 92, 106), 0.25);
-}
-
-.theme-name {
-    font-family: 'Bebas Neue', sans-serif;
-    font-size: 1.3em;
-    letter-spacing: 2px;
+.indst-emne a:not(.btn-primary) {
     color: var(--color-accent);
-    margin-bottom: 14px;
-    font-weight: 400;
 }
 
-.theme-colors {
+.indst-emne a.btn-primary {
+    display: inline-block;
+    text-decoration: none;
+}
+
+.indst-emne .am-linje .indst-antal {
+    flex: 0 1 140px;
+}
+
+.indst-smal {
+    max-width: 400px;
+}
+
+.indst-traef {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+    margin: 0 0 14px;
 }
 
-.theme-color-item {
+.indst-fil {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-    padding: 8px 12px;
-    background: rgba(255, 255, 255, 0.04);
-    border-radius: 8px;
-    font-size: 0.85em;
-    border: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-.theme-color-swatch {
-    width: 36px;
-    height: 36px;
-    border-radius: 6px;
-    border: 1px solid rgba(255, 255, 255, 0.2);
-}
-
-.theme-color-label {
-    color: var(--text-muted, rgba(255, 255, 255, 0.62));
-    font-size: 0.82em;
-}
-
-.theme-color-value {
-    font-family: 'Courier New', monospace;
-    font-weight: 600;
-    font-size: 0.9em;
-}
-
-/* ---- Spillere: tilføj og importér til venstre, listen i resten af bredden ---- */
-.spiller-grid { grid-template-columns: 360px minmax(0, 1fr); }
-.age-group-section button { width: auto; margin-top: 0; }
-@media (max-width: 1100px) { .spiller-grid { grid-template-columns: minmax(0, 1fr); } }
-
-/* ---- Age Group Sections ---- */
-.age-group-section {
-    margin-bottom: 28px;
-    padding: 22px;
-    background: rgba(255, 255, 255, 0.03);
-    border-radius: 14px;
-    border: 1px solid rgba(255, 255, 255, 0.07);
-}
-
-/* ---- Modal Form ---- */
-.modal form label {
-    display: block;
-    margin: 14px 0 8px;
-    font-size: 0.82em;
-    font-weight: 600;
-    color: var(--text-muted, rgba(255, 255, 255, 0.62));
-    text-transform: uppercase;
-    letter-spacing: 0.8px;
-}
-
-.modal form input[type="text"],
-.modal form select {
-    width: 100%;
-    padding: 12px 16px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    gap: 12px;
+    margin-top: 14px;
+    padding: 12px 14px;
     border-radius: 10px;
-    font-size: 1em;
-    font-family: 'DM Sans', sans-serif;
-    background: rgba(255, 255, 255, 0.05);
-    color: var(--text-primary, #eaeaea);
-    margin-bottom: 14px;
-    transition: border-color 0.2s ease;
+    background: rgba(var(--color-danger-rgb), 0.16);
+    overflow-wrap: anywhere;
 }
 
-.modal form select {
+#restoreAdvarsel {
+    margin-top: 14px;
+}
+
+/* Telefon: emnerne som knapper oven over emnet */
+@media (max-width: 900px) {
+    .indst {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 14px;
+    }
+
+    .indst-menu {
+        flex-flow: row wrap;
+        gap: 6px;
+    }
+
+    .indst-menu a {
+        padding: 8px 12px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: var(--r-pill);
+        font-size: 0.92em;
+    }
+}
+
+/* ── Tema ── */
+.temaer {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 10px;
+    margin: 16px 0 20px;
+}
+
+.tema {
+    padding: 8px 8px 10px;
+    border: 2px solid rgba(255, 255, 255, 0.12);
+    border-radius: 12px;
+    background: none;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.92em;
     cursor: pointer;
-    appearance: none;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23aaaaaa' d='M6 9L1 4h10z'/%3E%3C/svg%3E");
-    background-repeat: no-repeat;
-    background-position: right 14px center;
-    padding-right: 40px;
 }
 
-.modal form input:focus,
-.modal form select:focus {
-    outline: none;
-    border-color: var(--color-primary);
-    background: rgba(var(--color-primary-rgb, 74, 92, 106), 0.08);
+.tema:hover {
+    border-color: rgba(255, 255, 255, 0.4);
 }
 
-.modal form select option {
-    background: var(--color-bg-container);
-    color: var(--text-primary, #eaeaea);
+.tema[aria-pressed="true"] {
+    border-color: var(--color-accent);
+    font-weight: 600;
 }
 
-/* ---- Responsive ---- */
-@media (max-width: 768px) {
-    .settings-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .preset-grid {
-        grid-template-columns: repeat(3, 1fr);
-    }
-
-    .color-input-group {
-        flex-direction: column;
-        align-items: stretch;
-    }
-
-    .color-input-group input[type="color"] {
-        width: 100%;
-    }
-}
-
-/* ---- Backup & Gendannelse: automatiske ugentlige backups ---- */
-.auto-backup-info {
-    font-size: 0.85em;
-    color: var(--text-muted, rgba(255, 255, 255, 0.62));
-    margin: 0 0 10px;
-    line-height: 1.5;
-}
-
-.auto-backup-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-.auto-backup-row {
+.tema__proeve {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 10px;
-    padding: 8px 10px;
-    background: rgba(255, 255, 255, 0.05);
+    justify-content: center;
+    gap: 7px;
+    height: 54px;
+    margin-bottom: 8px;
+    border-radius: 7px;
+}
+
+.tema__proeve i {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.tema-egne {
+    margin-bottom: 16px;
+}
+
+.tema-farver {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr));
+    gap: 14px 18px;
+    margin-bottom: 14px;
+    font-size: 0.86em;
+    color: var(--text-muted);
+}
+
+.tema-farver span {
+    display: flex;
+    gap: 8px;
+    margin-top: 6px;
+}
+
+.tema-farver input {
+    box-sizing: border-box;
+    height: 40px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 8px;
-    font-size: 0.88em;
+    background: var(--color-bg-card);
+    color: var(--text-primary);
 }
 
-.auto-backup-row .auto-backup-hvornaar {
-    flex: 1 1 100%;
+.tema-farver input[type="color"] {
+    flex: none;
+    width: 56px;
+    padding: 3px;
+    cursor: pointer;
+}
+
+.tema-farver input[type="text"] {
+    width: 100%;
     min-width: 0;
+    padding: 0 10px;
+    font-family: 'Courier New', monospace;
+    font-size: 16px;
 }
 
-.auto-backup-row .auto-backup-type {
-    display: block;
-    font-size: 0.85em;
-    color: var(--text-muted, rgba(255, 255, 255, 0.62));
-}
-
-.auto-backup-row button {
-    flex: 1;
-    padding: 6px 10px;
-    font-size: 0.85em;
-    white-space: nowrap;
+/* Bjælken, mens et tema prøves af */
+.tema-bjaelke {
+    position: fixed;
+    z-index: 9500;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 14px 20px;
+    border-top: 2px solid var(--color-accent);
+    background: var(--color-bg-container);
+    box-shadow: var(--shadow-lg);
+    font-weight: 600;
 }
 
 /* Bekræftelses-feltet ("skriv GENDAN") i besked-overlayet */

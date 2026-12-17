@@ -1,5 +1,5 @@
 /* Menuen i klubbens admin — én kilde til alle siderne: admin.html, player-info.html,
- * sponsor.html, settings.html, theme.html, nyheder.html og hold/index.html.
+ * sponsor.html, settings.html, nyheder.html og hold/index.html.
  *
  *   <body class="am-side">
  *     <div class="am">

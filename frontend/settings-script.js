@@ -1,4 +1,4 @@
-// Settings Page JavaScript
+// Indstillinger (settings.html): ét emne ad gangen. Temaet ligger i theme-script.js.
 const api = window.BadmintonAPI;
 
 // Initialize
@@ -12,10 +12,47 @@ function initializeSettings() {
     if (api.token) {
         showSettingsDashboard();
     }
-    tilpasTilKlubAdmin();
-    loadTabletAppInfo();
-    loadTvBilleder();
-    initBpKlub();
+}
+
+// ==================== EMNERNE ====================
+// Adressen bestemmer emnet (settings.html#tv-skaerme), så links og tilbage-knappen
+// virker. Hvert emne henter først sine oplysninger, når det bliver åbnet.
+
+// Det, brugeren ikke har adgang til, kan hverken ses i menuen eller åbnes fra adressen
+const skjulteEmner = new Set();
+const hentet = new Set();
+const HENT = {
+    tema: () => Tema.start(),
+    'tablet-app': () => loadTabletAppInfo(),
+    'tv-skaerme': () => loadTvBilleder(),
+    backup: () => loadAutoBackups()
+};
+
+function emner() {
+    return [...document.querySelectorAll('.indst-emne')].map(e => e.id);
+}
+
+function visEmne() {
+    const mulige = emner().filter(id => !skjulteEmner.has(id));
+    const oensket = location.hash.slice(1);
+    const valgt = mulige.includes(oensket) ? oensket : mulige[0];
+    for (const id of emner()) document.getElementById(id).hidden = id !== valgt;
+    document.querySelectorAll('#indstMenu a').forEach(a => {
+        const id = a.hash.slice(1);
+        a.hidden = skjulteEmner.has(id);
+        if (id === valgt) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+    window.scrollTo(0, 0);
+    if (HENT[valgt] && !hentet.has(valgt)) {
+        hentet.add(valgt);
+        HENT[valgt]();
+    }
+}
+
+function skjulEmne(id) {
+    skjulteEmner.add(id);
+    if (!document.getElementById('settingsDashboard').dataset.klar) return;
+    visEmne();
 }
 
 // Holdleder: klubbens klub hos badmintonplayer.dk (backend/routes/hold.js).
@@ -34,24 +71,23 @@ function visBpKlub(k) {
 }
 
 async function initBpKlub() {
-    const kort = document.getElementById('holdleder');
-    if (!kort || !api.token) return;
+    let valgt;
     try {
-        const r = await api.request('/hold/bp-klub', {}, 1);
-        visBpKlub(r.bpKlub);
+        valgt = await api.request('/hold/bp-klub', {}, 1);
     } catch {
-        kort.style.display = 'none'; // ingen adgang, eller ikke en klub-installation
+        skjulEmne('holdleder'); // ingen adgang, eller ikke en klub-installation
         return;
     }
+    visBpKlub(valgt.bpKlub);
     const hal = document.getElementById('hjemmehal');
     const halKnap = document.getElementById('hjemmehalBtn');
-    try { hal.value = ((await api.request('/hold/bp-klub', {}, 1)).haller || []).join(', '); } catch { /* feltet står tomt */ }
+    hal.value = (valgt.haller || []).join(', ');
     halKnap.addEventListener('click', async () => {
         halKnap.disabled = true;
         try {
             const svar = await api.request('/hold/hjemmehal', { method: 'PUT', body: JSON.stringify({ haller: hal.value }) }, 1);
             hal.value = (svar.haller || []).join(', ');
-            showMessage('Gemt', svar.haller.length ? 'Klubbens hjemmehal er gemt.' : 'Hjemmehallen findes nu automatisk ud fra kampprogrammet.');
+            AdminUI.kvittering(svar.haller.length ? 'Klubbens hjemmehal er gemt.' : 'Hjemmehallen findes nu automatisk ud fra kampprogrammet.');
         } catch (e) {
             showMessage('Fejl', e.message || 'Hallen kunne ikke gemmes.');
         }
@@ -84,7 +120,7 @@ async function initBpKlub() {
             klubber.slice(0, 20).forEach(k => {
                 const b = document.createElement('button');
                 b.type = 'button';
-                b.className = 'btn-secondary';
+                b.className = 'btn-secondary btn-sm';
                 b.textContent = k.navn;
                 b.addEventListener('click', () => vaelg(k));
                 traef.appendChild(b);
@@ -179,17 +215,12 @@ async function loadTabletAppInfo() {
 async function tilpasTilKlubAdmin() {
     try {
         const mode = await api.getMode();
-        if (mode.mode === 'club' && api.isClubAdminSession()) {
-            // Club admin: vis "nuværende adgangskode"-felt
-            const wrap = document.getElementById('currentPasswordWrap');
-            if (wrap) wrap.style.display = 'block';
-            // Super-admin inde i klubben har ingen adgangskode her (skiftes i super-admin)
-            if (api.isSuperAdgangSession()) {
-                const kort = document.getElementById('changePasswordBtn')?.closest('.setting-card');
-                if (kort) kort.hidden = true;
-            }
-        }
-    } catch {}
+        if (mode.mode !== 'club' || !api.isClubAdminSession()) return;
+        // Super-admin inde i klubben har ingen adgangskode her (skiftes i super-admin)
+        if (api.isSuperAdgangSession()) { skjulEmne('adgangskode'); return; }
+        document.getElementById('currentPasswordWrap').hidden = false;
+        document.getElementById('adgangskodeHjaelp').textContent = 'Din egen kode til admin. De andre brugeres koder ændres ikke.';
+    } catch { /* lokal installation */ }
 }
 
 function setupEventListeners() {
@@ -210,18 +241,16 @@ function setupEventListeners() {
     // Court Count
     document.getElementById('saveCourtBtn').addEventListener('click', saveCourtCount);
 
-    // Reset Button Toggle
-    document.getElementById('showResetButton').addEventListener('change', toggleResetButton);
-
-    // QR-kode på TV
-    document.getElementById('hideTvQr').addEventListener('change', toggleTvQr);
-    document.getElementById('urTaelling').addEventListener('change', toggleUrTaelling);
+    // Til/fra og kamptilstand gemmes med det samme
+    document.getElementById('turneringstilstand').addEventListener('change', gemTurneringstilstand);
+    document.getElementById('visTvQr').addEventListener('change', gemTvQr);
+    document.getElementById('urTaelling').addEventListener('change', gemUrTaelling);
+    document.getElementById('defaultGameMode').addEventListener('change', saveDefaultGameMode);
 
     // Password
-    document.getElementById('changePasswordBtn').addEventListener('click', changePassword);
+    document.getElementById('adgangskodeForm').addEventListener('submit', changePassword);
 
-    // Game Mode
-    document.getElementById('saveGameModeBtn').addEventListener('click', saveDefaultGameMode);
+    window.addEventListener('hashchange', visEmne);
 
     // Backup
     document.getElementById('downloadBackupBtn').addEventListener('click', downloadBackup);
@@ -266,10 +295,13 @@ async function showSettingsDashboard() {
     document.getElementById('loginScreen').style.display = 'none';
     document.getElementById('settingsDashboard').style.display = 'block';
 
-    await loadSettings();
     // Backuppen rummer alle klubbens data og kræver adgang til alle sider (requireFuldAdgang)
-    if (AdminMenu.altAdgang()) loadAutoBackups();
-    else document.getElementById('backup').hidden = true;
+    if (!AdminMenu.altAdgang()) skjulteEmner.add('backup');
+    document.getElementById('settingsDashboard').dataset.klar = '1';
+    visEmne();
+    tilpasTilKlubAdmin();
+    initBpKlub();
+    await loadSettings();
 }
 
 // Det gemte "Antal baner" — så gemningen kan spørge, før antallet sænkes
@@ -280,9 +312,9 @@ async function loadSettings() {
         const settings = await api.getSettings();
         document.getElementById('courtCount').value = settings.courtCount;
         gemtAntalBaner = parseInt(settings.courtCount, 10) || null;
-        // Invert logic: checked = tournament mode ON (showResetButton false)
-        document.getElementById('showResetButton').checked = settings.showResetButton === false;
-        document.getElementById('hideTvQr').checked = settings.hideTvQr === true;
+        // Serveren gemmer det modsatte af kontakterne: "vis nulstil-knappen" og "skjul QR"
+        document.getElementById('turneringstilstand').checked = settings.showResetButton === false;
+        document.getElementById('visTvQr').checked = settings.hideTvQr !== true;
         document.getElementById('urTaelling').checked = settings.urTaelling === true;
         document.getElementById('defaultGameMode').value = settings.defaultGameMode || '15';
     } catch (error) {
@@ -317,14 +349,14 @@ async function saveCourtCount() {
     try {
         await api.updateCourtCount(courtCount);
         gemtAntalBaner = courtCount;
-        showMessage('Succes', 'Antal baner opdateret!');
+        AdminUI.kvittering('Antal baner er gemt');
     } catch (error) {
-        console.error('Failed to update court count:', error);
         showMessage('Fejl', error.message);
     }
 }
 
-async function changePassword() {
+async function changePassword(e) {
+    e.preventDefault();
     const newPassword = document.getElementById('newPassword').value;
     const newPasswordConfirm = document.getElementById('newPasswordConfirm').value;
     const isClubAdmin = api.isClubAdminSession();
@@ -353,7 +385,7 @@ async function changePassword() {
             // Lokal/direkte installation: skift simpel admin-adgangskode
             await api.updatePassword(newPassword);
         }
-        showMessage('Succes', 'Adgangskode ændret!');
+        AdminUI.kvittering('Adgangskoden er skiftet');
         document.getElementById('newPassword').value = '';
         document.getElementById('newPasswordConfirm').value = '';
     } catch (error) {
@@ -362,58 +394,34 @@ async function changePassword() {
     }
 }
 
-async function toggleResetButton() {
-    const tournamentModeChecked = document.getElementById('showResetButton').checked;
-    // Invert: checked = tournament mode ON, so send showResetButton = false
-    const showResetButton = !tournamentModeChecked;
-
+// En kontakt gemmes med det samme. Går det galt, hopper den tilbage.
+async function gemKontakt(id, gem, tilTekst, fraTekst) {
+    const kontakt = document.getElementById(id);
+    const til = kontakt.checked;
+    kontakt.disabled = true;
     try {
-        await api.updateResetButtonVisibility(showResetButton);
-        showMessage('Succes', tournamentModeChecked ?
-            'Turneringstilstand aktiveret - kontrolknapperne er nu skjult på banesiden' :
-            'Turneringstilstand deaktiveret - alle knapper er nu synlige');
+        await gem(til);
+        AdminUI.kvittering(til ? tilTekst : fraTekst);
     } catch (error) {
-        console.error('Failed to toggle reset button:', error);
+        kontakt.checked = !til;
         showMessage('Fejl', error.message);
-        // Revert checkbox on error
-        document.getElementById('showResetButton').checked = !tournamentModeChecked;
     }
+    kontakt.disabled = false;
 }
 
-async function toggleTvQr() {
-    const hide = document.getElementById('hideTvQr').checked;
-    try {
-        await api.updateTvQrVisibility(hide);
-        showMessage('Succes', hide
-            ? 'QR-kode skjult på TV-siden'
-            : 'QR-kode vises igen på TV-siden');
-    } catch (error) {
-        console.error('Failed to toggle TV QR:', error);
-        showMessage('Fejl', error.message);
-        document.getElementById('hideTvQr').checked = !hide;
-    }
-}
-
-async function toggleUrTaelling() {
-    const til = document.getElementById('urTaelling').checked;
-    try {
-        await api.updateUrTaelling(til);
-        showMessage('Succes', til
-            ? 'Tæl fra uret er slået til — ur-koden vises på TV\'et under QR-koden'
-            : 'Tæl fra uret er slået fra');
-    } catch (error) {
-        console.error('Failed to toggle watch counting:', error);
-        showMessage('Fejl', error.message);
-        document.getElementById('urTaelling').checked = !til;
-    }
-}
+const gemTurneringstilstand = () => gemKontakt('turneringstilstand', (til) => api.updateResetButtonVisibility(!til),
+    'Turneringstilstand er slået til — knapperne er skjult på tabletten',
+    'Turneringstilstand er slået fra — alle knapper vises igen');
+const gemTvQr = () => gemKontakt('visTvQr', (til) => api.updateTvQrVisibility(!til),
+    'QR-koden vises på TV\'et', 'QR-koden er skjult på TV\'et');
+const gemUrTaelling = () => gemKontakt('urTaelling', (til) => api.updateUrTaelling(til),
+    'Tæl fra uret er slået til — koden vises på TV\'et under QR-koden', 'Tæl fra uret er slået fra');
 
 async function saveDefaultGameMode() {
     const gameMode = document.getElementById('defaultGameMode').value;
     try {
         await api.updateDefaultGameMode(gameMode);
-        const label = gameMode === '21' ? '21/30 point' : '15/21 point';
-        showMessage('Succes', `Standard kamptilstand sat til ${label}!`);
+        AdminUI.kvittering(`Kamptilstanden er sat til ${gameMode === '21' ? '21/30' : '15/21'} point`);
     } catch (error) {
         showMessage('Fejl', error.message);
     }
@@ -441,14 +449,14 @@ async function hentBackupFil(url) {
 async function downloadBackup() {
     const btn = document.getElementById('downloadBackupBtn');
     btn.disabled = true;
-    btn.textContent = 'Henter backup...';
+    btn.textContent = 'Henter …';
     try {
         await hentBackupFil('/api/backup');
     } catch (err) {
         showMessage('Fejl', 'Backup fejlede: ' + err.message);
     } finally {
         btn.disabled = false;
-        btn.textContent = 'Download backup';
+        btn.textContent = 'Hent backup nu';
     }
 }
 
@@ -472,8 +480,6 @@ function backupStoerrelse(bytes) {
 }
 
 async function loadAutoBackups() {
-    const boks = document.getElementById('autoBackupBox');
-    if (!boks) return;
     let data;
     try {
         data = await api.request('/backup/automatisk', {}, 1);
@@ -481,7 +487,7 @@ async function loadAutoBackups() {
         return; // fx ingen fuld adgang — knapperne giver selv besked
     }
     if (!data.aktiv) {
-        document.getElementById('autoBackupDemo').style.display = 'block';
+        document.getElementById('autoBackupInfo').textContent = 'Automatisk backup er ikke slået til her — kun på klubbernes egne adresser.';
         return;
     }
 
@@ -492,20 +498,21 @@ async function loadAutoBackups() {
     document.getElementById('restoreAdvarsel').textContent =
         'Gendannelse overskriver alle nuværende data. Lige før gemmes en backup af det nuværende ("Før gendannelse"), så det kan fortrydes. Adgangslinks og admin-logins røres ikke.';
 
-    const liste = document.getElementById('autoBackupList');
-    liste.innerHTML = '';
     if (!data.backups.length) {
-        liste.innerHTML = '<p class="auto-backup-info">Ingen backups endnu — den første tages på mandag.</p>';
+        document.getElementById('autoBackupInfo').textContent += ' Der er ingen endnu — den første tages på mandag.';
+        return;
     }
-    for (const b of data.backups) {
-        const raekke = document.createElement('div');
-        raekke.className = 'auto-backup-row';
-        const type = b.type === 'auto' ? 'Ugentlig backup' : 'Før gendannelse';
+    const tabel = document.getElementById('autoBackupList');
+    tabel.hidden = false;
+    tabel.tBodies[0].replaceChildren(...data.backups.map(b => {
+        const raekke = document.createElement('tr');
         raekke.innerHTML = `
-            <span class="auto-backup-hvornaar">${backupTidspunkt(b.tidspunkt)}
-                <span class="auto-backup-type">${type} · ${backupStoerrelse(b.stoerrelse)}</span></span>
-            <button class="btn-secondary" data-handling="hent">Download</button>
-            <button class="btn-danger" data-handling="gendan">Gendan</button>`;
+            <td data-navn="Taget">${backupTidspunkt(b.tidspunkt)}</td>
+            <td data-navn="Type">${b.type === 'auto' ? 'Ugentlig backup' : 'Før gendannelse'}</td>
+            <td data-navn="Størrelse">${backupStoerrelse(b.stoerrelse)}</td>
+            <td class="am-knapper">
+                <button class="btn-secondary btn-sm" data-handling="hent">Hent</button>
+                <button class="btn-danger btn-sm" data-handling="gendan">Gendan …</button></td>`;
         raekke.querySelector('[data-handling="hent"]').addEventListener('click', async (e) => {
             e.target.disabled = true;
             try { await hentBackupFil(`/api/backup/automatisk/${encodeURIComponent(b.fil)}`); }
@@ -513,9 +520,8 @@ async function loadAutoBackups() {
             finally { e.target.disabled = false; }
         });
         raekke.querySelector('[data-handling="gendan"]').addEventListener('click', () => gendanAutoBackup(b));
-        liste.appendChild(raekke);
-    }
-    boks.style.display = 'block';
+        return raekke;
+    }));
 }
 
 async function gendanAutoBackup(b) {
@@ -545,7 +551,7 @@ function visGendannelsesResultat(data) {
         .map(([t, n]) => `${t}: ${n} rækker`)
         .join('\n');
     const fortryd = data.foerGendannelse
-        ? '\n\nDet, der var før, er gemt som "Før gendannelse" under Backup & Gendannelse.'
+        ? '\n\nDet, der var før, er gemt som "Før gendannelse" under Backup.'
         : '';
     showMessage('Gendannelse fuldført', `Data er gendannet.\n\n${rows}\nBilleder: ${data.files}${fortryd}`, true);
 }
@@ -555,16 +561,8 @@ let restoreFile = null;
 function onRestoreFileChosen(e) {
     restoreFile = e.target.files[0] || null;
     const info = document.getElementById('restoreFileInfo');
-    const btn = document.getElementById('restoreBtn');
-    if (restoreFile) {
-        const kb = (restoreFile.size / 1024).toFixed(1);
-        info.textContent = `Valgt fil: ${restoreFile.name} (${kb} KB)`;
-        info.style.display = 'block';
-        btn.style.display = 'block';
-    } else {
-        info.style.display = 'none';
-        btn.style.display = 'none';
-    }
+    info.hidden = !restoreFile;
+    if (restoreFile) info.querySelector('span').textContent = `Valgt fil: ${restoreFile.name} (${backupStoerrelse(restoreFile.size)})`;
 }
 
 // Svaret på en upload. Er filen for stor til nginx eller Cloudflare, svarer de

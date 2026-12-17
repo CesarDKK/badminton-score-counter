@@ -9,9 +9,9 @@
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=3">
     <link rel="stylesheet" href="styles.css?v=13">
-    <link rel="stylesheet" href="admin-menu.css?v=2">
-    <link rel="stylesheet" href="admin-styles.css?v=49">
-    <link rel="stylesheet" href="settings-styles.css?v=11">
+    <link rel="stylesheet" href="admin-menu.css?v=3">
+    <link rel="stylesheet" href="admin-styles.css?v=51">
+    <link rel="stylesheet" href="settings-styles.css?v=12">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
 <body class="am-side">
@@ -43,132 +43,129 @@
             <main class="am-indhold">
             <h1 class="am-titel">Indstillinger</h1>
 
-            <!-- To kolonner af omtrent samme højde, når backup-listen er fyldt:
-                 venstre klubbens indstillinger, højre backup og downloads -->
-            <div class="settings-grid">
-                <div class="settings-kolonne">
-                    <!-- Court Management -->
-                    <div class="setting-card">
-                        <h3>Banestyring</h3>
-                        <label>Antal baner:</label>
-                        <input type="number" id="courtCount" min="1" max="20" value="4">
-                        <button id="saveCourtBtn" class="btn-primary">Gem ændringer</button>
+            <!-- Ét emne ad gangen: menuen til venstre, emnet til højre. Adressen følger med
+                 (settings.html#tv-skaerme). settings-script.js viser emnet og skjuler dem,
+                 brugeren ikke har adgang til. -->
+            <div class="indst">
+                <nav class="indst-menu" id="indstMenu" aria-label="Indstillinger">
+                    <a href="#baner">Baner og kampe</a>
+                    <a href="#tema">Tema</a>
+                    <a href="#holdleder">Holdleder</a>
+                    <a href="#adgangskode">Adgangskode</a>
+                    <a href="#tablet-app">Tablet-app</a>
+                    <a href="#tv-skaerme">TV-skærme</a>
+                    <a href="#backup">Backup</a>
+                </nav>
 
-                        <div style="margin-top: 30px; padding-top: 20px; border-top: 2px solid rgba(255,255,255,0.1);">
-                            <label class="toggle-label" style="display: flex; align-items: center; cursor: pointer;">
-                                <input type="checkbox" id="showResetButton" style="margin-right: 10px; width: 20px; height: 20px; cursor: pointer;">
-                                <span>Turneringstilstand</span>
-                            </label>
-                            <p style="color: var(--text-muted, rgba(255, 255, 255, 0.62)); font-size: 0.9em; margin-top: 10px; line-height: 1.5;">
-                                Når aktiveret, skjules "Ryd banen", "Skift til double", "Tilbage" og "Admin" knapperne på banesiden for at forhindre utilsigtede ændringer under turneringer.
-                            </p>
+                <div class="indst-emner">
+                    <section class="am-kort indst-emne" id="baner" hidden>
+                        <h2 class="am-kort__titel">Baner og kampe</h2>
+                        <div class="am-linje">
+                            <label class="am-felt indst-antal">Antal baner
+                                <input type="number" id="courtCount" min="1" max="20" value="4"></label>
+                            <button id="saveCourtBtn" class="btn-primary">Gem antal</button>
                         </div>
-
-                        <div style="margin-top: 30px; padding-top: 20px; border-top: 2px solid rgba(255,255,255,0.1);">
-                            <label class="toggle-label" style="display: flex; align-items: center; cursor: pointer;">
-                                <input type="checkbox" id="hideTvQr" style="margin-right: 10px; width: 20px; height: 20px; cursor: pointer;">
-                                <span>Skjul QR-kode på TV-siden</span>
-                            </label>
-                            <p style="color: var(--text-muted, rgba(255, 255, 255, 0.62)); font-size: 0.9em; margin-top: 10px; line-height: 1.5;">
-                                Når aktiveret, vises QR-koden ikke på TV-skærmen.
-                            </p>
-                        </div>
-
-                        <div style="margin-top: 30px; padding-top: 20px; border-top: 2px solid rgba(255,255,255,0.1);">
-                            <label class="toggle-label" style="display: flex; align-items: center; cursor: pointer;">
-                                <input type="checkbox" id="urTaelling" style="margin-right: 10px; width: 20px; height: 20px; cursor: pointer;">
-                                <span>Tæl fra uret (Apple Watch)</span>
-                            </label>
-                            <p style="color: var(--text-muted, rgba(255, 255, 255, 0.62)); font-size: 0.9em; margin-top: 10px; line-height: 1.5;">
-                                Når aktiveret, viser TV'et en ur-kode under QR-koden. Spillerne kan tælle kampen fra uret med koden — eller trykke "Tæl fra mit Apple Watch" efter at have scannet QR-koden med telefonen. Uret får samme adgang som QR-koden: kun banen og kun almindelige kampe.
-                            </p>
-                        </div>
-
-                        <!-- Default Game Mode -->
-                        <div style="margin-top: 30px; padding-top: 20px; border-top: 2px solid rgba(255,255,255,0.1);">
-                            <label>Kamptilstand som standard:</label>
-                            <select id="defaultGameMode" style="width: 100%; padding: 10px; font-size: 1em; margin-top: 10px; background: var(--color-bg-card); color: white; border: 2px solid var(--color-primary); border-radius: 8px; cursor: pointer;">
+                        <label class="am-felt">Kamptilstand som standard
+                            <select id="defaultGameMode">
                                 <option value="15">15/21 point (standard)</option>
                                 <option value="21">21/30 point</option>
                             </select>
-                            <button id="saveGameModeBtn" class="btn-primary" style="margin-top: 15px;">Gem kamptilstand</button>
-                            <p style="color: var(--text-muted, rgba(255, 255, 255, 0.62)); font-size: 0.9em; margin-top: 10px; line-height: 1.5;">
-                                Vælg hvilken kamptilstand der bruges som standard på nye baner.
-                            </p>
-                        </div>
-                    </div>
+                            <small>Bruges på nye baner og kampe. Gemmes med det samme.</small></label>
+                        <label class="am-kontakt"><span>Turneringstilstand
+                            <small>Skjuler "Ryd banen", "Skift til double", "Tilbage" og "Admin" på tabletten, så ingen rammer dem ved en fejl under en turnering.</small></span>
+                            <input type="checkbox" id="turneringstilstand"></label>
+                        <label class="am-kontakt"><span>Vis QR-kode på TV'et
+                            <small>Spillerne kan scanne koden og tælle fra telefonen.</small></span>
+                            <input type="checkbox" id="visTvQr"></label>
+                        <label class="am-kontakt"><span>Tæl fra uret (Apple Watch)
+                            <small>TV'et viser en ur-kode under QR-koden. Spillerne kan tælle fra uret med koden — eller trykke "Tæl fra mit Apple Watch" efter at have scannet QR-koden med telefonen. Uret får samme adgang som QR-koden: kun banen og kun almindelige kampe.</small></span>
+                            <input type="checkbox" id="urTaelling"></label>
+                    </section>
 
-                    <!-- Theme Link -->
-                    <div class="setting-card">
-                        <h3>Tema</h3>
-                        <a href="theme.html" class="btn-primary" style="text-decoration:none;display:inline-block;">Åbn temaindstillinger</a>
-                    </div>
+                    <!-- Tema: theme-script.js. Et klik viser farverne her på siden; de gemmes først med "Gem på alle skærme" -->
+                    <section class="am-kort indst-emne" id="tema" hidden>
+                        <h2 class="am-kort__titel">Tema <small id="temaNu"></small></h2>
+                        <p class="am-lille">Klubbens farver på tablets, TV, oversigt og her i admin. Tryk på et tema for at se det — det gemmes først, når du vælger "Gem på alle skærme".</p>
+                        <div class="temaer" id="temaer"></div>
+                        <details class="am-fold-ud tema-egne" id="temaEgne">
+                            <summary>Egne farver</summary>
+                            <div class="tema-farver">
+                                <label>Primær<span><input type="color" id="colorPrimary"><input type="text" id="colorPrimaryHex" aria-label="Primær, farvekode"></span></label>
+                                <label>Accent<span><input type="color" id="colorAccent"><input type="text" id="colorAccentHex" aria-label="Accent, farvekode"></span></label>
+                                <label>Mørk baggrund<span><input type="color" id="colorBgDark"><input type="text" id="colorBgDarkHex" aria-label="Mørk baggrund, farvekode"></span></label>
+                                <label>Felternes baggrund<span><input type="color" id="colorBgContainer"><input type="text" id="colorBgContainerHex" aria-label="Felternes baggrund, farvekode"></span></label>
+                                <label>Kort<span><input type="color" id="colorBgCard"><input type="text" id="colorBgCardHex" aria-label="Kort, farvekode"></span></label>
+                            </div>
+                            <button id="previewThemeBtn" class="btn-secondary btn-sm">Vis mine farver</button>
+                        </details>
+                        <p class="am-lille">TV og oversigt, der allerede er tændt, skifter farver, næste gang siden indlæses.</p>
+                    </section>
 
                     <!-- Holdleder: hvilken klub hos badmintonplayer.dk hentes holdkampene for -->
-                    <div class="setting-card" id="holdleder">
-                        <h3>Holdleder</h3>
-                        <p style="color: var(--text-muted, rgba(255, 255, 255, 0.62)); font-size: 0.9em; margin: 0 0 12px; line-height: 1.5;">
-                            Siden <a href="hold/" style="color: inherit;">Holdleder</a> henter klubbens holdkampe og spillernes point fra badmintonplayer.dk.
+                    <section class="am-kort indst-emne" id="holdleder" hidden>
+                        <h2 class="am-kort__titel">Holdleder</h2>
+                        <p class="am-lille">
+                            Siden <a href="hold/" data-kraever="holdleder">Holdleder</a> henter klubbens holdkampe og spillernes point fra badmintonplayer.dk.
                             Vælg her, hvilken klub der er jeres — det gøres kun én gang og gælder for alle holdledere.
                         </p>
-                        <p id="bpKlubNu" style="margin: 0 0 12px;"></p>
-                        <label for="bpKlubSoeg">Find klubben hos badmintonplayer.dk:</label>
-                        <input type="text" id="bpKlubSoeg" placeholder="fx Lyngby" autocomplete="off" spellcheck="false">
-                        <button id="bpKlubSoegBtn" class="btn-primary">Søg</button>
-                        <div id="bpKlubTraef" style="margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px;"></div>
-                        <label for="hjemmehal" style="margin-top: 16px;">Klubbens hjemmehal:</label>
-                        <input type="text" id="hjemmehal" placeholder="Findes automatisk ud fra kampprogrammet" autocomplete="off" spellcheck="false" maxlength="340">
-                        <button id="hjemmehalBtn" class="btn-primary">Gem hal</button>
-                        <p style="color: var(--text-muted, rgba(255, 255, 255, 0.62)); font-size: 0.85em; margin: 8px 0 0; line-height: 1.5;">
+                        <p id="bpKlubNu"></p>
+                        <div class="am-linje">
+                            <label class="am-felt">Find klubben hos badmintonplayer.dk
+                                <input type="text" id="bpKlubSoeg" placeholder="fx Lyngby" autocomplete="off" spellcheck="false"></label>
+                            <button id="bpKlubSoegBtn" class="btn-primary">Søg</button>
+                        </div>
+                        <div id="bpKlubTraef" class="indst-traef"></div>
+                        <div class="am-linje">
+                            <label class="am-felt">Klubbens hjemmehal
+                                <input type="text" id="hjemmehal" placeholder="Findes automatisk ud fra kampprogrammet" autocomplete="off" spellcheck="false" maxlength="340"></label>
+                            <button id="hjemmehalBtn" class="btn-primary">Gem hal</button>
+                        </div>
+                        <p class="am-lille">
                             En holdkamp vises som "hjemme", når den spilles i klubbens egen hal — også selv om holdet står som udehold.
                             Lad feltet stå tomt, så bruges den hal, flest af klubbens hjemmekampe spilles i. Skriv hallens navn, som det står
                             på badmintonplayer.dk, hvis det bliver forkert. Flere haller adskilles med komma.
                         </p>
-                    </div>
+                    </section>
 
-                    <!-- Security -->
-                    <div class="setting-card">
-                        <h3>Sikkerhed</h3>
-                        <div id="currentPasswordWrap" style="display:none;margin-bottom:12px;">
-                            <label>Nuværende adgangskode:</label>
-                            <input type="password" id="currentPassword" placeholder="Nuværende adgangskode">
-                        </div>
-                        <label>Ny adgangskode:</label>
-                        <input type="password" id="newPassword" placeholder="Ny adgangskode (min. 8 tegn)" autocomplete="new-password">
-                        <label>Gentag ny adgangskode:</label>
-                        <input type="password" id="newPasswordConfirm" placeholder="Gentag ny adgangskode" autocomplete="new-password">
-                        <button id="changePasswordBtn" class="btn-primary">Skift adgangskode</button>
-                    </div>
-                </div>
-
-                <!-- Tablet-app, TV-skærme og backup stacked -->
-                <div class="settings-kolonne">
+                    <section class="am-kort indst-emne" id="adgangskode" hidden>
+                        <h2 class="am-kort__titel">Adgangskode</h2>
+                        <p class="am-lille" id="adgangskodeHjaelp">Koden til admin.</p>
+                        <form id="adgangskodeForm" class="indst-smal">
+                            <label class="am-felt" id="currentPasswordWrap" hidden>Nuværende adgangskode
+                                <input type="password" id="currentPassword" autocomplete="current-password"></label>
+                            <label class="am-felt">Ny adgangskode
+                                <input type="password" id="newPassword" autocomplete="new-password"><small>Mindst 8 tegn</small></label>
+                            <label class="am-felt">Gentag ny adgangskode
+                                <input type="password" id="newPasswordConfirm" autocomplete="new-password"></label>
+                            <button id="changePasswordBtn" class="btn-primary">Skift adgangskode</button>
+                        </form>
+                    </section>
 
                     <!-- Tablet-app (Android APK) — hentes direkte på tabletten -->
-                    <div class="setting-card" id="tablet-app">
-                        <h3>Tablet-app (Android)</h3>
-                        <p style="color:var(--text-muted, rgba(255, 255, 255, 0.62));font-size:0.9em;line-height:1.5;margin-bottom:12px;">
+                    <section class="am-kort indst-emne" id="tablet-app" hidden>
+                        <h2 class="am-kort__titel">Tablet-app <small>Android</small></h2>
+                        <p class="am-lille">
                             Appen til bane-tablets. Åbn denne side på tabletten og tryk på knappen, så hentes den direkte.
                         </p>
-                        <div id="tabletAppInfo" style="font-size:0.85em;color:var(--text-muted, rgba(255, 255, 255, 0.62));margin-bottom:12px;">Henter version…</div>
-                        <a id="tabletAppDownload" href="/downloads/BadmintonApp.apk" class="btn-primary" style="text-decoration:none;display:inline-block;">Hent tablet-appen (APK)</a>
-                        <details style="margin-top:14px;font-size:0.85em;color:var(--text-muted, rgba(255, 255, 255, 0.62));line-height:1.55;">
-                            <summary style="cursor:pointer;color:rgba(255,255,255,0.75);">Sådan installerer du på tabletten</summary>
-                            <ol style="margin:10px 0 0 18px;padding:0;">
+                        <p id="tabletAppInfo" class="am-lille">Henter version…</p>
+                        <a id="tabletAppDownload" href="/downloads/BadmintonApp.apk" class="btn-primary">Hent tablet-appen (APK)</a>
+                        <details class="tv-vejledning">
+                            <summary>Sådan installerer du på tabletten</summary>
+                            <ol>
                                 <li>Tryk på knappen ovenfor. Chrome henter filen og viser en advarsel om, at filen kan være skadelig. Vælg <b>Download alligevel</b>.</li>
                                 <li>Åbn filen fra download-linjen (eller fra Filer/Downloads). Første gang spørger Android, om Chrome må installere ukendte apps. Tryk <b>Indstillinger</b> og slå <b>Tillad fra denne kilde</b> til, gå tilbage og tryk <b>Installer</b>.</li>
                                 <li>Siger Play Protect "Ukendt udvikler", vælg <b>Flere oplysninger</b> og <b>Installer alligevel</b>. Appen er klubbens egen og er ikke i Play Butik.</li>
                                 <li>Har tabletten appen i forvejen, opdateres den bare. Indstillingerne (link og bane) bevares.</li>
                             </ol>
                         </details>
-                    </div>
+                    </section>
 
                     <!-- TV-skærme (PC og Raspberry Pi) — billederne ligger som GitHub-udgivelse
                          (for store til vores egen server/Cloudflare); se loadTvBilleder().
                          PC og Pi har hver sin blok med egen knap og egen vejledning (kiosk/usb/ og
                          kiosk/pi/VEJLEDNING.txt), så man kun læser den, man er i gang med. -->
-                    <div class="setting-card" id="tv-skaerme">
-                        <h3>TV-skærme (PC og Raspberry Pi)</h3>
+                    <section class="am-kort indst-emne" id="tv-skaerme" hidden>
+                        <h2 class="am-kort__titel">TV-skærme <small>PC og Raspberry Pi</small></h2>
                         <p class="tv-intro">
                             Gør en PC eller en Raspberry Pi til en TV-skærm, der starter direkte i TV-visningen og passer på sig selv
                             (genstarter selv, hvis den fryser). Filerne er ca. 800–900 MB — hent dem på en computer.
@@ -211,34 +208,44 @@
                         </section>
 
                         <div id="tvBillederEkstra" class="tv-valg__ekstra tv-valg__fod"></div>
-                    </div>
+                    </section>
 
-                    <!-- Backup & Restore (kompakt) -->
-                    <div class="setting-card" id="backup">
-                        <h3>Backup &amp; Gendannelse</h3>
-                        <!-- Automatiske ugentlige backups (kun klubber, ikke demoen) — udfyldes af settings-script.js -->
-                        <div id="autoBackupBox" style="display:none;margin-bottom:16px;">
-                            <p id="autoBackupInfo" class="auto-backup-info"></p>
-                            <div id="autoBackupList" class="auto-backup-list"></div>
+                    <!-- Backup & gendannelse. De automatiske ugentlige backups (kun klubber, ikke
+                         demoen) udfyldes af settings-script.js -->
+                    <section class="am-kort indst-emne" id="backup" hidden>
+                        <h2 class="am-kort__titel">Backup</h2>
+                        <p id="autoBackupInfo" class="am-lille"></p>
+                        <table id="autoBackupList" class="am-tabel am-tabel--kort" hidden>
+                            <thead><tr><th>Taget</th><th>Type</th><th>Størrelse</th><th><span class="am-kun-laeser">Handlinger</span></th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+                        <div class="am-knaprad">
+                            <button id="downloadBackupBtn" class="btn-primary">Hent backup nu</button>
+                            <button id="chooseRestoreFileBtn" class="btn-secondary">Gendan fra fil …</button>
+                            <input type="file" id="restoreFileInput" accept=".json" hidden>
                         </div>
-                        <p id="autoBackupDemo" class="auto-backup-info" style="display:none;">Automatisk backup er ikke slået til her — kun på klubbernes egne adresser.</p>
-                        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px;">
-                            <button id="downloadBackupBtn" class="btn-primary" style="flex:1;">Download backup</button>
-                            <button id="chooseRestoreFileBtn" class="btn-secondary" style="flex:1;">Gendan fra fil...</button>
-                            <input type="file" id="restoreFileInput" accept=".json" style="display:none;">
+                        <div id="restoreFileInfo" class="indst-fil" hidden>
+                            <span></span>
+                            <button id="restoreBtn" class="btn-danger btn-sm">Gendan nu</button>
                         </div>
-                        <div id="restoreFileInfo" style="display:none;padding:8px 10px;background:rgba(255,255,255,0.05);border-radius:8px;font-size:0.85em;margin-bottom:10px;color:var(--text-muted, rgba(255, 255, 255, 0.62));"></div>
-                        <button id="restoreBtn" class="btn-primary" style="width:100%;display:none;">Gendan nu</button>
-                        <p id="restoreAdvarsel" style="color:rgba(255,255,255,0.25);font-size:0.78em;margin-top:10px;">
+                        <p id="restoreAdvarsel" class="am-lille">
                             Gendannelse overskriver alle nuværende data og kan ikke fortrydes. Adgangslinks og admin-logins røres ikke.
                         </p>
-                    </div>
+                    </section>
                 </div>
             </div>
 
             </main>
             </div>
         </div>
+    </div>
+
+    <!-- Vises, mens et tema prøves af (klik på et tema eller "Vis mine farver"). Temaet gemmes
+         ikke før "Gem på alle skærme" — ét klik må ikke ændre farverne i hele hallen -->
+    <div id="previewBar" class="tema-bjaelke" hidden>
+        <span>Du prøver temaet af — det er ikke gemt endnu</span>
+        <button id="previewSaveBtn" class="btn-primary">Gem på alle skærme</button>
+        <button id="previewCancelBtn" class="btn-secondary">Fortryd</button>
     </div>
 
     <!-- Message Overlay -->
@@ -257,10 +264,12 @@
     <script src="js/ikoner.js?v=5"></script>
     <script src="js/logo-match.js?v=2"></script>
     <script src="js/admin-menu.js?v=1"></script>
-    <script src="js/nyheder-data.js?v=3"></script>
-    <script src="js/nyheder.js?v=4"></script>
+    <script src="js/admin-ui.js?v=1"></script>
+    <script src="js/nyheder-data.js?v=4"></script>
+    <script src="js/nyheder.js?v=5"></script>
     <script src="js/session-vagt.js?v=2"></script>
     <script src="js/auth-guard.js?v=4"></script>
-    <script src="settings-script.js?v=33"></script>
+    <script src="theme-script.js?v=15"></script>
+    <script src="settings-script.js?v=34"></script>
 </body>
 </html>

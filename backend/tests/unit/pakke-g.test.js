@@ -197,10 +197,11 @@ test('nr. 61: holdkamp-formatet skal være et kendt format (eller "imported" fra
 });
 
 test('nr. 61: admin escaper varigheden og holdkampens format', () => {
-    const admin = laes('frontend/admin-script.js');
-    assert.match(admin, /\$\{Ikon\('ur'\)\} \$\{escapeHtml\(match\.duration \|\| ''\)\}/);
-    assert.match(admin, /\$\{escapeHtml\(formatLabel \|\| ''\)\}/);
-    assert.doesNotMatch(admin, /\$\{match\.duration\}|\$\{formatLabel\}|\$\{match\.games_won\}/);
+    const historik = laes('frontend/admin-historik.js');
+    const admin = laes('frontend/admin-script.js') + historik;
+    assert.match(historik, /\$\{escapeHtml\(m\.duration \|\| ''\)\}/);
+    assert.match(historik, /\$\{escapeHtml\(format \|\| ''\)\}/);
+    assert.doesNotMatch(admin, /\$\{m(atch)?\.duration\}|\$\{format(Label)?\}|\$\{match\.games_won\}/);
 });
 
 // ---------------- nr. 65 ----------------

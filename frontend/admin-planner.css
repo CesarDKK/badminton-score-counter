@@ -1,0 +1,56 @@
+/* Badmintonplanner i admin (admin-planner.js). Resten kommer fra admin-menu.css. */
+.pl-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.pl-status .am-kontakt { flex: none; padding: 0; border: 0; gap: 12px; align-items: center; color: #fff; font-weight: 600; }
+.pl-status p { flex: 1 1 300px; margin: 0; }
+
+/* Tidsrum og testrunde: felter i en tabel */
+.pl-tabel td { padding: 6px 8px; }
+.pl-tabel select, .pl-tabel input[type="text"] {
+    width: 100%;
+    min-width: 5.5em;
+    padding: 7px 9px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 8px;
+    background: var(--color-bg-dark);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.95em;
+}
+.pl-tabel input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--color-accent); cursor: pointer; }
+.pl-courts { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.pl-courts label, .pl-bane { display: flex; align-items: center; gap: 5px; white-space: nowrap; cursor: pointer; }
+.pl-bane { font-weight: 600; }
+.pl-slot-del { padding: 4px 8px; border: 0; background: none; color: var(--text-muted); font-size: 1.1em; cursor: pointer; }
+.pl-slot-del:hover { color: var(--color-danger-text); }
+#savePlannerConfigBtn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+/* Ugen tegnet op */
+.pl-overview { display: grid; grid-template-columns: 24px repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 4px; font-size: 0.76em; }
+.pl-ov-head { padding-bottom: 2px; text-align: center; font-weight: 600; color: var(--text-muted); }
+.pl-ov-hours { position: relative; height: 260px; color: var(--text-muted); }
+.pl-ov-hours span { position: absolute; right: 4px; transform: translateY(-50%); }
+.pl-ov-col { position: relative; height: 260px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 6px; background: rgba(255, 255, 255, 0.03); }
+.pl-ov-block { position: absolute; left: 2px; right: 2px; padding: 2px 4px; overflow: hidden; border-radius: 4px; color: #fff; line-height: 1.2; white-space: nowrap; text-overflow: ellipsis; }
+.pl-ov-block small { display: block; overflow: hidden; font-size: 0.92em; text-overflow: ellipsis; }
+
+/* API-nøgler */
+.pl-noegle { padding: 14px 0 2px; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.pl-noegle--lukket { opacity: 0.65; }
+.pl-noegle__top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; margin-bottom: 12px; }
+.pl-noegle input { font-family: ui-monospace, Consolas, monospace; font-size: 0.92em; }
+
+/* Svar og log */
+.pl-rul { overflow-x: auto; }
+.pl-svar { margin-top: 14px; padding: 12px 14px; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; background: rgba(255, 255, 255, 0.04); font-size: 0.88em; line-height: 1.5; }
+.pl-log td { vertical-align: top; }
+.pl-log summary, .pl-svar summary { color: var(--text-secondary); cursor: pointer; }
+.pl-detaljer { padding: 6px 0 0 12px; color: var(--text-muted); }
+.pl-json { margin: 8px 0 0; font-size: 0.85em; white-space: pre-wrap; word-break: break-word; }
+.pl-status-ok { color: var(--color-win); font-weight: 600; }
+.pl-status-err { color: var(--color-danger-text); font-weight: 600; }
+
+@media (max-width: 700px) {
+    .pl-tabel.am-tabel--kort > tbody > tr > td[data-navn] { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); align-items: center; }
+    .pl-ov-block { padding: 1px 2px; white-space: normal; overflow-wrap: anywhere; }
+    .pl-ov-block small { display: none; }
+}

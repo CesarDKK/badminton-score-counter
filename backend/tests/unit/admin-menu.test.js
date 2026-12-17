@@ -14,7 +14,6 @@ const SIDEFILER = {
     'frontend/player-info.html': '',
     'frontend/sponsor.html': '',
     'frontend/settings.html': '',
-    'frontend/theme.html': '',
     'frontend/nyheder.html': '',
     'opstilling/frontend/index.html': '../'
 };
@@ -74,7 +73,7 @@ test('links mellem siderne spørger om adgang', () => {
         assert.match(a, /data-kraever=/, a);
     }
     // Siderne henter intet, mens brugeren sendes videre
-    for (const f of ['admin-script', 'player-info-script', 'sponsor-script', 'settings-script', 'theme-script']) {
+    for (const f of ['admin-script', 'player-info-script', 'sponsor-script', 'settings-script']) {
         assert.match(laes(`frontend/${f}.js`), /AdminMenu\.adgang/, f);
     }
 });

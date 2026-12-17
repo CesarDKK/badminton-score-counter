@@ -49,7 +49,7 @@ test('ukendte opd-typer afvises stadig', () => {
 
 // Funktionen fra admin-script.js, kørt alene med de hjælpere, den bruger
 function opdFejlFunktion(log) {
-    const kilde = laes('admin-script.js');
+    const kilde = laes('admin-udstyr.js');
     const start = kilde.indexOf('const OPD_HAENDELSER');
     const slut = kilde.indexOf('function renderSkaerme(');
     assert.ok(start > 0 && slut > start, 'skaermOpdateringFejlHtml findes før renderSkaerme');
@@ -74,7 +74,7 @@ test('admin: den seneste opd-hændelse fra de sidste 7 dage vises med rødt ved 
         { navn: 'tv-bane-3', type: 'opd-fejl', fra: new Date(nu).toISOString(), tekst: 'En anden PC' }
     ]);
     const html = f('tv-bane-2', false);
-    assert.match(html, /var\(--color-danger\)/);
+    assert.match(html, /var\(--color-danger-text\)/);
     assert.match(html, /Version &lt;b&gt;2026\.11\.4&lt;\/b&gt; gik tilbage/, 'den seneste, og escaped');
     assert.doesNotMatch(html, /Ældre fejl|Ikke en opdatering|En anden PC/);
     assert.match(html, /visSkaermLog/);
@@ -90,7 +90,7 @@ test('admin: opd-hændelser ældre end 7 dage vises ikke ved PC\'en', () => {
 });
 
 test('admin og super-admin kender teksterne, super-admin har slags "Opdatering", og ?v= er hævet', () => {
-    const admin = laes('admin-script.js');
+    const admin = laes('admin-udstyr.js');
     const superAdmin = laes('super-admin-script.js');
     for (const kilde of [admin, superAdmin]) {
         assert.match(kilde, /case 'opd-fejl':/);
@@ -100,6 +100,5 @@ test('admin og super-admin kender teksterne, super-admin har slags "Opdatering",
     assert.match(admin, /skaermOpdateringFejlHtml\(noegle, paaNyeste\)/, 'renderSkaerme bruger den');
     // Mindst den version, rettelsen kom med (senere pakker hæver den)
     const v = (html, re) => Number((laes(html).match(re) || [])[1]);
-    assert.ok(v('admin.html', /"admin-script\.js\?v=(\d+)/) >= 105);
     assert.ok(v('super-admin.html', /super-admin-script\.js\?v=(\d+)/) >= 40);
 });
