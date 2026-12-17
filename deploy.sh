@@ -174,7 +174,7 @@ echo ""
 echo "Måler diskforbruget ..."
 sh scripts/diskforbrug.sh || echo "Advarsel: diskforbruget kunne ikke måles (det er ikke farligt)."
 
-# Seneste nyhed til klubberne (Indstillinger → Nyheder). Er den gammel, og
+# Seneste nyhed til klubberne (siden Nyheder i admin). Er den gammel, og
 # kom der lige noget nyt ud, som klubberne kan se, mangler der en nyhed.
 NYHED="$(sh scripts/seneste-nyhed.sh 2>/dev/null || true)"
 if [ -n "$NYHED" ]; then

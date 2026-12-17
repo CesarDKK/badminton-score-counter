@@ -57,6 +57,7 @@ async function tenantMiddleware(req, res, next) {
     req.accessMode = 'club';
     req.clubSubdomain = subdomain;
     req.clubDbName = club.db_name;
+    req.klubNavn = club.navn;
 
     runWithTenant(club.db_name, next);
 }

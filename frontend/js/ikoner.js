@@ -35,7 +35,10 @@
         plus:      'M12 5v14M5 12h14',
         opdater:   'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
         raab:      'M4 10v4h3l8 5V5l-8 5zM18.5 9a4 4 0 0 1 0 6',
-        kamera:    'M3 8h4l2-3h6l2 3h4v12H3zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z'
+        kamera:    'M3 8h4l2-3h6l2 3h4v12H3zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
+        // Adminmenuen (js/admin-menu.js)
+        fold:      'M11 6l-6 6 6 6M19 6l-6 6 6 6',
+        logud:     'M10 4H5v16h5M15 8l4 4-4 4M19 12H9'
     };
 
     // størrelse i em, så ikonet følger den omgivende tekst

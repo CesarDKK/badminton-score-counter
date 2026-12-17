@@ -9,11 +9,12 @@
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=3">
     <link rel="stylesheet" href="styles.css?v=13">
-    <link rel="stylesheet" href="admin-styles.css?v=47">
-    <link rel="stylesheet" href="settings-styles.css?v=10">
+    <link rel="stylesheet" href="admin-menu.css?v=1">
+    <link rel="stylesheet" href="admin-styles.css?v=48">
+    <link rel="stylesheet" href="settings-styles.css?v=11">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
-<body>
+<body class="am-side">
     <div class="bg-glow"></div>
     <div class="container">
         <!-- Login Screen -->
@@ -37,40 +38,10 @@
 
         <!-- Settings Dashboard -->
         <div id="settingsDashboard" style="display: none;">
-            <header>
-                <h1>Indstillinger</h1>
-                <div class="header-controls">
-                    <a href="landing.html" class="btn-secondary" style="text-decoration: none; display: inline-block;">Tilbage til baner</a>
-                    <button id="logoutBtn" class="btn-secondary">Log ud</button>
-                </div>
-            </header>
-
-            <!-- Samme menu på admin.html, player-info.html, settings.html og sponsor.html -->
-            <nav class="admin-nav" aria-label="Admin">
-                <div class="admin-nav-row">
-                    <a href="admin.html" class="btn-primary">Oversigt</a>
-                    <div class="admin-nav-group">
-                        <span class="admin-nav-label">Kampe</span>
-                        <a href="admin.html#holdkamp" class="btn-primary">Holdkamp</a>
-                        <a href="admin.html#tournament" class="btn-primary">Turnering</a>
-                        <a href="admin.html#history" class="btn-primary">Kamphistorik</a>
-                    </div>
-                    <div class="admin-nav-group">
-                        <span class="admin-nav-label">Klub</span>
-                        <a href="player-info.html" class="btn-primary">Spillere</a>
-                        <a href="sponsor.html" class="btn-primary">Sponsorer</a>
-                        <a id="deviceTokensNavBtn" href="admin.html#device-tokens" class="btn-primary" style="display: none;">Adgangslinks</a>
-                        <a id="livestreamNavBtn" href="admin.html#livestream" class="btn-primary" style="display: none;">Livestream</a>
-                        <a href="admin.html#planner" class="btn-primary">Badmintonplanner</a>
-                        <a href="hold/" class="btn-primary">Holdleder</a>
-                        <a id="brugereNavBtn" href="admin.html#brugere" class="btn-primary" style="display: none;">Brugere</a>
-                        <a href="settings.html" class="btn-primary admin-nav-active" aria-current="page">Indstillinger</a>
-                    </div>
-                </div>
-            </nav>
-
-            <!-- "Kræver handling" (js/nyheder.js): TV-skærme, der ikke har opdateret sig selv -- altid øverst -->
-            <div id="nyhederHandling" class="nyhed nyhed--handling" role="status" hidden></div>
+            <div class="am">
+            <nav class="am-menu" id="adminMenu" data-side="settings" aria-label="Admin"></nav>
+            <main class="am-indhold">
+            <h1 class="am-titel">Indstillinger</h1>
 
             <!-- To kolonner af omtrent samme højde, når backup-listen er fyldt:
                  venstre klubbens indstillinger, højre backup og downloads -->
@@ -212,7 +183,7 @@
                             <details class="tv-vejledning">
                                 <summary>Sådan laver du en PC til TV-skærm</summary>
                                 <ol>
-                                    <li>Opret et adgangslink til TV'et under <a href="admin.html#device-tokens">Admin → Adgangslinks</a>, og tryk <b>Hent kiosk.conf</b> ved linket. Skriv PC'ens navn (fx tv-bane-1) og evt. hallens WiFi.</li>
+                                    <li>Opret et adgangslink til TV'et under <a href="admin.html#device-tokens" data-kraever="devicetokens">Tablets og TV</a>, og tryk <b>Hent kiosk.conf</b> ved linket. Skriv PC'ens navn (fx tv-bane-1) og evt. hallens WiFi.</li>
                                     <li>Pak zip-filen ud på en <b>FAT32</b>-formateret USB-nøgle, og erstat <b>kiosk.conf</b> på nøglen med den, du hentede.</li>
                                     <li>Sæt nøglen i PC'en og tænd den. Tryk gentagne gange på <b>F12</b>, mens den starter (Lenovo — på andre PC'er ofte F11, F8 eller Esc), og vælg USB-nøglen.</li>
                                     <li>Vælg <b>Installer Badminton TV</b>. <b>Installationen sletter alt på PC'ens disk.</b> Efter 3–5 minutter står der "FÆRDIG! Fjern USB-nøglen nu" — tag nøglen ud, så genstarter PC'en og viser TV-siden.</li>
@@ -229,7 +200,7 @@
                             <details class="tv-vejledning">
                                 <summary>Sådan laver du en Raspberry Pi til TV-skærm</summary>
                                 <ol>
-                                    <li>Opret et adgangslink til TV'et under <a href="admin.html#device-tokens">Admin → Adgangslinks</a>, og tryk <b>Hent kiosk.conf</b> ved linket. Skriv Pi'ens navn (fx tv-bane-1) og evt. hallens WiFi.</li>
+                                    <li>Opret et adgangslink til TV'et under <a href="admin.html#device-tokens" data-kraever="devicetokens">Tablets og TV</a>, og tryk <b>Hent kiosk.conf</b> ved linket. Skriv Pi'ens navn (fx tv-bane-1) og evt. hallens WiFi.</li>
                                     <li>Skriv den hentede fil til SD-kortet med <b>Raspberry Pi Imager</b> ("Use custom") eller <b>balenaEtcher</b> — den skal ikke pakkes ud først. Spring Imagers "OS-tilpasning" over; den bliver ignoreret.</li>
                                     <li>Tag SD-kortet ud og sæt det i computeren igen, og erstat <b>kiosk.conf</b> på kortet med den, du hentede.</li>
                                     <li>Sæt kortet i Pi'en, sæt HDMI-kablet i TV'et (Pi 4: porten nærmest strømstikket), og tilslut strømmen. TV-siden vises efter et minuts tid.</li>
@@ -243,7 +214,7 @@
                     </div>
 
                     <!-- Backup & Restore (kompakt) -->
-                    <div class="setting-card">
+                    <div class="setting-card" id="backup">
                         <h3>Backup &amp; Gendannelse</h3>
                         <!-- Automatiske ugentlige backups (kun klubber, ikke demoen) — udfyldes af settings-script.js -->
                         <div id="autoBackupBox" style="display:none;margin-bottom:16px;">
@@ -265,14 +236,8 @@
                 </div>
             </div>
 
-            <!-- Nyheder til klubberne (js/nyheder.js, data i js/nyheder-data.js). Står nederst;
-                 er der noget, man ikke har set, flyttes kortet op over kolonnerne -->
-            <section class="setting-card nyheder-kort" id="nyheder" aria-labelledby="nyhederTitel">
-                <h3 id="nyhederTitel">Nyheder</h3>
-                <ol id="nyhederListe" class="nyheder-liste"></ol>
-                <button id="nyhederAlle" type="button" class="btn-secondary nyheder-alle" hidden>Vis alle nyheder</button>
-            </section>
-
+            </main>
+            </div>
         </div>
     </div>
 
@@ -289,10 +254,13 @@
     </div>
 
     <script src="js/api.js?v=60"></script>
-    <script src="js/nyheder-data.js?v=1"></script>
-    <script src="js/nyheder.js?v=3"></script>
+    <script src="js/ikoner.js?v=5"></script>
+    <script src="js/logo-match.js?v=2"></script>
+    <script src="js/admin-menu.js?v=1"></script>
+    <script src="js/nyheder-data.js?v=2"></script>
+    <script src="js/nyheder.js?v=4"></script>
     <script src="js/session-vagt.js?v=2"></script>
     <script src="js/auth-guard.js?v=4"></script>
-    <script src="settings-script.js?v=32"></script>
+    <script src="settings-script.js?v=33"></script>
 </body>
 </html>

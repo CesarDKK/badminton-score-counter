@@ -1,4 +1,4 @@
-/* Nyheder til klubberne — vises under Indstillinger → Nyheder (js/nyheder.js).
+/* Nyheder til klubberne — vises på siden Nyheder i admin (js/nyheder.js).
  *
  * Skriv kun det, en klub kan SE, BRUGE eller SKAL GØRE. Ikke interne rettelser,
  * sikkerhed, serverdrift, super-admin eller småjusteringer. Flere små ting fra
@@ -19,6 +19,19 @@
     if (typeof module === 'object' && module.exports) module.exports = nyheder;
     else rod.NYHEDER = nyheder;
 })(typeof self !== 'undefined' ? self : this, [
+    {
+        id: 'holdleder',
+        dato: '2026-12-17',
+        titel: 'Holdleder: sæt ungdomsholdene i admin',
+        tekst: 'Holdlederne kan krydse af, hvem der kan spille, og få hjælp til en lovlig opstilling. Forældrene kan få et link til holdets kalender. Første gang: vælg jeres klub under Indstillinger, og giv holdlederne adgang til Holdleder under Brugere.',
+        hvor: { tekst: 'Indstillinger → Holdleder', href: 'settings.html#holdleder' }
+    },
+    {
+        id: 'menu-i-siden',
+        dato: '2026-12-17',
+        titel: 'Admin har fået en fast menu i siden',
+        tekst: 'Alle sider i admin har nu samme menu til venstre og bruger hele skærmens bredde. "Adgangslinks" hedder nu "Tablets og TV", og Nyheder har fået sin egen side. Hver bruger ser kun de sider, vedkommende har adgang til.'
+    },
     {
         id: 'tv-vejledning-pc-pi',
         dato: '2026-12-10',

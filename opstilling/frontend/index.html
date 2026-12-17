@@ -13,36 +13,20 @@
     <link rel="stylesheet" href="fundament.css?v=3">
     <!-- Grundstilen er statistik-sitets (nav, hero, paneler, tabeller) — kopieres ind af Dockerfile.frontend -->
     <link rel="stylesheet" href="grundstil.css?v=14">
-    <link rel="stylesheet" href="styles.css?v=25">
+    <link rel="stylesheet" href="../admin-menu.css?v=1">
+    <link rel="stylesheet" href="styles.css?v=26">
 </head>
-<body>
+<body class="am-side">
 
 <div class="glow" aria-hidden="true"></div>
 
-<nav>
-    <a class="nav-brand" href="../admin.html" title="Til klubbens admin">
-        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-            <g fill="#e94560" transform="translate(0 1.2)">
-                <ellipse cx="12" cy="7.7" rx="1.5" ry="6.8" transform="rotate(-33 12 14.5)"/>
-                <ellipse cx="12" cy="7.7" rx="1.5" ry="6.8" transform="rotate(-14 12 14.5)"/>
-                <ellipse cx="12" cy="7.7" rx="1.5" ry="6.8"/>
-                <ellipse cx="12" cy="7.7" rx="1.5" ry="6.8" transform="rotate(14 12 14.5)"/>
-                <ellipse cx="12" cy="7.7" rx="1.5" ry="6.8" transform="rotate(33 12 14.5)"/>
-                <rect x="9.4" y="14.3" width="5.2" height="1.7" rx="0.85"/>
-                <path d="M9.7 16.6h4.6v0.5a2.3 2.3 0 0 1-4.6 0z"/>
-            </g>
-        </svg>
-        <span class="wordmark">Badminton<span>App</span></span>
-    </a>
-    <div class="konto" id="konto">
-        <span class="konto-navn" id="kontoNavn" hidden></span>
-        <a class="nav-cta" href="../admin.html">← Admin</a>
-    </div>
-</nav>
+<!-- Klubbens adminmenu (frontend/js/admin-menu.js) — samme ramme som resten af admin -->
+<div class="am">
+<nav class="am-menu" id="adminMenu" data-side="holdleder" data-logud aria-label="Admin"></nav>
+<div class="am-indhold">
 
 <header class="hero wrap" id="hero">
-    <span class="hero-badge">Holdleder · ungdomsholdturnering</span>
-    <h1>Hold&shy;opstilling</h1>
+    <h1 class="am-titel">Holdleder <small>Holdopstilling i ungdomsholdturneringen</small></h1>
     <p class="hero-sub">Vælg dit hold, kryds af hvem der kan spille, og få en lovlig opstilling — sat i hånden eller med Auto.</p>
 
     <form class="soeg" id="soegForm" autocomplete="off" hidden>
@@ -525,6 +509,8 @@
         </p>
     </div>
 </footer>
+</div>
+</div>
 
 <script src="holdkamp-formater.js?v=1"></script>
 <dialog id="aendringDialog" class="dialog" aria-labelledby="aendringTitel">
@@ -554,8 +540,14 @@
     </form>
 </dialog>
 
+<script src="../js/api.js?v=60"></script>
+<script src="../js/ikoner.js?v=5"></script>
+<script src="../js/logo-match.js?v=2"></script>
+<script src="../js/admin-menu.js?v=1"></script>
+<script src="../js/nyheder-data.js?v=2"></script>
+<script src="../js/nyheder.js?v=4"></script>
 <script src="opstilling-regler.js?v=15"></script>
 <script src="holddannelse.js?v=2"></script>
-<script src="app.js?v=28"></script>
+<script src="app.js?v=29"></script>
 </body>
 </html>

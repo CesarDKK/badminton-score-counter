@@ -43,9 +43,10 @@ test('21a: livestream er en side-nøgle i backend, admin og super-admin, og migr
     assert.match(laes('backend/routes/deviceTokens.js'), /requirePage\('devicetokens'\)/);
     assert.match(laes('backend/routes/screens.js'), /requirePage\('devicetokens'\)/);
 
-    const html = laes('frontend/admin.html');
-    assert.match(html, /id="livestreamBtn"[^>]*data-page="livestream"/);
-    assert.match(laes('frontend/admin-script.js'), /hash === '#livestream' && canAccess\('livestream'\)/);
+    const { MENU, tilladt } = require('../../../frontend/js/admin-menu.js');
+    const punkt = MENU.find(p => p.id === 'livestream');
+    assert.ok(tilladt(punkt, ['livestream'], true));
+    assert.ok(!tilladt(punkt, ['devicetokens'], true));
     assert.match(laes('frontend/super-admin-script.js'), /\{ key: 'livestream', label: 'Livestream' \}/);
 
     const mig = laes('backend/migrations/053_livestream_side.sql');

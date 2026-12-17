@@ -9,7 +9,7 @@ const { requireWriteAuthInClubMode } = require('../middleware/auth');
 const { adgangslinkSession } = require('../middleware/adgangslinkSession');
 const { matchSessionFrisk } = require('./matchSessionTokens');
 
-// Klub-admin med adgang til siden "Adgangslinks" (side-rettigheden devicetokens)
+// Klub-admin med adgang til siden "Tablets og TV" (side-rettigheden devicetokens)
 const adgangslinkAdmin = [clubAdminAuth, requirePage('devicetokens')];
 
 // Gyldige destinations — frontend sider en device token kan pege på.

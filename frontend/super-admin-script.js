@@ -12,7 +12,7 @@ const PAGE_OPTIONS = [
     { key: 'playerinfo', label: 'Spiller info' },
     { key: 'settings',   label: 'Indstillinger' },
     { key: 'sponsors',   label: 'Sponsorer' },
-    { key: 'devicetokens', label: 'Adgangslinks' },
+    { key: 'devicetokens', label: 'Tablets og TV' },
     { key: 'livestream', label: 'Livestream' },
     { key: 'planner',    label: 'Badmintonplanner' },
     // Siden Holdleder (holdopstilling) i klubbens admin

@@ -1,12 +1,12 @@
 /* Nyheder til klubberne (data i js/nyheder-data.js).
  *
- * - En prik på "Indstillinger" i admin-menuen, når der er nyheder, man ikke har
- *   set i denne browser, eller en TV-skærm, der ikke har opdateret sig selv.
- * - Kortet "Nyheder" nederst på Indstillinger — øverst, når der er noget, man ikke
- *   har set (Jesper 2026-12-11). De 3–5 nyeste (flere ved usete), resten bag
- *   "Vis alle". Åbnes siden, regnes nyhederne for set, og prikken går væk.
- * - "Kræver handling" altid øverst på siden, når en skærm kører en version, der er
- *   ældre end en udgivelse fra for over en uge siden (GET /api/screens/foraeldede).
+ * - En prik på "Nyheder" i admin-menuen (js/admin-menu.js), når der er nyheder,
+ *   man ikke har set.
+ * - Siden nyheder.html viser dem. Åbnes den, regnes de for set, og prikken går væk.
+ * - "Kræver handling", når en TV-skærm kører en version, der er ældre end en
+ *   udgivelse fra for over en uge siden (GET /api/screens/foraeldede): et gult tal på
+ *   "Tablets og TV" i menuen og en boks øverst på den side. Kun for brugere, der
+ *   har adgang til siden — ellers hentes det slet ikke.
  *
  * "Set" huskes på brugeren i klubbens database (GET/PUT /api/club-admin/nyheder-set),
  * så en nyhed kun fremhæves én gang — også i en ny browser. Browseren husker en kopi
@@ -19,8 +19,7 @@
     const SET_NOEGLE = 'nyhederSet';
     const TV_NOEGLE = 'nyhederTvForaeldet';
     const TV_CACHE_MS = 5 * 60 * 1000;   // admin-siderne skifter tit — spørg højst hvert 5. min
-    const VIS_MINDST = 3;                // så mange vises altid, før "Vis alle"
-    const VIS_HOEJST = 5;                // … og højst så mange, selv om flere er usete
+    const VIS = 12;                      // så mange vises, før "Vis alle" (flere, når flere er usete)
 
     const vindue = typeof window !== 'undefined' ? window : {};   // Node (tests) har intet vindue
     const nyheder = Array.isArray(vindue.NYHEDER) ? vindue.NYHEDER : [];
@@ -71,13 +70,8 @@
 
     // ── TV-skærme, der ikke har opdateret sig selv ──
 
-    // Må brugeren se skærmene (side-rettigheden devicetokens)? Uden login (en
-    // lokal installation) svarer serveren selv.
-    function maaSeSkaerme() {
-        if (!api || !api.token) return false;
-        const sider = api.getPagePermissions();
-        return !sider || sider.includes('devicetokens');
-    }
+    // Må brugeren se skærmene (side-rettigheden devicetokens)?
+    const maaSeSkaerme = () => !!(api && api.token && vindue.AdminMenu && AdminMenu.maaSe('devicetokens'));
 
     async function hentTvForaeldet() {
         if (!maaSeSkaerme()) return null;
@@ -108,59 +102,43 @@
             boks.hidden = true;
             return;
         }
-        const top = el('div', 'nyhed__top');
+        const top = el('div', 'tv-handling__top');
         top.append(el('span', 'maerke maerke--afventer', 'Kræver handling'));
-        top.append(el('strong', 'nyhed__titel',
+        top.append(el('strong', null,
             tv.skaerme.length === 1 ? 'En TV-skærm opdaterer sig ikke selv' : `${tv.skaerme.length} TV-skærme opdaterer sig ikke selv`));
         boks.append(top);
 
-        boks.append(el('p', 'nyhed__tekst',
+        boks.append(el('p', null,
             `Version ${tv.krav.version} kom ${datoTekst(tv.krav.udgivet)}, men ${tv.skaerme.length === 1 ? 'denne skærm' : 'disse skærme'} kører stadig en ældre:`));
-        const liste = el('ul', 'nyheder-tv');
+        const liste = el('ul');
         for (const s of tv.skaerme) {
             const li = el('li', null, skaermNavn(s) + ' ');
             li.append(el('span', 'tekst-daempet', `(${s.kioskVersion})`));
             liste.append(li);
         }
         boks.append(liste);
-        const hvad = el('p', 'nyhed__tekst', 'Genstart skærmen, så henter den normalt selv den nye version. Hjælper det ikke, så tryk "Installér nyeste nu" ved skærmen under ');
-        const link = el('a', null, 'Adgangslinks');
-        link.href = 'admin.html#device-tokens';
-        hvad.append(link, '.');
-        boks.append(hvad);
+        boks.append(el('p', null, 'Genstart skærmen, så henter den normalt selv den nye version. Hjælper det ikke, så tryk "Installér nyeste nu" ved skærmen herunder.'));
         boks.hidden = false;
     }
 
-    // ── Prikken i menuen ──
+    // ── Mærkerne i menuen ──
 
-    function saetPrik(ulaeste, tvAntal) {
-        const link = document.querySelector('.admin-nav a[href="settings.html"]');
-        if (!link) return;
-        let prik = link.querySelector('.nav-prik');
-        if (!ulaeste && !tvAntal) {
-            if (prik) prik.remove();
-            return;
-        }
-        if (!prik) {
-            prik = el('span', 'nav-prik');
-            link.append(prik);
-        }
-        prik.classList.toggle('nav-prik--handling', !!tvAntal);
-        const tekst = tvAntal ? 'Kræver handling: en TV-skærm opdaterer sig ikke selv'
-            : (ulaeste === 1 ? '1 ny nyhed' : `${ulaeste} nye nyheder`);
-        prik.setAttribute('role', 'img');
-        prik.setAttribute('aria-label', tekst);
-        link.title = tekst;
+    function saetPrik(ulaeste) {
+        if (!vindue.AdminMenu) return;
+        AdminMenu.maerke('nyheder', { antal: ulaeste, slags: 'nyt', tekst: ulaeste === 1 ? '1 ny nyhed' : `${ulaeste} nye nyheder` });
     }
 
-    // ── Kortet på Indstillinger ──
+    function saetTv(antal) {
+        if (!vindue.AdminMenu) return;
+        AdminMenu.maerke('devicetokens', { antal, tekst: antal === 1 ? 'en TV-skærm opdaterer sig ikke selv' : `${antal} TV-skærme opdaterer sig ikke selv` });
+    }
+
+    // ── Siden nyheder.html ──
 
     function tegnListe(liste, aeldreKnap, set) {
         liste.replaceChildren();
-        // De nyeste — flere, hvis der er usete, men aldrig over VIS_HOEJST (første
-        // besøg: alle er usete, og en lang liste øverst på siden er for meget)
         const ulaeste = nyheder.filter(n => !set.has(n.id)).length;
-        const synlige = nyheder.slice(0, Math.min(Math.max(VIS_MINDST, ulaeste), VIS_HOEJST));
+        const synlige = nyheder.slice(0, Math.max(VIS, ulaeste));
         const resten = nyheder.length - synlige.length;
         const tegn = (n) => {
             const li = el('li', 'nyhed');
@@ -174,7 +152,7 @@
             krop.append(top, el('p', 'nyhed__tekst', n.tekst));
             if (n.hvor && n.hvor.tekst) {
                 const hvor = el('p', 'nyhed__hvor');
-                if (n.hvor.href) {
+                if (n.hvor.href && (!vindue.AdminMenu || AdminMenu.maaSeLink(n.hvor.href))) {
                     const a = el('a', null, n.hvor.tekst);
                     a.href = n.hvor.href;
                     hvor.append('Find det: ', a);
@@ -203,7 +181,7 @@
         const liste = document.getElementById('nyhederListe');
         const mangler = () => nyheder.filter(n => !set.has(n.id));
         // Spørg kun serveren, når det kan ændre noget: der er usete her — eller vi står
-        // på Indstillinger, hvor det sete skal gemmes på brugeren
+        // på Nyheder, hvor det sete skal gemmes på brugeren
         let paaServer = null;
         if (liste || mangler().length) {
             paaServer = await hentSetServer();
@@ -215,25 +193,20 @@
         const ulaeste = mangler().length;
 
         if (liste) {
-            // Indstillinger: kortet står nederst. Er der noget nyt, flyttes det op
-            // over kolonnerne. "Nyt" på de usete, og så regnes de for set.
-            const kort = document.getElementById('nyheder');
-            const kolonner = document.querySelector('.settings-grid');
-            if (ulaeste && kort && kolonner) kolonner.before(kort);
+            // "Nyt" på de usete, og så regnes de for set
             tegnListe(liste, document.getElementById('nyhederAlle'), set);
             const alle = nyheder.map(n => n.id);
             gemSet(new Set([...set, ...alle]));
             if (paaServer && alle.some(id => !paaServer.has(id))) gemSetServer(alle);
-            saetPrik(0, 0);
+            saetPrik(0);
         } else {
-            saetPrik(ulaeste, 0);
+            saetPrik(ulaeste);
         }
 
         const tv = await hentTvForaeldet();
-        const tvAntal = tv && Array.isArray(tv.skaerme) ? tv.skaerme.length : 0;
-        const boks = document.getElementById('nyhederHandling');
+        saetTv(tv && Array.isArray(tv.skaerme) ? tv.skaerme.length : 0);
+        const boks = document.getElementById('tvHandling');
         if (boks) tegnHandling(boks, tv);
-        saetPrik(liste ? 0 : ulaeste, tvAntal);
     }
 
     // Til tests (Node): ren logik uden DOM

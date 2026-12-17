@@ -1,0 +1,152 @@
+/* ═════════ Klubbens admin: menuen til venstre og siden i fuld bredde ═════════
+   Menuen tegnes af js/admin-menu.js på alle admin-siderne, også hold/index.html —
+   derfor sit eget stylesheet uden noget fra admin-styles.css. Kun farver fra
+   fundament.css og klubbens tema. */
+
+:root { --am-bar: 0px; }   /* højden af mobilens toplinje — til det, der selv er sticky */
+
+body.am-side .container { max-width: none; padding: 0; }
+body.am-side .container .login-wrap { min-height: 100vh; padding: 20px; }
+
+.am {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 216px minmax(0, 1fr);
+    gap: 28px;
+    padding: 22px 28px 48px;
+    color-scheme: dark;
+}
+.am-indhold { min-width: 0; }
+
+.am-menu {
+    position: sticky;
+    top: 22px;
+    z-index: 30;
+    display: block;
+    align-self: start;
+    width: auto;
+    max-width: none;
+    max-height: calc(100vh - 44px);
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    font-family: var(--font-body);
+}
+
+.am-klub { display: flex; align-items: center; gap: 10px; min-width: 0; margin-bottom: 16px; padding: 0 12px 0 7px; }
+.am-klub__logo {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: var(--color-knap, var(--color-accent));
+    color: var(--color-on-accent, #fff);
+    font-family: var(--font-display);
+    font-size: 1.35em;
+}
+.am-klub__logo--billede { background: none; }
+.am-klub__logo img { width: 100%; height: 100%; object-fit: contain; }
+.am-klub__navn { min-width: 0; line-height: 1.25; color: #fff; overflow-wrap: anywhere; }
+.am-klub__navn strong { display: block; font-weight: 600; }
+.am-klub__navn small { display: block; font-size: 0.8em; color: var(--text-muted); }
+.am-super { display: inline-block; margin-top: 4px; white-space: nowrap; font-size: 0.72em; letter-spacing: 0; }
+.am-menuknap { display: none; margin-left: auto; }
+
+.am-punkter { display: flex; flex-direction: column; gap: 2px; }
+.am-gruppe { margin: 14px 12px 4px; font-size: 0.78em; color: var(--text-muted); }
+.am-punkter a, .am-bund button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 9px 12px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 0.94em;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+}
+.am-punkter a:hover, .am-bund button:hover { background: rgba(255, 255, 255, 0.05); color: var(--text-primary); }
+.am-punkter a[aria-current] { background: rgba(255, 255, 255, 0.09); color: #fff; font-weight: 600; box-shadow: inset 3px 0 0 var(--color-accent); }
+.am-punkter .ikon { flex-shrink: 0; opacity: 0.8; }
+.am-punkter a:focus-visible, .am-bund button:focus-visible { outline-offset: -2px; }
+.am-tekst { white-space: nowrap; }
+.am--smal .am-fold .ikon { transform: rotate(180deg); }
+
+.am-maerke {
+    min-width: 20px;
+    margin-left: auto;
+    padding: 1px 6px;
+    border-radius: var(--r-pill);
+    background: rgba(var(--color-warning-rgb), 0.18);
+    color: var(--color-warning);
+    font-size: 0.8em;
+    font-weight: 600;
+    text-align: center;
+}
+.am-maerke--nyt { min-width: 0; width: 8px; height: 8px; margin-right: 4px; padding: 0; background: var(--color-accent); }
+
+.am-bund { display: flex; flex-direction: column; gap: 2px; margin-top: 16px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.am-bund a, .am-bund button { color: var(--text-muted); }
+
+/* Sidens titel */
+.am-indhold .am-titel {
+    margin: 0 0 16px;
+    font-family: var(--font-display);
+    font-size: 2em;
+    font-weight: 400;
+    line-height: 1.2;
+    letter-spacing: 0.04em;
+    color: #fff;
+}
+.am-titel small { margin-left: 8px; font-family: var(--font-body); font-size: 0.85rem; letter-spacing: 0; color: var(--text-muted); }
+.am-titel small a { color: inherit; }
+
+/* Foldet sammen til ikoner — altid på Turnering, til man selv folder den ud */
+@media (min-width: 901px) {
+    .am--smal { grid-template-columns: 52px minmax(0, 1fr); gap: 20px; }
+    .am--smal .am-tekst, .am--smal .am-klub__navn { display: none; }
+    .am--smal .am-klub { padding: 0 7px; }
+    .am--smal .am-punkter a, .am--smal .am-bund button { position: relative; justify-content: center; padding: 11px 0; font-size: 1.05em; }
+    .am--smal .am-gruppe { height: 0; margin: 7px 10px; border-top: 1px solid rgba(255, 255, 255, 0.1); overflow: hidden; }
+    .am--smal .am-maerke { position: absolute; top: 3px; right: 2px; min-width: 16px; margin: 0; padding: 0 4px; font-size: 0.64em; background: var(--color-warning); color: #1a1200; }
+    .am--smal .am-maerke--nyt { top: 8px; right: 9px; min-width: 0; padding: 0; font-size: 1em; background: var(--color-accent); }
+}
+
+/* Lav skærm (bærbar): hele menuen kan ses uden at rulle */
+@media (min-width: 901px) and (max-height: 900px) {
+    .am-klub { margin-bottom: 10px; }
+    .am-gruppe { margin-top: 8px; margin-bottom: 2px; }
+    .am-punkter a, .am-bund button { padding-top: 5px; padding-bottom: 5px; }
+    .am--smal .am-punkter a, .am--smal .am-bund button { padding: 8px 0; }
+    .am-bund { margin-top: 8px; padding-top: 8px; }
+}
+
+/* Smal skærm: menuen ligger øverst og foldes ud med "Menu" */
+@media (max-width: 900px) {
+    .am-titel small { display: block; margin: 4px 0 0; line-height: 1.35; }
+    :root { --am-bar: 58px; }
+    .am { display: block; padding: 0 16px 48px; }
+    /* Skyggen fylder linjen ud til skærmens kanter uden at gøre siden bredere */
+    .am-menu { top: 0; max-height: 100vh; margin-bottom: 16px; padding: 10px 0; background: var(--color-bg-dark); box-shadow: 0 0 0 100vmax var(--color-bg-dark); clip-path: inset(0 -100vmax); }
+    .am-klub { margin: 0; padding: 0; }
+    .am-menuknap { display: inline-flex; }
+    .am-punkter { display: none; margin-top: 8px; }
+    .am-menu--aaben .am-punkter { display: flex; }
+    .am-punkter a, .am-bund button { padding: 12px; }
+    .am-super { margin-top: 0; }
+    .am-fold { display: none !important; }
+}
+
+@media print {
+    .am { display: block; padding: 0; }
+    .am-menu { display: none; }
+}

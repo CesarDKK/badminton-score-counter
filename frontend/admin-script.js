@@ -116,6 +116,7 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 async function initializeAdmin() {
+    if (!AdminMenu.adgang) return;   // på vej til den første side, brugeren må se
     // Multi-tenant: klub admin login via club-login.html — redirect hertil hvis ikke logget ind
     try {
         const mode = await api.getMode();
@@ -123,35 +124,11 @@ async function initializeAdmin() {
             window.location.href = '/club-login.html';
             return;
         }
-        // Vis "Adgangslinks" og "Livestream" kun til klub admins på klub-subdomains
-        if (mode.mode === 'club' && api.isClubAdminSession()) {
-            document.getElementById('deviceTokensBtn').style.display = 'inline-block';
-            document.getElementById('livestreamBtn').style.display = 'inline-block';
-            // Brugere: applyPagePermissions skjuler den igen uden side-rettigheden users
-            document.getElementById('brugereBtn').style.display = 'inline-block';
-            // Super-admin inde i klubben ("Åbn klubbens admin"): et mærke med
-            // tidspunktet, hvor de 4 timer slutter — kun i super-admin's egen fane
-            if (api.isSuperAdgangSession()) visSuperAdgangMaerke();
-        }
     } catch {}
 
     if (api.token) {
         showDashboard();
     }
-}
-
-function visSuperAdgangMaerke() {
-    const ud = document.getElementById('logoutBtn');
-    if (!ud || document.getElementById('superAdgangMaerke')) return;
-    const p = api.getTokenPayload() || {};
-    const slut = p.loggetInd ? (p.loggetInd + 4 * 3600) : p.exp;
-    const kl = slut ? new Date(slut * 1000).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' }) : '';
-    const m = document.createElement('span');
-    m.id = 'superAdgangMaerke';
-    m.className = 'maerke maerke--afventer';
-    m.title = 'Du er inde i klubben som super-admin med fuld adgang. Åbn klubben igen fra super-admin, når tiden er gået.';
-    m.textContent = kl ? `Super-admin · til kl. ${kl}` : 'Super-admin';
-    ud.parentNode.insertBefore(m, ud);
 }
 
 function setupEventListeners() {
@@ -169,14 +146,10 @@ function setupEventListeners() {
     document.getElementById('logoutBtn').addEventListener('click', handleLogout);
 
     // Device Tokens
-    document.getElementById('deviceTokensBtn').addEventListener('click', showDeviceTokens);
-    document.getElementById('livestreamBtn').addEventListener('click', showLivestream);
-    document.getElementById('brugereBtn').addEventListener('click', showBrugere);
     document.getElementById('opretBrugerBtn').addEventListener('click', opretBruger);
     document.getElementById('createDtBtn').addEventListener('click', handleCreateDeviceToken);
 
     // Badmintonplanner
-    document.getElementById('plannerBtn').addEventListener('click', showPlanner);
     document.getElementById('createPlannerTokenBtn').addEventListener('click', handleCreatePlannerToken);
     document.getElementById('savePlannerConfigBtn').addEventListener('click', () => savePlannerConfig(false));
     document.getElementById('plannerEnabled').addEventListener('change', () => savePlannerConfig(true));
@@ -193,18 +166,12 @@ function setupEventListeners() {
     document.getElementById('ptSendBtn').addEventListener('click', () => ptKald('planned-round', ptByg(false)));
     document.getElementById('ptClearBtn').addEventListener('click', () => ptKald('planned-round', ptByg(true)));
 
-    // Nav overview button
-    document.getElementById('backToOverviewNavBtn').addEventListener('click', showCourtOverview);
-
     // Holdkamp
-    document.getElementById('holdkampBtn').addEventListener('click', showHoldkamp);
-    document.getElementById('backFromHoldkampBtn').addEventListener('click', showCourtOverview);
     document.getElementById('holdkampFormat').addEventListener('change', onHoldkampFormatChange);
     document.getElementById('startHoldkampBtn').addEventListener('click', startHoldkamp);
     document.getElementById('resetHoldkampFormBtn').addEventListener('click', resetHoldkampForm);
 
     // Tournament
-    document.getElementById('tournamentBtn').addEventListener('click', showTournament);
     document.getElementById('createTournamentBtn').addEventListener('click', handleCreateTournament);
     document.getElementById('tournamentNameInput').addEventListener('keypress', e => {
         if (e.key === 'Enter') handleCreateTournament();
@@ -220,8 +187,6 @@ function setupEventListeners() {
     document.getElementById('bpImportUrl').addEventListener('keypress', e => { if (e.key === 'Enter') bpImport(); });
 
     // Match History
-    document.getElementById('matchHistoryBtn').addEventListener('click', showMatchHistory);
-    document.getElementById('backToOverviewBtn').addEventListener('click', showCourtOverview);
 
     // Match History Search and Filter
     document.getElementById('matchSearchInput').addEventListener('input', handleMatchSearch);
@@ -308,33 +273,28 @@ async function handleLogout() {
     document.getElementById('adminPassword').value = '';
 }
 
-// Skjuler de menu-punkter en klub-admin ikke har adgang til. Rettigheder
-// kommer fra JWT'en (null = alle sider). Gælder kun klub-admin-sessioner —
-// direkte-mode (ét fælles password) har uændret fuld adgang.
-function applyPagePermissions() {
-    const permissions = api.getPagePermissions();
-    if (!permissions) return; // null = alle sider (eller ikke klub-admin)
-    // En bruger, der kun er holdleder, har intet at bruge oversigten til
-    if (permissions.length === 1 && permissions[0] === 'holdleder') { location.replace('hold/'); return new Set(permissions); }
-    const allowed = new Set(permissions);
-    document.querySelectorAll('#adminNavRow [data-page]').forEach(el => {
-        if (!allowed.has(el.dataset.page)) el.style.display = 'none';
-    });
-    // En gruppe ("Kampe"/"Klub") uden tilladte punkter skjules helt — ellers står mærket alene
-    document.querySelectorAll('#adminNavRow .admin-nav-group').forEach(group => {
-        const anyAllowed = [...group.querySelectorAll('[data-page]')].some(el => allowed.has(el.dataset.page));
-        if (!anyAllowed) group.style.display = 'none';
-    });
-    return allowed;
+// Afsnittene på admin.html: adressen efter # → siden i menuen (js/admin-menu.js)
+// og funktionen, der viser den. Ukendt adresse eller ingen adgang: Oversigt.
+const AFSNIT = {
+    oversigt: { side: 'oversigt', vis: () => showCourtOverview() },
+    holdkamp: { side: 'holdkamp', vis: () => showHoldkamp() },
+    tournament: { side: 'tournament', vis: () => showTournament() },
+    history: { side: 'history', vis: () => showMatchHistory() },
+    'device-tokens': { side: 'devicetokens', vis: () => showDeviceTokens() },
+    livestream: { side: 'livestream', vis: () => showLivestream() },
+    brugere: { side: 'users', vis: () => showBrugere() },
+    planner: { side: 'planner', vis: () => showPlanner() }
+};
+
+function visAfsnit() {
+    const a = AFSNIT[window.location.hash.slice(1)];
+    return (a && AdminMenu.maaSe(a.side) ? a : AFSNIT.oversigt).vis();
 }
+window.addEventListener('hashchange', () => { if (api.token) visAfsnit(); });
 
 async function showDashboard() {
     document.getElementById('loginScreen').style.display = 'none';
     document.getElementById('adminDashboard').style.display = 'block';
-
-    // Skjul menu-punkter brugeren ikke må tilgå (klub-admin med begrænset adgang)
-    const allowedPages = applyPagePermissions();
-    const canAccess = page => !allowedPages || allowedPages.has(page);
 
     try {
         // Load and display court overview
@@ -343,24 +303,8 @@ async function showDashboard() {
         // Start auto-refresh every 2 seconds
         startAutoRefresh();
 
-        // Navigate to section specified in URL hash (e.g. admin.html#holdkamp).
-        // Spring over hvis brugeren ikke har adgang til den side.
-        const hash = window.location.hash;
-        if (hash === '#planner' && canAccess('planner')) {
-            await showPlanner();
-        } else if (hash === '#holdkamp' && canAccess('holdkamp')) {
-            await showHoldkamp();
-        } else if (hash === '#tournament' && canAccess('tournament')) {
-            await showTournament();
-        } else if (hash === '#history' && canAccess('history')) {
-            await showMatchHistory();
-        } else if (hash === '#device-tokens' && canAccess('devicetokens')) {
-            showDeviceTokens();
-        } else if (hash === '#brugere' && canAccess('users') && api.isClubAdminSession()) {
-            showBrugere();
-        } else if (hash === '#livestream' && canAccess('livestream')) {
-            showLivestream();
-        }
+        // Afsnittet i adressen (fx admin.html#holdkamp), hvis brugeren har adgang
+        if (window.location.hash.length > 1) await visAfsnit();
     } catch (error) {
         console.error('Failed to load dashboard:', error);
         showMessage('Fejl', 'Kunne ikke indlæse dashboard data. Tjek din forbindelse.');
@@ -1586,7 +1530,7 @@ async function showMatchHistory() {
     stopHoldkampRefresh();
     hideAllSections();
     document.getElementById('matchHistorySection').style.display = 'block';
-    setNavActive('history');
+    AdminMenu.saetAktiv('history');
     history.replaceState(null, '', '#history');
     await loadActiveHistoryTab();
 }
@@ -1866,21 +1810,14 @@ function showCourtOverview() {
     const plannerSection = document.getElementById('plannerSection');
     if (plannerSection) plannerSection.style.display = 'none';
     document.getElementById('courtOverviewSection').style.display = 'block';
-    setNavActive('overview');
-    history.replaceState(null, '', '#');
+    AdminMenu.saetAktiv('oversigt');
+    history.replaceState(null, '', '#oversigt');
     // Tegn straks, og start poller, SSE og ur igen: hideAllSections stoppede dem,
     // da en anden fane blev åbnet (også ved start på admin.html#holdkamp) — uden
     // dette stod point, status og varighed stille, til siden blev genindlæst
     startAutoRefresh();
 }
 
-function setNavActive(section) {
-    document.querySelectorAll('#adminNavRow .btn-primary').forEach(btn => {
-        btn.classList.remove('admin-nav-active');
-    });
-    const btn = document.querySelector(`#adminNavRow [data-section="${section || 'overview'}"]`);
-    if (btn) btn.classList.add('admin-nav-active');
-}
 
 // ==================== HOLDKAMP ====================
 
@@ -1926,7 +1863,7 @@ function autoHoldkampLogoId(name) {
 async function showHoldkamp() {
     hideAllSections();
     document.getElementById('holdkampSection').style.display = 'block';
-    setNavActive('holdkamp');
+    AdminMenu.saetAktiv('holdkamp');
     history.replaceState(null, '', '#holdkamp');
     ensureAdminLogos().then(() => {
         const s1 = document.getElementById('holdkampTeam1Logo');
@@ -2054,7 +1991,7 @@ function renderHoldkampBlocker(activeTournament) {
             Du har en aktiv turnering: <strong>${escapeHtml(activeTournament.name)}</strong>.<br>
             Du kan kun have én aktiv holdkamp ELLER turnering ad gangen. Afslut eller slet turneringen først.
         </p>
-        <a href="#tournament" onclick="event.preventDefault(); showTournament();" class="btn-primary">Gå til Turnering</a>
+        ${AdminMenu.maaSe('tournament') ? '<a href="#tournament" class="btn-primary">Gå til Turnering</a>' : ''}
     `;
 }
 
@@ -4169,7 +4106,7 @@ let _brugerRedigerer = null; // id på brugeren, hvis adgang er foldet ud
 async function showBrugere() {
     hideAllSections();
     document.getElementById('brugereSection').style.display = 'block';
-    setNavActive('brugere');
+    AdminMenu.saetAktiv('users');
     history.replaceState(null, '', '#brugere');
     _brugerRedigerer = null;
     await hentBrugere();
@@ -4266,7 +4203,7 @@ function tegnBrugere() {
             b.must_change_password ? '<span class="maerke maerke--afventer">Skal vælge sin kode</span>' : ''
         ].join('');
         const knapper = b.er_mig
-            ? '<span class="tekst-daempet tekst-mindre">Din egen kode skifter du under Indstillinger</span>'
+            ? (AdminMenu.maaSe('settings') ? '<span class="tekst-daempet tekst-mindre">Din egen kode skifter du under <a href="settings.html">Indstillinger</a></span>' : '')
             : `<button class="btn-secondary btn-sm" onclick="visBrugerAdgang(${b.id})">${_brugerRedigerer === b.id ? 'Luk' : 'Adgang og mail'}</button>
                <button class="btn-secondary btn-sm" onclick="nulstilBrugerKode(${b.id})">Nulstil kode</button>
                <button class="btn-danger btn-sm" onclick="sletBruger(${b.id})">Slet</button>`;
@@ -4447,13 +4384,14 @@ async function hentBrugerLog() {
 }
 
 // ═══════════════════════════════════════════
-// DEVICE TOKENS (Adgangslinks)
+// DEVICE TOKENS (siden Tablets og TV)
 // ═══════════════════════════════════════════
 
 async function showDeviceTokens() {
     hideAllSections();
     document.getElementById('deviceTokensSection').style.display = 'block';
-    setNavActive('deviceTokens');
+    AdminMenu.saetAktiv('devicetokens');
+    history.replaceState(null, '', '#device-tokens');
     stopAutoRefresh();
 
     // Udfyld bane-vælger dynamisk ud fra antal baner i indstillinger
@@ -4499,7 +4437,7 @@ let skaermStatusTik = 0;
 function startSkaermStatusRefresh() {
     stopInterval(skaermStatusInterval);
     skaermStatusInterval = synligInterval(async () => {
-        // Stop af sig selv, når siden er skiftet væk fra Adgangslinks
+        // Stop af sig selv, når siden er skiftet væk fra Tablets og TV
         if (document.getElementById('deviceTokensSection').style.display === 'none') {
             stopInterval(skaermStatusInterval);
             skaermStatusInterval = null;
@@ -4520,7 +4458,7 @@ let livestreamInterval = null;
 async function showLivestream() {
     hideAllSections();
     document.getElementById('livestreamSection').style.display = 'block';
-    setNavActive('livestream');
+    AdminMenu.saetAktiv('livestream');
     // Tilbage fra Googles login: ?youtube=forbundet|afbrudt|fejl&besked=…
     const svar = new URLSearchParams(location.search);
     const ytSvar = svar.get('youtube');
@@ -5985,7 +5923,7 @@ function hentKioskConf(tokenId) {
         `WIFI_NAVN=${citer(wifi)}`,
         `WIFI_KODE=${citer(kode)}`,
         '',
-        '# Skærmens navn — vises under Adgangslinks og i fejlloggen.',
+        '# Skærmens navn — vises under Tablets og TV og i fejlloggen.',
         `NAVN=${navn}`,
         '',
         '# Klokkeslæt hvor PC\'en slukker af sig selv. "aldrig" slår det fra.',
@@ -7038,7 +6976,7 @@ let editingTournamentMatchIds = new Set();
 async function showTournament() {
     hideAllSections();
     document.getElementById('tournamentSection').style.display = 'block';
-    setNavActive('tournament');
+    AdminMenu.saetAktiv('tournament');
     history.replaceState(null, '', '#tournament');
     await loadActiveTournaments();
     if (!tournamentRefreshTimer) {
@@ -7133,7 +7071,7 @@ function renderTournamentBlocker(activeTeamMatch) {
             Du har en aktiv holdkamp: <strong>${escapeHtml(activeTeamMatch.team1_name)} vs ${escapeHtml(activeTeamMatch.team2_name)}</strong>.<br>
             Du kan kun have én aktiv holdkamp ELLER turnering ad gangen. Afslut eller slet holdkampen først.
         </p>
-        <a href="#holdkamp" onclick="event.preventDefault(); showHoldkamp();" class="btn-primary">Gå til Holdkamp</a>
+        ${AdminMenu.maaSe('holdkamp') ? '<a href="#holdkamp" class="btn-primary">Gå til Holdkamp</a>' : ''}
     `;
 }
 
@@ -8037,7 +7975,7 @@ let plannerLogVisible = false;
 async function showPlanner() {
     hideAllSections();
     document.getElementById('plannerSection').style.display = 'block';
-    setNavActive('planner');
+    AdminMenu.saetAktiv('planner');
     history.replaceState(null, '', '#planner');
 
     try {

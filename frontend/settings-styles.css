@@ -1,13 +1,8 @@
 /* Settings & sub-page specific styles */
 
-/* ── Nyheder (js/nyheder.js) — i fuld bredde, nederst eller over kolonnerne ── */
+/* ── Nyheder (nyheder.html, js/nyheder.js) ── */
 .nyheder-kort {
-    margin-top: 32px;
-    animation: fadeUp 0.4s ease 0.06s both;
-}
-
-.nyheder-kort h3 {
-    margin-bottom: 14px;
+    max-width: 1000px;
 }
 
 .nyheder-liste {
@@ -62,31 +57,8 @@
     color: var(--text-muted, rgba(255, 255, 255, 0.62));
 }
 
-.nyheder-kort a,
-.nyhed--handling a {
+.nyheder-kort a {
     color: var(--color-accent);
-}
-
-/* "Kræver handling" — TV-skærme, der ikke har opdateret sig selv. Egen boks
-   øverst på siden, over kolonnerne (og over Nyheder, når kortet er rykket op) */
-.nyhed--handling {
-    display: block;
-    margin-top: 32px;
-    padding: 18px 22px;
-    border: 1px solid rgba(var(--color-warning-rgb, 255, 176, 46), 0.4);
-    border-radius: 16px;
-    background: rgba(var(--color-warning-rgb, 255, 176, 46), 0.07);
-}
-
-.nyhed--handling[hidden] {
-    display: none;
-}
-
-.nyheder-tv {
-    margin: 6px 0 2px 1.2em;
-    padding: 0;
-    font-size: 0.92em;
-    line-height: 1.6;
 }
 
 .nyheder-alle {
@@ -108,7 +80,6 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
     gap: 18px;
-    margin-top: 32px;
     animation: fadeUp 0.4s ease 0.08s both;
     align-items: start;
 }
@@ -356,6 +327,11 @@
     font-weight: 600;
     font-size: 0.9em;
 }
+
+/* ---- Spillere: tilføj og importér til venstre, listen i resten af bredden ---- */
+.spiller-grid { grid-template-columns: 360px minmax(0, 1fr); }
+.age-group-section button { width: auto; margin-top: 0; }
+@media (max-width: 1100px) { .spiller-grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---- Age Group Sections ---- */
 .age-group-section {

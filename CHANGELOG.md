@@ -8,8 +8,16 @@ egne versioner:
   `tv-usb-v2026.12.2`, under
   [Releases](https://github.com/CesarDKK/badminton-score-counter/releases).
 
-Det, klubberne selv kan se og bruge, står også i appen under **Indstillinger →
-Nyheder**.
+Det, klubberne selv kan se og bruge, står også i appen på siden
+**Nyheder** i admin.
+
+---
+
+## På vej
+
+- Klubbens admin: én fast menu til venstre på alle sider (også Holdleder), fuld
+  bredde, "Adgangslinks" hedder nu "Tablets og TV", og Nyheder har sin egen side.
+  Menuen viser kun de sider, brugeren har adgang til.
 
 ---
 

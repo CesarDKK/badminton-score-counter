@@ -9,11 +9,12 @@
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=3">
     <link rel="stylesheet" href="styles.css?v=13">
-    <link rel="stylesheet" href="admin-styles.css?v=47">
+    <link rel="stylesheet" href="admin-menu.css?v=1">
+    <link rel="stylesheet" href="admin-styles.css?v=48">
     <link rel="stylesheet" href="sponsor-styles.css?v=10">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
-<body>
+<body class="am-side">
     <div class="bg-glow"></div>
     <div class="container">
         <!-- Login Screen -->
@@ -37,37 +38,10 @@
 
         <!-- Sponsor Dashboard -->
         <div id="sponsorDashboard" style="display: none;">
-            <header>
-                <h1>Sponsor Administration</h1>
-                <div class="header-controls">
-                    <a href="landing.html" class="btn-secondary" style="text-decoration: none; display: inline-block;">Tilbage til baner</a>
-                    <button id="logoutBtn" class="btn-secondary">Log ud</button>
-                </div>
-            </header>
-
-            <!-- Samme menu på admin.html, player-info.html, settings.html og sponsor.html -->
-            <nav class="admin-nav" aria-label="Admin">
-                <div class="admin-nav-row">
-                    <a href="admin.html" class="btn-primary">Oversigt</a>
-                    <div class="admin-nav-group">
-                        <span class="admin-nav-label">Kampe</span>
-                        <a href="admin.html#holdkamp" class="btn-primary">Holdkamp</a>
-                        <a href="admin.html#tournament" class="btn-primary">Turnering</a>
-                        <a href="admin.html#history" class="btn-primary">Kamphistorik</a>
-                    </div>
-                    <div class="admin-nav-group">
-                        <span class="admin-nav-label">Klub</span>
-                        <a href="player-info.html" class="btn-primary">Spillere</a>
-                        <a href="sponsor.html" class="btn-primary admin-nav-active" aria-current="page">Sponsorer</a>
-                        <a id="deviceTokensNavBtn" href="admin.html#device-tokens" class="btn-primary" style="display: none;">Adgangslinks</a>
-                        <a id="livestreamNavBtn" href="admin.html#livestream" class="btn-primary" style="display: none;">Livestream</a>
-                        <a href="admin.html#planner" class="btn-primary">Badmintonplanner</a>
-                        <a href="hold/" class="btn-primary">Holdleder</a>
-                        <a id="brugereNavBtn" href="admin.html#brugere" class="btn-primary" style="display: none;">Brugere</a>
-                        <a href="settings.html" class="btn-primary">Indstillinger</a>
-                    </div>
-                </div>
-            </nav>
+            <div class="am">
+            <nav class="am-menu" id="adminMenu" data-side="sponsors" aria-label="Admin"></nav>
+            <main class="am-indhold">
+            <h1 class="am-titel">Sponsorer</h1>
 
             <!-- Combined Upload Section -->
             <div class="upload-section">
@@ -147,6 +121,8 @@
                     </div>
                 </div>
             </div>
+            </main>
+            </div>
         </div>
     </div>
 
@@ -163,11 +139,13 @@
 
     <script src="js/utils.js?v=4"></script>
     <script src="js/api.js?v=60"></script>
-    <script src="js/nyheder-data.js?v=1"></script>
-    <script src="js/nyheder.js?v=3"></script>
+    <script src="js/ikoner.js?v=5"></script>
+    <script src="js/logo-match.js?v=2"></script>
+    <script src="js/admin-menu.js?v=1"></script>
+    <script src="js/nyheder-data.js?v=2"></script>
+    <script src="js/nyheder.js?v=4"></script>
     <script src="js/session-vagt.js?v=2"></script>
     <script src="js/auth-guard.js?v=4"></script>
-    <script src="js/ikoner.js?v=3"></script>
-    <script src="sponsor-script.js?v=12"></script>
+    <script src="sponsor-script.js?v=13"></script>
 </body>
 </html>

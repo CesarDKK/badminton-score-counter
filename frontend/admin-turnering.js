@@ -831,7 +831,7 @@ document.addEventListener('keydown', (e) => {
 // Baner med kamera (livestream) — til "Stream kampen". Hentes højst hvert minut;
 // uden adgang til livestream (rolle) vises valget ikke
 async function kcHentKamera() {
-    if (Date.now() - kcKameraHentet < 60000) return;
+    if (!AdminMenu.maaSe('livestream') || Date.now() - kcKameraHentet < 60000) return;
     kcKameraHentet = Date.now();
     try {
         const ls = await api.getLivestream();

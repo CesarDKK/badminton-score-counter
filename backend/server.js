@@ -47,7 +47,8 @@ app.use(require('./middleware/tenant'));
 app.get('/api/mode', (req, res) => {
     res.json({
         mode: req.accessMode || 'direct',
-        qrCounter: req.accessMode === 'club'
+        qrCounter: req.accessMode === 'club',
+        klub: req.klubNavn || null   // klubbens navn øverst i adminmenuen
     });
 });
 

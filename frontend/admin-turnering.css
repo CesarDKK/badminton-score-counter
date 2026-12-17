@@ -3,11 +3,12 @@
    bredde. Design: Fable-skitsen 2026-12-01. Alle farver fra temaet (fundament.css);
    de afledte flader og kanter er hvid/sort i lav styrke som resten af admin. */
 
-/* Fuld bredde, mens kontrolcenteret vises */
-body.kc-fuld .container { max-width: none; padding: 16px 20px 20px; }
-/* Admins top og menu tættere sammen, så banerne får højden */
-body.kc-fuld #adminDashboard > header { margin-bottom: 14px; }
-body.kc-fuld .admin-nav { margin-bottom: 12px; }
+/* Kontrolcenteret skal have højden: mindre luft om siden (menuen er foldet til ikoner) */
+@media (min-width: 901px) {
+    body.kc-fuld .am { padding-top: 16px; padding-bottom: 16px; }
+    body.kc-fuld .am-menu { top: 16px; }
+}
+body.kc-fuld .version-footer { display: none; }
 /* Uden indtoningen: dens transform gjorde sektionen til ramme for dialogen (position: fixed) */
 body.kc-fuld #tournamentSection { margin: 0; animation: none; }
 body.kc-fuld #tournamentSection > div:first-child { display: none; }
@@ -19,10 +20,9 @@ body.kc-fuld #tournamentSection > div:first-child { display: none; }
     --kant-staerk: rgba(255, 255, 255, 0.22);
     --moerk: rgba(0, 0, 0, 0.22);
     --hvid: #ffffff;
-    display: grid; grid-template-rows: auto minmax(0, 1fr);
+    display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
     /* Resten af skærmen under admins top og menu (--kc-top sættes ved tegningen) */
     height: calc(100vh - var(--kc-top, 24px) - 16px); min-height: 600px;
-    margin-bottom: 24px;
     border: 1px solid var(--kant); border-radius: var(--r-lg, 16px); overflow: hidden;
     background: rgba(var(--color-bg-card-rgb, 6, 20, 27), 0.35);
     font-size: 14px; line-height: 1.35; color: var(--text-primary, #eaeaea);
@@ -291,8 +291,15 @@ select.kc-felt { padding-right: 8px; max-width: 170px; }
 
 /* Smallere skærme */
 @media (max-width: 1500px) { .kc-skjul-smal { display: none; } }
+/* Bærbar: to baner ved siden af menuen, og toppen på én linje */
+@media (min-width: 1101px) and (max-width: 1500px) {
+    .kc-hoved { grid-template-columns: minmax(0, 1fr) clamp(420px, 32vw, 480px); }
+    .kc-baner { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+    .kc-sync { flex: 1 1 200px; }
+}
 @media (max-width: 1360px) { .kc-top__skille { display: none; } .kc-top { gap: 14px; } .kc-fremdrift { min-width: 140px; } }
 @media (max-width: 1100px) {
+    .kc-top__navn h3 { white-space: normal; }
     .kc { height: auto; min-height: 0; }
     .kc-hoved { grid-template-columns: minmax(0, 1fr); }
     .kc-baner { overflow: visible; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }

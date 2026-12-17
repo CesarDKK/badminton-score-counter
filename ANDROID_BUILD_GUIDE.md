@@ -54,7 +54,7 @@ cd badminton-score-counter/android-app
 
 Nothing to configure in the code. The app asks for the address the first time it
 starts: enter the court's access link (`https://<club>.badmintonapp.dk/t/…`, from
-**Admin → Adgangslinks**), or the server address and court number for a local
+**Admin → Tablets og TV**), or the server address and court number for a local
 installation.
 
 ### Step 4: Build the APK

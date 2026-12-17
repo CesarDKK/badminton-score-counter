@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nyheder - Badminton Admin</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=5">
+    <link rel="icon" type="image/png" href="/favicon.png?v=5">
+    <link rel="stylesheet" href="fonts.css?v=2">
+    <link rel="stylesheet" href="fundament.css?v=3">
+    <link rel="stylesheet" href="styles.css?v=13">
+    <link rel="stylesheet" href="admin-menu.css?v=1">
+    <link rel="stylesheet" href="admin-styles.css?v=48">
+    <link rel="stylesheet" href="settings-styles.css?v=11">
+    <script src="js/theme-loader.js?v=16"></script>
+</head>
+<body class="am-side">
+    <div class="bg-glow"></div>
+    <div class="container">
+        <div class="am">
+            <nav class="am-menu" id="adminMenu" data-side="nyheder" data-logud aria-label="Admin"></nav>
+            <main class="am-indhold">
+                <h1 class="am-titel">Nyheder <small>Det nye i BadmintonApp</small></h1>
+                <!-- Data i js/nyheder-data.js, vist af js/nyheder.js -->
+                <section class="setting-card nyheder-kort">
+                    <ol id="nyhederListe" class="nyheder-liste"></ol>
+                    <button id="nyhederAlle" type="button" class="btn-secondary nyheder-alle" hidden>Vis alle nyheder</button>
+                </section>
+            </main>
+        </div>
+    </div>
+
+    <script src="js/api.js?v=60"></script>
+    <!-- En lokal installation logger ind på admin.html (klubber: js/auth-guard.js) -->
+    <script>if (!window.BadmintonAPI.token) location.replace('admin.html');</script>
+    <script src="js/ikoner.js?v=5"></script>
+    <script src="js/logo-match.js?v=2"></script>
+    <script src="js/admin-menu.js?v=1"></script>
+    <script src="js/nyheder-data.js?v=2"></script>
+    <script src="js/nyheder.js?v=4"></script>
+    <script src="js/session-vagt.js?v=2"></script>
+    <script src="js/auth-guard.js?v=4"></script>
+</body>
+</html>

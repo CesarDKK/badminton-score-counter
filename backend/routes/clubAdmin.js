@@ -88,7 +88,7 @@ router.post('/super-adgang', (req, res) => {
     res.json({ success: true, token: superAdgang.lavToken(e) });
 });
 
-// ── Hvilke nyheder brugeren har set (Indstillinger → Nyheder) ──
+// ── Hvilke nyheder brugeren har set (siden Nyheder i admin) ──
 // Gemmes på brugeren, så en nyhed kun fremhæves én gang — også i en ny browser.
 // Super-admin på besøg i klubben og en lokal installation har ingen bruger i
 // klubben: de får gemmes: false, og browseren husker det selv.

@@ -56,147 +56,10 @@ body::before {
     min-height: 80vh;
 }
 
-/* ---- Header ---- */
-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 40px;
-    padding-bottom: 0;
-    border-bottom: none;
-    animation: fadeUp 0.4s ease both;
-}
-
-header h1 {
-    font-family: 'Bebas Neue', sans-serif;
-    font-size: 2.4em;
-    letter-spacing: 3px;
-    color: #ffffff;
-    line-height: 1;
-    font-weight: 400;
-}
-
-.header-controls,
-header > div {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    flex-wrap: wrap;
-}
-
 /* ---- Buttons ---- */
 /* Knapstilen (primær/sekundær/fare) ligger i styles.css (E8) */
 
-/* ---- Admin Nav ---- */
-.admin-nav {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    margin-bottom: 40px;
-    animation: fadeUp 0.4s ease 0.05s both;
-}
-
-.admin-nav-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px 16px;
-    align-items: center;
-}
-
-/* Grupper: "Kampe" og "Klub" — et lille mærke foran, og gruppen brydes som én blok */
-.admin-nav-group {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-    padding-left: 16px;
-    border-left: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.admin-nav-label {
-    font-size: 0.72em;
-    font-weight: 600;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--text-muted, rgba(255, 255, 255, 0.62));
-    margin-right: 2px;
-}
-
-@media (max-width: 768px) {
-    /* Telefon: hver gruppe som to kolonner under sit mærke */
-    .admin-nav-group {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        padding-left: 0;
-        border-left: none;
-        width: 100%;
-    }
-    .admin-nav-label {
-        grid-column: 1 / -1;
-    }
-    .admin-nav-row > .btn-primary {
-        width: 100%;
-    }
-    .admin-nav-group .btn-primary {
-        width: 100%;
-        margin: 0;
-    }
-}
-
-.admin-nav-row .btn-primary,
-.admin-nav-row a.btn-primary {
-    display: inline-block;
-    text-decoration: none;
-    text-align: center;
-    padding: 9px 16px;
-    background: rgba(var(--color-primary-rgb), 0.18);
-    color: rgba(255, 255, 255, 0.72);
-    border: 1px solid rgba(var(--color-primary-rgb), 0.28);
-    border-radius: 100px;
-    font-size: 0.88em;
-    font-weight: 500;
-    box-shadow: none;
-    transform: none;
-}
-
-.admin-nav-row .btn-primary:hover,
-.admin-nav-row a.btn-primary:hover {
-    background: rgba(var(--color-primary-rgb), 0.38);
-    color: white;
-    border-color: rgba(var(--color-primary-rgb), 0.55);
-    transform: translateY(-1px);
-    box-shadow: 0 3px 10px rgba(var(--color-primary-rgb), 0.22);
-}
-
-/* Active nav item */
-.admin-nav-row .admin-nav-active,
-.admin-nav-row a.admin-nav-active {
-    background: var(--color-primary);
-    color: var(--color-on-primary, #fff);
-    border-color: var(--color-primary);
-}
-
-/* Prik på "Indstillinger": nyheder, man ikke har set (js/nyheder.js).
-   Gul, når en TV-skærm kræver handling. */
-.admin-nav-row a .nav-prik {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    margin-left: 7px;
-    border-radius: 50%;
-    background: var(--color-accent);
-    box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35);
-    vertical-align: 1px;
-}
-
-.admin-nav-row a .nav-prik--handling {
-    background: var(--color-warning, #ffb02e);
-}
-
-/* Aktivt menupunkt står på primærfladen — accentprikken kan drukne der */
-.admin-nav-row a.admin-nav-active .nav-prik:not(.nav-prik--handling) {
-    background: var(--color-on-primary, #fff);
-}
+/* Menuen og sidens ramme ligger i admin-menu.css */
 
 /* ---- Login ---- */
 /* Login-skabelonen ligger i styles.css (E9) */
@@ -205,7 +68,7 @@ header > div {
 
 /* ---- Overview Section ---- */
 .overview-section {
-    margin: 32px 0;
+    margin: 0 0 32px;
     animation: fadeUp 0.4s ease 0.08s both;
 }
 
@@ -996,17 +859,6 @@ header > div {
         padding: 32px 20px 60px;
     }
 
-    header {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 14px;
-        margin-bottom: 32px;
-    }
-
-    header h1 {
-        font-size: 2em;
-    }
-
     .court-grid {
         grid-template-columns: 1fr;
     }
@@ -1043,6 +895,20 @@ header > div {
     }
 }
 
+
+/* Tablets og TV: "Kræver handling" — TV-skærme, der ikke har opdateret sig selv (js/nyheder.js) */
+.tv-handling {
+    margin-bottom: 20px;
+    padding: 16px 20px;
+    border: 1px solid rgba(var(--color-warning-rgb, 255, 176, 46), 0.4);
+    border-radius: 12px;
+    background: rgba(var(--color-warning-rgb, 255, 176, 46), 0.07);
+    font-size: 0.92em;
+    line-height: 1.5;
+}
+.tv-handling[hidden] { display: none; }
+.tv-handling__top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 6px; color: #ffffff; }
+.tv-handling ul { margin: 4px 0 4px 1.2em; padding: 0; }
 
 /* ---- Adgangslinks: grupper der kan foldes ud (tablets / TV-skærme og oversigt) ---- */
 .dt-gruppe {

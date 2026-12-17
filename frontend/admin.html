@@ -9,11 +9,12 @@
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=3">
     <link rel="stylesheet" href="styles.css?v=13">
-    <link rel="stylesheet" href="admin-styles.css?v=47">
-    <link rel="stylesheet" href="admin-turnering.css?v=4">
+    <link rel="stylesheet" href="admin-menu.css?v=1">
+    <link rel="stylesheet" href="admin-styles.css?v=48">
+    <link rel="stylesheet" href="admin-turnering.css?v=5">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
-<body>
+<body class="am-side">
     <div class="bg-glow"></div>
     <div class="container">
         <!-- Login Screen -->
@@ -37,53 +38,21 @@
 
         <!-- Admin Dashboard -->
         <div id="adminDashboard" style="display: none;">
+            <div class="am">
+            <nav class="am-menu" id="adminMenu" data-side="oversigt" aria-label="Admin"></nav>
+            <main class="am-indhold">
             <!-- Vises efter 2 fejlede hentninger i træk, væk ved næste vellykkede (nr. 49) -->
             <div id="forbindelseMaerke" class="forbindelse-maerke" role="status" aria-live="polite" hidden></div>
-            <header>
-                <h1>Admin Oversigt</h1>
-                <div style="display: flex; gap: 10px; align-items: center;">
-                    <a href="landing.html" class="btn-secondary" style="text-decoration: none; display: inline-block;">Tilbage til baner</a>
-                    <button id="logoutBtn" class="btn-secondary">Log ud</button>
-                </div>
-            </header>
-
-            <!-- Navigation Buttons -->
-            <!-- Samme menu på admin.html, player-info.html, settings.html og sponsor.html -->
-            <nav class="admin-nav" aria-label="Admin">
-                <div class="admin-nav-row" id="adminNavRow">
-                    <button id="backToOverviewNavBtn" class="btn-primary admin-nav-active" data-section="overview">Oversigt</button>
-                    <div class="admin-nav-group">
-                        <span class="admin-nav-label">Kampe</span>
-                        <button id="holdkampBtn" class="btn-primary" data-section="holdkamp" data-page="holdkamp">Holdkamp</button>
-                        <button id="tournamentBtn" class="btn-primary" data-section="tournament" data-page="tournament">Turnering</button>
-                        <button id="matchHistoryBtn" class="btn-primary" data-section="history" data-page="history">Kamphistorik</button>
-                    </div>
-                    <div class="admin-nav-group">
-                        <span class="admin-nav-label">Klub</span>
-                        <a href="player-info.html" class="btn-primary" data-page="playerinfo">Spillere</a>
-                        <a href="sponsor.html" class="btn-primary" data-page="sponsors">Sponsorer</a>
-                        <button id="deviceTokensBtn" class="btn-primary" data-section="deviceTokens" data-page="devicetokens" style="display:none;">Adgangslinks</button>
-                        <button id="livestreamBtn" class="btn-primary" data-section="livestream" data-page="livestream" style="display:none;">Livestream</button>
-                        <button id="plannerBtn" class="btn-primary" data-section="planner" data-page="planner">Badmintonplanner</button>
-                        <a href="hold/" class="btn-primary" data-page="holdleder">Holdleder</a>
-                        <button id="brugereBtn" class="btn-primary" data-section="brugere" data-page="users" style="display:none;">Brugere</button>
-                        <a href="settings.html" class="btn-primary" data-page="settings">Indstillinger</a>
-                    </div>
-                </div>
-            </nav>
 
             <!-- Court Overview Section -->
             <div id="courtOverviewSection" class="overview-section">
-                <h2>Baneoversigt</h2>
+                <h1 class="am-titel">Oversigt</h1>
                 <div id="courtOverview" class="court-grid"></div>
             </div>
 
             <!-- Holdkamp Section -->
             <div id="holdkampSection" class="overview-section" style="display: none;">
-                <div style="margin-bottom: 20px;">
-                    <h2>Holdkamp</h2>
-                </div>
-                <button id="backFromHoldkampBtn" style="display:none;"></button>
+                <div><h1 class="am-titel">Holdkamp</h1></div>
 
                 <!-- Active team match display -->
                 <div id="activeHoldkampContainer" style="display: none; margin-bottom: 30px;"></div>
@@ -178,8 +147,7 @@
             <!-- Tournament Section -->
             <div id="tournamentSection" class="overview-section" style="display: none;">
                 <div style="margin-bottom: 20px;">
-                    <h2>Turnering</h2>
-                    <p style="color: var(--text-muted, rgba(255, 255, 255, 0.62)); font-size: 0.95em; margin-top: 6px;">Sæt planlagte kampe op på forhånd — spillernavne er klar når banen henter kampen.</p>
+                    <h1 class="am-titel">Turnering <small>Sæt planlagte kampe op på forhånd — spillernavne er klar når banen henter kampen.</small></h1>
                 </div>
 
                 <!-- Create new tournament -->
@@ -238,10 +206,7 @@
 
             <!-- Match History Section -->
             <div id="matchHistorySection" class="overview-section" style="display: none;">
-                <div style="margin-bottom: 20px;">
-                    <h2>Kamphistorik</h2>
-                </div>
-                <button id="backToOverviewBtn" style="display:none;"></button>
+                <div><h1 class="am-titel">Kamphistorik</h1></div>
 
                 <!-- Tabs -->
                 <div style="display: flex; gap: 8px; margin-bottom: 20px; border-bottom: 2px solid #333; padding-bottom: 0;">
@@ -363,16 +328,13 @@
                 </div>
             </div>
 
-            <!-- Settings Section -->
-            <div class="settings-section">
-                <!-- Settings moved to settings.html -->
-            </div>
-
             <!-- Device Tokens Section -->
             <div id="deviceTokensSection" class="overview-section" style="display: none;">
-                <h2>Adgangslinks <span style="font-family:'DM Sans';font-size:0.5em;font-weight:400;color:var(--text-muted, rgba(255, 255, 255, 0.62));">Tablets og TV-skærme</span></h2>
+                <h1 class="am-titel">Tablets og TV <small>Adgangslinks til hallens skærme</small></h1>
+                <!-- TV-skærme, der ikke har opdateret sig selv (js/nyheder.js) -->
+                <div id="tvHandling" class="tv-handling" role="status" hidden></div>
                 <p style="font-size:0.88em;color:var(--text-muted, rgba(255, 255, 255, 0.62));margin:-8px 0 20px;">
-                    Ny tablet? Hent tablet-appen under <a href="settings.html#tablet-app" style="color:var(--color-accent);">Indstillinger → Tablet-app</a>, og sæt derefter dens adgangslink ind i appen.
+                    Ny tablet? Hent tablet-appen under <a href="settings.html#tablet-app" data-kraever="settings" style="color:var(--color-accent);">Indstillinger → Tablet-app</a>, og sæt derefter dens adgangslink ind i appen.
                 </p>
 
                 <!-- Opret nyt link -->
@@ -424,13 +386,13 @@
 
             <!-- Livestream fra TV-PC'ernes USB-kamera — udfyldes af renderLivestream() -->
             <div id="livestreamSection" class="overview-section" style="display: none;">
-                <h2>Livestream <span class="tekst-daempet" style="font-family:'DM Sans';font-size:0.5em;font-weight:400;">Kamera ved TV-PC'en → YouTube</span></h2>
+                <h1 class="am-titel">Livestream <small>Kamera ved TV-PC'en → YouTube</small></h1>
                 <div id="livestreamBox"></div>
             </div>
 
             <!-- Brugere: klubbens egne admins (side-rettigheden users, routes/klubBrugere.js) -->
             <div id="brugereSection" class="overview-section" style="display: none;">
-                <h2>Brugere <span class="tekst-daempet bruger-undertitel">Hvem kan logge ind i klubbens admin</span></h2>
+                <h1 class="am-titel">Brugere <small>Hvem kan logge ind i klubbens admin</small></h1>
 
                 <div class="admin-panel">
                     <h3>Opret bruger</h3>
@@ -500,7 +462,7 @@
                 @media (max-width: 720px) { .pl-week th:nth-child(4), .pl-week td:nth-child(4) { display:none; } }
             </style>
             <div id="plannerSection" class="overview-section" style="display: none;">
-                <h2>Badmintonplanner <span style="font-family:'DM Sans';font-size:0.5em;font-weight:400;color:var(--text-muted, rgba(255, 255, 255, 0.62));">Integration med badmintonplanner.dk</span></h2>
+                <h1 class="am-titel">Badmintonplanner <small>Integration med badmintonplanner.dk</small></h1>
 
                 <!-- Status -->
                 <div class="pl-card">
@@ -626,6 +588,8 @@
             <div class="version-footer">
                 <p style="font-size: 0.85em; color: var(--text-muted, rgba(255, 255, 255, 0.62));">© 2026 Jesper Brink Sørensen. Alle rettigheder forbeholdes.</p>
             </div>
+            </main>
+            </div>
         </div>
     </div>
 
@@ -654,18 +618,19 @@
     </div>
 
     <script src="js/api.js?v=60"></script>
-    <script src="js/nyheder-data.js?v=1"></script>
-    <script src="js/nyheder.js?v=3"></script>
+    <script src="js/ikoner.js?v=5"></script>
+    <script src="js/logo-match.js?v=2"></script>
+    <script src="js/admin-menu.js?v=1"></script>
+    <script src="js/nyheder-data.js?v=2"></script>
+    <script src="js/nyheder.js?v=4"></script>
     <script src="js/session-vagt.js?v=2"></script>
     <script src="js/auth-guard.js?v=4"></script>
-    <script src="js/logo-match.js?v=2"></script>
     <script src="js/taeller-regler.js?v=5"></script>
     <script src="js/live-updates.js?v=3"></script>
     <script src="js/holdkamp-formater.js?v=1"></script>
-    <script src="js/ikoner.js?v=4"></script>
     <script src="js/turnering-estimat.js?v=1"></script>
     <script src="js/halvbaner.js?v=1"></script>
-    <script src="admin-script.js?v=148"></script>
-    <script src="admin-turnering.js?v=6"></script>
+    <script src="admin-script.js?v=149"></script>
+    <script src="admin-turnering.js?v=7"></script>
 </body>
 </html>

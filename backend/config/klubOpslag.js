@@ -11,16 +11,16 @@
 const CACHE_MS = 30 * 1000;
 const MAKS = 1000;   // tilfældige subdomæner udefra må ikke fylde hukommelsen
 
-const cache = new Map();   // subdomæne → { klub: { db_name, is_active } | null, tid }
+const cache = new Map();   // subdomæne → { klub: { navn, db_name, is_active } | null, tid }
 
 async function slaaOp(subdomain, nu = Date.now()) {
     const c = cache.get(subdomain);
     if (c && nu - c.tid < CACHE_MS) return c.klub;
     const r = await require('./masterDatabase').queryOne(
-        'SELECT db_name, is_active FROM clubs WHERE subdomain = ?',
+        'SELECT name, db_name, is_active FROM clubs WHERE subdomain = ?',
         [subdomain]
     );
-    const klub = r ? { db_name: r.db_name, is_active: r.is_active } : null;
+    const klub = r ? { navn: r.name, db_name: r.db_name, is_active: r.is_active } : null;
     if (cache.size >= MAKS) cache.clear();
     cache.set(subdomain, { klub, tid: nu });
     return klub;

@@ -219,7 +219,7 @@ Klubber på egne subdomæner (`klub.<APP_DOMAIN>`) oprettes i super-admin på
 skal skiftes ved første login. `APP_DOMAIN` står i `installation.env`.
 
 På en klubs adresse får tablets og TV'er adgang med et adgangslink fra **Admin →
-Adgangslinks**.
+Tablets og TV**.
 
 ### Tablets og TV-skærme
 
