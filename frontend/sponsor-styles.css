@@ -1,9 +1,10 @@
 /* Sponsorer (sponsor.html, sponsor-script.js). Resten kommer fra admin-menu.css. */
-.sp-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 12px; }
+.sp-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; }
 .am-indhold .sp-top .am-kort__titel { margin: 0; }
 
 /* Hvert billede er en knap, der åbner skuffen — også på en telefon */
 .sp-galleri { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr)); gap: 12px; margin-bottom: 10px; }
+.sp-galleri > p { grid-column: 1 / -1; margin: 0; }
 .sp-galleri--banner { grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); }
 .sp-galleri:empty { display: none; }
 .sp-billede {

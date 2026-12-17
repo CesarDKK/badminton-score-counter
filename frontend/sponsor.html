@@ -9,9 +9,9 @@
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=3">
     <link rel="stylesheet" href="styles.css?v=13">
-    <link rel="stylesheet" href="admin-menu.css?v=3">
+    <link rel="stylesheet" href="admin-menu.css?v=4">
     <link rel="stylesheet" href="admin-styles.css?v=52">
-    <link rel="stylesheet" href="sponsor-styles.css?v=11">
+    <link rel="stylesheet" href="sponsor-styles.css?v=12">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
 <body class="am-side">
@@ -43,7 +43,7 @@
             <main class="am-indhold">
             <div class="am-top">
                 <h1 class="am-titel">Sponsorer <small id="sponsorAntal"></small></h1>
-                <div class="am-top__knapper"><button type="button" class="btn-secondary btn-sm" id="visTiderBtn">Visningstider</button></div>
+                <div class="am-top__knapper"><button type="button" class="btn-secondary" id="visTiderBtn">Visningstider</button></div>
             </div>
 
             <!-- Billederne og skuffen: sponsor-script.js -->
@@ -51,8 +51,8 @@
                 <div class="sp-top">
                     <h2 class="am-kort__titel" id="slideshowTitel">Slideshow <small>fuld skærm på TV og Oversigt, når der ikke spilles</small></h2>
                     <div class="am-knapper">
-                        <button type="button" id="clearAllSlideshowBtn" class="btn-danger btn-sm" hidden>Slet alle …</button>
-                        <button type="button" id="slideshowUploadBtn" class="btn-primary btn-sm">Upload billeder</button>
+                        <button type="button" id="slideshowUploadBtn" class="btn-primary">Upload billeder</button>
+                        <button type="button" id="clearAllSlideshowBtn" class="btn-danger" hidden>Slet alle …</button>
                     </div>
                 </div>
                 <input type="file" id="slideshowImageUpload" accept="image/*" multiple hidden>
@@ -65,8 +65,8 @@
                 <div class="sp-top">
                     <h2 class="am-kort__titel" id="bannerTitel">Bane-banner <small>nederst på banens TV under kampen</small></h2>
                     <div class="am-knapper">
-                        <button type="button" id="clearAllCourtBtn" class="btn-danger btn-sm" hidden>Slet alle …</button>
-                        <button type="button" id="courtUploadBtn" class="btn-primary btn-sm">Upload bannere</button>
+                        <button type="button" id="courtUploadBtn" class="btn-primary">Upload bannere</button>
+                        <button type="button" id="clearAllCourtBtn" class="btn-danger" hidden>Slet alle …</button>
                     </div>
                 </div>
                 <input type="file" id="courtImageUpload" accept="image/*" multiple hidden>
@@ -140,6 +140,6 @@
     <script src="js/nyheder.js?v=5"></script>
     <script src="js/session-vagt.js?v=2"></script>
     <script src="js/auth-guard.js?v=4"></script>
-    <script src="sponsor-script.js?v=14"></script>
+    <script src="sponsor-script.js?v=15"></script>
 </body>
 </html>
