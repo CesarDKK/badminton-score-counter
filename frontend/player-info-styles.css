@@ -1,0 +1,42 @@
+/* Spillere (player-info.html) */
+
+.am-filtre__chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.spiller-gruppe { margin-bottom: 22px; }
+.spiller-gruppe__top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 8px; }
+.spiller-gruppe__top h2 { margin: 0; font-family: var(--font-display); font-size: 1.35em; font-weight: 400; letter-spacing: 0.04em; color: #fff; }
+.spiller-gruppe__top button { margin-left: auto; }
+
+.spillere { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); gap: 8px; }
+.spiller {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+    padding: 9px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 10px;
+    background: var(--color-bg-container);
+    color: var(--text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.spiller:hover, .spiller[aria-current="true"] { border-color: rgba(255, 255, 255, 0.4); }
+.spiller__initialer {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.1);
+    font-size: 0.82em;
+    font-weight: 600;
+}
+.spiller > span:last-child { min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
+.spiller small { display: block; font-size: 0.82em; color: var(--text-muted); }
+
+.spiller-logo { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.spiller-logo img { width: 44px; height: 44px; object-fit: contain; border-radius: 8px; background: rgba(255, 255, 255, 0.06); }
+.spiller-logo .am-lille { margin: 0; }

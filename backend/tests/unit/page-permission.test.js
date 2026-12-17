@@ -39,6 +39,14 @@ test('requirePage: fuld adgang (permissions = null), super-admin, adgangslinks o
     }
 });
 
+test('requirePage: flere sider — adgang til én af dem er nok (spillernes logo)', () => {
+    const mw = requirePage('tournament', 'playerinfo');
+    for (const side of ['tournament', 'playerinfo']) {
+        assert.equal(run(mw, { role: 'club_admin', permissions: [side] }).nexted, true, side);
+    }
+    assert.equal(run(mw, kunHoldkamp).status, 403);
+});
+
 test('requirePage: en tom liste betyder ingen sider', () => {
     assert.equal(run(requirePage('holdkamp'), { role: 'club_admin', permissions: [] }).status, 403);
 });

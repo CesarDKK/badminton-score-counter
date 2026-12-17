@@ -59,7 +59,8 @@ function svarObjekt() {
     };
 }
 
-const adminScript = laes('frontend/admin-script.js');
+// Admins scripts samlet: siderne har hver deres fil
+const adminScript = ['admin-script', 'admin-historik', 'admin-udstyr', 'admin-brugere', 'admin-planner'].map(f => laes(`frontend/${f}.js`)).join('\n');
 // En funktion fra admin-scriptet (til vm-tests) — fra "function navn(" til næste top-level
 function adminFunktion(navn) {
     const start = adminScript.search(new RegExp(`^(async )?function ${navn}\\(`, 'm'));
@@ -225,7 +226,7 @@ test('44: genaktivering giver ny adresse og nyt sessions-tidspunkt — kun for t
 });
 
 test('44: dialogerne navngiver linket, og et tilbagekaldt link har "Genaktivér"', () => {
-    assert.match(adminScript, /onclick="handleGenaktiverDeviceToken\(\$\{t\.id\}\)" class="btn-secondary btn-sm">Genaktivér<\/button>/);
+    assert.match(laes('frontend/admin.html'), /id="dtGenaktiver" onclick="handleGenaktiverDeviceToken\(_dtAaben\)">Genaktivér/);
     const tilbagekald = adminFunktion('handleDeleteDeviceToken');
     assert.match(tilbagekald, /Enheder, der bruger linket \$\{adgangslinkNavn\(id\)\}, mister adgang/);
     assert.match(tilbagekald, /får så en ny adresse/);

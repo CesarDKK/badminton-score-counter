@@ -1,0 +1,289 @@
+// Brugere (admin.html#brugere): klubbens egne admins — side-rettigheden users,
+// routes/klubBrugere.js. Alle i én tabel; en bruger åbnes i skuffen til højre.
+// Serveren håndhæver reglerne (ikke sig selv, mindst én med Brugere); her vises
+// de bare, så knapperne ikke tilbydes, hvor de alligevel afvises.
+
+let _brugere = [];        // klubbens brugere fra serveren
+let _brugerSider = [];    // [{ key, navn }] — siderne, der kan gives adgang til
+let _brugerAaben = null;  // id på brugeren i skuffen, 'ny' eller null
+
+document.addEventListener('DOMContentLoaded', () => {
+    const el = (id) => document.getElementById(id);
+    el('nyBrugerBtn').addEventListener('click', () => aabnBruger('ny'));
+    el('brugereListe').addEventListener('click', (e) => {
+        const raekke = e.target.closest('[data-bruger]');
+        if (raekke) aabnBruger(Number(raekke.dataset.bruger));
+    });
+    el('brugerForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (_brugerAaben === 'ny') opretBruger(); else gemBrugerAdgang(_brugerAaben);
+    });
+    el('brugerNulstil').addEventListener('click', () => nulstilBrugerKode(_brugerAaben));
+    el('brugerSlet').addEventListener('click', () => sletBruger(_brugerAaben));
+});
+
+async function showBrugere() {
+    hideAllSections();
+    document.getElementById('brugereSection').style.display = 'block';
+    AdminMenu.saetAktiv('users');
+    history.replaceState(null, '', '#brugere');
+    await hentBrugere();
+}
+
+async function hentBrugere() {
+    const liste = document.getElementById('brugereListe');
+    try {
+        const svar = await api.getKlubBrugere();
+        _brugere = svar.brugere || [];
+        _brugerSider = svar.sider || [];
+        tegnBrugere();
+    } catch (err) {
+        liste.innerHTML = `<p class="tekst-fare">Brugerne kunne ikke hentes: ${escapeHtml(err.message)}</p>`;
+    }
+    hentBrugerLog();
+}
+
+// Afkrydsning af sider. valgte = null betyder alle sider.
+function brugerSiderHtml(valgte) {
+    const alle = valgte === null;
+    const har = new Set(alle ? _brugerSider.map(s => s.key) : valgte);
+    const bokse = _brugerSider.map(s => `
+        <label class="bruger-side${s.key === 'users' ? ' bruger-side--brugere' : ''}">
+            <input type="checkbox" data-side="${s.key}" ${har.has(s.key) ? 'checked' : ''} onchange="synkBrugerAlle()">
+            ${escapeHtml(s.navn)}
+        </label>`).join('');
+    return `
+        <label class="bruger-side bruger-side--alle">
+            <input type="checkbox" id="brugerAlle" ${alle ? 'checked' : ''} onchange="brugerAlleSider()">
+            Alle sider (fuld adgang)
+        </label>
+        <div class="bruger-sider">${bokse}</div>`;
+}
+
+const brugerBokse = () => [...document.querySelectorAll('#brugerSider [data-side]')];
+
+function brugerAlleSider() {
+    const alle = document.getElementById('brugerAlle').checked;
+    brugerBokse().forEach(c => { c.checked = alle; });
+}
+
+function synkBrugerAlle() {
+    document.getElementById('brugerAlle').checked = brugerBokse().every(c => c.checked);
+}
+
+// null = alle sider (fuld adgang), ellers listen af valgte
+function laesBrugerSider() {
+    const valgte = brugerBokse().filter(c => c.checked).map(c => c.dataset.side);
+    return valgte.length === _brugerSider.length ? null : valgte;
+}
+
+function brugerAdgangTekst(perms) {
+    if (perms === null) return 'Alle sider';
+    if (!perms.length) return 'Ingen sider';
+    return perms.map(k => (_brugerSider.find(s => s.key === k) || {}).navn || k).join(', ');
+}
+
+// Advarslen, når nogen får siden Brugere uden at få fuld adgang (Jesper
+// 2026-12-09: ikke ved fuld adgang). Svarer true, hvis man vil fortsætte.
+async function bekraeftBrugerRet(navn, foer, efter) {
+    const faar = Array.isArray(efter) && efter.includes('users');
+    const havde = foer === null || (Array.isArray(foer) && foer.includes('users'));
+    if (!faar || havde) return true;
+    return BadmintonUtils.confirmDialog(
+        `Giv ${navn} adgang til Brugere?`,
+        `Med adgang til Brugere kan ${navn}:\n` +
+        '• oprette og slette brugere i klubben\n' +
+        '• nulstille andres adgangskoder\n' +
+        '• give andre adgang til alle sider — også fuld adgang og Brugere\n\n' +
+        'Giv kun den adgang til personer, du stoler på.',
+        { okText: 'Ja, giv adgang', cancelText: 'Annuller' }
+    );
+}
+
+function sidstLoginKort(tid) {
+    return tid ? AdminHandling.hvornaar(tid) : 'Aldrig';
+}
+
+function tegnBrugere() {
+    document.getElementById('brugereAntal').textContent = _brugere.length ? `${_brugere.length} kan logge ind` : '';
+    const raekker = _brugere.map(b => {
+        const maerker = [
+            b.er_mig ? '<span class="maerke maerke--neutral">Dig</span>' : '',
+            b.must_change_password ? '<span class="maerke maerke--afventer">Skal vælge sin kode</span>' : ''
+        ].filter(Boolean).join(' ');
+        return `
+            <tr data-bruger="${b.id}">
+                <td><button type="button" class="am-tabel__navn">${escapeHtml(b.username)}</button> ${maerker}
+                    ${b.email ? `<div class="am-lille">${escapeHtml(b.email)}</div>` : ''}</td>
+                <td data-navn="Adgang">${escapeHtml(brugerAdgangTekst(b.page_permissions))}</td>
+                <td data-navn="Sidst inde">${escapeHtml(sidstLoginKort(b.last_login_at))}</td>
+            </tr>`;
+    }).join('');
+    document.getElementById('brugereListe').innerHTML = `
+        <table class="am-tabel am-tabel--kort am-tabel--klik">
+            <thead><tr><th>Navn</th><th>Adgang</th><th>Sidst logget ind</th></tr></thead>
+            <tbody>${raekker}</tbody>
+        </table>`;
+}
+
+// ── Skuffen: en bruger — eller en ny ──
+
+function aabnBruger(id) {
+    const b = id === 'ny' ? null : _brugere.find(x => x.id === id);
+    if (!b && id !== 'ny') return;
+    _brugerAaben = id;
+    const el = (x) => document.getElementById(x);
+    const mig = !!(b && b.er_mig);
+    el('brugerTitel').textContent = b ? b.username : 'Ny bruger';
+    el('brugerUnder').textContent = !b ? 'Brugeren får en midlertidig adgangskode, som du giver videre. Ved første login vælger brugeren sin egen.'
+        : `Sidst logget ind: ${sidstLoginKort(b.last_login_at)}`;
+
+    const f = el('brugerForm').elements;
+    el('brugerNavnFelt').hidden = !!b;
+    f.navn.value = '';
+    f.mail.value = b ? b.email || '' : '';
+    // Ens egen adgang kan man ikke ændre — den vises bare
+    el('brugerForm').hidden = mig;
+    el('brugerMig').hidden = !mig;
+    el('brugerMigAdgang').textContent = mig ? `Adgang: ${brugerAdgangTekst(b.page_permissions)}` : '';
+    // Ny bruger: alle sider undtagen Brugere som udgangspunkt
+    el('brugerSider').innerHTML = mig ? '' : brugerSiderHtml(b ? b.page_permissions : _brugerSider.map(s => s.key).filter(k => k !== 'users'));
+    el('brugerGem').textContent = b ? 'Gem' : 'Opret bruger';
+    el('brugerHandlinger').hidden = !b || mig;
+
+    AdminUI.aabnSkuffe(el('brugerSkuffe'), { vedLuk: () => { _brugerAaben = null; } });
+    if (!b) f.navn.focus();
+}
+
+const lukBruger = () => AdminUI.lukSkuffe(document.getElementById('brugerSkuffe'));
+
+// Den midlertidige kode vises én gang — med en knap til at kopiere den
+function visMidlertidigKode(titel, navn, kode) {
+    const adresse = `${location.origin}/club-login.html`;
+    showMessage(titel, '', [{ text: 'Jeg har givet koden videre', style: 'primary' }], {
+        bodyHtml: `
+            <p>Giv koden til <strong>${escapeHtml(navn)}</strong>. Den vises kun nu.</p>
+            <div class="bruger-kode">
+                <code id="midlertidigKode">${escapeHtml(kode)}</code>
+                <button type="button" class="btn-secondary btn-sm" onclick="kopierMidlertidigKode(this)">Kopiér</button>
+            </div>
+            <p class="tekst-daempet tekst-mindre">${escapeHtml(navn)} logger ind på <strong>${escapeHtml(adresse)}</strong> og vælger sin egen kode ved første login.</p>`
+    });
+}
+
+async function kopierMidlertidigKode(knap) {
+    try {
+        await navigator.clipboard.writeText(document.getElementById('midlertidigKode').textContent);
+        knap.textContent = 'Kopieret';
+    } catch {
+        knap.textContent = 'Markér og kopiér selv';
+    }
+}
+
+async function opretBruger() {
+    const f = document.getElementById('brugerForm').elements;
+    const navn = f.navn.value.trim();
+    if (!navn) { showMessage('Mangler brugernavn', 'Skriv et brugernavn til den nye bruger.'); return; }
+    const sider = laesBrugerSider();
+    if (!(await bekraeftBrugerRet(navn, [], sider))) return;
+
+    const knap = document.getElementById('brugerGem');
+    knap.disabled = true;
+    try {
+        const svar = await api.opretKlubBruger(navn, f.mail.value.trim() || undefined, sider);
+        lukBruger();
+        await hentBrugere();
+        visMidlertidigKode('Brugeren er oprettet', svar.bruger.username, svar.midlertidigKode);
+    } catch (err) {
+        showMessage('Brugeren blev ikke oprettet', err.message);
+    } finally {
+        knap.disabled = false;
+    }
+}
+
+async function gemBrugerAdgang(id) {
+    const b = _brugere.find(x => x.id === id);
+    if (!b) return;
+    const sider = laesBrugerSider();
+    const mail = document.getElementById('brugerForm').elements.mail.value.trim();
+    if (!(await bekraeftBrugerRet(b.username, b.page_permissions, sider))) return;
+    try {
+        await api.retKlubBruger(id, { pagePermissions: sider, email: mail });
+        lukBruger();
+        await hentBrugere();
+        AdminUI.kvittering(`${b.username} er gemt`);
+    } catch (err) {
+        showMessage('Ændringen blev ikke gemt', err.message);
+    }
+}
+
+async function nulstilBrugerKode(id) {
+    const b = _brugere.find(x => x.id === id);
+    if (!b) return;
+    const ok = await BadmintonUtils.confirmDialog(
+        `Nulstil koden for ${b.username}?`,
+        `${b.username} bliver logget ud med det samme og får en midlertidig kode, som du giver videre. Den gamle kode virker ikke længere.`,
+        { okText: 'Nulstil kode', cancelText: 'Annuller' }
+    );
+    if (!ok) return;
+    try {
+        const svar = await api.nulstilKlubBrugerKode(id);
+        await hentBrugere();
+        visMidlertidigKode('Koden er nulstillet', b.username, svar.midlertidigKode);
+    } catch (err) {
+        showMessage('Koden blev ikke nulstillet', err.message);
+    }
+}
+
+async function sletBruger(id) {
+    const b = _brugere.find(x => x.id === id);
+    if (!b) return;
+    const ok = await BadmintonUtils.confirmDialog(
+        `Slet ${b.username}?`,
+        `${b.username} bliver logget ud med det samme og kan ikke logge ind igen. Det kan ikke fortrydes.`,
+        { okText: 'Slet bruger', cancelText: 'Annuller', danger: true }
+    );
+    if (!ok) return;
+    try {
+        await api.sletKlubBruger(id);
+        lukBruger();
+        await hentBrugere();
+        AdminUI.kvittering(`${b.username} er slettet`);
+    } catch (err) {
+        showMessage('Brugeren blev ikke slettet', err.message);
+    }
+}
+
+// ── Loggen: hvem oprettede, slettede eller ændrede hvem og hvornår ──
+const BRUGER_LOG_TEKST = {
+    oprettet: (r) => `oprettede ${r.bruger}`,
+    slettet: (r) => `slettede ${r.bruger}`,
+    rettigheder: (r) => `ændrede adgang for ${r.bruger}`,
+    mail: (r) => `ændrede mail for ${r.bruger}`,
+    kode_nulstillet: (r) => `nulstillede koden for ${r.bruger}`,
+    kode_sat: (r) => `satte en ny kode for ${r.bruger}`,
+    kode_skiftet: () => 'skiftede sin adgangskode'
+};
+
+function brugerLogLinje(r) {
+    const hvem = r.rolle === 'super' ? 'Super-admin' : r.udfoert_af;
+    const hvad = (BRUGER_LOG_TEKST[r.handling] || (() => `${r.handling} ${r.bruger}`))(r);
+    return `${hvem} ${hvad}`;
+}
+
+async function hentBrugerLog() {
+    const liste = document.getElementById('brugerLogListe');
+    let raekker;
+    try {
+        raekker = await api.getKlubBrugerLog();
+    } catch {
+        liste.innerHTML = '<p class="am-lille">Loggen kunne ikke hentes.</p>';
+        return;
+    }
+    document.getElementById('brugerLogAntal').textContent = raekker.length ? `${raekker.length} seneste` : 'ingen endnu';
+    liste.innerHTML = raekker.map(r => `
+        <div class="bruger-log-raekke">
+            <span class="am-tal">${new Date(r.tidspunkt).toLocaleString('da-DK', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+            <span>${escapeHtml(brugerLogLinje(r))}${r.detaljer ? `<br><small>${escapeHtml(r.detaljer)}</small>` : ''}</span>
+        </div>`).join('');
+}

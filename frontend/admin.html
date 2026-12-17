@@ -9,10 +9,11 @@
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=3">
     <link rel="stylesheet" href="styles.css?v=13">
-    <link rel="stylesheet" href="admin-menu.css?v=2">
-    <link rel="stylesheet" href="admin-styles.css?v=49">
+    <link rel="stylesheet" href="admin-menu.css?v=3">
+    <link rel="stylesheet" href="admin-styles.css?v=51">
     <link rel="stylesheet" href="admin-turnering.css?v=5">
-    <link rel="stylesheet" href="admin-oversigt.css?v=1">
+    <link rel="stylesheet" href="admin-oversigt.css?v=2">
+    <link rel="stylesheet" href="admin-planner.css?v=1">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
 <body class="am-side">
@@ -227,51 +228,24 @@
 
             <!-- Match History Section -->
             <div id="matchHistorySection" class="overview-section" style="display: none;">
-                <div><h1 class="am-titel">Kamphistorik</h1></div>
-
-                <!-- Tabs -->
-                <div style="display: flex; gap: 8px; margin-bottom: 20px; border-bottom: 2px solid #333; padding-bottom: 0;">
-                    <button id="tabSingleMatches" onclick="switchHistoryTab('single')" style="padding: 8px 18px; background: var(--color-primary); color: #fff; border: none; border-radius: 6px 6px 0 0; cursor: pointer; font-size: 0.95em; margin-bottom: -2px; border-bottom: 2px solid var(--color-primary);">Enkelt kampe</button>
-                    <button id="tabTeamMatches" onclick="switchHistoryTab('team')" style="padding: 8px 18px; background: transparent; color: var(--text-muted, rgba(255, 255, 255, 0.62)); border: none; border-radius: 6px 6px 0 0; cursor: pointer; font-size: 0.95em; margin-bottom: -2px; border-bottom: 2px solid transparent;">Holdkampe</button>
-                    <button id="tabTournamentMatches" onclick="switchHistoryTab('tournament')" style="padding: 8px 18px; background: transparent; color: var(--text-muted, rgba(255, 255, 255, 0.62)); border: none; border-radius: 6px 6px 0 0; cursor: pointer; font-size: 0.95em; margin-bottom: -2px; border-bottom: 2px solid transparent;">Turnering</button>
-                </div>
-
-                <!-- Single matches tab -->
-                <div id="singleMatchesTab">
-                    <div class="historik-eksport"><button type="button" class="btn-secondary btn-sm" data-eksport="single">Eksportér til Excel (CSV)</button></div>
-                    <!-- Search and Filter Controls -->
-                    <div class="match-history-controls">
-                        <div class="search-box">
-                            <input type="text" id="matchSearchInput" placeholder="Søg på spillernavn..." />
-                        </div>
-                        <div class="sort-box">
-                            <label for="courtFilterSelect">Vælg bane:</label>
-                            <select id="courtFilterSelect">
-                                <option value="all">Alle baner</option>
-                            </select>
-                        </div>
+                <div class="am-top">
+                    <h1 class="am-titel">Kamphistorik</h1>
+                    <div class="am-top__knapper">
+                        <button type="button" class="btn-secondary btn-sm" id="historikEksportBtn">Eksportér til Excel</button>
+                        <button type="button" class="btn-danger btn-sm" id="deleteAllMatchHistoryBtn">Slet historik …</button>
                     </div>
-                    <div id="allMatchesContainer"></div>
                 </div>
-
-                <!-- Team matches tab -->
-                <div id="teamMatchesTab" style="display: none;">
-                    <div class="historik-eksport"><button type="button" class="btn-secondary btn-sm" data-eksport="team">Eksportér til Excel (CSV)</button></div>
-                    <div id="teamMatchHistoryContainer"></div>
+                <!-- Faner, søgning og tabeller: admin-historik.js -->
+                <div class="am-faner" id="historikFaner" role="group" aria-label="Vælg kampe">
+                    <button type="button" data-fane="single" aria-pressed="true">Enkelte kampe <span class="am-antal"></span></button>
+                    <button type="button" data-fane="team" aria-pressed="false">Holdkampe <span class="am-antal"></span></button>
+                    <button type="button" data-fane="tournament" aria-pressed="false">Turneringer <span class="am-antal"></span></button>
                 </div>
-
-                <!-- Tournament matches tab -->
-                <div id="tournamentMatchesTab" style="display: none;">
-                    <div class="historik-eksport"><button type="button" class="btn-secondary btn-sm" data-eksport="tournament">Eksportér til Excel (CSV)</button></div>
-                    <div id="tournamentMatchHistoryContainer"></div>
+                <div class="am-filtre">
+                    <input type="search" class="am-soeg" id="matchSearchInput" placeholder="Søg efter spiller" autocomplete="off" aria-label="Søg i historikken">
+                    <select id="courtFilterSelect" aria-label="Vælg bane"><option value="all">Alle baner</option></select>
                 </div>
-
-                <!-- Delete Match History Section -->
-                <div style="margin-top: 40px; padding: 20px; background: rgba(var(--color-danger-rgb, 217, 44, 63), 0.1); border: 2px solid var(--color-danger, #d92c3f); border-radius: 10px;">
-                    <h3 style="color: var(--color-accent); margin-bottom: 15px;">Slet Kamphistorik</h3>
-                    <button id="deleteAllMatchHistoryBtn" class="btn-danger">Slet al kamphistorik</button>
-                    <p class="warning-text">Advarsel: Dette vil permanent slette hele kamphistorikken!</p>
-                </div>
+                <div class="am-kort" id="historikListe"><p class="am-lille">Henter …</p></div>
             </div>
 
             <!-- Banens skuffe: glider ind fra højre, når man trykker på en bane (admin-oversigt.js) -->
@@ -356,59 +330,89 @@
 
             <!-- Device Tokens Section -->
             <div id="deviceTokensSection" class="overview-section" style="display: none;">
-                <h1 class="am-titel">Tablets og TV <small>Adgangslinks til hallens skærme</small></h1>
+                <div class="am-top">
+                    <h1 class="am-titel">Tablets og TV <small id="dtAntal"></small></h1>
+                    <div class="am-top__knapper"><button type="button" class="btn-primary btn-sm" id="nytLinkBtn">Nyt adgangslink</button></div>
+                </div>
                 <!-- TV-skærme, der ikke har opdateret sig selv (js/nyheder.js) -->
                 <div id="tvHandling" class="tv-handling" role="status" hidden></div>
-                <p style="font-size:0.88em;color:var(--text-muted, rgba(255, 255, 255, 0.62));margin:-8px 0 20px;">
-                    Ny tablet? Hent tablet-appen under <a href="settings.html#tablet-app" data-kraever="settings" style="color:var(--color-accent);">Indstillinger → Tablet-app</a>, og sæt derefter dens adgangslink ind i appen.
-                </p>
+                <!-- Listen, hændelserne og skuffen: admin-udstyr.js -->
+                <div class="am-spalter">
+                    <div>
+                        <div class="am-filtre" id="dtFiltre" role="group" aria-label="Vis"></div>
+                        <div class="am-kort am-kort--tabel" id="deviceTokensList"><p class="am-lille">Henter …</p></div>
+                        <p class="am-lille" style="margin-bottom:16px" data-kraever="settings">Ny tablet? Hent appen under <a href="settings.html#tablet-app">Indstillinger → Tablet-app</a>.
+                            Nyt TV? Se <a href="settings.html#tv-skaerme">Indstillinger → TV-skærme</a>.</p>
+                    </div>
+                    <div><div class="am-kort" id="skaermLogBox"></div></div>
+                </div>
+            </div>
 
-                <!-- Opret nyt link -->
-                <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:24px;margin-bottom:24px;">
-                    <h3 style="font-family:'Bebas Neue',sans-serif;letter-spacing:0.05em;margin-bottom:16px;font-size:1.2em;">Opret Nyt Link</h3>
-                    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:12px;">
-                        <div>
-                            <label style="display:block;font-size:0.75em;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted, rgba(255, 255, 255, 0.62));margin-bottom:6px;">Navn</label>
-                            <input type="text" id="dtName" placeholder="fx Bane 1 TV" style="width:100%;background:var(--color-bg-card);border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:10px 12px;color:var(--text-primary, #eaeaea);font-family:'DM Sans',sans-serif;font-size:0.95em;box-sizing:border-box;">
-                        </div>
-                        <div>
-                            <label style="display:block;font-size:0.75em;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted, rgba(255, 255, 255, 0.62));margin-bottom:6px;">Type</label>
-                            <select id="dtType" onchange="toggleDtCourt()" style="width:100%;background:var(--color-bg-card);border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:10px 12px;color:var(--text-primary, #eaeaea);font-family:'DM Sans',sans-serif;font-size:0.95em;">
-                                <option value="tv">TV visning</option>
-                                <option value="court">Bane visning</option>
-                                <option value="oversigt">Oversigt</option>
-                            </select>
-                        </div>
-                        <div id="dtCourtWrap">
-                            <label style="display:block;font-size:0.75em;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted, rgba(255, 255, 255, 0.62));margin-bottom:6px;">Bane</label>
-                            <select id="dtCourt" style="width:100%;background:var(--color-bg-card);border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:10px 12px;color:var(--text-primary, #eaeaea);font-family:'DM Sans',sans-serif;font-size:0.95em;">
-                                <!-- udfyldes dynamisk -->
-                            </select>
-                        </div>
+            <!-- Skuffen: ét adgangslink (admin-udstyr.js) -->
+            <aside class="skuffe" id="dtSkuffe" role="dialog" aria-labelledby="dtTitel" aria-hidden="true">
+                <div class="skuffe__top">
+                    <h2 id="dtTitel"></h2>
+                    <button type="button" class="btn-secondary btn-sm" data-luk aria-label="Luk">&times;</button>
+                </div>
+                <p class="am-lille" id="dtUnder"></p>
+                <div id="dtStatus"></div>
+
+                <div id="dtLinkAfsnit" hidden>
+                    <h3 class="skuffe__afsnit">Adgangslink</h3>
+                    <div class="am-linje">
+                        <label class="am-felt"><span class="am-kun-laeser">Linkets adresse</span><input type="text" id="dtLink" readonly onclick="this.select()"></label>
+                        <button type="button" class="btn-secondary btn-sm" onclick="copyLink(document.getElementById('dtLink').value, this)">Kopiér</button>
                     </div>
-                    <div style="display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;">
-                        <div>
-                            <label style="display:block;font-size:0.75em;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted, rgba(255, 255, 255, 0.62));margin-bottom:6px;">Navigation</label>
-                            <select id="dtLocked" style="background:var(--color-bg-card);border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:10px 12px;color:var(--text-primary, #eaeaea);font-family:'DM Sans',sans-serif;font-size:0.95em;">
-                                <option value="0">Fri</option>
-                                <option value="1" selected>Låst</option>
-                            </select>
+                    <p class="am-lille" id="dtTabletHjaelp">Sæt linket ind i tablet-appen — så åbner den banen af sig selv.</p>
+                    <details class="am-fold-ud" id="dtKiosk">
+                        <summary>Hent kiosk.conf til en TV-PC eller Raspberry Pi</summary>
+                        <div class="am-felter">
+                            <label class="am-felt">Skærmens navn
+                                <input type="text" id="kc-navn" placeholder="fx tv-bane-1" autocomplete="off" oninput="document.getElementById('kc-navnvis').textContent = kioskNavn(this.value)">
+                                <small>Bliver til: <span id="kc-navnvis"></span></small></label>
+                            <label class="am-felt">Sluk selv kl.
+                                <input type="text" id="kc-sluk" value="23:59" placeholder="TT:MM eller aldrig"></label>
+                            <label class="am-felt">WiFi-navn
+                                <input type="text" id="kc-wifi" autocomplete="off"><small>Tom = netværkskabel</small></label>
+                            <label class="am-felt">WiFi-kode
+                                <input type="password" id="kc-kode" autocomplete="new-password"></label>
                         </div>
-                        <div id="dtQrWrap" style="display:flex;align-items:center;gap:8px;height:42px;">
-                            <input type="checkbox" id="dtShowQr" checked style="width:18px;height:18px;cursor:pointer;accent-color:var(--color-accent,var(--color-accent));">
-                            <label for="dtShowQr" style="font-size:0.9em;color:rgba(255,255,255,0.75);cursor:pointer;user-select:none;">Vis QR-kode på TV</label>
-                        </div>
-                        <button id="createDtBtn" class="btn-primary" style="height:42px;white-space:nowrap;">+ Opret link</button>
-                    </div>
-                    <div id="dtCreateMsg" style="display:none;margin-top:12px;padding:10px 14px;border-radius:8px;font-size:0.88em;"></div>
+                        <button type="button" class="btn-secondary btn-sm" onclick="hentKioskConf()">Hent kiosk.conf</button>
+                        <p class="am-lille">Filen laves her i browseren — WiFi-koden sendes ikke til serveren. Læg den på USB-nøglen eller SD-kortet
+                            i stedet for den, der ligger der. Én fil pr. skærm.</p>
+                    </details>
                 </div>
 
-                <!-- Liste over tokens -->
-                <div id="deviceTokensList"></div>
+                <form id="dtForm">
+                    <h3 class="skuffe__afsnit" id="dtFormTitel">Indstillinger</h3>
+                    <label class="am-felt">Navn
+                        <input type="text" name="navn" maxlength="100" placeholder="fx TV bane 1" autocomplete="off"></label>
+                    <div class="am-felter">
+                        <label class="am-felt">Viser
+                            <select name="type">
+                                <option value="tv">TV til en bane</option>
+                                <option value="court">Tæller (tablet)</option>
+                                <option value="oversigt">Oversigt</option>
+                            </select></label>
+                        <label class="am-felt" id="dtBaneFelt">Bane
+                            <select name="bane"></select></label>
+                    </div>
+                    <label class="am-kontakt"><span>Låst til siden
+                        <small>Man kan ikke gå videre til andre baner eller forsiden.</small></span>
+                        <input type="checkbox" name="laast"></label>
+                    <label class="am-kontakt" id="dtQrFelt"><span>Vis QR-kode på TV'et
+                        <small>Spillerne kan scanne koden og tælle fra telefonen.</small></span>
+                        <input type="checkbox" name="qr"></label>
+                    <div class="am-knaprad"><button type="submit" class="btn-primary" id="dtGem">Gem</button></div>
+                    <p class="am-lille" id="dtGemHjaelp">Linket er det samme, og skærmen skifter selv inden for et minut.</p>
+                </form>
 
-                <!-- Skærmenes hændelseslog (30 dage) — udfyldes af renderSkaermLog() -->
-                <div id="skaermLogBox" class="luft-over-12"></div>
-            </div>
+                <div class="am-knaprad">
+                    <button type="button" class="btn-danger btn-sm" id="dtTilbagekald" onclick="handleDeleteDeviceToken(_dtAaben)">Tilbagekald …</button>
+                    <button type="button" class="btn-primary btn-sm" id="dtGenaktiver" onclick="handleGenaktiverDeviceToken(_dtAaben)">Genaktivér …</button>
+                    <button type="button" class="btn-danger btn-sm" id="dtSlet" onclick="handlePermanentDeleteDeviceToken(_dtAaben)">Slet permanent …</button>
+                </div>
+            </aside>
 
             <!-- Livestream fra TV-PC'ernes USB-kamera — udfyldes af renderLivestream() -->
             <div id="livestreamSection" class="overview-section" style="display: none;">
@@ -418,195 +422,124 @@
 
             <!-- Brugere: klubbens egne admins (side-rettigheden users, routes/klubBrugere.js) -->
             <div id="brugereSection" class="overview-section" style="display: none;">
-                <h1 class="am-titel">Brugere <small>Hvem kan logge ind i klubbens admin</small></h1>
-
-                <div class="admin-panel">
-                    <h3>Opret bruger</h3>
-                    <p class="admin-help">Den nye bruger får en midlertidig adgangskode, som du giver videre. Ved første login vælger brugeren sin egen.</p>
-                    <div class="admin-grid-2">
-                        <div>
-                            <label class="admin-field-label" for="nyBrugerNavn">Brugernavn</label>
-                            <input type="text" id="nyBrugerNavn" class="admin-input" placeholder="fx trainer-anna" autocomplete="off" maxlength="100">
-                        </div>
-                        <div>
-                            <label class="admin-field-label" for="nyBrugerMail">Mail <span class="tekst-daempet">(valgfri — kan bruges ved login)</span></label>
-                            <input type="email" id="nyBrugerMail" class="admin-input" placeholder="navn@klub.dk" autocomplete="off" maxlength="200">
-                        </div>
-                    </div>
-                    <span class="admin-field-label">Adgang til sider</span>
-                    <div id="nyBrugerSider"></div>
-                    <div class="raekke bruger-opret-knapper">
-                        <button id="opretBrugerBtn" class="btn-primary">Opret bruger</button>
-                    </div>
+                <div class="am-top">
+                    <h1 class="am-titel">Brugere <small id="brugereAntal"></small></h1>
+                    <div class="am-top__knapper"><button type="button" class="btn-primary btn-sm" id="nyBrugerBtn">Ny bruger</button></div>
                 </div>
-
-                <div id="brugereListe"></div>
-                <div id="brugerLog"></div>
+                <div class="am-kort am-kort--tabel" id="brugereListe"><p class="am-lille">Henter …</p></div>
+                <details class="am-kort am-fold-ud">
+                    <summary class="am-kort__titel">Log over ændringer <small id="brugerLogAntal"></small></summary>
+                    <div id="brugerLogListe"></div>
+                </details>
             </div>
 
+            <!-- Skuffen: én bruger (admin-brugere.js) -->
+            <aside class="skuffe" id="brugerSkuffe" role="dialog" aria-labelledby="brugerTitel" aria-hidden="true">
+                <div class="skuffe__top">
+                    <h2 id="brugerTitel"></h2>
+                    <button type="button" class="btn-secondary btn-sm" data-luk aria-label="Luk">&times;</button>
+                </div>
+                <p class="am-lille" id="brugerUnder"></p>
+                <div id="brugerMig" hidden>
+                    <p id="brugerMigAdgang"></p>
+                    <p class="am-lille">Din egen adgang kan du ikke selv ændre.
+                        <span data-kraever="settings">Din adgangskode skifter du under <a href="settings.html#adgangskode">Indstillinger</a>.</span></p>
+                </div>
+                <form id="brugerForm" autocomplete="off">
+                    <label class="am-felt" id="brugerNavnFelt">Brugernavn
+                        <input type="text" name="navn" placeholder="fx trainer-anna" autocomplete="off" maxlength="100"></label>
+                    <label class="am-felt">Mail
+                        <input type="email" name="mail" placeholder="navn@klub.dk" autocomplete="off" maxlength="200"><small>Valgfri — kan bruges ved login</small></label>
+                    <h3 class="skuffe__afsnit">Adgang til sider</h3>
+                    <div id="brugerSider"></div>
+                    <div class="am-knaprad"><button type="submit" class="btn-primary" id="brugerGem">Gem</button></div>
+                </form>
+                <div id="brugerHandlinger" hidden>
+                    <h3 class="skuffe__afsnit">Adgangskode og sletning</h3>
+                    <div class="am-knaprad">
+                        <button type="button" class="btn-secondary btn-sm" id="brugerNulstil">Nulstil adgangskode …</button>
+                        <button type="button" class="btn-danger btn-sm" id="brugerSlet">Slet bruger …</button>
+                    </div>
+                </div>
+            </aside>
+
             <!-- Badmintonplanner Section -->
-            <style>
-                .pl-card { background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:24px; margin-bottom:24px; }
-                .pl-card h3 { font-family:'Bebas Neue',sans-serif; letter-spacing:0.05em; margin:0 0 12px; font-size:1.2em; }
-                .pl-help { font-size:0.88em; color:var(--text-muted, rgba(255, 255, 255, 0.62)); margin:0 0 16px; line-height:1.5; }
-                .pl-label { display:block; font-size:0.75em; font-weight:600; text-transform:uppercase; letter-spacing:0.08em; color:var(--text-muted, rgba(255, 255, 255, 0.62)); margin-bottom:6px; }
-                .pl-input, .pl-select { background:var(--color-bg-card); border:1px solid rgba(255,255,255,0.1); border-radius:8px; padding:10px 12px; color:var(--text-primary, #eaeaea); font-family:'DM Sans',sans-serif; font-size:0.95em; box-sizing:border-box; }
-                .pl-select { padding:6px 8px; font-size:0.9em; }
-                .pl-week { width:100%; border-collapse:collapse; font-size:0.9em; }
-                .pl-week th { text-align:left; font-size:0.72em; font-weight:600; text-transform:uppercase; letter-spacing:0.08em; color:var(--text-muted, rgba(255, 255, 255, 0.62)); padding:6px 8px; border-bottom:1px solid rgba(255,255,255,0.08); }
-                .pl-week td { padding:8px; border-bottom:1px solid rgba(255,255,255,0.05); vertical-align:middle; }
-                .pl-week tr.pl-off td:not(:first-child) { opacity:0.35; }
-                .pl-courts { display:flex; flex-wrap:wrap; gap:4px 10px; }
-                .pl-courts label { display:flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap; }
-                .pl-check { width:16px; height:16px; cursor:pointer; accent-color:var(--color-accent); }
-                .pl-badge { display:inline-block; padding:4px 10px; border-radius:999px; font-size:0.78em; font-weight:600; letter-spacing:0.04em; }
-                .pl-badge.open { background:rgba(var(--color-win-rgb,69,209,126),0.15); color:var(--color-win,#45d17e); }
-                .pl-badge.closed { background:rgba(255,255,255,0.08); color:var(--text-muted, rgba(255, 255, 255, 0.62)); }
-                .pl-badge.off { background:rgba(var(--color-danger-rgb,217,44,63),0.15); color:var(--color-danger-text, #ff6b7a); }
-                .pl-copy { display:flex; align-items:center; gap:8px; margin-top:6px; }
-                .pl-copy input { flex:1; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); border-radius:6px; padding:6px 10px; color:rgba(255,255,255,0.75); font-size:0.8em; font-family:monospace; }
-                .pl-log { width:100%; border-collapse:collapse; font-size:0.82em; }
-                .pl-log th { text-align:left; font-size:0.72em; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted, rgba(255, 255, 255, 0.62)); padding:6px; border-bottom:1px solid rgba(255,255,255,0.08); }
-                .pl-log td { padding:6px; border-bottom:1px solid rgba(255,255,255,0.05); vertical-align:top; }
-                .pl-log details summary { cursor:pointer; color:rgba(255,255,255,0.7); }
-                .pl-status-ok { color:var(--color-win,#45d17e); font-weight:600; }
-                .pl-status-err { color:var(--color-danger-text, #ff6b7a); font-weight:600; }
-                .pl-days { display:flex; gap:3px; }
-                .pl-pill { display:inline-flex; align-items:center; justify-content:center; min-width:30px; padding:4px 6px; border-radius:6px; border:1px solid rgba(255,255,255,0.12); background:rgba(255,255,255,0.04); color:var(--text-muted, rgba(255, 255, 255, 0.62)); font-size:0.78em; font-weight:600; cursor:pointer; user-select:none; }
-                .pl-pill input { display:none; }
-                .pl-pill.on { background:rgba(var(--color-accent-rgb),0.22); border-color:rgba(var(--color-accent-rgb),0.5); color:#fff; }
-                .pl-slot-del { background:none; border:none; color:var(--text-muted, rgba(255, 255, 255, 0.62)); font-size:1.1em; cursor:pointer; padding:4px 8px; }
-                .pl-slot-del:hover { color:var(--color-danger-text, #ff6b7a); }
-                #savePlannerConfigBtn:disabled { opacity:0.35; cursor:not-allowed; }
-                .pl-overview { display:grid; grid-template-columns:32px repeat(7, 1fr); gap:4px; margin-top:18px; font-size:0.72em; }
-                .pl-overview .pl-ov-head { text-align:center; color:var(--text-muted, rgba(255, 255, 255, 0.62)); font-weight:600; text-transform:uppercase; letter-spacing:0.06em; padding-bottom:2px; }
-                .pl-overview .pl-ov-hours { position:relative; height:180px; color:var(--text-muted, rgba(255, 255, 255, 0.62)); }
-                .pl-overview .pl-ov-hours span { position:absolute; right:4px; transform:translateY(-50%); }
-                .pl-overview .pl-ov-col { position:relative; height:180px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.06); border-radius:6px; overflow:hidden; }
-                .pl-overview .pl-ov-block { position:absolute; left:2px; right:2px; border-radius:4px; padding:2px 4px; overflow:hidden; line-height:1.2; color:#fff; white-space:nowrap; text-overflow:ellipsis; }
-                .pl-overview .pl-ov-block small { display:block; opacity:0.75; font-size:0.9em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-                @media (max-width: 720px) { .pl-week th:nth-child(4), .pl-week td:nth-child(4) { display:none; } }
-            </style>
             <div id="plannerSection" class="overview-section" style="display: none;">
-                <h1 class="am-titel">Badmintonplanner <small>Integration med badmintonplanner.dk</small></h1>
+                <h1 class="am-titel">Badmintonplanner <small>badmintonplanner.dk viser rundens spillere på banerne</small></h1>
 
-                <!-- Status -->
-                <div class="pl-card">
-                    <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
-                        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;">
-                            <input type="checkbox" id="plannerEnabled" class="pl-check" style="width:18px;height:18px;">
-                            Integration aktiv
-                        </label>
-                        <span id="plannerStatusBadge" class="pl-badge closed">Indlæser…</span>
-                    </div>
-                    <p id="plannerStatusText" class="pl-help" style="margin:12px 0 0;"></p>
+                <div class="am-kort pl-status">
+                    <label class="am-kontakt"><input type="checkbox" id="plannerEnabled"><span>Integrationen er slået til</span></label>
+                    <span id="plannerStatusBadge" class="maerke maerke--neutral">Henter …</span>
+                    <p id="plannerStatusText" class="am-lille"></p>
                 </div>
 
-                <!-- API-nøgle -->
-                <div class="pl-card">
-                    <h3>API-nøgle</h3>
-                    <p class="pl-help">
-                        badmintonplanner.dk sender rundens spillere til klubbens baner med denne nøgle. Kopiér både adressen og nøglen
-                        ind i badmintonplanner.dk. Nøglen virker kun i tidsrummene i ugeplanen nedenfor, og kun for de valgte baner.
-                    </p>
-                    <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;">
-                        <div style="flex:1;min-width:220px;">
-                            <label class="pl-label">Navn på nøglen</label>
-                            <input type="text" id="plannerTokenName" class="pl-input" placeholder="fx Træningsaftener" style="width:100%;">
-                        </div>
-                        <button id="createPlannerTokenBtn" class="btn-primary" style="height:42px;white-space:nowrap;">+ Opret nøgle</button>
-                    </div>
-                    <div id="plannerTokenMsg" style="display:none;margin-top:12px;padding:10px 14px;border-radius:8px;font-size:0.88em;"></div>
-                    <div id="plannerTokensList" style="margin-top:16px;"></div>
-                </div>
+                <!-- Fanerne: admin-planner.js -->
+                <nav class="am-faner" id="plannerFaner" aria-label="Badmintonplanner">
+                    <button type="button" data-fane="tidsrum">Tidsrum</button>
+                    <button type="button" data-fane="noegler">API-nøgler</button>
+                    <button type="button" data-fane="test">Testværktøj</button>
+                    <button type="button" data-fane="log">Log</button>
+                </nav>
 
-                <!-- Tidsrum -->
-                <div class="pl-card">
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-                        <h3 style="margin:0;">Tidsrum</h3>
-                        <button id="addPlannerSlotBtn" class="btn-primary btn-sm">+ Tilføj tidsrum</button>
-                    </div>
-                    <p class="pl-help" style="margin-top:8px;">
-                        Én linje pr. tidsrum: dag, fra, til (tidligst 07:00, senest 23:00), nøgle og baner. Tilføj så mange linjer, du vil,
-                        også for samme nøgle, fx Senior mandag 12–14 og igen mandag 16–17, eller Ungdom mandag 18–20 og Senior mandag 20–22.
-                        Uden for tidsrummene afvises alle kald, og når et tidsrum slutter, ryddes banerne automatisk. Husk "Gem tidsrum".
-                    </p>
-                    <div style="overflow-x:auto;">
-                        <table class="pl-week">
-                            <thead>
-                                <tr><th>Dag</th><th>Fra</th><th>Til</th><th>Baner</th><th>Nøgle</th><th></th></tr>
-                            </thead>
+                <div data-planner-fane="tidsrum" hidden>
+                    <div class="am-kort">
+                        <h2 class="am-kort__titel">Hvornår må der sendes? <button type="button" id="addPlannerSlotBtn" class="btn-secondary btn-sm">Tilføj tidsrum</button></h2>
+                        <p class="am-lille">Én linje pr. tidsrum — en dag kan have flere. Uden for tidsrummene afvises alle kald, og når et tidsrum slutter, ryddes banerne selv.</p>
+                        <table class="am-tabel am-tabel--kort pl-tabel">
+                            <thead><tr><th>Dag</th><th>Fra</th><th>Til</th><th>Baner</th><th>Nøgle</th><th></th></tr></thead>
                             <tbody id="plannerSlotsBody"></tbody>
                         </table>
+                        <p class="am-lille" id="plannerIngenSlots" hidden>Ingen tidsrum endnu.</p>
+                        <div class="am-knaprad"><button type="button" id="savePlannerConfigBtn" class="btn-primary">Gem tidsrum</button></div>
                     </div>
-                    <div id="plannerWeekOverview" class="pl-overview"></div>
-                    <div style="display:flex;align-items:center;gap:12px;margin-top:16px;flex-wrap:wrap;">
-                        <button id="savePlannerConfigBtn" class="btn-primary">Gem tidsrum</button>
-                        <div id="plannerConfigMsg" style="display:none;padding:8px 14px;border-radius:8px;font-size:0.88em;"></div>
+                    <div class="am-kort pl-overview" id="plannerWeekOverview" hidden></div>
+                </div>
+
+                <div data-planner-fane="noegler" hidden>
+                    <div class="am-kort">
+                        <h2 class="am-kort__titel">API-nøgler</h2>
+                        <p class="am-lille">Kopiér både adresse og nøgle ind i badmintonplanner.dk. En nøgle virker kun i tidsrummene og på de baner, du har valgt.</p>
+                        <form class="am-linje" id="plannerNyNoegle">
+                            <label class="am-felt">Ny nøgle<input type="text" id="plannerTokenName" placeholder="fx Træningsaftener" autocomplete="off"></label>
+                            <button type="submit" id="createPlannerTokenBtn" class="btn-primary">Opret nøgle</button>
+                        </form>
+                        <div id="plannerTokensList"></div>
                     </div>
                 </div>
 
-                <!-- Testværktøj -->
-                <div class="pl-card">
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-                        <h3 style="margin:0;">Testværktøj</h3>
-                        <button id="togglePlannerTestBtn" class="btn-secondary btn-sm">Vis testværktøj</button>
-                    </div>
-                    <p class="pl-help" style="margin:8px 0 0;">
-                        Send en testrunde præcis som badmintonplanner.dk ville gøre det — med nøglen ovenfor, gennem det rigtige API
-                        og med ugeplanens regler. Navnene kommer op på TV og oversigt med det samme.
-                        "Hent resultater" viser dagens resultater præcis som badmintonplanner.dk henter dem.
-                    </p>
-                    <div id="plannerTestPanel" style="display:none;margin-top:16px;">
-                        <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px;margin-bottom:12px;">
-                            <div>
-                                <label class="pl-label">Nøgle</label>
-                                <select id="ptToken" class="pl-input" style="width:100%;"></select>
-                            </div>
-                            <div>
-                                <label class="pl-label">Rundenavn</label>
-                                <input type="text" id="ptLabel" class="pl-input" value="Runde 1 (test)" style="width:100%;">
-                            </div>
-                            <div>
-                                <label class="pl-label">Næste runde kl.</label>
-                                <input type="text" id="ptNext" class="pl-input" placeholder="fx 19:30" style="width:100%;">
-                            </div>
+                <div data-planner-fane="test" hidden>
+                    <div class="am-kort">
+                        <h2 class="am-kort__titel">Testværktøj</h2>
+                        <p class="am-lille">Send en runde, præcis som badmintonplanner.dk gør det — med nøglen, tidsrummene og banerne herfra.
+                            Navnene kommer op på TV og oversigt med det samme.</p>
+                        <div class="am-felter">
+                            <label class="am-felt">Nøgle<select id="ptToken"></select></label>
+                            <label class="am-felt">Rundenavn<input type="text" id="ptLabel" value="Runde 1 (test)"></label>
+                            <label class="am-felt">Næste runde kl.<input type="text" id="ptNext" placeholder="fx 19:30"></label>
+                            <label class="am-felt">Note til runden<input type="text" id="ptNote" value="Testrunde fra admin"></label>
                         </div>
-                        <div style="margin-bottom:12px;">
-                            <label class="pl-label">Note til runden</label>
-                            <input type="text" id="ptNote" class="pl-input" value="Testrunde fra admin" style="width:100%;">
+                        <table class="am-tabel am-tabel--kort pl-tabel">
+                            <thead><tr><th>Bane</th><th>Side 1</th><th>Side 2</th><th>Udskiftere</th><th>Note</th></tr></thead>
+                            <tbody id="ptCourts"></tbody>
+                        </table>
+                        <label class="am-kontakt"><span>Skift også baner, hvor der tælles
+                            <small>Ellers afvises banen, mens kampen er i gang (forceNewMatch).</small></span>
+                            <input type="checkbox" id="ptForce" checked></label>
+                        <div class="am-knaprad">
+                            <button type="button" id="ptSendBtn" class="btn-primary">Send runde</button>
+                            <button type="button" id="ptClearBtn" class="btn-secondary">Ryd banerne (tom runde)</button>
+                            <button type="button" id="ptStatusBtn" class="btn-secondary">Tjek status</button>
+                            <button type="button" id="ptResultsBtn" class="btn-secondary">Hent dagens resultater</button>
                         </div>
-                        <div style="overflow-x:auto;margin-bottom:12px;">
-                            <table class="pl-week">
-                                <thead><tr><th>Bane</th><th>Side 1</th><th>Side 2</th><th>Udskiftere</th><th>Note</th></tr></thead>
-                                <tbody id="ptCourts"></tbody>
-                            </table>
-                        </div>
-                        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-                            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.9em;">
-                                <input type="checkbox" id="ptForce" class="pl-check" checked> Skift også baner hvor der tælles (forceNewMatch)
-                            </label>
-                            <span style="flex:1;"></span>
-                            <button id="ptStatusBtn" class="btn-secondary btn-sm">Tjek status</button>
-                            <button id="ptResultsBtn" class="btn-secondary btn-sm">Hent resultater</button>
-                            <button id="ptClearBtn" class="btn-secondary btn-sm">Send tom runde (ryd)</button>
-                            <button id="ptSendBtn" class="btn-primary">Send runde</button>
-                        </div>
-                        <div id="ptResult" style="display:none;margin-top:14px;padding:12px 14px;border-radius:8px;font-size:0.88em;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);line-height:1.5;"></div>
+                        <div id="ptResult" class="pl-svar" role="status" hidden></div>
                     </div>
                 </div>
 
-                <!-- Log -->
-                <div class="pl-card">
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-                        <h3 style="margin:0;">Kald-log</h3>
-                        <div style="display:flex;gap:8px;">
-                            <button id="refreshPlannerLogBtn" class="btn-secondary btn-sm" style="display:none;">Opdatér</button>
-                            <button id="togglePlannerLogBtn" class="btn-secondary btn-sm">Vis log</button>
-                        </div>
+                <div data-planner-fane="log" hidden>
+                    <div class="am-kort">
+                        <h2 class="am-kort__titel">Kald fra badmintonplanner.dk <button type="button" id="refreshPlannerLogBtn" class="btn-secondary btn-sm">Opdatér</button></h2>
+                        <div id="plannerLogPanel" class="pl-rul"></div>
                     </div>
-                    <p class="pl-help" style="margin:8px 0 0;">De seneste 200 kald fra badmintonplanner.dk med svar pr. bane, til fejlsøgning.</p>
-                    <div id="plannerLogPanel" style="display:none;margin-top:16px;overflow-x:auto;"></div>
                 </div>
             </div>
 
@@ -647,8 +580,9 @@
     <script src="js/ikoner.js?v=5"></script>
     <script src="js/logo-match.js?v=2"></script>
     <script src="js/admin-menu.js?v=1"></script>
-    <script src="js/nyheder-data.js?v=3"></script>
-    <script src="js/nyheder.js?v=4"></script>
+    <script src="js/admin-ui.js?v=1"></script>
+    <script src="js/nyheder-data.js?v=4"></script>
+    <script src="js/nyheder.js?v=5"></script>
     <script src="js/session-vagt.js?v=2"></script>
     <script src="js/auth-guard.js?v=4"></script>
     <script src="js/taeller-regler.js?v=5"></script>
@@ -657,7 +591,11 @@
     <script src="js/turnering-estimat.js?v=1"></script>
     <script src="js/halvbaner.js?v=1"></script>
     <script src="js/admin-handling.js?v=1"></script>
-    <script src="admin-script.js?v=150"></script>
+    <script src="admin-script.js?v=151"></script>
+    <script src="admin-historik.js?v=1"></script>
+    <script src="admin-udstyr.js?v=1"></script>
+    <script src="admin-brugere.js?v=1"></script>
+    <script src="admin-planner.js?v=1"></script>
     <script src="admin-turnering.js?v=7"></script>
     <script src="admin-oversigt.js?v=1"></script>
     <script src="admin-holdkamp.js?v=1"></script>

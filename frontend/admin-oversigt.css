@@ -78,30 +78,8 @@
 
 .ov-navne { overflow-wrap: anywhere; }
 
-/* ---- Banens skuffe: glider ind fra højre; resten af siden kan stadig bruges ---- */
-.skuffe {
-    position: fixed;
-    z-index: 1900;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: min(440px, 100vw);
-    padding: 22px 24px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    background: var(--color-bg-container);
-    border-left: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: var(--shadow-lg);
-    color-scheme: dark;
-    transform: translateX(105%);
-    visibility: hidden;
-    transition: transform 0.2s var(--ease-out), visibility 0.2s;
-}
-.skuffe--aaben { transform: none; visibility: visible; }
-.skuffe__top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-.skuffe__top h2, .skuffe__overskrift { margin: 0; font-family: var(--font-display); font-size: 1.7em; font-weight: 400; letter-spacing: 0.04em; line-height: 1.2; color: #fff; }
+/* ---- Banens skuffe (grundstilen .skuffe ligger i admin-menu.css) ---- */
 .skuffe__overskrift { margin: 24px 0 6px; font-size: 1.35em; }
-.skuffe__top .close-modal { min-width: 40px; font-size: 1.15em; }
 .skuffe__fejl { margin-bottom: 14px; padding: 12px 14px; border-radius: 10px; background: rgba(var(--color-danger-rgb), 0.2); font-size: 0.92em; line-height: 1.5; }
 .skuffe__fejl p { margin: 0 0 8px; }
 .skuffe__seneste { font-size: 0.9em; line-height: 1.55; overflow-wrap: anywhere; }
@@ -123,24 +101,6 @@
 .skuffe .toggle-label .toggle-text { font-weight: 500; color: var(--text-primary); }
 .skuffe .u9-boks { margin: 0; padding: 0; border: 0; }
 .skuffe .u9-boks .active-toggle { margin: 0; }
-.skuffe .toggle-label input[type="checkbox"] {
-    appearance: none;
-    position: relative;
-    flex: none;
-    width: 40px;
-    height: 23px;
-    margin: 0;
-    border-radius: var(--r-pill);
-    background: rgba(255, 255, 255, 0.2);
-    cursor: pointer;
-    transition: background 0.15s;
-}
-.skuffe .toggle-label input[type="checkbox"]::after { content: ""; position: absolute; top: 3px; left: 3px; width: 17px; height: 17px; border-radius: 50%; background: #fff; transition: left 0.15s; }
-.skuffe .toggle-label input[type="checkbox"]:checked { background: rgba(var(--color-win-rgb), 0.65); }
-.skuffe .toggle-label input[type="checkbox"]:checked::after { left: 20px; }
-.skuffe .toggle-label input[type="checkbox"]:disabled { opacity: 0.5; cursor: not-allowed; }
-:root[data-groent-tema] .skuffe .toggle-label input[type="checkbox"]:checked { background: rgba(255, 255, 255, 0.75); }
-:root[data-groent-tema] .skuffe .toggle-label input[type="checkbox"]:checked::after { background: var(--color-bg-dark); }
 
 /* ---- Holdkamp ---- */
 .hk-tabel-kort { padding: 8px; }
@@ -149,7 +109,6 @@
 .hk-kat--golden { background: var(--color-warning); color: #000; }
 .hk-vandt { font-weight: 600; color: #fff; }
 .hk-tabte { color: var(--text-muted); }
-.hk-saet i { display: inline-block; width: 12px; }
 .hk-tabel .maerke { padding: 3px 10px; border-radius: var(--r-pill); border-color: transparent; font-size: 0.84em; }
 .hk-tabel .maerke--igang { background: rgba(var(--color-info-rgb), 0.2); color: var(--color-info-text); }
 .hk-tabel .hk-bane { display: inline-block; width: auto; max-width: 11em; margin: 0; padding: 5px 8px; }
@@ -187,8 +146,37 @@
     .hk-ret > td { padding: 0 0 8px !important; }
     .ov-bane { min-height: 0; }
     .ov-bane__ledig { padding-top: 10px; flex-direction: row; align-items: center; justify-content: space-between; }
-    .skuffe { width: 100vw; padding: 16px; border-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .skuffe, .ov-bane { transition: none; }
+    .ov-bane { transition: none; }
+}
+
+/* ---- Kamphistorik (admin-historik.js) ---- */
+.hi-tabel .am-tal i, .hk-saet i { display: inline-block; width: 12px; }
+.hi-tabel strong { color: #fff; }
+.hi-gruppe { padding: 12px 0; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.hi-gruppe:first-child { padding-top: 2px; border-top: 0; }
+.hi-gruppe:last-child { padding-bottom: 2px; }
+.hi-gruppe > summary { flex-wrap: wrap; gap: 4px 12px; }
+.hi-gruppe .hi-dato { margin-left: auto; font-size: 0.9em; }
+.hi-overfoer { margin: 0 0 10px; }
+.hi-tabel .formular-boks { margin: 4px 0 10px; }
+.hi-slet { margin-left: auto; }
+.hi-tabel .formular-boks select { max-width: 220px; }
+@media (max-width: 700px) {
+    /* Telefon: navnene øverst, resten på én linje under dem */
+    .hi-tabel > tbody > tr { display: flex !important; flex-wrap: wrap; align-items: center; gap: 2px 14px; }
+    .hi-tabel > tbody > tr > td[data-navn]::before { content: none; }
+    .hi-tabel td[data-navn="Vinder"], .hi-tabel td[data-navn="Taber"], .hi-tabel td[data-navn^="Side"],
+    .hi-tabel td[data-navn="Hjemme"], .hi-tabel td[data-navn="Ude"], .hi-tabel td[colspan] { flex: 1 0 100%; }
+    .hi-tabel td[data-navn="Vinder"], .hi-tabel td[data-navn="Taber"], .hi-tabel td[data-navn^="Side"], .hi-tabel td[data-navn="Hjemme"], .hi-tabel td[data-navn="Ude"] { order: -1; }
+    .hi-tabel td[data-navn="Taber"] { color: var(--text-secondary); }
+    .hi-tabel td[data-navn="Sæt"] { color: #fff; }
+    .hi-tabel td[data-navn="Bane"], .hi-tabel td[data-navn="Slut"], .hi-tabel td[data-navn="Varighed"], .hi-tabel td[data-navn="Række"] { font-size: 0.9em; color: var(--text-muted); }
+    .hi-tabel > tbody > tr > td[data-navn="Bane"]::before { content: "Bane "; display: inline; font-size: 1em; }
+    /* "Ret" til højre for navnene */
+    .hi-tabel > tbody > tr { position: relative; }
+    .hi-tabel > tbody > tr > td.am-knapper { position: absolute; top: 10px; right: 0; }
+    .hi-tabel > tbody > tr > td:is([data-navn="Vinder"], [data-navn="Taber"], [data-navn^="Side"]) { box-sizing: border-box; padding-right: 74px; }
+    .hi-tabel td:first-child:not([data-navn]):not([colspan]) { flex: 1 0 100%; order: -2; }
 }

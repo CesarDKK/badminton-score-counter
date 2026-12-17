@@ -8,10 +8,11 @@
 // simple direct-mode-login berøres ikke.
 const harBegrænsning = (u) => !!u && u.role === 'club_admin' && Array.isArray(u.permissions);
 
-function requirePage(pageKey) {
+// Flere sider: adgang til én af dem er nok (fx spillernes logo: Spillere og Turnering)
+function requirePage(...pageKeys) {
     return (req, res, next) => {
         const u = req.user;
-        if (harBegrænsning(u) && !u.permissions.includes(pageKey)) {
+        if (harBegrænsning(u) && !pageKeys.some(k => u.permissions.includes(k))) {
             return res.status(403).json({ error: 'Din adgang omfatter ikke denne side' });
         }
         next();

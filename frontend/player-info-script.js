@@ -1,168 +1,62 @@
-// Player Info Page JavaScript
+// Spillere (player-info.html): søgeliste efter årgang. En spiller tilføjes og rettes
+// i skuffen til højre (js/admin-ui.js).
 const api = window.BadmintonAPI;
+const { escapeHtml, showMessage, confirmDialog } = window.BadmintonUtils;
+const el = (id) => document.getElementById(id);
 
-// Senest indlæste spillere — bruges til opslag fra onclick-handlers (kun id sendes)
-let playersCache = [];
+const AARGANGE = ['U9', 'U11', 'U13', 'U15', 'U17', 'U19', 'U23', 'UNG', 'SEN', 'SEN+30', 'SEN+35', 'SEN+40',
+    'SEN+45', 'SEN+50', 'SEN+55', 'SEN+60', 'SEN+65', 'SEN+70', 'SEN+75', 'SEN+80'];
 
-// --- Klub-logoer ---
-let _logoCache = [];
-async function ensureLogos() {
-    if (_logoCache.length) return _logoCache;
-    try { _logoCache = await api.getPublicLogos(); } catch (e) { _logoCache = []; }
-    return _logoCache;
-}
-function fillLogoSelect(selectEl, selectedId) {
-    selectEl.innerHTML = '<option value="">(Automatisk ud fra klub)</option>' +
-        '<option value="none">Intet logo (vis ikke)</option>' +
-        _logoCache.map(l => `<option value="${l.id}">${escapeHtml(l.club_name)}</option>`).join('');
-    if (selectedId === 0) selectEl.value = 'none';
-    else if (selectedId) selectEl.value = String(selectedId);
-}
-// Viser hvilket logo der bruges: valgt override, ellers auto-match paa klub
-function updateEditPlayerLogoPreview(club) {
-    const sel = document.getElementById('editPlayerLogo');
-    const img = document.getElementById('editPlayerLogoImg');
-    const hint = document.getElementById('editPlayerLogoHint');
-    if (sel.value === 'none') {
-        document.getElementById('editPlayerLogoImg').style.display = 'none';
-        hint.textContent = 'Intet logo (vises ikke)';
-        return;
-    }
-    let logo = null, auto = false;
-    if (sel.value) {
-        logo = _logoCache.find(l => String(l.id) === sel.value) || null;
-    } else {
-        logo = window.LogoMatch.matchLogo(club || '', _logoCache);
-        auto = !!logo;
-    }
-    if (logo) {
-        img.src = logo.url; img.style.display = '';
-        hint.textContent = auto ? `Automatisk: ${logo.club_name}` : `Valgt: ${logo.club_name}`;
-    } else {
-        img.style.display = 'none';
-        hint.textContent = 'Intet logo fundet — vælg manuelt';
-    }
-}
+let spillere = [];
+let valgtAargang = null;      // null = alle
+let redigerer = null;         // spilleren i skuffen; null = en ny
 
-// Opret-spiller: forslag/forvalg af logo ud fra klubnavnet mens man skriver
-function updateAddPlayerLogoPreview() {
-    const club = document.getElementById('playerClub').value;
-    const sel = document.getElementById('addPlayerLogo');
-    const img = document.getElementById('addPlayerLogoImg');
-    const hint = document.getElementById('addPlayerLogoHint');
-    if (sel.value === 'none') {
-        document.getElementById('addPlayerLogoImg').style.display = 'none';
-        hint.textContent = 'Intet logo (vises ikke)';
-        return;
-    }
-    let logo = null, auto = false;
-    if (sel.value) {
-        logo = _logoCache.find(l => String(l.id) === sel.value) || null;
-    } else {
-        logo = window.LogoMatch.matchLogo(club || '', _logoCache);
-        auto = !!logo;
-    }
-    if (logo) {
-        img.src = logo.url; img.style.display = '';
-        hint.textContent = auto ? `Automatisk: ${logo.club_name}` : `Valgt: ${logo.club_name}`;
-    } else {
-        img.style.display = 'none';
-        hint.textContent = club ? 'Intet logo fundet — vælg manuelt' : '';
-    }
-}
+document.addEventListener('DOMContentLoaded', () => {
+    // Log ind / log ud
+    el('loginBtn').addEventListener('click', handleLogin);
+    // keydown (ikke det forældede keypress), så Enter altid udløser login, også når
+    // felterne er udfyldt af en password manager
+    el('adminPassword').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); handleLogin(); }
+    });
+    el('logoutBtn').addEventListener('click', handleLogout);
 
-async function initAddPlayerLogoPicker() {
-    await ensureLogos();
-    fillLogoSelect(document.getElementById('addPlayerLogo'), '');
-    document.getElementById('playerClub').addEventListener('input', updateAddPlayerLogoPreview);
-    document.getElementById('addPlayerLogo').addEventListener('change', updateAddPlayerLogoPreview);
-    updateAddPlayerLogoPreview();
-}
+    el('playerAgeGroup').append(...AARGANGE.map(a => new Option(a, a)));
+    el('playerSearch').addEventListener('input', visSpillere);
+    el('aargange').addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-aargang]');
+        if (!chip) return;
+        valgtAargang = chip.dataset.aargang || null;
+        visSpillere();
+    });
+    el('playersListContainer').addEventListener('click', (e) => {
+        const spiller = e.target.closest('[data-spiller]');
+        const slet = e.target.closest('[data-slet-aargang]');
+        if (spiller) aabnSpiller(spillere.find(s => s.id === Number(spiller.dataset.spiller)));
+        else if (slet) sletAargang(slet.dataset.sletAargang);
+    });
+    el('tilfoejBtn').addEventListener('click', () => aabnSpiller(null));
+    el('spillerForm').addEventListener('submit', gemSpiller);
+    el('sletSpillerBtn').addEventListener('click', sletSpiller);
+    el('spillerLogo').addEventListener('change', visLogo);
+    el('playerClub').addEventListener('input', visLogo);
 
-// Initialize
-document.addEventListener('DOMContentLoaded', function() {
-    initializePlayerInfo();
-    setupEventListeners();
+    el('importXmlBtn').addEventListener('click', () => el('xmlFileInput').click());
+    el('xmlFileInput').addEventListener('change', importerXml);
+
+    if (api.token && AdminMenu.adgang) showPlayerInfoDashboard();
 });
 
-function initializePlayerInfo() {
-    if (api.token && AdminMenu.adgang) {
-        showPlayerInfoDashboard();
-    }
-}
-
-function setupEventListeners() {
-    // Login
-    document.getElementById('loginBtn').addEventListener('click', handleLogin);
-    // keydown (ikke det forældede keypress) saa Enter altid udloeser login,
-    // ogsaa naar felterne er udfyldt af en password manager.
-    document.getElementById('adminPassword').addEventListener('keydown', function(e) {
-        if (e.key === 'Enter') {
-            e.preventDefault();
-            handleLogin();
-        }
-    });
-
-    // Logout
-    document.getElementById('logoutBtn').addEventListener('click', handleLogout);
-
-    // Add Player Form
-    document.getElementById('addPlayerForm').addEventListener('submit', handleAddPlayer);
-
-    // Edit Player Modal
-    const modal = document.getElementById('editPlayerModal');
-    const closeBtn = modal.querySelector('.close-modal');
-
-    closeBtn.onclick = function() {
-        modal.style.display = 'none';
-    };
-
-    document.getElementById('cancelEditBtn').addEventListener('click', function() {
-        modal.style.display = 'none';
-    });
-
-    window.onclick = function(event) {
-        if (event.target == modal) {
-            modal.style.display = 'none';
-        }
-    };
-
-    document.getElementById('editPlayerForm').addEventListener('submit', handleEditPlayer);
-
-    // Message overlay
-    document.getElementById('messageOkBtn').addEventListener('click', hideMessage);
-
-    // Confirm overlay
-    document.getElementById('confirmCancelBtn').addEventListener('click', function() {
-        hideConfirm(false);
-    });
-    document.getElementById('confirmOkBtn').addEventListener('click', function() {
-        hideConfirm(true);
-    });
-
-    // XML Import
-    document.getElementById('selectXmlBtn').addEventListener('click', function() {
-        document.getElementById('xmlFileInput').click();
-    });
-    document.getElementById('xmlFileInput').addEventListener('change', handleXmlFileSelect);
-    document.getElementById('importXmlBtn').addEventListener('click', handleXmlImport);
-}
-
 async function handleLogin() {
-    const password = document.getElementById('adminPassword').value;
-
-    if (!password) {
-        showMessage('Fejl', 'Indtast venligst en adgangskode!');
-        return;
-    }
-
+    const password = el('adminPassword').value;
+    if (!password) return showMessage('Fejl', 'Indtast venligst en adgangskode!');
     try {
         await api.login(password);
         showPlayerInfoDashboard();
     } catch (error) {
-        console.error('Login failed:', error);
+        console.error('Login fejlede:', error);
         showMessage('Fejl', 'Forkert adgangskode!');
-        document.getElementById('adminPassword').value = '';
+        el('adminPassword').value = '';
     }
 }
 
@@ -170,475 +64,234 @@ async function handleLogout() {
     // Klub-subdomæne: til klub-login (brugernavn + kode) i stedet for sidens eget kodeord-login
     if (await api.logoutTilLogin()) return;
     api.logout();
-    document.getElementById('playerInfoDashboard').style.display = 'none';
-    document.getElementById('loginScreen').style.display = 'block';
-    document.getElementById('adminPassword').value = '';
+    el('playerInfoDashboard').style.display = 'none';
+    el('loginScreen').style.display = 'block';
+    el('adminPassword').value = '';
 }
 
 async function showPlayerInfoDashboard() {
-    document.getElementById('loginScreen').style.display = 'none';
-    document.getElementById('playerInfoDashboard').style.display = 'block';
-
-    initAddPlayerLogoPicker();
-
-    // Søgning i spillerlisten — filtrerer den cachede liste lokalt (intet API-kald)
-    const searchInput = document.getElementById('playerSearch');
-    if (searchInput && !searchInput.dataset.bound) {
-        searchInput.dataset.bound = '1';
-        searchInput.addEventListener('input', filterPlayers);
-    }
-
-    await loadPlayers();
+    el('loginScreen').style.display = 'none';
+    el('playerInfoDashboard').style.display = 'block';
+    await hentSpillere();
 }
 
-async function loadPlayers() {
-    const container = document.getElementById('playersListContainer');
+// ==================== LISTEN ====================
 
+async function hentSpillere() {
     try {
-        const players = await api.getPlayers();
-        // Cache til deletePlayer-opslag — navne må ikke interpoleres i onclick
-        // (et navn med ' som "O'Neill" brækker handleren; konstrueret navn = XSS)
-        playersCache = players;
-        // Bevar en aktiv søgning på tværs af genindlæsninger (efter tilføj/redigér/slet)
-        const searchInput = document.getElementById('playerSearch');
-        if (searchInput && searchInput.value.trim()) {
-            filterPlayers();
-        } else {
-            renderPlayersList(players);
-        }
+        spillere = await api.getPlayers();
     } catch (error) {
-        console.error('Error loading players:', error);
-        container.innerHTML = '<p style="color: #e94560;">Fejl ved indlæsning af spillere. Prøv igen.</p>';
-    }
-}
-
-// Filtrer den cachede spillerliste på navn/klub og gen-render (uden nyt API-kald)
-function filterPlayers() {
-    const term = (document.getElementById('playerSearch')?.value || '').trim().toLowerCase();
-    if (!term) {
-        renderPlayersList(playersCache);
+        console.error('Spillerne kunne ikke hentes:', error);
+        el('playersListContainer').innerHTML = '<p class="tekst-fare">Spillerne kunne ikke hentes. Prøv at genindlæse siden.</p>';
         return;
     }
-    const filtered = playersCache.filter(p =>
-        (p.name || '').toLowerCase().includes(term) ||
-        (p.club || '').toLowerCase().includes(term)
-    );
-    renderPlayersList(filtered, term);
+    el('spillerAntal').textContent = spillere.length.toLocaleString('da-DK');
+    el('klubliste').replaceChildren(...[...new Set(spillere.map(s => s.club))].sort((a, b) => a.localeCompare(b, 'da')).map(k => new Option(k)));
+    visSpillere();
 }
 
-function renderPlayersList(players, searchTerm) {
-    const container = document.getElementById('playersListContainer');
+const initialer = (navn) => {
+    const dele = String(navn || '?').trim().split(/\s+/);
+    return (dele[0][0] + (dele.length > 1 ? dele[dele.length - 1][0] : '')).toUpperCase();
+};
 
-    if (players.length === 0) {
-        container.innerHTML = searchTerm
-            ? `<p style="color: var(--text-muted, rgba(255, 255, 255, 0.62));">Ingen spillere matcher "${escapeHtml(searchTerm)}".</p>`
-            : '<p style="color: var(--text-muted, rgba(255, 255, 255, 0.62));">Ingen spillere endnu. Tilføj en spiller for at komme i gang.</p>';
+function visSpillere() {
+    const soeg = el('playerSearch').value.trim().toLowerCase();
+    const fundet = spillere.filter(s => !soeg || `${s.name}\n${s.club}`.toLowerCase().includes(soeg));
+    const grupper = new Map();
+    for (const a of [...AARGANGE, ...new Set(spillere.map(s => s.age_group))]) if (!grupper.has(a)) grupper.set(a, []);
+    for (const s of fundet) grupper.get(s.age_group).push(s);
+    if (valgtAargang && !spillere.some(s => s.age_group === valgtAargang)) valgtAargang = null;
+
+    // Årgangene: tallene følger søgningen
+    const chip = (a, navn, antal) => `<button type="button" class="am-chip" data-aargang="${escapeHtml(a)}" aria-pressed="${(valgtAargang || '') === a}">${escapeHtml(navn)}<span>${antal}</span></button>`;
+    const brugte = [...grupper.keys()].filter(a => spillere.some(s => s.age_group === a));
+    el('aargange').innerHTML = brugte.length > 1
+        ? chip('', 'Alle', fundet.length) + brugte.map(a => chip(a, a, grupper.get(a).length)).join('') : '';
+
+    const liste = el('playersListContainer');
+    if (!spillere.length) {
+        liste.innerHTML = '<p class="am-lille">Ingen spillere endnu. Tilføj den første, eller importér dem fra en turnerings XML-fil.</p>';
         return;
     }
-
-    {
-        // Group players by age group
-        const groupedPlayers = {};
-        players.forEach(player => {
-            if (!groupedPlayers[player.age_group]) {
-                groupedPlayers[player.age_group] = [];
-            }
-            groupedPlayers[player.age_group].push(player);
-        });
-
-        // Render grouped players
-        let html = '';
-        const ageGroups = ['U9', 'U11', 'U13', 'U15', 'U17', 'U19', 'U23', 'UNG', 'SEN', 'SEN+30', 'SEN+35', 'SEN+40', 'SEN+45', 'SEN+50', 'SEN+55', 'SEN+60', 'SEN+65', 'SEN+70', 'SEN+75', 'SEN+80'];
-
-        ageGroups.forEach(ageGroup => {
-            if (groupedPlayers[ageGroup] && groupedPlayers[ageGroup].length > 0) {
-                html += `<div class="age-group-section">`;
-                html += `<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">`;
-                html += `<h4 style="color: var(--color-accent); margin: 0; font-size: 1.4em; font-weight: bold;">${ageGroup} <span style="color: var(--text-muted, rgba(255, 255, 255, 0.62)); font-weight: normal; font-size: 0.85em;">(${groupedPlayers[ageGroup].length} spillere)</span></h4>`;
-                html += `<button class="btn-danger" style="padding: 8px 20px; font-size: 0.9em;" onclick="deleteAgeGroup('${ageGroup}', ${groupedPlayers[ageGroup].length})">Slet alle ${ageGroup}</button>`;
-                html += `</div>`;
-                html += `<div class="players-table" style="overflow-x: auto;">`;
-                html += `<table style="width: 100%; border-collapse: collapse;">`;
-                html += `<thead>
-                    <tr style="background: rgba(255,255,255,0.05); border-bottom: 2px solid var(--color-primary);">
-                        <th style="padding: 12px; text-align: left; color: var(--color-accent);">Navn</th>
-                        <th style="padding: 12px; text-align: left; color: var(--color-accent);">Køn</th>
-                        <th style="padding: 12px; text-align: left; color: var(--color-accent);">Klub</th>
-                        <th style="padding: 12px; text-align: right; color: var(--color-accent);">Handlinger</th>
-                    </tr>
-                </thead>`;
-                html += `<tbody>`;
-
-                groupedPlayers[ageGroup].forEach(player => {
-                    html += `<tr style="border-bottom: 1px solid rgba(255,255,255,0.1);">`;
-                    html += `<td style="padding: 12px;">${escapeHtml(player.name)}</td>`;
-                    html += `<td style="padding: 12px;">${escapeHtml(player.gender)}</td>`;
-                    html += `<td style="padding: 12px;">${escapeHtml(player.club)}</td>`;
-                    html += `<td style="padding: 12px; text-align: right;">`;
-                    html += `<button class="btn-secondary" style="margin-right: 10px; padding: 8px 16px;" onclick="editPlayer(${player.id})">Redigér</button>`;
-                    html += `<button class="btn-danger" style="padding: 8px 16px;" onclick="deletePlayer(${player.id})">Slet</button>`;
-                    html += `</td>`;
-                    html += `</tr>`;
-                });
-
-                html += `</tbody></table></div></div>`;
-            }
-        });
-
-        container.innerHTML = html;
-    }
+    const vises = [...grupper].filter(([a, l]) => l.length && (!valgtAargang || a === valgtAargang));
+    liste.innerHTML = vises.map(([aargang, l]) => `
+        <section class="spiller-gruppe">
+            <div class="spiller-gruppe__top">
+                <h2>${escapeHtml(aargang)}</h2><span class="am-antal">${l.length} ${l.length === 1 ? 'spiller' : 'spillere'}</span>
+                ${valgtAargang && !soeg ? `<button type="button" class="btn-danger btn-sm" data-slet-aargang="${escapeHtml(aargang)}">Slet alle i ${escapeHtml(aargang)} …</button>` : ''}
+            </div>
+            <div class="spillere">${l.map(s => `
+                <button type="button" class="spiller" data-spiller="${s.id}"${redigerer && redigerer.id === s.id ? ' aria-current="true"' : ''}>
+                    <span class="spiller__initialer" aria-hidden="true">${escapeHtml(initialer(s.name))}</span>
+                    <span>${escapeHtml(s.name)}<small>${escapeHtml(s.club)} · ${escapeHtml(s.gender)}</small></span>
+                </button>`).join('')}</div>
+        </section>`).join('') || '<p class="am-lille">Ingen spillere passer til søgningen.</p>';
 }
 
-async function handleAddPlayer(e) {
+// ==================== SKUFFEN ====================
+
+let logoer = [];
+
+async function hentLogoer() {
+    if (logoer.length) return;
+    try { logoer = await api.getPublicLogos(); } catch { logoer = []; }
+    el('spillerLogo').replaceChildren(new Option('Automatisk ud fra klubben', ''), new Option('Intet logo', 'none'),
+        ...logoer.map(l => new Option(l.club_name, l.id)));
+}
+
+// Det logo, der bliver vist: det valgte, eller det, klubnavnet passer til
+function visLogo() {
+    const valg = el('spillerLogo').value, klub = el('playerClub').value.trim();
+    const logo = valg === 'none' ? null
+        : valg ? logoer.find(l => String(l.id) === valg)
+        : window.LogoMatch.matchLogo(klub, logoer);
+    el('spillerLogoImg').hidden = !logo;
+    if (logo) el('spillerLogoImg').src = logo.url;
+    el('spillerLogoHint').textContent = valg === 'none' ? 'Der vises intet logo'
+        : logo ? logo.club_name : klub ? 'Intet logo passer til klubben — vælg et selv' : '';
+}
+
+async function aabnSpiller(s) {
+    redigerer = s;
+    el('spillerForm').reset();
+    el('spillerTitel').textContent = s ? 'Ret spiller' : 'Tilføj spiller';
+    el('gemSpillerBtn').textContent = s ? 'Gem' : 'Tilføj';
+    el('sletSpillerBtn').hidden = !s;
+    el('playerName').value = s ? s.name : '';
+    el('playerClub').value = s ? s.club : '';
+    el('playerGender').value = s ? s.gender : '';
+    el('playerAgeGroup').value = s ? s.age_group : (valgtAargang || '');
+    visSpillere();
+    AdminUI.aabnSkuffe(el('spillerSkuffe'), { vedLuk: () => { redigerer = null; visSpillere(); } });
+    if (!s) el('playerName').focus();
+
+    await hentLogoer();
+    if (s) {
+        const valgte = await api.getPlayerLogos().catch(() => []);
+        const eget = valgte.find(p => p.player_name === s.name);
+        if (redigerer !== s) return;           // en anden spiller er åbnet imens
+        el('spillerLogo').value = eget ? (eget.logo_id === 0 ? 'none' : String(eget.logo_id)) : '';
+    }
+    visLogo();
+}
+
+async function gemSpiller(e) {
     e.preventDefault();
-
-    const name = document.getElementById('playerName').value.trim();
-    const club = document.getElementById('playerClub').value.trim();
-    const gender = document.getElementById('playerGender').value;
-    const ageGroup = document.getElementById('playerAgeGroup').value;
-
-    if (!name || !club || !gender || !ageGroup) {
-        showMessage('Fejl', 'Udfyld venligst alle felter!');
-        return;
-    }
-
+    const s = redigerer;
+    const data = {
+        name: el('playerName').value.trim(), club: el('playerClub').value.trim(),
+        gender: el('playerGender').value, ageGroup: el('playerAgeGroup').value
+    };
+    if (!data.name || !data.club || !data.gender || !data.ageGroup) return showMessage('Mangler noget', 'Udfyld navn, klub, køn og årgang.');
+    const logo = el('spillerLogo').value;
+    const knap = el('gemSpillerBtn');
+    knap.disabled = true;
     try {
-        await api.createPlayer({
-            name: name,
-            club: club,
-            gender: gender,
-            ageGroup: ageGroup
-        });
+        if (s) await api.updatePlayer(s.id, data);
+        else await api.createPlayer(data);
 
-        // Gem evt. valgt logo for spillernavnet (tom = auto, gem intet)
-        const addLogoSel = document.getElementById('addPlayerLogo');
-        if (addLogoSel.value === 'none') {
-            await api.setPlayerLogo(name, 0);
-        } else if (addLogoSel.value) {
-            await api.setPlayerLogo(name, parseInt(addLogoSel.value, 10));
-        }
-
-        showMessage('Succes', 'Spiller tilføjet succesfuldt!');
-
-        // Clear form
-        document.getElementById('addPlayerForm').reset();
-        updateAddPlayerLogoPreview();
-
-        // Reload players list
-        await loadPlayers();
+        // Logoet hører til navnet. Tomt = automatisk, så der gemmes intet
+        if (logo) await api.setPlayerLogo(data.name, logo === 'none' ? 0 : parseInt(logo, 10));
+        else if (s) await api.clearPlayerLogo(data.name);
+        // Nyt navn: ryd valget under det gamle, så det ikke ligger tilbage uden en spiller
+        if (s && s.name !== data.name) await api.clearPlayerLogo(s.name).catch(() => {});
     } catch (error) {
-        console.error('Error adding player:', error);
-        showMessage('Fejl', error.message || 'Kunne ikke tilføje spiller. Prøv igen.');
-    }
-}
-
-async function editPlayer(playerId) {
-    try {
-        const player = await api.getPlayer(playerId);
-
-        document.getElementById('editPlayerId').value = player.id;
-        document.getElementById('editPlayerName').value = player.name;
-        // Husk det oprindelige navn: logo-overrides nøgles på navn, så ved en
-        // navneændring skal den gamle override flyttes/ryddes (ellers forældreløs).
-        document.getElementById('editPlayerName').dataset.originalName = player.name;
-        document.getElementById('editPlayerClub').value = player.club;
-        document.getElementById('editPlayerGender').value = player.gender;
-        document.getElementById('editPlayerAgeGroup').value = player.age_group;
-
-        await ensureLogos();
-        const playerLogos = await api.getPlayerLogos().catch(() => []);
-        const override = playerLogos.find(p => p.player_name === player.name);
-        fillLogoSelect(document.getElementById('editPlayerLogo'), override ? override.logo_id : '');
-        updateEditPlayerLogoPreview(player.club);
-        document.getElementById('editPlayerLogo').onchange = () => updateEditPlayerLogoPreview(player.club);
-        document.getElementById('editPlayerClub').oninput = () => updateEditPlayerLogoPreview(document.getElementById('editPlayerClub').value);
-
-        document.getElementById('editPlayerModal').style.display = 'block';
-    } catch (error) {
-        console.error('Error loading player:', error);
-        showMessage('Fejl', 'Kunne ikke indlæse spiller data.');
-    }
-}
-
-async function handleEditPlayer(e) {
-    e.preventDefault();
-
-    const playerId = document.getElementById('editPlayerId').value;
-    const name = document.getElementById('editPlayerName').value.trim();
-    const club = document.getElementById('editPlayerClub').value.trim();
-    const gender = document.getElementById('editPlayerGender').value;
-    const ageGroup = document.getElementById('editPlayerAgeGroup').value;
-
-    if (!name || !club || !gender || !ageGroup) {
-        showMessage('Fejl', 'Udfyld venligst alle felter!');
+        console.error('Spilleren kunne ikke gemmes:', error);
+        showMessage('Fejl', error.message || 'Spilleren kunne ikke gemmes. Prøv igen.');
         return;
+    } finally {
+        knap.disabled = false;
     }
-
-    try {
-        await api.updatePlayer(playerId, {
-            name: name,
-            club: club,
-            gender: gender,
-            ageGroup: ageGroup
-        });
-
-        const logoSel = document.getElementById('editPlayerLogo');
-        if (logoSel.value === 'none') {
-            await api.setPlayerLogo(name, 0);
-        } else if (logoSel.value) {
-            await api.setPlayerLogo(name, parseInt(logoSel.value, 10));
-        } else {
-            await api.clearPlayerLogo(name);
-        }
-
-        // Blev navnet ændret, ryd den nu forældreløse override under det gamle navn,
-        // så der ikke ligger en logo-binding tilbage på et navn der ikke findes mere.
-        const originalName = document.getElementById('editPlayerName').dataset.originalName;
-        if (originalName && originalName !== name) {
-            await api.clearPlayerLogo(originalName).catch(() => {});
-        }
-
-        showMessage('Succes', 'Spiller opdateret succesfuldt!');
-
-        // Close modal
-        document.getElementById('editPlayerModal').style.display = 'none';
-
-        // Reload players list
-        await loadPlayers();
-    } catch (error) {
-        console.error('Error updating player:', error);
-        showMessage('Fejl', error.message || 'Kunne ikke opdatere spiller. Prøv igen.');
-    }
-}
-
-async function deletePlayer(playerId) {
-    const player = playersCache.find(p => p.id === playerId);
-    const confirmed = await showConfirm(
-        'Slet Spiller',
-        `Er du sikker på, at du vil slette ${player ? player.name : 'spilleren'}?`
-    );
-
-    if (!confirmed) {
-        return;
-    }
-
-    try {
-        await api.deletePlayer(playerId);
-        showMessage('Succes', 'Spiller slettet succesfuldt!');
-        await loadPlayers();
-    } catch (error) {
-        console.error('Error deleting player:', error);
-        showMessage('Fejl', error.message || 'Kunne ikke slette spiller. Prøv igen.');
-    }
-}
-
-async function deleteAgeGroup(ageGroup, playerCount) {
-    const confirmed1 = await showConfirm(
-        'Slet alle spillere',
-        `Er du sikker på, at du vil slette ALLE ${playerCount} spillere i ${ageGroup}?\n\nDette kan ikke fortrydes!`
-    );
-
-    if (!confirmed1) {
-        return;
-    }
-
-    // Double confirmation for safety
-    const confirmed2 = await showConfirm(
-        'ADVARSEL',
-        `Dette vil permanent slette alle ${playerCount} spillere i ${ageGroup}.\n\nEr du helt sikker?`
-    );
-
-    if (!confirmed2) {
-        return;
-    }
-
-    try {
-        const result = await api.deletePlayersByAgeGroup(ageGroup);
-        showMessage('Succes', result.message || `Alle spillere i ${ageGroup} er blevet slettet.`);
-        await loadPlayers();
-    } catch (error) {
-        console.error('Error deleting age group:', error);
-        showMessage('Fejl', error.message || 'Kunne ikke slette spillere. Prøv igen.');
-    }
-}
-
-function showMessage(title, text) {
-    document.getElementById('messageTitle').textContent = title;
-    document.getElementById('messageText').textContent = text;
-    document.getElementById('messageOverlay').style.display = 'flex';
-}
-
-function hideMessage() {
-    document.getElementById('messageOverlay').style.display = 'none';
-}
-
-// Confirm dialog promise resolver
-let confirmResolver = null;
-
-function showConfirm(title, text) {
-    return new Promise((resolve) => {
-        confirmResolver = resolve;
-        document.getElementById('confirmTitle').textContent = title;
-        document.getElementById('confirmText').textContent = text;
-        document.getElementById('confirmOverlay').style.display = 'flex';
-    });
-}
-
-function hideConfirm(result) {
-    document.getElementById('confirmOverlay').style.display = 'none';
-    if (confirmResolver) {
-        confirmResolver(result);
-        confirmResolver = null;
-    }
-}
-
-function escapeHtml(text) {
-    // Escaper også anførselstegn — bruges i HTML-attributter
-    return String(text ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-}
-
-// XML Import handling
-let selectedXmlFile = null;
-
-function handleXmlFileSelect(event) {
-    const file = event.target.files[0];
-
-    if (file && file.name.endsWith('.xml')) {
-        selectedXmlFile = file;
-        document.getElementById('selectedFileName').textContent = `Valgt: ${file.name}`;
-        document.getElementById('selectedFileName').style.display = 'block';
-        document.getElementById('importXmlBtn').disabled = false;
-        document.getElementById('importStatus').style.display = 'none';
+    AdminUI.kvittering(s ? `${data.name} er gemt` : `${data.name} er tilføjet`);
+    if (s) {
+        AdminUI.lukSkuffe(el('spillerSkuffe'));
     } else {
-        selectedXmlFile = null;
-        document.getElementById('selectedFileName').style.display = 'none';
-        document.getElementById('importXmlBtn').disabled = true;
-        if (file) {
-            showMessage('Fejl', 'Vælg venligst en .xml fil');
-        }
+        // Klar til den næste fra samme klub og årgang
+        el('playerName').value = '';
+        el('spillerLogo').value = '';
+        visLogo();
+        el('playerName').focus();
     }
+    await hentSpillere();
 }
 
-async function handleXmlImport() {
-    if (!selectedXmlFile) {
-        showMessage('Fejl', 'Vælg venligst en XML fil først');
-        return;
-    }
-
-    document.getElementById('importXmlBtn').disabled = true;
-    document.getElementById('importXmlBtn').textContent = 'Importerer...';
-    document.getElementById('importStatus').style.display = 'block';
-    document.getElementById('importStatusText').textContent = 'Læser XML fil...';
-    document.getElementById('importStatusText').style.color = '#aaa';
-
+async function sletSpiller() {
+    const s = redigerer;
+    if (!s || !await confirmDialog('Slet spiller?', `${s.name} (${s.club}) slettes fra listen.`, { danger: true, okText: 'Slet' })) return;
     try {
-        const xmlText = await selectedXmlFile.text();
-        const parser = new DOMParser();
-        const xmlDoc = parser.parseFromString(xmlText, 'text/xml');
-
-        // Check for parsing errors
-        const parserError = xmlDoc.querySelector('parsererror');
-        if (parserError) {
-            throw new Error('XML filen kunne ikke parses korrekt');
-        }
-
-        // Parse clubs mapping
-        const clubsMap = {};
-        const clubs = xmlDoc.querySelectorAll('Club');
-        clubs.forEach(club => {
-            const clubId = club.getAttribute('clubId');
-            const clubName = club.getAttribute('clubName');
-            if (clubId && clubName) {
-                clubsMap[clubId] = clubName;
-            }
-        });
-
-        document.getElementById('importStatusText').textContent = 'Ekstrahere spillere...';
-
-        // Parse players
-        const playersToImport = [];
-        const tournamentClasses = xmlDoc.querySelectorAll('TournamentClass');
-
-        tournamentClasses.forEach(tournamentClass => {
-            const ageGroup = tournamentClass.getAttribute('ageGroup');
-            if (!ageGroup) return;
-
-            // Normalize age group format (U09 -> U9, U11 -> U11, etc.)
-            const normalizedAgeGroup = ageGroup.replace(/^U0?(\d+)$/, 'U$1');
-
-            const players = tournamentClass.querySelectorAll('Player');
-            players.forEach(player => {
-                const firstName = player.getAttribute('firstName');
-                const lastName = player.getAttribute('lastName');
-                const clubId = player.getAttribute('clubId');
-                const genderXml = player.getAttribute('gender'); // M or F
-
-                if (firstName && lastName && clubId && genderXml) {
-                    const fullName = `${firstName} ${lastName}`;
-                    const clubName = clubsMap[clubId] || `Klub ${clubId}`;
-                    // Convert M/F to Herre/Dame
-                    const gender = genderXml === 'M' ? 'Herre' : genderXml === 'F' ? 'Dame' : null;
-
-                    if (!gender) {
-                        console.warn(`Invalid gender for ${fullName}: ${genderXml}`);
-                        return;
-                    }
-
-                    // Check if player already exists in list
-                    const exists = playersToImport.some(p =>
-                        p.name === fullName && p.ageGroup === normalizedAgeGroup
-                    );
-
-                    if (!exists) {
-                        playersToImport.push({
-                            name: fullName,
-                            club: clubName,
-                            gender: gender,
-                            ageGroup: normalizedAgeGroup
-                        });
-                    }
-                }
-            });
-        });
-
-        if (playersToImport.length === 0) {
-            throw new Error('Ingen spillere fundet i XML filen');
-        }
-
-        document.getElementById('importStatusText').textContent = `Importerer ${playersToImport.length} spillere...`;
-
-        // Import players to backend
-        const result = await api.importPlayers(playersToImport);
-
-        document.getElementById('importStatusText').textContent = result.message || `${result.imported} spillere importeret succesfuldt! (${result.skipped} duplikater sprunget over)`;
-        document.getElementById('importStatusText').style.color = 'var(--color-accent)';
-
-        // Reset form
-        selectedXmlFile = null;
-        document.getElementById('xmlFileInput').value = '';
-        document.getElementById('selectedFileName').style.display = 'none';
-        document.getElementById('importXmlBtn').textContent = 'Importér Spillere';
-
-        // Reload players list
-        setTimeout(() => {
-            loadPlayers();
-        }, 2000);
-
+        await api.deletePlayer(s.id);
     } catch (error) {
-        console.error('XML import error:', error);
-        document.getElementById('importStatusText').textContent = `Fejl: ${error.message}`;
-        document.getElementById('importStatusText').style.color = 'var(--color-danger, #d92c3f)';
-        document.getElementById('importXmlBtn').disabled = false;
-        document.getElementById('importXmlBtn').textContent = 'Importér Spillere';
+        console.error('Spilleren kunne ikke slettes:', error);
+        return showMessage('Fejl', error.message || 'Spilleren kunne ikke slettes. Prøv igen.');
     }
+    AdminUI.lukSkuffe(el('spillerSkuffe'));
+    AdminUI.kvittering(`${s.name} er slettet`);
+    await hentSpillere();
 }
 
-// Make functions globally accessible for onclick handlers
-window.editPlayer = editPlayer;
-window.deletePlayer = deletePlayer;
-window.deleteAgeGroup = deleteAgeGroup;
+async function sletAargang(aargang) {
+    const antal = spillere.filter(s => s.age_group === aargang).length;
+    if (!await confirmDialog(`Slet alle i ${aargang}?`, `Alle ${antal} spillere i ${aargang} slettes fra listen. Det kan ikke fortrydes.`, { danger: true, okText: 'Fortsæt' })) return;
+    if (!await confirmDialog('Er du helt sikker?', `Nu slettes alle ${antal} spillere i ${aargang} for altid.`, { danger: true, okText: 'Ja, slet' })) return;
+    try {
+        await api.deletePlayersByAgeGroup(aargang);
+        AdminUI.kvittering(`Alle i ${aargang} er slettet`);
+    } catch (error) {
+        console.error('Årgangen kunne ikke slettes:', error);
+        showMessage('Fejl', error.message || 'Spillerne kunne ikke slettes. Prøv igen.');
+    }
+    await hentSpillere();
+}
+
+// ==================== IMPORT FRA XML ====================
+
+// Spillerne i en turnerings XML-fil (TPTournament)
+function laesXml(tekst) {
+    const xmlDoc = new DOMParser().parseFromString(tekst, 'text/xml');
+    if (xmlDoc.querySelector('parsererror')) throw new Error('Filen kunne ikke læses som XML');
+
+    const klubber = {};
+    xmlDoc.querySelectorAll('Club').forEach(k => {
+        const id = k.getAttribute('clubId'), navn = k.getAttribute('clubName');
+        if (id && navn) klubber[id] = navn;
+    });
+
+    const fundet = new Map();      // navn + årgang → spiller (samme spiller står i flere rækker)
+    xmlDoc.querySelectorAll('TournamentClass').forEach(klasse => {
+        const aargang = klasse.getAttribute('ageGroup');
+        if (!aargang) return;
+        const ageGroup = aargang.replace(/^U0?(\d+)$/, 'U$1');       // U09 → U9
+        klasse.querySelectorAll('Player').forEach(p => {
+            const fornavn = p.getAttribute('firstName'), efternavn = p.getAttribute('lastName');
+            const klub = p.getAttribute('clubId');
+            const gender = { M: 'Herre', F: 'Dame' }[p.getAttribute('gender')];
+            if (!fornavn || !efternavn || !klub || !gender) return;
+            const name = `${fornavn} ${efternavn}`;
+            const noegle = `${name}|${ageGroup}`;
+            if (!fundet.has(noegle)) fundet.set(noegle, { name, club: klubber[klub] || `Klub ${klub}`, gender, ageGroup });
+        });
+    });
+    if (!fundet.size) throw new Error('Der er ingen spillere i filen');
+    return [...fundet.values()];
+}
+
+async function importerXml(e) {
+    const fil = e.target.files[0];
+    e.target.value = '';           // samme fil kan vælges igen
+    if (!fil) return;
+    const knap = el('importXmlBtn');
+    try {
+        const nye = laesXml(await fil.text());
+        if (!await confirmDialog('Importér spillere?', `${fil.name} har ${nye.length} spillere. Dem, der allerede er på listen, springes over.`, { okText: 'Importér' })) return;
+        knap.disabled = true;
+        const svar = await api.importPlayers(nye);
+        AdminUI.kvittering(svar.message || `${svar.imported} spillere importeret, ${svar.skipped} sprunget over`);
+        await hentSpillere();
+    } catch (error) {
+        console.error('Importen fejlede:', error);
+        showMessage('Importen gik galt', error.message);
+    } finally {
+        knap.disabled = false;
+    }
+}

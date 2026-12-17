@@ -168,6 +168,7 @@ body.am-side [hidden] { display: none !important; }
 }
 
 .am-kort { margin-bottom: 16px; padding: 16px 18px; background: var(--color-bg-container); border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 12px; }
+.am-kort--tabel { padding: 8px 12px; }
 .am-indhold .am-kort__titel {
     display: flex;
     align-items: center;
@@ -184,6 +185,9 @@ body.am-side [hidden] { display: none !important; }
 .am-kort__titel small { font-family: var(--font-body); font-size: 0.6em; letter-spacing: 0; color: var(--text-muted); }
 .am-kort__titel .btn-sm { margin-left: auto; font-size: 0.56em; letter-spacing: 0; }
 .am-lille { font-size: 0.86em; line-height: 1.5; color: var(--text-muted); }
+.am-lille a { color: inherit; }
+.am-lille a:hover { color: #fff; }
+.am-lille + .am-felter, .am-lille + .am-linje, .am-lille + form, .am-lille + .am-tabel { margin-top: 14px; }
 
 /* Holdstilling og fremdrift */
 .am-stilling { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; margin: 6px 0 8px; font-size: 0.92em; font-weight: 600; line-height: 1.25; text-align: center; overflow-wrap: anywhere; }
@@ -201,6 +205,10 @@ body.am-side [hidden] { display: none !important; }
 .am-tabel th { padding: 6px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.12); font-size: 0.8em; font-weight: 600; text-align: left; color: var(--text-muted); }
 .am-tabel td { padding: 8px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); vertical-align: middle; }
 .am-tabel > tbody:last-child > tr:last-child > td { border-bottom: 0; }
+/* --klik: hele rækken åbner skuffen; navnet er en knap, så det også virker med tastaturet */
+.am-tabel--klik > tbody > tr { cursor: pointer; }
+.am-tabel--klik > tbody > tr:hover > td, .am-tabel--klik > tbody > tr[aria-current] > td { background: rgba(255, 255, 255, 0.05); }
+.am-tabel__navn { padding: 0; border: 0; background: none; color: #fff; font: inherit; font-weight: 600; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .am-tabel--taet { font-size: 0.84em; }
 .am-tabel--taet td { padding: 5px 10px; }
 .am-tal { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -218,6 +226,155 @@ body.am-side [hidden] { display: none !important; }
     .am-tabel--kort > tbody > tr > td { padding: 2px 0; border: 0; }
     .am-tabel--kort > tbody > tr > td:empty { display: none; }
     .am-tabel--kort > tbody > tr > td[data-navn]::before { content: attr(data-navn); display: inline-block; width: 5.5em; font-size: 0.86em; font-weight: 400; color: var(--text-muted); }
+}
+
+/* ═════════ Byggeklodser fra trin 3 (faner, filtre, felter, kontakter, skuffe) ═════════ */
+
+.am-faner { display: flex; flex-wrap: wrap; gap: 0 4px; margin: 0 0 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
+.am-faner button {
+    margin-bottom: -1px;
+    padding: 10px 14px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 0.94em;
+    cursor: pointer;
+}
+.am-faner button:hover { color: #fff; }
+.am-faner button[aria-pressed="true"] { border-bottom-color: var(--color-accent); color: #fff; font-weight: 600; }
+.am-antal { font-weight: 400; color: var(--text-muted); }
+
+.am-filtre { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 14px; }
+.am-chip {
+    padding: 6px 13px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: var(--r-pill);
+    background: none;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 0.88em;
+    cursor: pointer;
+}
+.am-chip:hover { border-color: rgba(255, 255, 255, 0.4); color: #fff; }
+.am-chip[aria-pressed="true"] { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.4); color: #fff; }
+.am-chip span { margin-left: 4px; color: var(--text-muted); }
+
+/* Et felt: <label class="am-felt">Navn <input></label> */
+.am-felt { display: block; margin: 0 0 14px; font-size: 0.86em; color: var(--text-muted); }
+.am-felt small { display: block; margin-top: 5px; font-size: 0.95em; line-height: 1.45; color: var(--text-muted); }
+.am-felt input, .am-felt select, .am-soeg, .am-filtre select {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0;
+    padding: 9px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    background: var(--color-bg-card);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.95rem;
+}
+.am-felt input, .am-felt select { margin-top: 6px; }
+.am-filtre .am-soeg { flex: 0 1 360px; width: auto; }
+.am-filtre select { width: auto; }
+.am-felt input:focus, .am-felt select:focus, .am-soeg:focus, .am-filtre select:focus { border-color: rgba(255, 255, 255, 0.5); }
+.am-felt select option, .am-filtre select option { background: var(--color-bg-container); color: var(--text-primary); }
+.am-felter { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 0 14px; align-items: start; }
+.am-linje { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin: 0 0 14px; }
+.am-linje > .am-felt { flex: 1 1 220px; margin: 0; }
+.am-linje > button { min-height: 41px; }
+.am-knaprad { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.am-knaprad + .am-lille { margin-top: 10px; }
+
+/* Til/fra: teksten til venstre, kontakten til højre */
+.am-kontakt { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; padding: 13px 0; border-top: 1px solid rgba(255, 255, 255, 0.07); color: var(--text-primary); cursor: pointer; }
+.am-kontakt > span { min-width: 0; }
+.am-kontakt small { display: block; max-width: 62ch; margin-top: 4px; font-size: 0.86em; line-height: 1.5; color: var(--text-muted); }
+.am-kontakt input[type="checkbox"], .am-side .skuffe .toggle-label input[type="checkbox"] {
+    appearance: none;
+    position: relative;
+    flex: none;
+    width: 40px;
+    height: 23px;
+    margin: 0;
+    border-radius: var(--r-pill);
+    background: rgba(255, 255, 255, 0.2);
+    cursor: pointer;
+    transition: background 0.15s;
+}
+.am-kontakt input[type="checkbox"]::after, .am-side .skuffe .toggle-label input[type="checkbox"]::after { content: ""; position: absolute; top: 3px; left: 3px; width: 17px; height: 17px; border-radius: 50%; background: #fff; transition: left 0.15s; }
+.am-kontakt input[type="checkbox"]:checked, .am-side .skuffe .toggle-label input[type="checkbox"]:checked { background: rgba(var(--color-win-rgb), 0.65); }
+.am-kontakt input[type="checkbox"]:checked::after, .am-side .skuffe .toggle-label input[type="checkbox"]:checked::after { left: 20px; }
+.am-kontakt input[type="checkbox"]:disabled, .am-side .skuffe .toggle-label input[type="checkbox"]:disabled { opacity: 0.5; cursor: not-allowed; }
+:root[data-groent-tema] .am-kontakt input[type="checkbox"]:checked, :root[data-groent-tema] .am-side .skuffe .toggle-label input[type="checkbox"]:checked { background: rgba(255, 255, 255, 0.75); }
+:root[data-groent-tema] .am-kontakt input[type="checkbox"]:checked::after, :root[data-groent-tema] .am-side .skuffe .toggle-label input[type="checkbox"]:checked::after { background: var(--color-bg-dark); }
+
+/* Skuffen glider ind fra højre; resten af siden kan stadig bruges */
+.skuffe {
+    position: fixed;
+    z-index: 1900;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(440px, 100vw);
+    padding: 22px 24px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--color-bg-container);
+    border-left: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: var(--shadow-lg);
+    color-scheme: dark;
+    transform: translateX(105%);
+    visibility: hidden;
+    transition: transform 0.2s var(--ease-out), visibility 0.2s;
+}
+.skuffe--aaben { transform: none; visibility: visible; }
+.skuffe__top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.skuffe__top h2, .skuffe__overskrift { margin: 0; font-family: var(--font-display); font-size: 1.7em; font-weight: 400; letter-spacing: 0.04em; line-height: 1.2; color: #fff; overflow-wrap: anywhere; }
+.skuffe__top .close-modal { min-width: 40px; font-size: 1.15em; }
+.skuffe__afsnit { margin: 22px 0 8px; padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, 0.1); font-size: 1em; font-weight: 600; color: #fff; }
+
+/* Foldet afsnit: pilen først, som i resten af admin */
+.am-fold-ud > summary { display: flex; align-items: center; gap: 10px; list-style: none; cursor: pointer; }
+.am-fold-ud > summary::-webkit-details-marker { display: none; }
+.am-fold-ud > summary::before { content: "▸"; color: var(--color-accent); transition: transform 0.15s; }
+.am-fold-ud[open] > summary::before { transform: rotate(90deg); }
+.am-fold-ud[open] > summary { margin-bottom: 12px; }
+.am-fold-ud > summary.am-kort__titel { margin-bottom: 0; }
+.am-fold-ud[open] > summary.am-kort__titel { margin-bottom: 10px; }
+
+/* "Gemt" nederst på skærmen */
+.am-kvittering {
+    position: fixed;
+    z-index: 9600;
+    left: 50%;
+    bottom: 26px;
+    max-width: min(560px, calc(100vw - 32px));
+    padding: 11px 20px;
+    border: 1px solid rgba(var(--color-win-rgb), 0.6);
+    border-radius: 10px;
+    background: var(--color-bg-container);
+    box-shadow: var(--shadow-lg);
+    color: #fff;
+    opacity: 0;
+    visibility: hidden;
+    transform: translate(-50%, 12px);
+    transition: opacity 0.2s, transform 0.2s, visibility 0.2s;
+}
+.am-kvittering--vis { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+
+@media (max-width: 700px) {
+    .skuffe { width: 100vw; padding: 16px; border-left: 0; }
+    .am-filtre .am-soeg { flex: 1 1 100%; }
+    .am-faner button { padding: 10px 9px; }
+    /* Under 16 px zoomer iPhone ind på feltet */
+    .am-felt input, .am-felt select, .am-soeg, .am-filtre select { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .skuffe, .am-kvittering, .am-kontakt input::after { transition: none; }
 }
 
 @media print {

@@ -272,7 +272,7 @@ test('48: PUT og DELETE /api/match-history/:id — login + siden history, efter 
 });
 
 test('48: admin — ret/slet pr. kamp med bekræftelse, før tid og ret i turneringshistorikken, eksportknapper', () => {
-    const a = laes('frontend/admin-script.js');
+    const a = laes('frontend/admin-script.js') + laes('frontend/admin-historik.js');
     const html = laes('frontend/admin.html');
     // Enkeltkampe
     assert.match(a, /api\.request\(`\/match-history\/\$\{id\}`, \{ method: 'PUT'/);
@@ -288,7 +288,8 @@ test('48: admin — ret/slet pr. kamp med bekræftelse, før tid og ret i turner
     // Holdkampens resultat rettes under "Ret" (admin-holdkamp.js)
     assert.match(laes('frontend/admin-holdkamp.js'), /onclick="saveManualResult\(/);
     // Eksport
-    for (const t of ['single', 'team', 'tournament']) assert.match(html, new RegExp(`data-eksport="${t}"`));
+    assert.match(html, /id="historikEksportBtn"/);
+    assert.match(a, /eksporterHistorik\(activeHistoryTab, eksport\)/);
     assert.match(a, /single: '\/match-history\/export\.csv'/);
     assert.match(a, /team: '\/team-matches\/export\.csv'/);
     assert.match(a, /tournament: '\/tournaments\/export\.csv'/);
@@ -383,9 +384,10 @@ test('49: alle admins pollere bruger den fælles mekanisme — ingen kopier', ()
     for (const poller of ['loadCourtOverview, 2500', 'loadActiveHoldkamp, 3000', 'loadActiveTournaments, 3000', 'bpTikNedtaelling, 1000']) {
         assert.match(a, new RegExp(`synligInterval\\(${poller.replace(/[(),]/g, '\\$&')}\\)`), poller);
     }
-    assert.match(a, /skaermStatusInterval = synligInterval\(/);
+    assert.match(laes('frontend/admin-udstyr.js'), /skaermStatusInterval = synligInterval\(/);
     assert.match(a, /livestreamInterval = synligInterval\(/);
     assert.match(a, /bpWatcherTimer = synligInterval\(/);
+    for (const f of ['historik', 'udstyr', 'brugere', 'planner']) assert.doesNotMatch(laes(`frontend/admin-${f}.js`), /\bsetInterval\(/, f);
     // Kun to setInterval tilbage: i synligInterval selv og det lokale ur (ingen netværk)
     const rest = [...a.matchAll(/setInterval\(([^,]*)/g)].map(m => m[1].trim());
     assert.deepEqual(rest, ['() => { if (!document.hidden) fn(); }', 'updateAllTimerDisplays']);
@@ -444,15 +446,23 @@ test('50: dialogens knapper brydes og står i fuld bredde på smal skærm (admin
     assert.match(blok, /#messageButtons \.btn-danger \{ margin-top: 8px; \}/);
 });
 
-test('50: sponsorgalleriets Vis/Slet ses på touch (hover: none); musen beholder hover', () => {
-    const css = laes('frontend/sponsor-styles.css').replace(/\r\n/g, '\n');
-    const blok = medieblok(css, '@media (hover: none) {');
-    assert.match(blok, /\.gallery-overlay \{[^}]*opacity: 1;/);
-    assert.match(blok, /\.gallery-overlay \.btn-danger \{ margin-left: 8px; \}/);
-    assert.match(css, /\.gallery-item:hover \.gallery-overlay \{\s*opacity: 1;/);   // skrivebordet som før
-    // upload-gitteret bliver ikke bredere end skærmen, og galleriets overskrift brydes
-    assert.match(css, /grid-template-columns: minmax\(0, 1fr\);/);
-    assert.equal((laes('frontend/sponsor.html').match(/display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between;/g) || []).length, 2);
+test('50: sponsorbillederne er knapper — intet gemmer sig bag hover', () => {
+    const js = laes('frontend/sponsor-script.js');
+    const css = laes('frontend/sponsor-styles.css');
+    assert.match(js, /<button type="button" class="sp-billede/);
+    assert.doesNotMatch(css, /gallery-overlay|opacity: 0;/);
+    // Gitteret bliver ikke bredere end skærmen
+    assert.match(css, /minmax\(min\(330px, 100%\), 1fr\)/);
+});
+
+// Før blev kun de synlige slettet: dem, der var slået fra, blev liggende
+test('sponsorer: "Slet alle" tager også de billeder, der er slået fra', () => {
+    const js = laes('frontend/sponsor-script.js').replace(/\r\n/g, '\n');
+    const fra = js.indexOf('async function sletAlle(');
+    const f = js.slice(fra, js.indexOf('\n}\n', fra));
+    assert.match(f, /const liste = billeder\[type\];/);
+    assert.match(f, /liste\.map\(img => api\.deleteSponsorImage\(img\.id\)\)/);
+    assert.doesNotMatch(f, /is_active|\.filter\(img/);
 });
 
 test('50: super-admins klubkort bryder knapperne under navnet på smal skærm', () => {

@@ -233,3 +233,16 @@ test('super-admin er ikke bundet af "mindst én med Brugere"', async () => {
     assert.equal(p.status, 200);
     assert.equal((await kald(`/api/super-admin/clubs/${L.id}/admins/${ejer.id}`, { method: 'DELETE', host: ADMIN_HOST, token: superT })).status, 200);
 });
+
+// Spillernes logo gemmes fra siden Spillere — også for den, der kun har den side
+test('spillerens logo: adgang til Spillere eller Turnering er nok', async () => {
+    const spillere = await nyBruger('kun-spillere', ['playerinfo']);
+    const andre = await nyBruger('kun-holdkampe', ['holdkamp']);
+    const put = (token) => kald('/api/player-logos', { method: 'PUT', host: K.host, token, body: { playerName: 'Ane Logo', logoId: 0 } });
+    const a = await put(spillere.token);
+    assert.equal(a.status, 200, JSON.stringify(a.body));
+    assert.equal((await put(andre.token)).status, 403);
+    const fjern = (token) => kald('/api/player-logos?name=' + encodeURIComponent('Ane Logo'), { method: 'DELETE', host: K.host, token });
+    assert.equal((await fjern(andre.token)).status, 403);
+    assert.equal((await fjern(spillere.token)).status, 200);
+});

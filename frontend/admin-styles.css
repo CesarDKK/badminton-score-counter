@@ -82,7 +82,6 @@ body::before {
     line-height: 1;
 }
 
-
 /* Tablettens batteri (.maerke--neutral/afventer/fare/vundet). Dæmpet, når
    tabletten ikke har meldt sig i et par minutter (skærmen slukket) */
 .batteri-maerke { font-variant-numeric: tabular-nums; }
@@ -157,18 +156,24 @@ body::before {
 }
 
 /* ---- Paneler og felter i Holdkamp/Turnering (samme sprog som kortene i Indstillinger) ---- */
+/* Samme kort som .am-kort i resten af admin (admin-menu.css) */
 .admin-panel {
-    margin-bottom: 25px;
-    padding: 24px;
-    background: rgba(var(--color-primary-rgb), 0.08);
-    border: 1px solid rgba(var(--color-primary-rgb), 0.3);
-    border-radius: 16px;
+    margin-bottom: 16px;
+    padding: 16px 18px;
+    background: var(--color-bg-container);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 12px;
 }
 
 .admin-panel h3,
 .admin-panel-head h3 {
     margin: 0 0 8px;
-    color: var(--color-accent);
+    font-family: var(--font-display);
+    font-size: 1.45em;
+    font-weight: 400;
+    line-height: 1.2;
+    letter-spacing: 0.04em;
+    color: #ffffff;
 }
 
 .admin-panel-head {
@@ -250,7 +255,6 @@ body::before {
 
 /* Valgmuligheder i en <select> får ellers browserens hvide baggrund */
 .admin-input option { background: var(--color-bg-container); color: var(--text-primary, #eaeaea); }
-
 
 /* ---- Warning / Danger zone ---- */
 .warning-text {
@@ -397,117 +401,6 @@ body::before {
     font-size: 0.75em;
     letter-spacing: 1.5px;
     text-transform: uppercase;
-}
-
-/* ---- Match History ---- */
-.match-history-controls {
-    display: flex;
-    gap: 16px;
-    margin-bottom: 20px;
-    flex-wrap: wrap;
-    align-items: center;
-}
-
-.search-box {
-    flex: 1;
-    min-width: 220px;
-}
-
-.search-box input {
-    width: 100%;
-    padding: 11px 16px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 10px;
-    font-size: 0.95em;
-    font-family: 'DM Sans', sans-serif;
-    background: rgba(255, 255, 255, 0.05);
-    color: var(--text-primary, #eaeaea);
-    transition: border-color 0.2s ease;
-}
-
-.search-box input:focus {
-    outline: none;
-    border-color: var(--color-primary);
-}
-
-.sort-box {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.sort-box label {
-    font-weight: 600;
-    color: var(--text-muted, rgba(255, 255, 255, 0.62));
-    font-size: 0.82em;
-    text-transform: uppercase;
-    letter-spacing: 0.8px;
-    white-space: nowrap;
-}
-
-.sort-box select {
-    padding: 10px 16px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 10px;
-    font-size: 0.95em;
-    font-family: 'DM Sans', sans-serif;
-    background: rgba(255, 255, 255, 0.05);
-    color: var(--text-primary, #eaeaea);
-    cursor: pointer;
-    transition: border-color 0.2s ease;
-}
-
-.sort-box select:focus {
-    outline: none;
-    border-color: var(--color-primary);
-}
-
-.sort-box select option {
-    background: var(--color-bg-container);
-    color: var(--text-primary, #eaeaea);
-}
-
-.match-card {
-    padding: 18px 20px;
-    background: rgba(255, 255, 255, 0.03);
-    border-radius: 12px;
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    border-left: 3px solid var(--color-accent);
-    margin-bottom: 12px;
-    transition: all 0.2s ease;
-}
-
-.match-card:hover {
-    border-left-color: var(--color-primary);
-    border-color: rgba(var(--color-primary-rgb), 0.3);
-    transform: translateX(3px);
-    box-shadow: 0 4px 14px rgba(var(--color-primary-rgb), 0.18);
-}
-
-.match-main-info {
-    user-select: none;
-}
-
-.match-details {
-    overflow: hidden;
-    transition: all 0.4s ease;
-    animation: slideDown 0.4s ease;
-}
-
-@keyframes slideDown {
-    from { opacity: 0; transform: translateY(-8px); }
-    to   { opacity: 1; transform: translateY(0); }
-}
-
-.expand-icon {
-    transition: transform 0.3s ease;
-    user-select: none;
-    cursor: pointer;
-}
-
-.expand-icon:hover {
-    transform: scale(1.2);
-    color: var(--color-primary) !important;
 }
 
 /* ---- Autocomplete ---- */
@@ -702,21 +595,7 @@ body::before {
         max-height: 200px;
     }
 
-    .match-history-controls {
-        flex-direction: column;
-        align-items: stretch;
-    }
-
-    .search-box {
-        width: 100%;
-    }
-
-    .sort-box {
-        width: 100%;
-        justify-content: space-between;
-    }
 }
-
 
 /* Tablets og TV: "Kræver handling" — TV-skærme, der ikke har opdateret sig selv (js/nyheder.js) */
 .tv-handling {
@@ -732,69 +611,26 @@ body::before {
 .tv-handling__top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 6px; color: #ffffff; }
 .tv-handling ul { margin: 4px 0 4px 1.2em; padding: 0; }
 
-/* ---- Adgangslinks: grupper der kan foldes ud (tablets / TV-skærme og oversigt) ---- */
-.dt-gruppe {
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 12px;
-    margin-bottom: 14px;
-}
+/* ---- Tablets og TV (admin-udstyr.js): listen, skuffen og hændelserne ---- */
+.dt-tabel td:nth-child(5) { white-space: nowrap; color: var(--text-muted); }
 
-.dt-gruppe > summary {
-    display: flex;
-    align-items: baseline;
-    gap: 14px;
-    padding: 16px 20px;
-    cursor: pointer;
-    list-style: none;
-    user-select: none;
-}
+/* En skærm eller tablet i skuffen */
+.dt-enhed { padding: 12px 0; border-top: 1px solid rgba(255, 255, 255, 0.07); font-size: 0.92em; line-height: 1.5; }
+.dt-enhed__top { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
+.dt-enhed__top .am-prik { margin-right: 0; }
+.dt-linje { font-size: 0.92em; overflow-wrap: anywhere; }
+.dt-linje a { color: inherit; }
+.dt-spejl { margin-top: 10px; padding-bottom: 0; }
 
-.dt-gruppe > summary::-webkit-details-marker {
-    display: none;
-}
-
-.dt-gruppe > summary::before {
-    content: '▸';
-    color: var(--color-accent);
-    transition: transform 0.15s ease;
-}
-
-.dt-gruppe[open] > summary::before {
-    transform: rotate(90deg);
-}
-
-.dt-gruppe > summary:hover .dt-gruppe-titel {
-    color: var(--color-accent);
-}
-
-.dt-gruppe-titel {
-    font-family: 'Bebas Neue', sans-serif;
-    font-size: 1.3em;
-    letter-spacing: 0.05em;
-    color: #ffffff;
-}
-
-.dt-gruppe-antal {
-    font-size: 0.85em;
-    color: var(--text-muted, rgba(255, 255, 255, 0.62));
-}
-
-.dt-gruppe-indhold {
-    padding: 0 16px 4px;
-}
-
-.dt-gruppe-tom {
-    color: var(--text-muted, rgba(255, 255, 255, 0.62));
-    text-align: center;
-    padding: 12px 0 20px;
-    margin: 0;
-}
+/* Hændelserne: tid · skærm og hvad */
+.am-indhold .dt-dag { margin: 12px 0 4px; font-size: 0.82em; font-weight: 600; color: var(--text-muted); }
+.dt-haendelse { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); gap: 8px; padding: 8px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); font-size: 0.86em; line-height: 1.45; overflow-wrap: anywhere; }
+.dt-haendelse small, .dt-haendelse .am-tal { color: var(--text-muted); }
 
 /* Livestream: banerne øverst (et kort pr. bane med kamera, en lav liste over
    baner uden kamera), det fælles nederst i foldede afsnit */
 
-/* Foldede afsnit: pilen som i resten af admin (.dt-gruppe) */
+/* Foldede afsnit: pilen som i resten af admin (.am-fold-ud) */
 .ls-intro > summary,
 .ls-faelles > summary,
 .ls-kamera > summary,
@@ -828,6 +664,7 @@ body::before {
 .ls-reserve[open] > summary::before { transform: rotate(90deg); }
 
 .ls-intro { margin: 0 0 14px; }
+.ls-intro > summary { flex-wrap: nowrap; }
 .ls-intro .ls-hjaelp { max-width: 70em; }
 
 /* "Baner" og "Fælles for alle baner" */
@@ -840,11 +677,12 @@ body::before {
 
 .ls-afsnit {
     margin: 22px 0 10px;
-    font-size: 0.78em;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--text-muted, rgba(255, 255, 255, 0.62));
+    font-family: var(--font-display);
+    font-size: 1.45em;
+    font-weight: 400;
+    line-height: 1.2;
+    letter-spacing: 0.04em;
+    color: #ffffff;
 }
 
 .ls-afsnit-top .ls-afsnit { margin: 8px 0 10px; }
@@ -853,13 +691,16 @@ body::before {
    status-mærket siger det samme, så farven er aldrig alene om det) */
 .ls-baner {
     display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(560px, 100%), 1fr));
+    align-items: start;
     gap: 12px;
 }
 
 .ls-bane {
     padding: 14px 16px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.10);
+    min-width: 0;
+    background: var(--color-bg-container);
+    border: 1px solid rgba(255, 255, 255, 0.07);
     border-left: 4px solid rgba(255, 255, 255, 0.28);
     border-radius: 10px;
 }
@@ -1114,20 +955,6 @@ body::before {
     .ls-gem { margin-left: 0; }
 }
 
-/* Skærmenes hændelseslog: tid · skærm · hvad — på en telefon står hvad under skærmen */
-.skaerm-log-raekke {
-    display: grid;
-    grid-template-columns: 3.2em 11em 1fr;
-    gap: 12px;
-    padding: 6px 0;
-    border-top: 1px solid rgba(255, 255, 255, 0.06);
-}
-.skaerm-log-raekke .tid {
-    font-variant-numeric: tabular-nums;
-    color: var(--text-muted, rgba(255, 255, 255, 0.62));
-}
-.skaerm-log-raekke .skaerm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.skaerm-log-raekke .skaerm small { opacity: 0.6; font-size: 1em; }
 /* Loguddrag fra TV-PC'ens rapport (Vis log) */
 .haendelse-log-link { color: var(--color-accent); white-space: nowrap; margin-left: 4px; }
 .haendelse-log {
@@ -1143,12 +970,6 @@ body::before {
     word-break: break-word;
     color: rgba(255, 255, 255, 0.85);
 }
-@media (max-width: 640px) {
-    .skaerm-log-raekke { grid-template-columns: 3.2em 1fr; row-gap: 2px; }
-    .skaerm-log-raekke .hvad { grid-column: 2; }
-}
-
-
 /* ═════════ Holdkamp og turnering: komponenter (G4) ═════════
    Før stod farver og afstande som inline-stil i admin-script.js. Nu ligger
    de her, så de rettes ét sted:
@@ -1225,14 +1046,12 @@ body::before {
     border-color: rgba(255, 255, 255, 0.35);
 }
 
-
 .kamp-raekke__navne {
     flex: 1;
     min-width: 120px;
     color: var(--text-primary, #eaeaea);
     font-size: 0.95em;
 }
-
 
 .formular-boks {
     padding: 12px;
@@ -1372,35 +1191,7 @@ body::before {
 .tekst-lille { font-size: 0.8em; }
 .tekst-mindre { font-size: 0.85em; }
 
-
 /* ═════════ G4, bid 2: historik, holdkamp-panel, turnering og import ═════════ */
-
-/* Kamphistorik: én foldbar gruppe pr. turnering/holdkamp */
-.historik-overskrift {
-    color: var(--text-primary, #eaeaea);
-    margin-bottom: 12px;
-    font-size: 1.1em;
-    border-bottom: 1px solid #333333;
-    padding-bottom: 8px;
-}
-
-.historik-gruppe {
-    background: rgba(var(--color-primary-rgb), 0.15);
-    border: 1px solid var(--color-primary);
-    border-radius: 8px;
-    margin-bottom: 12px;
-    overflow: hidden;
-}
-
-.historik-gruppe__hoved {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: wrap;
-    padding: 12px 16px;
-    cursor: pointer;
-}
 
 .historik-gruppe__titel-linje {
     display: flex;
@@ -1408,14 +1199,6 @@ body::before {
     gap: 12px;
     flex-wrap: wrap;
 }
-
-.historik-gruppe__titel {
-    font-size: 1.1em;
-    font-weight: 700;
-    color: var(--text-primary, #eaeaea);
-}
-
-.historik-gruppe__indhold { padding: 0 16px 12px; }
 
 /* En afsluttet kamp: kanten til venstre har vinderens farve (sættes i koden) */
 .historik-raekke {
@@ -1609,30 +1392,7 @@ body::before {
 .tekst-fare { color: var(--color-danger-text, #ff6b7a); }
 .luft-hoejre { margin-right: 8px; }
 
-/* Mærket står lige efter navnet ("Klubturnering PÅGÅR") */
-.historik-gruppe__titel .maerke { margin-left: 6px; }
-
-
 /* ═════════ G4, bid 3: kamphistorik, logo-vælger, kiosk, import og planner ═════════ */
-
-/* Kamphistorikkens nøgletal (gennemsnit, tætteste sæt …) */
-.statistik-kort {
-    background: rgba(255, 255, 255, 0.05);
-    padding: 10px;
-    border-radius: 5px;
-}
-
-.statistik-kort__etiket {
-    color: var(--text-muted, rgba(255, 255, 255, 0.62));
-    font-size: 0.85em;
-    margin-bottom: 3px;
-}
-
-.statistik-kort__vaerdi {
-    color: var(--text-primary, #eaeaea);
-    font-weight: 700;
-    font-size: 1.1em;
-}
 
 /* Tom liste / fejl i stedet for en liste */
 .tom-besked {
@@ -1700,26 +1460,6 @@ body::before {
 .bp-gennemse-head > div { flex: 1 1 260px; }
 @media (max-width: 600px) {
     .bp-gennemse-head > .bp-opret-knap { width: 100%; }
-}
-
-/* Kamphistorik: ret/slet én kamp og eksport til Excel (nr. 48) */
-.historik-handlinger {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    flex-wrap: wrap;
-    margin-top: 10px;
-}
-.historik-raekke__knap { margin-left: auto; }
-.historik-eksport {
-    display: flex;
-    justify-content: flex-end;
-    margin-bottom: 12px;
-}
-.formular-felt {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
 }
 
 /* "Ingen forbindelse — viser tal fra kl. …" øverst, mens hentningerne fejler (nr. 49) */
@@ -1799,22 +1539,7 @@ body::before {
     letter-spacing: 0.04em;
 }
 
-/* "Spejlvendt" pr. skærm under Adgangslinks (U9-halvbaner) — lille og stille */
-.skaerm-spejl {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    align-self: center;
-    font-size: 0.85em;
-    color: var(--text-muted, rgba(255, 255, 255, 0.62));
-    cursor: pointer;
-    white-space: nowrap;
-}
-.skaerm-spejl input { width: 16px; height: 16px; accent-color: var(--color-accent); cursor: pointer; }
-
 /* ---- Brugere: klubbens egne admins (side-rettigheden users) ---- */
-.bruger-undertitel { font-family: 'DM Sans', sans-serif; font-size: 0.5em; font-weight: 400; }
-
 /* Afkrydsning af sider: "Alle sider" over en grid af enkeltsider */
 .bruger-side {
     display: flex;
@@ -1845,38 +1570,6 @@ body::before {
     gap: 8px 16px;
     padding-left: 4px;
 }
-.bruger-opret-knapper { margin-top: 16px; }
-
-.bruger-liste-titel {
-    font-family: 'Bebas Neue', sans-serif;
-    font-size: 1.3em;
-    font-weight: 400;
-    letter-spacing: 0.05em;
-    color: var(--text-primary, #eaeaea);
-    margin: 0 0 10px;
-}
-
-.bruger-kort {
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 12px;
-    padding: 14px 18px;
-    margin-bottom: 10px;
-}
-.bruger-kort--mig { border-color: rgba(var(--color-primary-rgb), 0.35); }
-.bruger-kort__top {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 12px;
-    flex-wrap: wrap;
-}
-.bruger-kort__info { display: grid; gap: 3px; min-width: 0; }
-.bruger-kort__navn { font-weight: 700; color: var(--text-primary, #eaeaea); overflow-wrap: anywhere; }
-.bruger-kort__navn .maerke { margin-left: 4px; }
-.bruger-kort__knapper { justify-content: flex-end; }
-.bruger-rediger { margin-top: 12px; }
-
 /* Den midlertidige kode i dialogen: stor, så den kan læses højt */
 .bruger-kode {
     display: flex;
@@ -1900,15 +1593,13 @@ body::before {
 /* Loggen: tid · hvem gjorde hvad */
 .bruger-log-raekke {
     display: grid;
-    grid-template-columns: 11.5em 1fr;
+    grid-template-columns: 11.5em minmax(0, 1fr);
     gap: 12px;
     padding: 6px 0;
     border-top: 1px solid rgba(255, 255, 255, 0.06);
     font-size: 0.92em;
 }
-.bruger-log-raekke .tid { font-variant-numeric: tabular-nums; color: var(--text-muted, rgba(255, 255, 255, 0.62)); }
+.bruger-log-raekke .am-tal, .bruger-log-raekke small { color: var(--text-muted); }
 @media (max-width: 600px) {
     .bruger-log-raekke { grid-template-columns: 1fr; gap: 2px; }
-    /* Knapperne under oplysningerne, fra venstre — ikke "Slet" alene ude til højre */
-    .bruger-kort__knapper { justify-content: flex-start; width: 100%; }
 }

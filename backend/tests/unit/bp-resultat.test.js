@@ -231,7 +231,8 @@ test('admin: knappen kun med en kode, også i Kamphistorik', () => {
     const laes = (fil) => fs.readFileSync(path.join(__dirname, '../../..', fil), 'utf8');
     const a = laes('frontend/admin-script.js');
     assert.match(a, /const overfoer = s\.kodeSat\s*\?/);
-    assert.match(a, /Number\(tm\.bp_kladde\) \?/);
+    // I historikken: kun med adgang til Holdkamp (serveren kræver den)
+    assert.match(laes('frontend/admin-historik.js'), /Number\(tm\.bp_kladde\) && AdminMenu\.maaSe\('holdkamp'\)/);
     assert.match(a, /async function visBpKladde\(id\)/);
     assert.match(laes('backend/routes/teamMatches.js'), /\$\{KLADDE_MULIG\} AS bp_kladde/);
     assert.equal(bpr.KLADDE_MULIG, '(aktiv_kilde_id IS NOT NULL AND bp_livescore_kode IS NOT NULL)');

@@ -126,7 +126,7 @@ test('admin: mærke på banekortet og linjer under adgangslinket', () => {
     const o = laes('frontend/admin-oversigt.js');
     assert.equal((o.match(/\$\{ovBatteri\(n\)\}/g) || []).length, 2, 'begge udgaver af banekortet');
     assert.match(o, /b\.lader \|\| b\.procent > AdminHandling\.BATTERI_LAV/);
-    assert.match(a, /renderTabletBatterier\(tablets\.filter\(b => b\.tokenId === id\)\)/);
+    assert.match(laes('frontend/admin-udstyr.js'), /renderTabletBatterier\(_tablets\.filter\(b => b\.tokenId === id\)\)/);
     assert.match(a, /b\.lader \? 'vundet' : b\.procent <= 10 \? 'fare' : b\.procent <= 20 \? 'afventer' : 'neutral'/);
     // Hentes hvert 30. sekund, ikke i hvert 2,5 s-tick
     assert.match(o, /if \(nu - ov\.udstyrHentet > OV_UDSTYR_MS\)/);
