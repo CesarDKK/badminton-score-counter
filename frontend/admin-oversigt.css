@@ -1,0 +1,194 @@
+/* ═════════ Oversigt, banens skuffe og Holdkamp i admin (trin 2, 2026-12) ═════════
+   Tegnes af admin-oversigt.js (.ov-*, .skuffe) og admin-holdkamp.js (.hk-*).
+   Fælles byggeklodser (.am-kort, .am-tabel, .am-spalter) ligger i admin-menu.css.
+   Kun farver fra fundament.css og klubbens tema. */
+
+/* ---- Kræver handling: side om side øverst ---- */
+.ov-handling { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 10px; margin-bottom: 16px; }
+.ov-punkt, .ov-ok {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px 10px 14px;
+    background: var(--color-bg-container);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 10px;
+}
+.ov-punkt--kritisk { border-color: rgba(var(--color-danger-rgb), 0.7); }
+.ov-punkt__ikon { flex-shrink: 0; font-size: 1.15em; color: var(--color-warning); }
+.ov-punkt--kritisk .ov-punkt__ikon { color: var(--color-danger-text); }
+.ov-punkt__tekst { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ov-punkt__tekst strong { display: block; font-size: 0.96em; font-weight: 600; }
+.ov-punkt__tekst small { display: block; margin-top: 2px; font-size: 0.82em; line-height: 1.4; color: var(--text-muted); }
+.ov-punkt .btn-sm { flex-shrink: 0; }
+.ov-ok { font-size: 0.92em; }
+.ov-ok .ikon { color: var(--color-win); }
+
+/* ---- Banekort ---- */
+.ov-baner { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px; margin-bottom: 16px; }
+.ov-bane {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 168px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 12px;
+    background: var(--color-bg-container);
+    cursor: pointer;
+    overflow: hidden;
+    transition: border-color 0.15s;
+}
+.ov-bane:hover, .ov-bane[aria-current] { border-color: rgba(255, 255, 255, 0.4); }
+.ov-bane--fejl { border-color: rgba(var(--color-danger-rgb), 0.7); }
+.ov-bane--ledig { background: rgba(var(--color-bg-card-rgb), 0.3); border-style: dashed; border-color: rgba(255, 255, 255, 0.16); }
+.ov-bane__hoved { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 10px 14px 6px; }
+.ov-bane__nr {
+    flex-shrink: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #fff;
+    font-family: var(--font-display);
+    font-size: 1.35em;
+    line-height: 1;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+}
+.ov-bane__hvad { min-width: 0; font-size: 0.8em; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-bane__batteri { flex-shrink: 0; margin-left: auto; font-size: 0.8em; color: var(--color-warning); white-space: nowrap; }
+.ov-bane__batteri--fare { color: var(--color-danger-text); }
+.ov-bane__tid { flex-shrink: 0; margin-left: auto; font-size: 0.82em; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.ov-bane__batteri + .ov-bane__tid { margin-left: 0; }
+
+.ov-side { display: grid; grid-template-columns: minmax(0, 1fr) auto 2em; align-items: center; gap: 12px; padding: 6px 14px; }
+.ov-side + .ov-side { border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.ov-side__navne { font-size: 0.92em; line-height: 1.3; color: var(--text-secondary); }
+.ov-side__navne div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-side--foran .ov-side__navne { color: #fff; font-weight: 600; }
+.ov-side__saet { display: flex; gap: 10px; font-size: 0.9em; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.ov-side__saet > * { min-width: 1.2em; text-align: right; }
+.ov-side__saet b { color: #fff; }
+.ov-side__point { font-family: var(--font-display); font-size: 1.9em; line-height: 1; text-align: right; color: #fff; }
+
+.ov-bane__fod { display: flex; align-items: center; gap: 8px; margin-top: auto; padding: 7px 14px; background: rgba(0, 0, 0, 0.16); font-size: 0.82em; color: var(--text-muted); }
+.ov-bane__fod .btn-sm { margin-left: auto; font-size: 0.96em; }
+.ov-bane__ledig { flex: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 10px; padding: 4px 14px 12px; font-size: 0.92em; color: var(--text-muted); }
+.ov-bane__ledig span:empty { display: none; }
+
+.ov-navne { overflow-wrap: anywhere; }
+
+/* ---- Banens skuffe: glider ind fra højre; resten af siden kan stadig bruges ---- */
+.skuffe {
+    position: fixed;
+    z-index: 1900;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(440px, 100vw);
+    padding: 22px 24px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--color-bg-container);
+    border-left: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: var(--shadow-lg);
+    color-scheme: dark;
+    transform: translateX(105%);
+    visibility: hidden;
+    transition: transform 0.2s var(--ease-out), visibility 0.2s;
+}
+.skuffe--aaben { transform: none; visibility: visible; }
+.skuffe__top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.skuffe__top h2, .skuffe__overskrift { margin: 0; font-family: var(--font-display); font-size: 1.7em; font-weight: 400; letter-spacing: 0.04em; line-height: 1.2; color: #fff; }
+.skuffe__overskrift { margin: 24px 0 6px; font-size: 1.35em; }
+.skuffe__top .close-modal { min-width: 40px; font-size: 1.15em; }
+.skuffe__fejl { margin-bottom: 14px; padding: 12px 14px; border-radius: 10px; background: rgba(var(--color-danger-rgb), 0.2); font-size: 0.92em; line-height: 1.5; }
+.skuffe__fejl p { margin: 0 0 8px; }
+.skuffe__seneste { font-size: 0.9em; line-height: 1.55; overflow-wrap: anywhere; }
+
+/* Kontakter i skuffen: teksten til venstre, kontakten til højre */
+.skuffe .edit-form label { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.skuffe .bane-dialog__valg { display: block; margin: 4px 0 0; padding: 0; background: none; border: 0; }
+.skuffe .bane-dialog__valg .toggle-label, .skuffe .u9-boks .toggle-label {
+    display: flex;
+    flex-direction: row-reverse;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 13px 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    font-size: 1em;
+    font-weight: 500;
+    color: var(--text-primary);
+}
+.skuffe .toggle-label .toggle-text { font-weight: 500; color: var(--text-primary); }
+.skuffe .u9-boks { margin: 0; padding: 0; border: 0; }
+.skuffe .u9-boks .active-toggle { margin: 0; }
+.skuffe .toggle-label input[type="checkbox"] {
+    appearance: none;
+    position: relative;
+    flex: none;
+    width: 40px;
+    height: 23px;
+    margin: 0;
+    border-radius: var(--r-pill);
+    background: rgba(255, 255, 255, 0.2);
+    cursor: pointer;
+    transition: background 0.15s;
+}
+.skuffe .toggle-label input[type="checkbox"]::after { content: ""; position: absolute; top: 3px; left: 3px; width: 17px; height: 17px; border-radius: 50%; background: #fff; transition: left 0.15s; }
+.skuffe .toggle-label input[type="checkbox"]:checked { background: rgba(var(--color-win-rgb), 0.65); }
+.skuffe .toggle-label input[type="checkbox"]:checked::after { left: 20px; }
+.skuffe .toggle-label input[type="checkbox"]:disabled { opacity: 0.5; cursor: not-allowed; }
+:root[data-groent-tema] .skuffe .toggle-label input[type="checkbox"]:checked { background: rgba(255, 255, 255, 0.75); }
+:root[data-groent-tema] .skuffe .toggle-label input[type="checkbox"]:checked::after { background: var(--color-bg-dark); }
+
+/* ---- Holdkamp ---- */
+.hk-tabel-kort { padding: 8px; }
+.hk-tabel td, .hk-tabel th { padding-left: 10px; padding-right: 10px; }
+.hk-kat { display: inline-block; min-width: 52px; padding: 3px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.09); font-size: 0.86em; font-weight: 600; text-align: center; white-space: nowrap; }
+.hk-kat--golden { background: var(--color-warning); color: #000; }
+.hk-vandt { font-weight: 600; color: #fff; }
+.hk-tabte { color: var(--text-muted); }
+.hk-saet i { display: inline-block; width: 12px; }
+.hk-tabel .maerke { padding: 3px 10px; border-radius: var(--r-pill); border-color: transparent; font-size: 0.84em; }
+.hk-tabel .maerke--igang { background: rgba(var(--color-info-rgb), 0.2); color: var(--color-info-text); }
+.hk-tabel .hk-bane { display: inline-block; width: auto; max-width: 11em; margin: 0; padding: 5px 8px; }
+.hk-delkamp > tr:first-child:hover > td { background: rgba(255, 255, 255, 0.03); }
+.hk-ret > td { padding: 0 8px 14px !important; }
+.hk-ret__bokse { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 10px; align-items: start; }
+.hk-ret .formular-boks { margin: 0; padding: 14px; border-radius: 10px; }
+.hk-ret__titel { margin-bottom: 10px; font-weight: 600; }
+.hk-ret .saet-felter { gap: 12px 24px; }
+.hk-ret .saet-felt { width: 52px; padding: 8px 4px; font-size: 1.2em; }
+.hk-side .regel-boks:last-child { margin-bottom: 0; }
+
+.regel-boks { margin: 12px 0; padding: 10px 14px; border: 1px solid rgba(var(--boks), 0.35); border-radius: 8px; background: rgba(var(--boks), 0.1); font-size: 0.88em; line-height: 1.5; color: var(--text-primary); }
+.am-kort__titel + .regel-boks { margin-top: 0; }
+
+/* Ny holdkamp: hentning fra badmintonplayer.dk ved siden af den tomme formular */
+.hk-ny { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; align-items: start; margin-bottom: 16px; scroll-margin-top: calc(var(--am-bar) + 12px); }
+.hk-ny .admin-panel { margin: 0; }
+.hk-ny:has(#bpImportPreview[style*="block"]), .hk-ny:has(#createHoldkampForm[style*="none"]) { grid-template-columns: minmax(0, 1fr); }
+
+@media (max-width: 1100px) {
+    .hk-ny { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 700px) {
+    /* Delkampen som kort: kategori og status øverst, holdene under hinanden */
+    .hk-tabel-kort { padding: 4px 14px; }
+    .hk-tabel > tbody.hk-delkamp > tr:first-child { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: center; border: 0; padding: 12px 0; }
+    .hk-tabel > tbody.hk-delkamp + tbody.hk-delkamp { border-top: 1px solid rgba(255, 255, 255, 0.08); }
+    .hk-tabel .hk-status { order: -1; grid-column: 2; grid-row: 1; justify-self: end; }
+    .hk-tabel .hk-kamp { order: -2; grid-column: 1; grid-row: 1; }
+    .hk-tabel .hk-navne, .hk-tabel .hk-saet, .hk-tabel .am-knapper { grid-column: 1 / -1; }
+    .hk-tabel .am-knapper { display: flex !important; align-items: center; gap: 8px; padding-top: 6px !important; white-space: normal; }
+    .hk-tabel .am-knapper > * { margin: 0 !important; }
+    .hk-tabel .hk-bane { flex: 1; }
+    .hk-ret > td { padding: 0 0 8px !important; }
+    .ov-bane { min-height: 0; }
+    .ov-bane__ledig { padding-top: 10px; flex-direction: row; align-items: center; justify-content: space-between; }
+    .skuffe { width: 100vw; padding: 16px; border-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .skuffe, .ov-bane { transition: none; }
+}

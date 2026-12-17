@@ -18,6 +18,14 @@ Det, klubberne selv kan se og bruge, står også i appen på siden
 - Klubbens admin: én fast menu til venstre på alle sider (også Holdleder), fuld
   bredde, "Adgangslinks" hedder nu "Tablets og TV", og Nyheder har sin egen side.
   Menuen viser kun de sider, brugeren har adgang til.
+- Oversigt: "Kræver handling" øverst (resultat mangler, golden set, TV uden
+  livstegn, lavt batteri, fejl i livestream), kompakte banekort, seneste kampe og
+  udstyret i hallen. En bane rettes i en skuffe til højre. Tallene står også ved
+  menupunkterne, og man ser kun det, man har adgang til.
+- Holdkamp: delkampene som tabel med live stilling og det, der skal gøres, øverst;
+  spillere og resultat rettes under "Ret".
+- Rettet: et holdkampresultat på tre sæt, indtastet i hånden, viste kun andet sæt i
+  Kamphistorik.
 
 ---
 

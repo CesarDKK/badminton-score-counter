@@ -9,9 +9,10 @@
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=3">
     <link rel="stylesheet" href="styles.css?v=13">
-    <link rel="stylesheet" href="admin-menu.css?v=1">
-    <link rel="stylesheet" href="admin-styles.css?v=48">
+    <link rel="stylesheet" href="admin-menu.css?v=2">
+    <link rel="stylesheet" href="admin-styles.css?v=49">
     <link rel="stylesheet" href="admin-turnering.css?v=5">
+    <link rel="stylesheet" href="admin-oversigt.css?v=1">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
 <body class="am-side">
@@ -46,17 +47,38 @@
 
             <!-- Court Overview Section -->
             <div id="courtOverviewSection" class="overview-section">
-                <h1 class="am-titel">Oversigt</h1>
-                <div id="courtOverview" class="court-grid"></div>
+                <div class="am-top">
+                    <h1 class="am-titel">Oversigt <small id="oversigtIBrug"></small></h1>
+                    <div class="am-top__knapper" id="oversigtKnapper"></div>
+                </div>
+                <!-- Tegnes af admin-oversigt.js; hvad der kræver handling: js/admin-handling.js -->
+                <div id="oversigtHandling" class="ov-handling" aria-live="polite"></div>
+                <div class="am-spalter am-spalter--under am-spalter--en">
+                    <div>
+                        <div id="courtOverview" class="ov-baner"></div>
+                        <div id="oversigtSeneste"></div>
+                    </div>
+                    <div id="oversigtSide"></div>
+                </div>
             </div>
 
             <!-- Holdkamp Section -->
             <div id="holdkampSection" class="overview-section" style="display: none;">
-                <div><h1 class="am-titel">Holdkamp</h1></div>
+                <div class="am-top">
+                    <h1 class="am-titel">Holdkamp <small id="holdkampUnder"></small></h1>
+                    <div class="am-top__knapper">
+                        <button type="button" id="nyHoldkampBtn" class="btn-secondary btn-sm" aria-controls="nyHoldkampBoks" onclick="skiftNyHoldkamp()" hidden></button>
+                    </div>
+                </div>
+                <div id="holdkampBlokering" class="advarsel-boks" hidden></div>
 
-                <!-- Active team match display -->
-                <div id="activeHoldkampContainer" style="display: none; margin-bottom: 30px;"></div>
+                <!-- De aktive holdkampe som tabel (admin-holdkamp.js) -->
+                <div id="activeHoldkampContainer" hidden></div>
 
+                <!-- Kampe der venter på at holdsammensætningen bliver frigivet -->
+                <div id="bpWatchers" class="am-kort" style="display:none;"></div>
+
+                <div id="nyHoldkampBoks" class="hk-ny" hidden>
                 <!-- Import fra badmintonplayer.dk -->
                 <div id="bpImportSection" class="admin-panel">
                     <h3>Importer fra badmintonplayer.dk</h3>
@@ -68,8 +90,6 @@
                     </div>
                     <div id="bpImportStatus" style="display:none; margin-top:10px; padding:10px; border-radius:5px; font-size:0.9em;"></div>
                     <div id="bpImportPreview" style="display:none; margin-top:20px;"></div>
-                    <!-- Kampe der venter på at holdsammensætningen bliver frigivet -->
-                    <div id="bpWatchers" style="display:none; margin-top:18px;"></div>
                 </div>
 
                 <!-- Create new holdkamp form -->
@@ -124,6 +144,7 @@
                         <div id="holdkampRegler"></div>
                         <button id="startHoldkampBtn" class="btn-primary" style="margin-top: 20px; width: 100%; padding: 15px; font-size: 1.1em;">Start holdkamp</button>
                     </div>
+                </div>
                 </div>
 
                 <!-- Log for den automatiske hentning (holdkamp-køen) — til fejlsøgning
@@ -253,11 +274,14 @@
                 </div>
             </div>
 
-            <!-- Edit Court Modal -->
-            <div id="editCourtModal" class="modal">
-                <div class="modal-content bane-dialog">
-                    <span class="close-modal">&times;</span>
-                    <h2>Redigér Bane <span id="editCourtNumber"></span></h2>
+            <!-- Banens skuffe: glider ind fra højre, når man trykker på en bane (admin-oversigt.js) -->
+            <div id="editCourtModal" class="skuffe" role="dialog" aria-labelledby="editCourtTitel" aria-hidden="true">
+                <div class="bane-dialog">
+                    <div class="skuffe__top">
+                        <h2 id="editCourtTitel">Bane <span id="editCourtNumber"></span></h2>
+                        <button type="button" class="btn-secondary btn-sm close-modal" aria-label="Luk">&times;</button>
+                    </div>
+                    <div id="editResultatMangler" class="skuffe__fejl" hidden></div>
                     <div class="edit-form">
                         <!-- 1. Planlagt kamp fra turnering (kun når der er en aktiv turnering) -->
                         <div id="editTournamentMatchWrap" class="bane-dialog__turnering" style="display: none;">
@@ -325,6 +349,8 @@
                             <button id="resetCourt" class="btn-danger">Nulstil bane</button>
                         </div>
                     </div>
+                    <h3 class="skuffe__overskrift">Seneste kamp</h3>
+                    <div id="editSenesteKamp" class="skuffe__seneste"></div>
                 </div>
             </div>
 
@@ -621,7 +647,7 @@
     <script src="js/ikoner.js?v=5"></script>
     <script src="js/logo-match.js?v=2"></script>
     <script src="js/admin-menu.js?v=1"></script>
-    <script src="js/nyheder-data.js?v=2"></script>
+    <script src="js/nyheder-data.js?v=3"></script>
     <script src="js/nyheder.js?v=4"></script>
     <script src="js/session-vagt.js?v=2"></script>
     <script src="js/auth-guard.js?v=4"></script>
@@ -630,7 +656,10 @@
     <script src="js/holdkamp-formater.js?v=1"></script>
     <script src="js/turnering-estimat.js?v=1"></script>
     <script src="js/halvbaner.js?v=1"></script>
-    <script src="admin-script.js?v=149"></script>
+    <script src="js/admin-handling.js?v=1"></script>
+    <script src="admin-script.js?v=150"></script>
     <script src="admin-turnering.js?v=7"></script>
+    <script src="admin-oversigt.js?v=1"></script>
+    <script src="admin-holdkamp.js?v=1"></script>
 </body>
 </html>

@@ -146,6 +146,80 @@ body.am-side .container .login-wrap { min-height: 100vh; padding: 20px; }
     .am-fold { display: none !important; }
 }
 
+/* ═════════ Fælles byggeklodser til siderne (trin 2) ═════════ */
+
+body.am-side [hidden] { display: none !important; }
+
+/* Titlen med knapper til højre */
+.am-top { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin-bottom: 14px; }
+.am-indhold .am-top .am-titel { margin: 0; }
+.am-top__knapper { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+
+/* Hovedindhold og en smal spalte til højre. Er der ikke plads, kommer spalten
+   under (--under) eller over (--stak) hovedindholdet. --en: ingen spalte */
+.am-spalter { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
+.am-spalter--en { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 1500px) {
+    .am-spalter { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .am-spalter > :last-child { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 12px; align-items: start; margin-bottom: 14px; }
+    .am-spalter > :last-child > .am-kort { margin: 0; }
+    .am-spalter--stak > :last-child { order: -1; }
+    .am-spalter--en > :last-child { display: none; }
+}
+
+.am-kort { margin-bottom: 16px; padding: 16px 18px; background: var(--color-bg-container); border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 12px; }
+.am-indhold .am-kort__titel {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    margin: 0 0 10px;
+    font-family: var(--font-display);
+    font-size: 1.45em;
+    font-weight: 400;
+    line-height: 1.2;
+    letter-spacing: 0.04em;
+    color: #fff;
+}
+.am-kort__titel small { font-family: var(--font-body); font-size: 0.6em; letter-spacing: 0; color: var(--text-muted); }
+.am-kort__titel .btn-sm { margin-left: auto; font-size: 0.56em; letter-spacing: 0; }
+.am-lille { font-size: 0.86em; line-height: 1.5; color: var(--text-muted); }
+
+/* Holdstilling og fremdrift */
+.am-stilling { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; margin: 6px 0 8px; font-size: 0.92em; font-weight: 600; line-height: 1.25; text-align: center; overflow-wrap: anywhere; }
+.am-stilling b { font-family: var(--font-display); font-size: 2.5em; font-weight: 400; line-height: 1; color: #fff; white-space: nowrap; }
+.am-bar { height: 6px; margin: 8px 0; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.am-bar i { display: block; height: 100%; background: var(--color-win); }
+
+.am-prik { display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: var(--color-win); }
+.am-prik--adv { background: var(--color-warning); }
+.am-prik--fare { background: var(--color-danger); }
+.am-prik--graa { background: rgba(255, 255, 255, 0.3); }
+
+/* Tabeller */
+.am-tabel { width: 100%; border-collapse: collapse; font-size: 0.92em; }
+.am-tabel th { padding: 6px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.12); font-size: 0.8em; font-weight: 600; text-align: left; color: var(--text-muted); }
+.am-tabel td { padding: 8px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); vertical-align: middle; }
+.am-tabel > tbody:last-child > tr:last-child > td { border-bottom: 0; }
+.am-tabel--taet { font-size: 0.84em; }
+.am-tabel--taet td { padding: 5px 10px; }
+.am-tal { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.am-tabel .am-knapper { text-align: right; white-space: nowrap; }
+.am-knapper > * + * { margin-left: 6px; }
+.am-kun-laeser { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Telefon: --kort viser hver række som et lille kort i stedet for kolonner */
+@media (max-width: 700px) {
+    .am-kort { padding: 14px; }
+    .am-tabel--kort, .am-tabel--kort > tbody, .am-tabel--kort > tbody > tr, .am-tabel--kort > tbody > tr > td { display: block; }
+    .am-tabel--kort > thead { display: none; }
+    .am-tabel--kort > tbody > tr { padding: 10px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+    .am-tabel--kort > tbody:last-child > tr:last-child { border-bottom: 0; }
+    .am-tabel--kort > tbody > tr > td { padding: 2px 0; border: 0; }
+    .am-tabel--kort > tbody > tr > td:empty { display: none; }
+    .am-tabel--kort > tbody > tr > td[data-navn]::before { content: attr(data-navn); display: inline-block; width: 5.5em; font-size: 0.86em; font-weight: 400; color: var(--text-muted); }
+}
+
 @media print {
     .am { display: block; padding: 0; }
     .am-menu { display: none; }

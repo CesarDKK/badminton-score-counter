@@ -152,7 +152,7 @@ test('89: en delkamp sat på banen sender kun den nye kamp og banens version', (
 
 test('89: en 409 fra delkamp-tildelingen efterlader banen til tabletten', () => {
     const kilde = laes('frontend/admin-script.js');
-    const tildel = udsnit(kilde, 'async function assignCourtToGame(', '\nfunction toggleEditGame(');
+    const tildel = udsnit(kilde, 'async function assignCourtToGame(', '\nasync function saveEditGame(');
     assert.doesNotMatch(tildel, /\.\.\.\(currentState/);
     assert.match(tildel, /api\.updateGameState\(courtNumber, delkampPaaBaneKrop\(game, teamMatch, currentState\)\)/);
     assert.match(tildel, /if \(e\.status !== 409\) throw e;/);

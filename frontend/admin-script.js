@@ -196,21 +196,8 @@ function setupEventListeners() {
     document.querySelectorAll('[data-eksport]').forEach(knap =>
         knap.addEventListener('click', () => eksporterHistorik(knap.dataset.eksport, knap)));
 
-    // Edit Court Modal
-    const modal = document.getElementById('editCourtModal');
-    const closeBtn = document.querySelector('.close-modal');
-
-    closeBtn.onclick = function() {
-        modal.style.display = 'none';
-        currentEditingCourt = null;
-    };
-
-    window.onclick = function(event) {
-        if (event.target == modal) {
-            modal.style.display = 'none';
-            currentEditingCourt = null;
-        }
-    };
+    // Banens skuffe (admin-oversigt.js)
+    document.querySelector('#editCourtModal .close-modal').addEventListener('click', lukSkuffe);
 
     document.getElementById('saveCourtChanges').addEventListener('click', saveCourtChanges);
     document.getElementById('resetCourt').addEventListener('click', resetCourtConfirm);
@@ -302,6 +289,8 @@ async function showDashboard() {
 
         // Start auto-refresh every 2 seconds
         startAutoRefresh();
+        // Tallene ved menupunkterne, også mens en anden del af admin er åben
+        synligInterval(opdaterHandling, 30000);
 
         // Afsnittet i adressen (fx admin.html#holdkamp), hvis brugeren har adgang
         if (window.location.hash.length > 1) await visAfsnit();
@@ -328,10 +317,12 @@ function startAutoRefresh() {
                     _overviewCourtCount = null;
                     turneringBaneAntal = null;
                     // Tabletten kan dele banen, mens "Redigér bane" er åben
-                    if (currentEditingCourt != null && document.getElementById('editCourtModal')?.style.display === 'block') {
+                    if (currentEditingCourt != null) {
                         api.getSettings().then(() => opdaterU9IDialog()).catch(() => {});
                     }
                 }
+                // En delkamp er tildelt eller har fået resultat: hent holdkampene nu
+                if (event && event.type === 'holdkamp') ov.kampeHentet = 0;
                 scheduleOverviewRefresh();
             }
         });
@@ -387,63 +378,14 @@ function updateAllTimerDisplays() {
     });
 }
 
-async function loadCourtOverview() {
-    // Baneoversigten poller (+ SSE) kører hele tiden, men skal ikke hente og
-    // rendere når dens sektion er skjult (admin er på Holdkamp/Turnering/Historik).
-    const section = document.getElementById('courtOverviewSection');
-    if (!section || section.style.display === 'none') return;
-    try {
-        // courtCount cachet — det ændres sjældent (og et 'settings'-config-event
-        // nulstiller cachen). Undgår et getSettings-kald i hvert 2,5s-tick.
-        if (_overviewCourtCount == null) {
-            const settings = await api.getSettings();
-            _overviewCourtCount = settings.courtCount;
-        }
-        const courtCount = _overviewCourtCount;
-        const courtOverview = document.getElementById('courtOverview');
-
-        // Tablets' batteri hvert 30. sekund (ikke i hvert 2,5 s-tick) — venter ikke
-        if (Date.now() - _batterierHentet > BATTERI_HENT_MS) hentTabletBatterier();
-
-        // Ét batch-kald til alle baner i stedet for ét getGameState pr. bane
-        // (før: N+1 sekventielle requests hver 2,5 sek — 8 baner = 8 kald/tick).
-        const allStates = await api.getAllGameStates();
-        const byCourt = {};
-        (allStates || []).forEach(s => { if (s && s.courtId != null) byCourt[s.courtId] = s; });
-
-        // Build all cards first before updating DOM (prevents flickering)
-        const fragment = document.createDocumentFragment();
-
-        for (let i = 1; i <= courtCount; i++) {
-            fragment.appendChild(createCourtCard(i, byCourt[i]));
-            // Delt U9-bane: 3B (bane 103) står lige efter 3A
-            if (window.Halvbaner && Halvbaner.erDelt(i, adminSettings)) {
-                const b = Halvbaner.halvBNr(i);
-                fragment.appendChild(createCourtCard(b, byCourt[b]));
-            }
-        }
-
-        // Update DOM in one operation
-        courtOverview.innerHTML = '';
-        courtOverview.appendChild(fragment);
-    } catch (error) {
-        console.error('Failed to load court overview:', error);
-        // Don't show alert during auto-refresh, just log
-    }
-}
-
 // ── Tablets' batteri (klubbens egne tablets, dvs. faste bane-adgangslinks) ──
 // Tælleren sender batteriet med sit livstegn hvert 10. sekund, mens skærmen er
 // tændt; serveren holder det i hukommelsen (backend/taeller/batteri.js).
 // Private telefoner (QR-koden) er der aldrig.
-const BATTERI_HENT_MS = 30000;
 const BATTERI_GAMMEL_SEK = 120;          // ældre = skærmen slukket / ingen forbindelse
-const BATTERI_SKJUL_SEK = 2 * 3600;      // baneoversigten viser ikke en tablet, der har været væk i timevis
 let _tabletBatterier = [];
-let _batterierHentet = 0;
 
 async function hentTabletBatterier() {
-    _batterierHentet = Date.now();
     try {
         const liste = await api.getTabletBatterier();
         _tabletBatterier = (liste || []).map(b => ({ ...b, hentet: Date.now() }));
@@ -471,14 +413,6 @@ function batteriMaerke(b) {
         + `${Ikon(b.lader ? 'lyn' : 'batteri')} ${b.procent} %${gammel ? ` · ${skaermVarighed(alder)}` : ''}</span>`;
 }
 
-// Baneoversigten: den tablet på banen, der senest har meldt sig
-function baneBatteriHtml(courtNumber) {
-    const b = _tabletBatterier
-        .filter(x => x.bane === courtNumber && batteriAlder(x) <= BATTERI_SKJUL_SEK)
-        .sort((x, y) => batteriAlder(x) - batteriAlder(y))[0];
-    return b ? batteriMaerke(b) : '';
-}
-
 // Adgangslinks: alle tablets, der bruger linket
 function renderTabletBatterier(liste) {
     if (!liste.length) return '';
@@ -489,107 +423,6 @@ function renderTabletBatterier(liste) {
         <div class="tekst-daempet tekst-lille luft-over-4">${batteriMaerke(b)}
             ${escapeHtml(b.enhed || 'Tablet')}${b.bane ? ` på bane ${b.bane}` : ''}${b.lader ? ' · lader' : ''} · ${hvornaar}</div>`;
     }).join('');
-}
-
-function createCourtCard(courtNumber, state) {
-    const card = document.createElement('div');
-    card.className = 'court-card';
-    const batteriHtml = baneBatteriHtml(courtNumber);
-
-    try {
-        if (!state || !state.isActive) {
-            // Remove from active timers if court is inactive
-            if (courtTimers[courtNumber]) {
-                delete courtTimers[courtNumber];
-            }
-
-            card.innerHTML = `
-                <div class="court-header">
-                    <h3>Bane ${baneNavnAdmin(courtNumber)}${u9Maerke(courtNumber)}</h3>
-                    <span class="court-header__hoejre">${batteriHtml}<span class="court-status inactive">Inaktiv</span></span>
-                </div>
-                <div class="court-empty">
-                    Ingen aktiv kamp
-                </div>
-                <div class="court-actions">
-                    <button class="btn-secondary" onclick="openEditModal(${courtNumber})">Redigér bane</button>
-                    <button class="btn-secondary btn-sm btn-latest-match" onclick="showLatestMatch(${courtNumber})">Seneste kamp</button>
-                </div>
-            `;
-            return card;
-        }
-
-        const isActive = state.isActive;
-        const isDoubles = state.isDoubles || false;
-        const player1Display = isDoubles && state.player1.name2
-            ? `${escapeHtml(state.player1.name)}<br>${escapeHtml(state.player1.name2)}`
-            : escapeHtml(state.player1.name);
-        const player2Display = isDoubles && state.player2.name2
-            ? `${escapeHtml(state.player2.name)}<br>${escapeHtml(state.player2.name2)}`
-            : escapeHtml(state.player2.name);
-
-        // Store timer data for continuous updates
-        courtTimers[courtNumber] = {
-            matchStartTime: state.matchStartTime,
-            matchEndTime: state.matchEndTime,
-            isActive: isActive
-        };
-
-        card.innerHTML = `
-            <div class="court-header">
-                <h3>Bane ${baneNavnAdmin(courtNumber)}${u9Maerke(courtNumber)}${isDoubles ? ' <span style="font-size: 0.7em; color: var(--color-accent);">(Double)</span>' : ''}</h3>
-                <span class="court-header__hoejre">${batteriHtml}<span class="court-status ${isActive ? 'active' : 'inactive'}">
-                    ${isActive ? 'Aktiv' : 'Inaktiv'}
-                </span></span>
-            </div>
-            <div class="court-match">
-                <div class="court-players">
-                    <div class="player-info">
-                        <div class="player-name">${player1Display}</div>
-                        <div class="player-score">${state.player1.score}</div>
-                    </div>
-                    <div class="vs-divider">VS</div>
-                    <div class="player-info">
-                        <div class="player-name">${player2Display}</div>
-                        <div class="player-score">${state.player2.score}</div>
-                    </div>
-                </div>
-                <div class="court-meta">
-                    <div class="meta-item">
-                        <span class="meta-label">Sæt Vundet</span>
-                        <span class="meta-value">${state.player1.games} - ${state.player2.games}</span>
-                    </div>
-                    <div class="meta-item">
-                        <span class="meta-label">Varighed</span>
-                        <span class="meta-value" data-court-timer="${courtNumber}">${calculateElapsedTime(state)}</span>
-                    </div>
-                </div>
-            </div>
-            <div class="court-actions">
-                <button class="btn-secondary" onclick="openEditModal(${courtNumber})">Redigér bane</button>
-                <button class="btn-secondary btn-sm btn-latest-match" onclick="showLatestMatch(${courtNumber})">Seneste kamp</button>
-            </div>
-        `;
-
-        return card;
-    } catch (error) {
-        console.error(`Failed to load court ${courtNumber}:`, error);
-        // Show empty court card on error
-        card.innerHTML = `
-            <div class="court-header">
-                <h3>Bane ${baneNavnAdmin(courtNumber)}${u9Maerke(courtNumber)}</h3>
-                <span class="court-header__hoejre">${batteriHtml}<span class="court-status inactive">Inaktiv</span></span>
-            </div>
-            <div class="court-empty">
-                Kunne ikke indlæse data
-            </div>
-            <div class="court-actions">
-                <button class="btn-secondary" onclick="openEditModal(${courtNumber})">Redigér bane</button>
-                <button class="btn-secondary btn-sm btn-latest-match" onclick="showLatestMatch(${courtNumber})">Seneste kamp</button>
-            </div>
-        `;
-        return card;
-    }
 }
 
 // escapeHtml moved to utils.js
@@ -693,6 +526,7 @@ async function deleteAllMatchHistory() {
 }
 
 async function openEditModal(courtNumber) {
+    if (!await maaSkifteBane(courtNumber)) return;
     currentEditingCourt = courtNumber;
 
     try { await api.getSettings(); } catch (e) { /* de seneste kendte indstillinger */ }
@@ -701,6 +535,7 @@ async function openEditModal(courtNumber) {
 
     try {
         const state = await api.getGameState(courtNumber);
+        if (currentEditingCourt !== courtNumber) return;   // en anden bane er åbnet imens
 
         if (state && state.player1 && state.player2) {
             // Only set values if they're not the default placeholder text
@@ -729,10 +564,12 @@ async function openEditModal(courtNumber) {
 
         // Populér "Planlagt kamp" dropdown med pending matches fra aktive turneringer
         await populateEditTournamentDropdown();
+        if (currentEditingCourt !== courtNumber) return;
 
-        document.getElementById('editCourtModal').style.display = 'block';
+        visSkuffe(courtNumber);
     } catch (error) {
         console.error(`Failed to load court ${courtNumber} for editing:`, error);
+        lukSkuffe();
         showMessage('Fejl', 'Kunne ikke indlæse banedata. Tjek din forbindelse.');
     }
 }
@@ -1487,8 +1324,7 @@ async function performSaveCourtChanges(isActive) {
 
         const stateResult = await api.updateGameState(currentEditingCourt, updatedState, true);
 
-        document.getElementById('editCourtModal').style.display = 'none';
-        currentEditingCourt = null;
+        lukSkuffe();
         await loadCourtOverview();
     } catch (error) {
         console.error('Failed to save court changes:', error);
@@ -1509,8 +1345,7 @@ async function resetCourtConfirm() {
                     try {
                         await api.resetGameState(currentEditingCourt);
 
-                        document.getElementById('editCourtModal').style.display = 'none';
-                        currentEditingCourt = null;
+                        lukSkuffe();
                         await loadCourtOverview();
                     } catch (error) {
                         console.error('Failed to reset court:', error);
@@ -1789,6 +1624,7 @@ function hideAllSections() {
     stopHoldkampRefresh();
     stopTournamentRefresh();
     stopAutoRefresh();
+    lukSkuffe();
 
     ['courtOverviewSection', 'holdkampSection', 'tournamentSection', 'matchHistorySection', 'deviceTokensSection', 'livestreamSection', 'brugereSection', 'plannerSection']
         .forEach(id => {
@@ -1822,8 +1658,6 @@ function showCourtOverview() {
 // ==================== HOLDKAMP ====================
 
 let holdkampRefreshTimer = null;
-let holdkampEditOpen = false;
-let holdkampCourtSelectOpen = false; // true mens en bane-dropdown er i fokus/aaben
 let nyHoldkamp = null; // { id, til }: den netop oprettede holdkamp markeres et øjeblik
 let opretterHoldkamp = false; // spærrer "Start holdkamp" mens oprettelsen kører
 
@@ -1898,301 +1732,6 @@ function startHoldkampPoll() {
 function stopHoldkampRefresh() {
     stopHoldkampPoll();
     bpStopWatcherRefresh();
-}
-
-async function loadActiveHoldkamp() {
-    try {
-        const [teamMatches, allGameStates, settings, activeTournaments] = await Promise.all([
-            api.getActiveTeamMatches(),
-            api.getAllGameStates(),
-            api.getSettings(),
-            api.getActiveTournaments()
-        ]);
-        const container = document.getElementById('activeHoldkampContainer');
-        const createForm = document.getElementById('createHoldkampForm');
-        const courtCount = settings.courtCount || 5;
-
-        if (activeTournaments && activeTournaments.length > 0) {
-            // Aktiv turnering blokerer holdkampe
-            stopHoldkampPoll(); // kun score-pollingen — køen med ventende kampe skal blive ved med at tælle ned
-            container.style.display = 'none';
-            createForm.style.display = 'none';
-            renderHoldkampBlocker(activeTournaments[0]);
-            return;
-        }
-
-        renderHoldkampBlocker(null);
-        createForm.style.display = 'block'; // opret-formular ALTID synlig
-
-        if (!teamMatches || teamMatches.length === 0) {
-            container.style.display = 'none';
-            container.innerHTML = '';
-            stopHoldkampPoll(); // kun score-pollingen — køen med ventende kampe skal blive ved med at tælle ned
-            return;
-        }
-
-        container.style.display = 'block';
-
-        // Livescore til badmintonplayer.dk: status pr. holdkamp (højst hvert 15. sek.)
-        await hentBpLivescoreStatus(teamMatches);
-
-        // Polling may have been stopped when there was no active match; restart it.
-        if (!holdkampRefreshTimer) {
-            holdkampRefreshTimer = synligInterval(loadActiveHoldkamp, 3000);
-        }
-
-        // Don't re-render while an edit form is open eller mens en bane-dropdown
-        // er aaben — re-render ville lukke dropdownen / rydde brugerens input.
-        if (!holdkampEditOpen && !holdkampCourtSelectOpen) {
-            // Bevar brugerens valgte baner i dropdowns, saa 3-sek refreshen ikke
-            // nulstiller dem til Bane 1 mens man er ved at tildele en bane.
-            const selectedCourts = {};
-            container.querySelectorAll('select[id^="courtSelect_"], select[id^="gs_"]').forEach(sel => {
-                selectedCourts[sel.id] = sel.value;
-            });
-            sidsteHoldkampe = teamMatches;
-            // Optaget-baner beregnes på tværs af ALLE aktive holdkampe.
-            const allActiveGames = teamMatches.flatMap(tm => tm.games || []);
-            const ny = nyHoldkamp && Date.now() < nyHoldkamp.til ? nyHoldkamp.id : null;
-            container.innerHTML = teamMatches.map(tm =>
-                `<div class="holdkamp-block luft-under-18${tm.id === ny ? ' holdkamp-block--ny' : ''}" data-holdkamp-id="${tm.id}">` +
-                (tm.id === ny ? `<div class="holdkamp-oprettet" role="status">✓ Holdkampen er oprettet</div>` : '') +
-                renderActiveHoldkampBlock(tm, allGameStates, courtCount, settings.defaultGameMode || '15', allActiveGames) +
-                `</div>`
-            ).join('');
-            Object.entries(selectedCourts).forEach(([id, val]) => {
-                const sel = document.getElementById(id);
-                if (sel && val && sel.querySelector(`option[value="${val}"]`)) sel.value = val;
-            });
-        }
-    } catch (error) {
-        console.error('Failed to load holdkamp:', error);
-    }
-}
-
-function renderHoldkampBlocker(activeTournament) {
-    let blocker = document.getElementById('holdkampBlocker');
-    if (!activeTournament) {
-        if (blocker) blocker.remove();
-        return;
-    }
-    if (!blocker) {
-        blocker = document.createElement('div');
-        blocker.id = 'holdkampBlocker';
-        blocker.className = 'advarsel-boks';
-        const section = document.getElementById('holdkampSection');
-        // Indsæt øverst efter h2-headeren
-        const h2Wrap = section.querySelector('div');
-        h2Wrap.insertAdjacentElement('afterend', blocker);
-    }
-    blocker.innerHTML = `
-        <h3>${Ikon('advarsel')} Aktiv turnering findes</h3>
-        <p>
-            Du har en aktiv turnering: <strong>${escapeHtml(activeTournament.name)}</strong>.<br>
-            Du kan kun have én aktiv holdkamp ELLER turnering ad gangen. Afslut eller slet turneringen først.
-        </p>
-        ${AdminMenu.maaSe('tournament') ? '<a href="#tournament" class="btn-primary">Gå til Turnering</a>' : ''}
-    `;
-}
-
-function renderActiveHoldkampBlock(teamMatch, allGameStates = [], courtCount = 5, gameMode = '21', allActiveGames = null) {
-    const team1Wins = teamMatch.games.filter(g => g.winner_team === 1).length;
-    const team2Wins = teamMatch.games.filter(g => g.winner_team === 2).length;
-
-    const formatName = HOLDKAMP_FORMATS[teamMatch.format]?.name || teamMatch.format;
-
-    const counts = {};
-    let gamesHtml = teamMatch.games.map(g => {
-        counts[g.category] = (counts[g.category] || 0) + 1;
-        const num = counts[g.category];
-        const isDoubles = DOUBLES_CATEGORIES.includes(g.category);
-        const t1 = isDoubles
-            ? `${g.team1_player1 || '?'}${g.team1_player2 ? ' & ' + g.team1_player2 : ''}`
-            : (g.team1_player1 || '?');
-        const t2 = isDoubles
-            ? `${g.team2_player1 || '?'}${g.team2_player2 ? ' & ' + g.team2_player2 : ''}`
-            : (g.team2_player1 || '?');
-
-        let statusBadge = '';
-        let winnerBadge = '';
-        let editBtn = '';
-        let liveScore = '';
-        let courtAssign = '';
-
-        if (g.status === 'pending') {
-            statusBadge = '<span class="maerke maerke--afventer">Afventer</span>';
-            editBtn = `<button onclick="toggleEditGame(${teamMatch.id}, ${g.id})" class="btn-secondary btn-sm">Rediger</button>
-                       <button onclick="toggleManualResult(${teamMatch.id}, ${g.id})" class="btn-secondary btn-sm">Manuel</button>`;
-
-            // Courts occupied by other active holdkamp games or active game states.
-            // Beregn på tværs af ALLE aktive holdkampe når listen er tilgængelig.
-            const occupiedByCourts = new Set(
-                (allActiveGames || teamMatch.games)
-                    .filter(og => og.status === 'active' && og.court_number)
-                    .map(og => og.court_number)
-            );
-            // En afsluttet kamp, som ingen har ryddet på tabletten, optager ikke
-            // banen — serveren rydder den, når delkampen tildeles
-            const occupiedByGameState = new Set(
-                allGameStates
-                    .filter(c => c.isActive && !c.matchCompleted && (c.player1.score > 0 || c.player2.score > 0 || c.player1.games > 0 || c.player2.games > 0 || c.timerSeconds > 0))
-                    .map(c => c.courtId)
-            );
-
-            // En delt U9-bane giver to valg: 3A og 3B (bane 103) — js/halvbaner.js
-            const courtOptions = Halvbaner.baneValg(adminSettings, courtCount).map(({ nr: n, navn }) => {
-                const inUse = occupiedByCourts.has(n) || occupiedByGameState.has(n);
-                return `<option value="${n}" ${inUse ? 'disabled' : ''}>Bane ${navn}${inUse ? ' (optaget)' : ''}</option>`;
-            }).join('');
-
-            courtAssign = `
-                <div class="kamp-raekke__bane">
-                    <select id="courtSelect_${g.id}" onfocus="holdkampCourtSelectOpen=true" onblur="holdkampCourtSelectOpen=false" class="admin-input admin-input--sm" style="width:auto;">
-                        ${courtOptions}
-                    </select>
-                    <button onclick="assignCourtToGame(${teamMatch.id}, ${g.id})" class="btn-primary btn-sm">Tildel bane</button>
-                </div>`;
-        } else if (g.status === 'active') {
-            const courtData = allGameStates.find(c => c.courtId === g.court_number);
-            if (resultatFraBane(g, courtData)) {
-                // Spillet færdigt på banen, men resultatet kom aldrig ind (fx mistede
-                // tabletten forbindelsen) — så lukker holdkampen aldrig af sig selv
-                statusBadge = `<span class="maerke maerke--fare">Bane ${baneNavnAdmin(g.court_number)} · spillet færdig, resultat mangler</span>`;
-                editBtn = `<button onclick="meldResultatFraBane(${teamMatch.id}, ${g.id})" class="btn-primary btn-sm">Hent resultat fra banen</button>
-                           <button onclick="toggleManualResult(${teamMatch.id}, ${g.id})" class="btn-secondary btn-sm">Manuel</button>`;
-            } else {
-                let scoreText = '';
-                if (courtData) {
-                    scoreText = ` · ${courtData.player1.score}–${courtData.player2.score} (${courtData.player1.games}–${courtData.player2.games} sæt)`;
-                }
-                statusBadge = `<span class="maerke maerke--igang">Bane ${g.court_number ? baneNavnAdmin(g.court_number) : '?'} ▶${scoreText}</span>`;
-                editBtn = `<button onclick="toggleEditGame(${teamMatch.id}, ${g.id})" class="btn-secondary btn-sm">Rediger</button>
-                           <button onclick="toggleManualResult(${teamMatch.id}, ${g.id})" class="btn-secondary btn-sm">Manuel</button>`;
-            }
-        } else if (g.status === 'finished') {
-            const winner = g.winner_team === 1 ? teamMatch.team1_name : teamMatch.team2_name;
-            const isWO = g.set_scores === 'W.O.';
-            // Orienter scoren til team1 (venstre side) saa den matcher vinder-navnet,
-            // uanset hvilken side spillerne stod paa pr saet (samme som Kamphistorik).
-            const side1Key = isDoubles && g.team1_player2
-                ? `${g.team1_player1 || ''} / ${g.team1_player2}`
-                : (g.team1_player1 || '');
-            const scoreNums = (g.set_scores && !isWO) ? orientHistorySetScoreNumbers(g.set_scores, side1Key).join(' · ') : '';
-            const scoreText = scoreNums ? `<span class="tekst-daempet tekst-lille">${scoreNums}</span>` : '';
-            winnerBadge = `<span class="maerke ${isWO ? 'maerke--fare' : 'maerke--vundet'}">✓ ${escapeHtml(winner)}${isWO ? ' (W.O.)' : ''}</span>${scoreText}`;
-            editBtn = `<button onclick="toggleManualResult(${teamMatch.id}, ${g.id})" class="btn-secondary btn-sm">Rediger</button>`;
-        }
-
-        const editForm = g.status !== 'finished' ? `
-        <div id="editGame_${g.id}" class="formular-boks" style="display:none;">
-            <div class="formular-boks__gitter">
-                <div>
-                    <div class="hold-navn hold-navn--1">${escapeHtml(teamMatch.team1_name)}</div>
-                    <input id="eg_${g.id}_t1p1" type="text" value="${escapeHtml(g.team1_player1 || '')}" placeholder="Spiller 1" class="admin-input admin-input--sm luft-under-6">
-                    ${isDoubles ? `<input id="eg_${g.id}_t1p2" type="text" value="${escapeHtml(g.team1_player2 || '')}" placeholder="Makker" class="admin-input admin-input--sm">` : ''}
-                </div>
-                <div>
-                    <div class="hold-navn hold-navn--2">${escapeHtml(teamMatch.team2_name)}</div>
-                    <input id="eg_${g.id}_t2p1" type="text" value="${escapeHtml(g.team2_player1 || '')}" placeholder="Spiller 1" class="admin-input admin-input--sm luft-under-6">
-                    ${isDoubles ? `<input id="eg_${g.id}_t2p2" type="text" value="${escapeHtml(g.team2_player2 || '')}" placeholder="Makker" class="admin-input admin-input--sm">` : ''}
-                </div>
-            </div>
-            <div class="formular-boks__knapper">
-                <button onclick="saveEditGame(${teamMatch.id}, ${g.id}, ${isDoubles})" class="btn-primary btn-sm">Gem</button>
-                <button onclick="toggleEditGame(${teamMatch.id}, ${g.id})" class="btn-secondary btn-sm">Annuller</button>
-            </div>
-        </div>` : '';
-
-        const rawScores = (g.set_scores && g.set_scores !== 'W.O.') ? g.set_scores.split(' ') : [];
-        const getScore = (si, ti) => rawScores[si] ? (rawScores[si].split('-')[ti] || '') : '';
-        const initWO = g.set_scores === 'W.O.';
-        // Golden set spilles som ét sæt (et 3. sæt) — kun ét sæt-felt og vinder efter 1 sæt
-        const erGS = HoldkampFormater.erGoldenSet(g.category);
-        const saetFelter = erGS ? [1] : [1, 2, 3];
-        const isFinished = g.status === 'finished';
-        const formTitle = isFinished ? 'Rediger resultat' : 'Manuel resultat';
-        const saveLabel = isFinished ? 'Gem ændringer' : 'Gem resultat';
-
-        const manualForm = `
-        <div id="manualResult_${g.id}" class="formular-boks formular-boks--advarsel" style="display:none;" data-wo="${initWO}" data-saet="${erGS ? 1 : 3}">
-            <div class="formular-boks__titel">${formTitle}</div>
-            <div class="formular-boks__afsnit">
-                <div class="formular-boks__etiket">Vinder</div>
-                <div class="formular-boks__knapper">
-                    <label class="vinder-valg vinder-valg--1">
-                        <input type="radio" name="manualWinner_${g.id}" value="1" ${g.winner_team === 1 ? 'checked' : ''}> ${escapeHtml(teamMatch.team1_name)}
-                    </label>
-                    <label class="vinder-valg vinder-valg--2">
-                        <input type="radio" name="manualWinner_${g.id}" value="2" ${g.winner_team === 2 ? 'checked' : ''}> ${escapeHtml(teamMatch.team2_name)}
-                    </label>
-                </div>
-            </div>
-            <div class="formular-boks__afsnit">
-                <div class="formular-boks__etiket">Sætscore</div>
-                <div class="saet-felter">
-                    ${saetFelter.map(s => `
-                    <div class="saet-kolonne">
-                        <span class="tekst-daempet tekst-lille">${erGS ? 'Golden set' : `Sæt ${s}${s===3?' *':''}`}</span>
-                        <div class="saet-par">
-                            <input id="manualS${s}t1_${g.id}" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" placeholder="–" value="${getScore(s-1, 0)}"
-                                   oninput="this.value=this.value.replace(/[^0-9]/g,''); determineHoldkampWinner(${g.id}, '${gameMode}', ${erGS ? 1 : 2})"
-                                   class="saet-felt saet-felt--1">
-                            <span class="tekst-daempet" style="font-size:1.2em;">–</span>
-                            <input id="manualS${s}t2_${g.id}" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" placeholder="–" value="${getScore(s-1, 1)}"
-                                   oninput="this.value=this.value.replace(/[^0-9]/g,''); determineHoldkampWinner(${g.id}, '${gameMode}', ${erGS ? 1 : 2})"
-                                   class="saet-felt saet-felt--2">
-                        </div>
-                    </div>`).join('')}
-                </div>
-                <div class="formular-boks__note">${erGS ? 'Golden set er ét sæt, spillet som et 3. sæt' : '* Sæt 3 kun hvis nødvendigt'}</div>
-            </div>
-            <div class="formular-boks__afsnit">
-                <button id="woToggle_${g.id}" onclick="toggleWO(${g.id})" class="btn-secondary btn-sm${initWO ? ' er-valgt' : ''}">W.O.</button>
-            </div>
-            <div class="formular-boks__knapper">
-                <button onclick="saveManualResult(${teamMatch.id}, ${g.id}, '${gameMode}')" class="btn-primary btn-sm">${saveLabel}</button>
-                <button onclick="toggleManualResult(${teamMatch.id}, ${g.id})" class="btn-secondary btn-sm">Annuller</button>
-            </div>
-        </div>`;
-
-        return `
-        <div class="kamp-raekke">
-            <div class="kamp-raekke__top">
-                <span class="maerke ${erGS ? 'maerke--golden' : 'maerke--kategori'}">${escapeHtml(HoldkampFormater.kategoriNavn(g.category, num))}</span>
-                <span class="kamp-raekke__navne">${escapeHtml(t1)} <span class="tekst-daempet">vs</span> ${escapeHtml(t2)}</span>
-                ${statusBadge}
-                ${winnerBadge}
-                ${editBtn}
-            </div>
-            ${courtAssign}
-            ${editForm}
-            ${manualForm}
-        </div>`;
-    }).join('');
-
-    return `
-        <div class="holdkamp-panel">
-            <div class="holdkamp-panel__hoved">
-                <div>
-                    <div class="holdkamp-panel__format">${escapeHtml(formatName)}</div>
-                    <div class="holdkamp-panel__stilling">
-                        <span class="hold-farve--1">${escapeHtml(teamMatch.team1_name)}</span>
-                        <span class="holdkamp-panel__score">${team1Wins} – ${team2Wins}</span>
-                        <span class="hold-farve--2">${escapeHtml(teamMatch.team2_name)}</span>
-                    </div>
-                </div>
-                <div class="raekke">
-                    <button onclick="editHoldkampLogos(${teamMatch.id})" class="btn-secondary">Logoer</button>
-                    <button onclick="finishHoldkamp(${teamMatch.id})" class="btn-secondary">Afslut holdkamp</button>
-                    <button onclick="deleteHoldkamp(${teamMatch.id})" class="btn-danger">Slet</button>
-                </div>
-            </div>
-            ${renderHoldkampRegelBlok(teamMatch)}
-            ${renderBpLivescoreBlok(teamMatch)}
-            ${renderHoldkampAabenStatus(teamMatch, allGameStates)}
-            <div>${gamesHtml}</div>
-        </div>
-    `;
 }
 
 function onHoldkampFormatChange() {
@@ -2362,6 +1901,7 @@ async function opretHoldkampFraForm() {
         // Oprettet: formularen tømmes, og siden ruller op til den nye holdkamp,
         // der markeres et øjeblik — ellers ligner det, at intet skete
         rydHoldkampForm();
+        nyHoldkampAaben = null;   // foldes sammen igen
         nyHoldkamp = res && res.id ? { id: res.id, til: Date.now() + 8000 } : null;
         await loadActiveHoldkamp();
         visNyHoldkamp();
@@ -2525,15 +2065,6 @@ async function assignCourtToGame(teamMatchId, gameId) {
     }
 }
 
-function toggleEditGame(teamMatchId, gameId) {
-    const form = document.getElementById(`editGame_${gameId}`);
-    if (form) {
-        const opening = form.style.display === 'none';
-        form.style.display = opening ? 'block' : 'none';
-        holdkampEditOpen = opening;
-    }
-}
-
 async function saveEditGame(teamMatchId, gameId, isDoubles) {
     const t1p1 = document.getElementById(`eg_${gameId}_t1p1`)?.value.trim() || '';
     const t1p2 = isDoubles ? (document.getElementById(`eg_${gameId}_t1p2`)?.value.trim() || '') : '';
@@ -2547,23 +2078,12 @@ async function saveEditGame(teamMatchId, gameId, isDoubles) {
             team2Player1: t2p1,
             team2Player2: t2p2
         });
-        holdkampEditOpen = false;
+        lukRetDelkamp(gameId);
         await loadActiveHoldkamp();
     } catch (error) {
         console.error('Failed to save game edit:', error);
         showMessage('Fejl', 'Kunne ikke gemme ændringerne. Prøv igen.');
     }
-}
-
-function toggleManualResult(teamMatchId, gameId) {
-    const form = document.getElementById(`manualResult_${gameId}`);
-    if (!form) return;
-    const opening = form.style.display === 'none';
-    // Close edit form if open
-    const editForm = document.getElementById(`editGame_${gameId}`);
-    if (editForm) editForm.style.display = 'none';
-    form.style.display = opening ? 'block' : 'none';
-    holdkampEditOpen = opening;
 }
 
 function determineHoldkampWinner(gameId, gameMode, saetForSejr = 2) {
@@ -2660,7 +2180,7 @@ async function saveManualResult(teamMatchId, gameId, gameMode = '21') {
             winnerTeam,
             ...(setScores ? { setScores } : {})
         });
-        holdkampEditOpen = false;
+        lukRetDelkamp(gameId);
         await loadActiveHoldkamp();
     } catch (error) {
         console.error('Failed to save manual result:', error);
@@ -2711,7 +2231,7 @@ async function meldResultatFraBane(teamMatchId, gameId) {
         const courtData = g && allGameStates.find(c => c.courtId === g.court_number);
         const res = g && g.status === 'active' ? resultatFraBane(g, courtData) : null;
         if (!res) {
-            showMessage('Intet resultat på banen', 'Kampen på banen er ikke afgjort længere. Brug "Manuel" til at taste resultatet.');
+            showMessage('Intet resultat på banen', 'Kampen på banen er ikke afgjort længere. Tast resultatet under "Ret".');
             await loadActiveHoldkamp();
             return;
         }
@@ -2727,7 +2247,7 @@ async function meldResultatFraBane(teamMatchId, gameId) {
         await loadActiveHoldkamp();
     } catch (error) {
         console.error('Failed to report result from court:', error);
-        showMessage('Fejl', 'Kunne ikke melde resultatet ind. Prøv igen, eller brug "Manuel".');
+        showMessage('Fejl', 'Kunne ikke melde resultatet ind. Prøv igen, eller tast det under "Ret".');
     }
 }
 
@@ -2746,7 +2266,7 @@ function renderHoldkampAabenStatus(tm, allGameStates = []) {
         if (g.status === 'finished') continue;
         const navn = `${g.category} ${counts[g.category]}`;
         if (g.status === 'active' && resultatFraBane(g, allGameStates.find(c => c.courtId === g.court_number))) {
-            mangler.push(`${navn} (spillet færdig på bane ${g.court_number}, resultatet er ikke meldt ind)`);
+            mangler.push(`${navn} (spillet færdig på bane ${baneNavnAdmin(g.court_number)}, resultatet er ikke meldt ind)`);
         } else if (g.status === 'active') {
             iGang = true;
         } else {
@@ -2786,16 +2306,14 @@ async function hentBpLivescoreStatus(teamMatches, tving = false) {
 function renderBpLivescoreBlok(tm) {
     const s = bpLivescoreStatus.get(tm.id);
     if (!s || !s.kanBruges) return '';
-    const titel = `<div class="fed luft-under-4">Livescore på badmintonplayer.dk</div>`;
 
     if (bpLivescoreFormAaben === tm.id) {
-        return regelBoks('74,144,226', titel +
-            `<div class="luft-under-6">Hjemmeklubben åbner for livescore på badmintonplayer.dk under klubnavn → "Indberet resultat" → "Åben for Live Score" og får en kode. Skriv koden her (står der ingen kode, så lad feltet være tomt).</div>
+        return `<div class="am-lille luft-under-6">Hjemmeklubben åbner for livescore på badmintonplayer.dk under klubnavn → "Indberet resultat" → "Åben for Live Score" og får en kode. Skriv koden her (står der ingen kode, så lad feltet være tomt).</div>
              <div class="raekke">
                 <input id="bpKode_${tm.id}" type="text" autocomplete="off" maxlength="64" placeholder="Livescore-kode" class="admin-input admin-input--sm" style="width:auto;">
                 <button onclick="gemBpLivescore(${tm.id})" class="btn-primary btn-sm">Send livescore</button>
                 <button onclick="lukBpLivescore()" class="btn-secondary btn-sm">Annuller</button>
-             </div>`);
+             </div>`;
     }
 
     // Kun med en gemt kode — den giver lov til at gemme kladden
@@ -2803,25 +2321,21 @@ function renderBpLivescoreBlok(tm) {
         ? `<button onclick="visBpKladde(${tm.id})" class="btn-secondary btn-sm">Overfør resultater</button>` : '';
 
     if (!s.til) {
-        return regelBoks('128,128,128', titel +
-            `<div class="raekke"><span class="fyld">Stillingen fra banerne sendes ikke til badmintonplayer.dk (kamp ${escapeHtml(String(s.kampnr))}).</span>
-             ${overfoer}
-             <button onclick="aabnBpLivescore(${tm.id})" class="btn-secondary btn-sm">Send livescore</button></div>`);
+        return `<div><span class="am-prik am-prik--graa"></span>Livescore sendes ikke (kamp ${escapeHtml(String(s.kampnr))})</div>
+            <div class="raekke luft-over-12"><button onclick="aabnBpLivescore(${tm.id})" class="btn-secondary btn-sm">Send livescore</button>${overfoer}</div>`;
     }
 
     const kl = s.sidstSendt ? new Date(s.sidstSendt).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' }) : null;
     const fejl = s.status && s.status !== 'ok';
     const linjer = [
         fejl ? `<div class="tekst-advarsel">${escapeHtml(s.status)}</div>`
-             : `<div>Stillingen sendes, mens der spilles${kl ? ` · sidst sendt kl. ${kl}` : ''}.</div>`,
+             : `<div><span class="am-prik"></span>Livescore sendes${kl ? ` · sidst kl. ${kl}` : ''}</div>`,
         s.ukoblede && s.ukoblede.length
             ? `<div class="tekst-advarsel">${s.koblede} af ${s.delkampe} delkampe er fundet på badmintonplayer.dk — de øvrige sendes ikke.</div>`
             : ''
     ].join('');
-    return regelBoks(fejl ? '240,165,0' : '69,209,126', titel +
-        `<div class="raekke"><div class="fyld">${linjer}</div>
-         ${overfoer}
-         <button onclick="stopBpLivescore(${tm.id})" class="btn-secondary btn-sm">Stop livescore</button></div>`);
+    return `${linjer}<div class="raekke luft-over-12">${overfoer}
+         <button onclick="stopBpLivescore(${tm.id})" class="btn-secondary btn-sm">Stop livescore</button></div>`;
 }
 
 // ----- Overfør resultater som kladde (routes/bpLivescore.js, config/bpResultat.js) -----
@@ -2912,17 +2426,13 @@ async function gemBpKladde(id, gameIds) {
 
 async function aabnBpLivescore(id) {
     bpLivescoreFormAaben = id;
-    // Tegn formularen først — mens holdkampEditOpen er sat, tegnes kortet ikke igen
-    holdkampEditOpen = false;
     await tegnHoldkampeIgen();
-    holdkampEditOpen = true;
     const felt = document.getElementById(`bpKode_${id}`);
     if (felt) felt.focus();
 }
 
 function lukBpLivescore() {
     bpLivescoreFormAaben = null;
-    holdkampEditOpen = false;
     tegnHoldkampeIgen();
 }
 
@@ -2933,7 +2443,6 @@ async function gemBpLivescore(id) {
         const s = await api.setBpLivescore(id, { til: true, kode });
         bpLivescoreStatus.set(id, s);
         bpLivescoreFormAaben = null;
-        holdkampEditOpen = false;
         tegnHoldkampeIgen();
         if (s.ukoblede && s.ukoblede.length) {
             showMessage('Livescore', `${s.koblede} af ${s.delkampe} delkampe blev fundet på badmintonplayer.dk. De øvrige sendes ikke — tjek at spillernes navne er de samme som på holdsedlen.`);
@@ -3134,8 +2643,7 @@ function deleteHoldkamp(id) {
                 callback: async () => {
                     try {
                         await api.deleteTeamMatch(id);
-                        document.getElementById('activeHoldkampContainer').style.display = 'none';
-                        document.getElementById('createHoldkampForm').style.display = 'block';
+                        await loadActiveHoldkamp();
                     } catch (error) {
                         showMessage('Fejl', 'Kunne ikke slette holdkampen: ' + (error.message || 'Ukendt fejl'));
                     }
@@ -3726,6 +3234,9 @@ const hideMessage = window.BadmintonUtils.hideMessage;
 function orientHistorySetScoreNumbers(rawSetScores, side1Key) {
     if (!rawSetScores) return [];
     rawSetScores = String(rawSetScores).replace(/ \(afsluttet før tid\)$/, '');
+    // Indtastet i hånden ("15-11 12-15 15-9", side 1 først): ingen navne at vende efter.
+    // Med tre sæt lignede det ellers "<navn> 12-15 <navn>", så kun andet sæt kom med
+    if (/^\d+-\d+(\s+\d+-\d+)*$/.test(rawSetScores.trim())) return rawSetScores.trim().split(/\s+/);
 
     // Del et holdnavn op i medlemmer — court-siden gemmer doubles med " & ",
     // visningerne bygger side1Key med " / "; begge separatorer accepteres
@@ -3786,120 +3297,6 @@ function formatHistoryDate(raw) {
     if (isNaN(d.getTime())) return raw;
     const pad = n => String(n).padStart(2, '0');
     return `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-// Vis seneste kamp paa baneoversigtens kort. Henter den oeverste row fra
-// match_history for banen og rendrer den i message-overlayet med en lille
-// saet-tabel der fremhaever vinderen pr saet.
-async function showLatestMatch(courtNumber) {
-    try {
-        // Henter nyeste paa tvaers af match_history, tournament_matches og
-        // team_match_games — turneringskampe gemmes ikke i match_history saa
-        // et ren-historik-opslag ville misse dem.
-        const m = await api.getLatestMatchForCourt(courtNumber);
-        if (!m) {
-            showMessage(
-                `Seneste kamp — Bane ${baneNavnAdmin(courtNumber)}`,
-                `Der er ingen registrerede kampe på denne bane endnu.`
-            );
-            return;
-        }
-        const sets = parseHistorySetScores(m.set_scores);
-        const WIN_GREEN = 'var(--color-win, #45d17e)';
-        const MUTED = '#9aa0a8';
-
-        const winner = escapeHtml(m.winner_name || '');
-        const loser = escapeHtml(m.loser_name || '');
-        const games = escapeHtml(m.games_won || '');
-        const duration = escapeHtml(m.duration || '');
-        const dateText = escapeHtml(formatHistoryDate(m.match_date));
-
-        // Til doubles stacker vi makker under hovedspilleren, saa et hold staar
-        // paa to linjer i stedet for at presse alt paa en lang vandret raekke.
-        const stackPartnerNames = (rawName) => {
-            if (!rawName) return '';
-            const parts = String(rawName).split(' / ').map(p => p.trim()).filter(Boolean);
-            return parts.map(p => escapeHtml(p)).join('<br>');
-        };
-
-        // Match-vinderens fulde navn (formatPlayerNames-format, matcher set-historiens
-        // strings). Bruges til at orientere alle raekker, saa vinderen altid staar til
-        // venstre selv om siderne blev byttet mellem saet.
-        const winnerKey = (m.winner_name || '').trim();
-
-        let setsHtml = '';
-        if (sets.length) {
-            const rows = sets.map((s, i) => {
-                const scoreParts = (s.score || '').split('-').map(n => parseInt(n.trim(), 10));
-                let leftName = (s.player1 || '').trim();
-                let rightName = (s.player2 || '').trim();
-                let leftScore = scoreParts[0];
-                let rightScore = scoreParts[1];
-
-                // Hvis vinderen var i positionsslot 2 da saettet blev gemt
-                // (typisk efter et sideskift), vendes baade navne og score saa
-                // visningen forbliver konsistent — vinder venstre, taber hoejre.
-                if (winnerKey && rightName === winnerKey && leftName !== winnerKey) {
-                    [leftName, rightName] = [rightName, leftName];
-                    [leftScore, rightScore] = [rightScore, leftScore];
-                }
-
-                const leftWonSet = leftScore > rightScore;
-                const leftStyle = leftWonSet ? `color:${WIN_GREEN};font-weight:bold;` : `color:${MUTED};`;
-                const rightStyle = !leftWonSet ? `color:${WIN_GREEN};font-weight:bold;` : `color:${MUTED};`;
-                return `
-                    <tr>
-                        <td style="text-align:right;padding:8px 14px;line-height:1.35;${leftStyle}">${stackPartnerNames(leftName)}</td>
-                        <td style="text-align:center;padding:8px 18px;font-weight:bold;white-space:nowrap;min-width:90px;">${isNaN(leftScore) ? '' : leftScore} - ${isNaN(rightScore) ? '' : rightScore}</td>
-                        <td style="text-align:left;padding:8px 14px;line-height:1.35;${rightStyle}">${stackPartnerNames(rightName)}</td>
-                        <td style="text-align:center;padding:8px 12px;color:${MUTED};font-size:0.85em;white-space:nowrap;">Sæt ${i + 1}</td>
-                    </tr>`;
-            }).join('');
-            setsHtml = `
-                <table style="margin:14px auto 0;border-collapse:collapse;font-size:1em;">
-                    <tbody>${rows}</tbody>
-                </table>`;
-        } else if (m.set_scores) {
-            setsHtml = `<div style="margin-top:14px;color:${MUTED};font-size:0.9em;">${escapeHtml(m.set_scores)}</div>`;
-        }
-
-        // Vis hvor kampen stammer fra, saa det er tydeligt at en turnerings-
-        // eller holdkamp er nyere end den seneste ad-hoc kamp i historikken.
-        let sourceBadgeHtml = '';
-        if (m.source === 'tournament') {
-            const label = m.label ? ` — ${escapeHtml(m.label)}` : '';
-            const name = m.tournament_name ? escapeHtml(m.tournament_name) : 'Turnering';
-            sourceBadgeHtml = `<div style="color:#7c4dff;font-size:0.85em;font-weight:bold;margin-bottom:4px;">Turnering: ${name}${label}</div>`;
-        } else if (m.source === 'team') {
-            const teams = [m.team1_name, m.team2_name].filter(Boolean).map(escapeHtml).join(' vs ');
-            const cat = m.category ? ` (${escapeHtml(m.category)})` : '';
-            sourceBadgeHtml = `<div style="color:#ff7043;font-size:0.85em;font-weight:bold;margin-bottom:4px;">Holdkamp: ${teams}${cat}</div>`;
-        }
-
-        // Turnerings- og holdkampe tracker ikke varighed, saa drop "Varighed"-
-        // prefikset hvis vi ikke har en vaerdi at vise.
-        const durationHtml = duration ? `Varighed ${duration} &nbsp;·&nbsp; ` : '';
-
-        const bodyHtml = `
-            <div style="display:flex;flex-direction:column;align-items:center;">
-                ${sourceBadgeHtml}
-                <div style="font-size:1.2em;color:${WIN_GREEN};font-weight:bold;margin-bottom:6px;">
-                    ✓ ${winner} vinder ${games}
-                </div>
-                <div style="color:${MUTED};font-size:0.92em;">mod ${loser}</div>
-                <div style="color:${MUTED};font-size:0.85em;margin-top:8px;">
-                    ${durationHtml}${dateText}
-                </div>
-                ${setsHtml}
-            </div>`;
-
-        showMessage(`Seneste kamp — Bane ${baneNavnAdmin(courtNumber)}`, '', [
-            { text: 'Luk', callback: null, style: 'primary' }
-        ], { bodyHtml });
-    } catch (err) {
-        console.error('Failed to load latest match:', err);
-        showMessage('Fejl', 'Kunne ikke hente seneste kamp. Tjek din forbindelse.');
-    }
 }
 
 // Cleanup on page unload — pagehide (ikke beforeunload) bevarer browserens bfcache
@@ -6952,6 +6349,7 @@ async function bpCreate() {
         document.getElementById('bpImportUrl').value = '';
         preview.style.display = 'none';
         bpStatus('', '');
+        nyHoldkampAaben = null;   // foldes sammen igen
         // Reload active holdkamp view
         await loadActiveHoldkamp();
     } catch (err) {
@@ -8545,8 +7943,7 @@ function ptSvarHtml(status, ms, data) {
 let sidsteHoldkampe = []; // seneste aktive holdkampe (til afslut-advarslen)
 
 const regelBoks = (farve, indhold) =>
-    `<div style="margin-bottom:12px;padding:10px 14px;border-radius:8px;font-size:0.88em;line-height:1.5;
-                 background:rgba(${farve},0.10);border:1px solid rgba(${farve},0.35);color:var(--text-primary, #eaeaea);">${indhold}</div>`;
+    `<div class="regel-boks" style="--boks:${farve}">${indhold}</div>`;
 
 function renderHoldkampRegelBlok(tm) {
     let html = '';
@@ -8573,7 +7970,7 @@ function renderHoldkampRegelBlok(tm) {
             html += regelBoks('217,44,63',
                 `<div class="fed luft-under-4">${escapeHtml(m.spiller1)} og ${escapeHtml(m.spiller2)} mødes i både ${m.a}. og ${m.b}. single</div>
                  <div style="color:var(--text-secondary, rgba(255, 255, 255, 0.78));">Hvis begge klubber er enige, kan der byttes rundt på to singler fra toppen af holdskemaet (§ 7 stk. 6 c).</div>
-                 ${f ? '' : '<div class="tekst-sekundaer luft-over-4">Der er ikke fundet et byt, der løser det — ret spillerne under Rediger.</div>'}
+                 ${f ? '' : '<div class="tekst-sekundaer luft-over-4">Der er ikke fundet et byt, der løser det — ret spillerne under "Ret".</div>'}
                  ${f && !kanByttes ? '<div class="tekst-sekundaer luft-over-4">En af kampene er allerede i gang, så der kan ikke byttes.</div>' : ''}
                  ${knap}`);
         }
@@ -8585,8 +7982,7 @@ function renderHoldkampRegelBlok(tm) {
         const vaelger = (hold, n) => {
             const id = `gs_${tm.id}_${hold}_${n}`;
             const opts = gs.deltagere[hold].map(navn => `<option value="${escapeHtml(navn)}">${escapeHtml(navn)}</option>`).join('');
-            return `<select id="${id}" onfocus="holdkampCourtSelectOpen=true" onblur="holdkampCourtSelectOpen=false"
-                            class="admin-input admin-input--sm luft-under-6">
+            return `<select id="${id}" class="admin-input admin-input--sm luft-under-6">
                         <option value="">— Vælg spiller —</option>${opts}</select>`;
         };
         html += regelBoks('201,162,39',
@@ -8599,7 +7995,7 @@ function renderHoldkampRegelBlok(tm) {
              </div>
              <button onclick="opretGoldenSet(${tm.id})" class="btn-primary luft-over-6">Opret golden set</button>
              <div style="color:var(--text-muted, rgba(255, 255, 255, 0.62));font-size:0.82em;margin-top:8px;">Kan et hold ikke stille et nyt par (fx ved afbud fra 2 spillere), tabes golden set uden kamp (§ 22 stk. 1 c).
-                 Opret det så med de spillere, der er, og registrér W.O. under Manuel.</div>`);
+                 Opret det så med de spillere, der er, og registrér W.O. under "Ret".</div>`);
     }
     return html;
 }
@@ -8621,7 +8017,6 @@ async function opretGoldenSet(tmId) {
             team1Player1: v(1, 1), team1Player2: v(1, 2),
             team2Player1: v(2, 1), team2Player2: v(2, 2)
         });
-        holdkampCourtSelectOpen = false;
         await loadActiveHoldkamp();
     } catch (error) {
         showMessage('Kunne ikke oprette golden set', error.message || 'Ukendt fejl');

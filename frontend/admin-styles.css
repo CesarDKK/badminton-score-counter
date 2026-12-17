@@ -82,159 +82,11 @@ body::before {
     line-height: 1;
 }
 
-/* ---- Court Grid (admin overview) ---- */
-.court-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-    gap: 18px;
-    margin-top: 20px;
-}
-
-.court-card {
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    border-radius: 16px;
-    padding: 24px;
-    color: white;
-    box-shadow: none;
-    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
-}
-
-.court-card:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3);
-    border-color: rgba(var(--color-primary-rgb), 0.3);
-}
-
-.court-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 18px;
-    padding-bottom: 14px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-.court-header h3 {
-    font-family: 'Bebas Neue', sans-serif;
-    font-size: 1.5em;
-    letter-spacing: 2px;
-    margin: 0;
-    font-weight: 400;
-}
-
-.court-status {
-    padding: 4px 12px;
-    border-radius: 100px;
-    font-size: 0.72em;
-    font-weight: 600;
-    letter-spacing: 0.5px;
-    text-transform: uppercase;
-}
-
-.court-status.active {
-    background: rgba(var(--color-win-rgb, 69, 209, 126), 0.12);
-    border: 1px solid rgba(var(--color-win-rgb, 69, 209, 126), 0.35);
-    color: var(--color-win, #45d17e);
-}
-
-.court-status.inactive {
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    color: var(--text-muted, rgba(255, 255, 255, 0.62));
-}
-
-/* Status + tablettens batteri til højre i banekortets overskrift */
-.court-header__hoejre {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-    gap: 8px;
-}
 
 /* Tablettens batteri (.maerke--neutral/afventer/fare/vundet). Dæmpet, når
    tabletten ikke har meldt sig i et par minutter (skærmen slukket) */
 .batteri-maerke { font-variant-numeric: tabular-nums; }
 .batteri-maerke--gammel { opacity: 0.6; }
-
-.court-players {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin: 14px 0;
-    padding: 14px;
-    background: rgba(255, 255, 255, 0.04);
-    border-radius: 10px;
-    border: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-.player-info {
-    flex: 1;
-    text-align: center;
-}
-
-.player-name {
-    font-weight: 600;
-    font-size: 0.95em;
-    margin-bottom: 10px;
-    opacity: 0.85;
-}
-
-.player-score {
-    font-family: 'Bebas Neue', sans-serif;
-    font-size: 2.5em;
-    letter-spacing: 2px;
-    font-weight: 400;
-}
-
-.vs-divider {
-    font-size: 1em;
-    font-weight: 500;
-    margin: 0 16px;
-    opacity: 0.3;
-}
-
-.court-meta {
-    display: flex;
-    justify-content: space-between;
-    margin-top: 14px;
-    padding-top: 14px;
-    border-top: 1px solid rgba(255, 255, 255, 0.06);
-    font-size: 0.88em;
-}
-
-.meta-label {
-    opacity: 0.45;
-    font-size: 0.82em;
-    margin-bottom: 3px;
-}
-
-.meta-value {
-    font-weight: 600;
-}
-
-.court-empty {
-    text-align: center;
-    padding: 36px;
-    opacity: 0.35;
-    font-size: 0.95em;
-}
-
-.court-actions {
-    margin-top: 14px;
-    padding-top: 14px;
-    border-top: 1px solid rgba(255, 255, 255, 0.06);
-    text-align: center;
-}
-
-/* "Seneste kamp" ved Redigér bane: .btn-secondary .btn-sm, lidt mindre i overskriften */
-.btn-latest-match {
-    margin-left: 8px;
-    font-size: 0.62em;
-    padding: 4px 11px;
-    vertical-align: middle;
-}
 
 /* Til/fra-knap (fx W.O.) i valgt tilstand */
 .btn-secondary.er-valgt {
@@ -457,6 +309,7 @@ body::before {
     font-weight: 400;
 }
 
+/* ---- Formularen i banens skuffe (admin-oversigt.css) ---- */
 .edit-form label {
     display: block;
     margin: 14px 0 8px;
@@ -732,18 +585,6 @@ body::before {
     position: relative;
 }
 
-/* ---- Bane-dialogen: alt skal kunne ses uden at rulle ---- */
-.modal .modal-content.bane-dialog {
-    max-width: 640px;
-    margin: 4vh auto;
-    max-height: 92vh;
-    padding: 24px 28px;
-}
-
-.bane-dialog h2 {
-    margin-bottom: 16px;
-}
-
 .bane-dialog .edit-form label {
     margin: 0 0 6px;
 }
@@ -842,12 +683,6 @@ body::before {
 }
 
 @media (max-width: 560px) {
-    .modal .modal-content.bane-dialog {
-        padding: 20px 18px;
-        margin: 2vh auto;
-        max-height: 96vh;
-    }
-
     .bane-dialog__sider {
         grid-template-columns: 1fr;
     }
@@ -859,21 +694,8 @@ body::before {
         padding: 32px 20px 60px;
     }
 
-    .court-grid {
-        grid-template-columns: 1fr;
-    }
-
     .settings-section {
         grid-template-columns: 1fr;
-    }
-
-    .court-players {
-        flex-direction: column;
-        gap: 14px;
-    }
-
-    .vs-divider {
-        margin: 8px 0;
     }
 
     .autocomplete-dropdown {
@@ -1403,19 +1225,6 @@ body::before {
     border-color: rgba(255, 255, 255, 0.35);
 }
 
-.kamp-raekke {
-    padding: 10px 15px;
-    background: rgba(var(--color-primary-rgb), 0.2);
-    border-radius: 8px;
-    margin-bottom: 6px;
-}
-
-.kamp-raekke__top {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-}
 
 .kamp-raekke__navne {
     flex: 1;
@@ -1424,12 +1233,6 @@ body::before {
     font-size: 0.95em;
 }
 
-.kamp-raekke__bane {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 8px;
-}
 
 .formular-boks {
     padding: 12px;
@@ -1628,30 +1431,6 @@ body::before {
 }
 
 .resultat { font-size: 0.85em; font-weight: 700; }
-
-/* Aktiv holdkamp: panelet med holdstillingen */
-.holdkamp-panel {
-    background: rgba(var(--color-primary-rgb), 0.15);
-    border: 1px solid var(--color-primary);
-    border-radius: 10px;
-    padding: 20px;
-}
-
-.holdkamp-panel__hoved {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 20px;
-}
-
-.holdkamp-panel__format {
-    color: var(--text-muted, rgba(255, 255, 255, 0.62));
-    font-size: 0.85em;
-    margin-bottom: 4px;
-}
-
-.holdkamp-panel__stilling { font-size: 1.8em; font-weight: 700; }
-.holdkamp-panel__score { color: #ffffff; margin: 0 15px; }
 
 .hold-farve--1 { color: var(--color-win, #45d17e); }
 .hold-farve--2 { color: var(--color-accent); }
@@ -1889,7 +1668,7 @@ body::before {
    se, at "Start holdkamp" virkede (formularen er tømt, og siden er rullet hertil) */
 .holdkamp-block { scroll-margin-top: 20px; }
 
-.holdkamp-block--ny .holdkamp-panel {
+.holdkamp-block--ny .hk-tabel-kort {
     border-color: var(--color-win);
     box-shadow: 0 0 0 2px rgba(var(--color-win-rgb), 0.35);
     transition: border-color 0.6s ease, box-shadow 0.6s ease;

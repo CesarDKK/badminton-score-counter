@@ -20,6 +20,13 @@
     else rod.NYHEDER = nyheder;
 })(typeof self !== 'undefined' ? self : this, [
     {
+        id: 'oversigt-og-holdkamp',
+        dato: '2026-12-17',
+        titel: 'Ny Oversigt og Holdkamp i admin',
+        tekst: 'Oversigt viser øverst, hvad der kræver handling: et resultat, der mangler, et TV, der ikke svarer, eller en tablet med lav strøm. Tryk på en bane for at rette den. Holdkampen er nu én tabel, hvor alt rettes under "Ret".',
+        hvor: { tekst: 'Oversigt i menuen', href: 'admin.html#oversigt' }
+    },
+    {
         id: 'holdleder',
         dato: '2026-12-17',
         titel: 'Holdleder: sæt ungdomsholdene i admin',
