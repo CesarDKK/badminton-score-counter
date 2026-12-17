@@ -312,7 +312,17 @@ function tolkHolddannelse(d) {
         if (!e || !erId(e.id) || ekstra.some((x) => x.id === e.id)) continue;
         ekstra.push({ id: e.id, navn: tekst(e.navn, 100) });
     }
-    return { value: { hold, laas: ids(d.laas, 400).filter((id) => brugt.has(id)), ude: ids(d.ude, 400).filter((id) => !brugt.has(id)), manuel, ekstra } };
+    // Sat sammen: grupper af spillere, der skal på samme hold — en spiller kun i én gruppe
+    const sammen = [], iGruppe = new Set(), gruppeIds = new Set();
+    for (const g of (Array.isArray(d.sammen) ? d.sammen : []).slice(0, 40)) {
+        if (!g || typeof g.id !== 'string' || !/^g\d{1,4}$/.test(g.id) || gruppeIds.has(g.id)) continue;
+        const med = ids(g.spillere, 8).filter((id) => !iGruppe.has(id));
+        if (med.length < 2) continue;
+        med.forEach((id) => iGruppe.add(id));
+        gruppeIds.add(g.id);
+        sammen.push(g.ned === true ? { id: g.id, spillere: med, ned: true } : { id: g.id, spillere: med });
+    }
+    return { value: { hold, laas: ids(d.laas, 400).filter((id) => brugt.has(id)), ude: ids(d.ude, 400).filter((id) => !brugt.has(id) && !iGruppe.has(id)), manuel, ekstra, sammen } };
 }
 
 async function rydHold(query) {

@@ -692,3 +692,41 @@ body:has(.opdatering:not([hidden])) footer { padding-bottom: 120px; }
     .tabel--hd tr.hd-retrk { border-top: 0; padding-top: 0; }
 }
 @media print { #dannelse .holdvalg, #dannelse .tilbage, .hd-knapper, .hd-saet, .hd-indstil, #hdEkstraForm, #dannelse .c-brutto { display: none !important; } }
+
+/* Holddannelse: spillere sat sammen */
+.hd-vaelg { width: 16px; height: 16px; margin: 0 6px 0 0; vertical-align: -2px; accent-color: var(--red); cursor: pointer; }
+.hd-gr { display: inline-block; font-size: 0.76em; font-weight: 700; line-height: 1.5; padding: 0 8px; border-radius: 999px; border: 1px solid currentColor; margin-left: 6px; white-space: nowrap; }
+.hd-gr--0 { color: #7cc4ff; } .hd-gr--1 { color: #ffb86b; } .hd-gr--2 { color: #9fe08a; }
+.hd-gr--3 { color: #e3a3ff; } .hd-gr--4 { color: #ffd966; } .hd-gr--5 { color: #7fe0d2; }
+.hd-grupper { list-style: none; margin: 0; padding: 0; }
+.hd-grupper li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border-soft); }
+.hd-grupper li:first-child { border-top: 0; }
+.hd-grupper .hd-gr { margin-left: 0; }
+.hd-gr-navne { min-width: 0; overflow-wrap: anywhere; }
+.hd-gr-navne small { color: var(--muted); }
+.hd-gr-sted { color: var(--color-win); font-size: 0.9em; text-align: right; }
+.hd-gr-sted--ude { color: var(--color-warning); }
+.hd-gr-info { grid-column: 2 / -1; margin: 0; font-size: 0.9em; color: var(--muted); }
+.hd-gr-info .fund-type { margin-right: 6px; }
+.hd-grupper .hd-knapper { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.hd-valgbar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 30; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px;
+    max-width: calc(100vw - 32px); padding: 10px 16px; border-radius: 12px; background: var(--bg); border: 1px solid var(--border-soft); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+.hd-valgbar[hidden] { display: none; }
+@media (max-width: 640px) {
+    .hd-grupper li { grid-template-columns: auto minmax(0, 1fr); }
+    .hd-gr-sted { grid-column: 1 / -1; text-align: left; }
+    .hd-gr-info, .hd-grupper .hd-knapper { grid-column: 1 / -1; }
+}
+@media print { .hd-valgbar, .hd-vaelg { display: none !important; } }
+
+/* Holddannelse: spillere, der mangler aldersgruppe, køn eller niveaupoint */
+.hd-mangler { margin: 0 0 16px; padding: 14px 16px; border-radius: 12px; border: 1px solid rgba(var(--color-warning-rgb), 0.6); background: rgba(var(--color-warning-rgb), 0.08); }
+.hd-mangler h3 { margin: 0 0 4px; color: var(--color-warning); font-size: 1.05em; }
+.hd-mangler p { margin: 0 0 10px; font-size: 0.93em; }
+.hd-mangler ul { list-style: none; margin: 0; padding: 0; max-height: 340px; overflow-y: auto; }
+.hd-mangler li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 0; border-top: 1px solid var(--border-soft); }
+.hd-mangler .hd-navn { flex: 1 1 180px; }
+.hd-mangler label { display: inline-flex; align-items: center; gap: 6px; font-size: 0.88em; color: var(--muted); }
+.hd-mangler select, .hd-mangler input { font: inherit; padding: 5px 8px; border-radius: 8px; border: 1px solid rgba(var(--color-warning-rgb), 0.6); background: var(--bg); color: inherit; }
+.hd-mangler input { width: 9.5em; }
+@media print { .hd-mangler { display: none; } }
