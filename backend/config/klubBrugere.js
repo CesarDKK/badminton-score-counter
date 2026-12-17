@@ -18,7 +18,7 @@ const SIDER = [
     { key: 'playerinfo', navn: 'Spillere' },
     { key: 'settings', navn: 'Indstillinger' },
     { key: 'sponsors', navn: 'Sponsorer' },
-    { key: 'devicetokens', navn: 'Adgangslinks' },
+    { key: 'devicetokens', navn: 'Tablets og TV' },
     { key: 'livestream', navn: 'Livestream' },
     { key: 'planner', navn: 'Badmintonplanner' },
     // Holdleder: holdopstilling under /hold/ (routes/hold.js)

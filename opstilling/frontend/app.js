@@ -38,7 +38,7 @@
         bruttoStatus: $('bruttoStatus'), bruttoBar: $('bruttoBar'), bruttoIndhold: $('bruttoIndhold'), bruttoAfbud: $('bruttoAfbud'), bruttoForrige: $('bruttoForrige'),
         afbudDialog: $('afbudDialog'), afbudTitel: $('afbudTitel'), afbudListe: $('afbudListe'), afbudForm: $('afbudForm'), afbudFra: $('afbudFra'),
         afbudTil: $('afbudTil'), afbudNote: $('afbudNote'), afbudFejl: $('afbudFejl'), afbudLuk: $('afbudLuk'),
-        delHold: $('delHold'), kontoNavn: $('kontoNavn'),
+        delHold: $('delHold'),
         afbud: $('afbud'), holdstatus: $('holdstatus'), flereSpillere: $('flereSpillere'), aendringDialog: $('aendringDialog'), aendringTitel: $('aendringTitel'), aendringTekst: $('aendringTekst'), aendringJa: $('aendringJa'), aendringNej: $('aendringNej'), husket: $('husket'), glem: $('glem'),
         opdatering: $('opdatering'), opdateringTekst: $('opdateringTekst'), opdateringFill: $('opdateringFill'),
         pointBar: $('pointBar'), overblikBar: $('overblikBar'), kandidatBar: $('kandidatBar'), overblikKalender: $('overblikKalender'),
@@ -3749,7 +3749,6 @@
             return besked('Serveren kunne ikke nås — prøv igen.', true);
         }
         migInfo = mig;
-        if (mig.brugernavn) { el.kontoNavn.textContent = mig.brugernavn; vis(el.kontoNavn, true); }
         try {
             const { json } = await api('/api/seasons');
             saeson = json.seasons && json.seasons[0] ? json.seasons[0].id : null;

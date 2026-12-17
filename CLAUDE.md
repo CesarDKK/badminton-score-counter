@@ -2,7 +2,7 @@
 
 ## Nyheder til klubberne
 
-Klubberne får at vide, hvad der er nyt, under **Indstillinger → Nyheder**
+Klubberne får at vide, hvad der er nyt, på siden **Nyheder** i adminmenuen
 (data: `frontend/js/nyheder-data.js`, vist af `frontend/js/nyheder.js`).
 
 - En ændring, som klubberne kan **se, bruge eller skal gøre noget ved**, får en

@@ -83,7 +83,7 @@ document.addEventListener('DOMContentLoaded', function() {
 function initializeTheme() {
     // Verificér tokenet før dashboardet vises — et device-token eller et udløbet
     // token åbnede før dashboardet, hvorefter alle skrivninger fejlede stille.
-    if (hasValidAdminToken()) {
+    if (AdminMenu.adgang && hasValidAdminToken()) {
         showThemeDashboard();
     }
 }

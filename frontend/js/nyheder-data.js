@@ -1,4 +1,4 @@
-/* Nyheder til klubberne — vises under Indstillinger → Nyheder (js/nyheder.js).
+/* Nyheder til klubberne — vises på siden Nyheder i admin (js/nyheder.js).
  *
  * Skriv kun det, en klub kan SE, BRUGE eller SKAL GØRE. Ikke interne rettelser,
  * sikkerhed, serverdrift, super-admin eller småjusteringer. Flere små ting fra
@@ -19,6 +19,12 @@
     if (typeof module === 'object' && module.exports) module.exports = nyheder;
     else rod.NYHEDER = nyheder;
 })(typeof self !== 'undefined' ? self : this, [
+    {
+        id: 'menu-i-siden',
+        dato: '2026-12-17',
+        titel: 'Admin har fået en fast menu i siden',
+        tekst: 'Alle sider har nu den samme menu til venstre, og siderne bruger hele skærmens bredde. "Adgangslinks" hedder nu "Tablets og TV", nyhederne har deres egen side, og hver bruger ser kun de sider, de har adgang til.'
+    },
     {
         id: 'tv-vejledning-pc-pi',
         dato: '2026-12-10',

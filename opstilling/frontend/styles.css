@@ -18,10 +18,13 @@
 }
 /* Lys accent (fx lime): mørk tekst på knapper og mærker, som i resten af admin */
 .knap:not(.knap--sekundaer), .fane.valgt .fane-nr { color: var(--color-on-accent, #fff); }
-.nav-brand svg g { fill: var(--red); }
 
 
-.hero { padding-bottom: 34px; }
+/* Inde i adminmenuens ramme (admin-menu.css): fuld bredde, ingen stor overskrift */
+.am .wrap { max-width: none; padding: 0; }
+.am .hero { text-align: left; padding: 0 0 14px; }
+.am .hero-sub { margin: -6px 0 16px; }
+.am .hero .soeg { margin: 0 0 14px; }
 
 .tilbage {
     background: none;
@@ -333,7 +336,7 @@ body:has(.opdatering:not([hidden])) footer { padding-bottom: 120px; }
 
 /* ── Holdsiden i trin: faner, fast status, slank trup ── */
 .trinbar {
-    position: sticky; top: 0; z-index: 20;
+    position: sticky; top: var(--am-bar, 0px); z-index: 20;
     display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; justify-content: space-between;
     margin: 6px 0 18px; padding: 10px 12px;
     background: var(--bg-raise); border: 1px solid var(--border-soft); border-radius: 14px;
@@ -428,9 +431,6 @@ body:has(.opdatering:not([hidden])) footer { padding-bottom: 120px; }
 #forslag .forslag-meta { margin: 8px 0 4px; }
 
 
-/* ── Hvem er logget ind (klubbens login) ── */
-.konto { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.konto-navn { color: var(--muted); font-size: 0.86em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hero-note a { color: inherit; }
 
 
@@ -446,7 +446,6 @@ body:has(.opdatering:not([hidden])) footer { padding-bottom: 120px; }
     .detalje-felter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .detalje-felter .pointfelt, .detalje-felter .koen, .detalje-felter select.reserve { font-size: 16px; padding: 9px 8px; }
 
-    .konto-navn { display: none; }
     .trinbar { margin-left: -16px; margin-right: -16px; padding: 8px 16px; border-radius: 0; }
     .faner { width: 100%; gap: 2px; }
     .fane { flex: 1 1 auto; min-width: 0; padding: 9px 4px; font-size: 0.84em; }

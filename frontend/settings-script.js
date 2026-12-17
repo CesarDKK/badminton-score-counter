@@ -8,10 +8,11 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 function initializeSettings() {
+    if (!AdminMenu.adgang) return;   // på vej til den første side, brugeren må se
     if (api.token) {
         showSettingsDashboard();
     }
-    showDeviceTokensNavIfClubAdmin();
+    tilpasTilKlubAdmin();
     loadTabletAppInfo();
     loadTvBilleder();
     initBpKlub();
@@ -175,19 +176,10 @@ async function loadTabletAppInfo() {
     }
 }
 
-async function showDeviceTokensNavIfClubAdmin() {
+async function tilpasTilKlubAdmin() {
     try {
         const mode = await api.getMode();
         if (mode.mode === 'club' && api.isClubAdminSession()) {
-            // Adgangslinks og Livestream (samme ret) — som i admin.html's menu
-            for (const id of ['deviceTokensNavBtn', 'livestreamNavBtn']) {
-                const btn = document.getElementById(id);
-                if (btn) btn.style.display = 'inline-block';
-            }
-            // Brugere kun med side-rettigheden users (null = alle sider)
-            const sider = api.getPagePermissions();
-            const brugereBtn = document.getElementById('brugereNavBtn');
-            if (brugereBtn && (!sider || sider.includes('users'))) brugereBtn.style.display = 'inline-block';
             // Club admin: vis "nuværende adgangskode"-felt
             const wrap = document.getElementById('currentPasswordWrap');
             if (wrap) wrap.style.display = 'block';
@@ -275,7 +267,9 @@ async function showSettingsDashboard() {
     document.getElementById('settingsDashboard').style.display = 'block';
 
     await loadSettings();
-    loadAutoBackups();
+    // Backuppen rummer alle klubbens data og kræver adgang til alle sider (requireFuldAdgang)
+    if (AdminMenu.altAdgang()) loadAutoBackups();
+    else document.getElementById('backup').hidden = true;
 }
 
 // Det gemte "Antal baner" — så gemningen kan spørge, før antallet sænkes

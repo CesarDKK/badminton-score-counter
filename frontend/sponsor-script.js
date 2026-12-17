@@ -13,27 +13,9 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 function initializeSponsor() {
-    if (api.token) {
+    if (api.token && AdminMenu.adgang) {
         showDashboard();
     }
-    showDeviceTokensNavIfClubAdmin();
-}
-
-async function showDeviceTokensNavIfClubAdmin() {
-    try {
-        const mode = await api.getMode();
-        if (mode.mode === 'club' && api.isClubAdminSession()) {
-            // Adgangslinks og Livestream (samme ret) — som i admin.html's menu
-            for (const id of ['deviceTokensNavBtn', 'livestreamNavBtn']) {
-                const btn = document.getElementById(id);
-                if (btn) btn.style.display = 'inline-block';
-            }
-            // Brugere kun med side-rettigheden users (null = alle sider)
-            const sider = api.getPagePermissions();
-            const brugereBtn = document.getElementById('brugereNavBtn');
-            if (brugereBtn && (!sider || sider.includes('users'))) brugereBtn.style.display = 'inline-block';
-        }
-    } catch {}
 }
 
 function setupEventListeners() {

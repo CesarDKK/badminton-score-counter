@@ -9,11 +9,12 @@
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=3">
     <link rel="stylesheet" href="styles.css?v=13">
-    <link rel="stylesheet" href="admin-styles.css?v=47">
-    <link rel="stylesheet" href="settings-styles.css?v=4">
+    <link rel="stylesheet" href="admin-menu.css?v=1">
+    <link rel="stylesheet" href="admin-styles.css?v=48">
+    <link rel="stylesheet" href="settings-styles.css?v=11">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
-<body>
+<body class="am-side">
     <div class="bg-glow"></div>
     <div class="container">
         <!-- Login Screen -->
@@ -37,39 +38,13 @@
 
         <!-- Player Info Dashboard -->
         <div id="playerInfoDashboard" style="display: none;">
-            <header>
-                <h1>Spiller Info</h1>
-                <div class="header-controls">
-                    <a href="landing.html" class="btn-secondary" style="text-decoration: none; display: inline-block;">Tilbage til baner</a>
-                    <button id="logoutBtn" class="btn-secondary">Log ud</button>
-                </div>
-            </header>
+            <div class="am">
+            <nav class="am-menu" id="adminMenu" data-side="playerinfo" aria-label="Admin"></nav>
+            <main class="am-indhold">
+            <h1 class="am-titel">Spillere</h1>
 
-            <!-- Samme menu på admin.html, player-info.html, settings.html og sponsor.html -->
-            <nav class="admin-nav" aria-label="Admin">
-                <div class="admin-nav-row">
-                    <a href="admin.html" class="btn-primary">Oversigt</a>
-                    <div class="admin-nav-group">
-                        <span class="admin-nav-label">Kampe</span>
-                        <a href="admin.html#holdkamp" class="btn-primary">Holdkamp</a>
-                        <a href="admin.html#tournament" class="btn-primary">Turnering</a>
-                        <a href="admin.html#history" class="btn-primary">Kamphistorik</a>
-                    </div>
-                    <div class="admin-nav-group">
-                        <span class="admin-nav-label">Klub</span>
-                        <a href="player-info.html" class="btn-primary admin-nav-active" aria-current="page">Spillere</a>
-                        <a href="sponsor.html" class="btn-primary">Sponsorer</a>
-                        <a id="deviceTokensNavBtn" href="admin.html#device-tokens" class="btn-primary" style="display: none;">Adgangslinks</a>
-                        <a id="livestreamNavBtn" href="admin.html#livestream" class="btn-primary" style="display: none;">Livestream</a>
-                        <a href="admin.html#planner" class="btn-primary">Badmintonplanner</a>
-                        <a href="hold/" class="btn-primary">Holdleder</a>
-                        <a id="brugereNavBtn" href="admin.html#brugere" class="btn-primary" style="display: none;">Brugere</a>
-                        <a href="settings.html" class="btn-primary">Indstillinger</a>
-                    </div>
-                </div>
-            </nav>
-
-            <div class="settings-grid">
+            <div class="settings-grid spiller-grid">
+                <div class="settings-kolonne">
                 <!-- Add New Player -->
                 <div class="setting-card">
                     <h3>Tilføj Ny Spiller</h3>
@@ -145,8 +120,9 @@
                     </div>
                 </div>
 
+                </div>
                 <!-- Players List -->
-                <div class="setting-card" style="grid-column: 1 / -1;">
+                <div class="setting-card">
                     <h3>Alle Spillere</h3>
                     <div class="form-group" style="margin-bottom: 15px;">
                         <input type="text" id="playerSearch" placeholder="Søg efter navn eller klub..." autocomplete="off" aria-label="Søg spillere">
@@ -157,6 +133,8 @@
                 </div>
             </div>
 
+            </main>
+            </div>
         </div>
     </div>
 
@@ -245,11 +223,13 @@
     </div>
 
     <script src="js/api.js?v=60"></script>
-    <script src="js/nyheder-data.js?v=1"></script>
-    <script src="js/nyheder.js?v=3"></script>
+    <script src="js/ikoner.js?v=5"></script>
+    <script src="js/logo-match.js?v=2"></script>
+    <script src="js/admin-menu.js?v=1"></script>
+    <script src="js/nyheder-data.js?v=2"></script>
+    <script src="js/nyheder.js?v=4"></script>
     <script src="js/session-vagt.js?v=2"></script>
     <script src="js/auth-guard.js?v=4"></script>
-    <script src="js/logo-match.js?v=2"></script>
-    <script src="player-info-script.js?v=19"></script>
+    <script src="player-info-script.js?v=20"></script>
 </body>
 </html>

@@ -89,7 +89,7 @@ skal skiftes ved første login.
 | Super-admin | `admin.<APP_DOMAIN>` | Den, der driver serveren |
 
 På en klubs adresse får tablets og TV'er adgang med et **adgangslink**
-(`/t/<kode>`) fra *Admin → Adgangslinks*. Linket kan senere peges om til en anden
+(`/t/<kode>`) fra *Admin → Tablets og TV*. Linket kan senere peges om til en anden
 bane uden at røre skærmen. Kører appen lokalt uden klubber, kræver tælling ingen
 login.
 
@@ -368,7 +368,7 @@ Godt at vide:
 | Backenden kan ikke nå databasen | MySQL er 30–60 sekunder om at starte første gang: `docker compose logs mysql` |
 | En ændring ses ikke i browseren | Hård genindlæsning: `Ctrl+Shift+R` (Mac: `Cmd+Shift+R`) |
 | TV'et viser ikke stillingen | Står banen som aktiv i admin, og er kampen startet? Er skærmens adgangslink tilbagekaldt? |
-| En TV-PC driller | *Admin → Adgangslinks* viser status og hændelser og kan hente fejlloggen. Se også [kiosk/README.md](kiosk/README.md#ting-der-kan-drille) |
+| En TV-PC driller | *Admin → Tablets og TV* viser status og hændelser og kan hente fejlloggen. Se også [kiosk/README.md](kiosk/README.md#ting-der-kan-drille) |
 | Upload afvises (413) | Billeder må fylde 10 MB (klublogoer 5 MB) og en backup-fil 100 MB |
 
 Flere råd: [INSTALL.md → Fejlfinding](INSTALL.md#13-fejlfinding).

@@ -122,5 +122,7 @@ test('frontend: knap i super-admin, koden i #-delen og væk fra adresselinjen', 
     const l = laes('frontend/club-login-script.js');
     assert.match(l, /history\.replaceState\(null, '', window\.location\.pathname \+ window\.location\.search\)/);
     assert.match(l, /window\.location\.href = '\/admin\.html'/);
-    assert.match(laes('frontend/admin-script.js'), /if \(api\.isSuperAdgangSession\(\)\) visSuperAdgangMaerke\(\);/);
+    // Mærket "Super-admin til …" tegnes af menuen på alle siderne
+    assert.match(laes('frontend/js/admin-menu.js'), /api\.isSuperAdgangSession\(\)/);
+    assert.match(laes('frontend/js/admin-menu.js'), /superAdgangMaerke/);
 });

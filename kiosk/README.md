@@ -91,7 +91,7 @@ WiFi-koden kommer ikke med — kun dens længde og om den har mellemrum.
 - Mister den netværket ved opstart, viser den "Venter på forbindelse…" og
   prøver igen, i stedet for en fejlside.
 - **Går noget galt, kan det ses i admin** (fra 2026.10.25): under
-  *Adgangslinks → Skærmenes hændelser* (og i super-admin for alle klubber).
+  *Tablets og TV → Skærmenes hændelser* (og i super-admin for alle klubber).
   Når PC'en starter, fortæller den, hvordan den forrige kørsel sluttede —
   *stoppede brat* (frøs eller mistede strømmen), *kernenedbrud*, slukket på
   knappen eller genstartet — med slutningen af PC'ens log (*Vis log*). Den
@@ -99,7 +99,7 @@ WiFi-koden kommer ikke med — kun dens længde og om den har mellemrum.
   opdatering meldes ikke — men fejler en hentning, eller starter en ny
   version ikke rigtigt, så PC'en går tilbage til den forrige, meldes det
   (*Opdatering fejlede* / *Ny version gik tilbage*, også med rødt ved PC'en
-  under *Adgangslinks*). Genstarter browser-vagten en frossen TV-side,
+  under *Tablets og TV*). Genstarter browser-vagten en frossen TV-side,
   meldes det med det samme. Uden net venter hændelserne på PC'en, til nettet
   er tilbage. Det kræver, at `TV_URL` er et adgangslink (`…/t/<kode>`);
   `kiosk.conf` sendes aldrig.
@@ -143,7 +143,7 @@ er ingen grund til at køre ud og installere forfra med USB-nøglen.
   der allerede har hentet den, men ikke startet den endnu, kasserer den ved
   næste tjek (versioner efter 2026.11.3; før blev den startet alligevel).
 - **Installér nyeste nu:** kommer der nye versioner tit, når de skærme, der
-  venter et døgn, aldrig frem. Under *Adgangslinks* i admin har hver TV-PC en
+  venter et døgn, aldrig frem. Under *Tablets og TV* i admin har hver TV-PC en
   knap **Installér nyeste nu**. PC'en spørger serveren hvert 2. minut
   (`opdatering spoerg`), henter så nyeste version med det samme og
   genstarter, når den er klar (skærmen er sort i 1–2 minutter). Admin viser,

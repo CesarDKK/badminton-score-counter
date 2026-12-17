@@ -117,6 +117,7 @@ test('siden Brugere: kun klub-admins med side-rettigheden users, monteret før /
 });
 
 test('admin og super-admin kender siden Brugere', () => {
-    assert.match(laes('frontend/admin.html'), /id="brugereBtn"[^>]*data-page="users"/);
+    const { MENU } = require('../../../frontend/js/admin-menu.js');
+    assert.equal(MENU.find(p => p.id === 'users').href, 'admin.html#brugere');
     assert.match(laes('frontend/super-admin-script.js'), /\{ key: 'users',\s+label: 'Brugere' \}/);
 });
