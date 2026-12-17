@@ -64,7 +64,8 @@ test('holddannelse: gem, hent og ryd op i det, der sendes', async () => {
             ],
             laas: ['101', '999'], ude: ['103', '104'],
             manuel: { 101: { niveau: 1500, alder: 'U13', koen: 'K', andet: 1 }, 102: { niveau: -5 }, x: { niveau: 1 } },
-            ekstra: [{ id: '105', navn: '  Test  Spiller ' }, { id: '105', navn: 'igen' }, { id: 'nej', navn: 'x' }]
+            ekstra: [{ id: '105', navn: '  Test  Spiller ' }, { id: '105', navn: 'igen' }, { id: 'nej', navn: 'x' }],
+            sammen: [{ id: 'g1', spillere: ['101', '102', 'x'], ned: true, andet: 1 }, { id: 'g2', spillere: ['102', '104'] }, { id: 'nej', spillere: ['106', '107'] }]
         }
     });
     assert.equal(g.status, 200, JSON.stringify(g.body));
@@ -81,7 +82,9 @@ test('holddannelse: gem, hent og ryd op i det, der sendes', async () => {
         ],
         laas: ['101'], ude: ['104'],
         manuel: { 101: { niveau: 1500, alder: 'U13', koen: 'K' } },
-        ekstra: [{ id: '105', navn: 'Test  Spiller' }]
+        ekstra: [{ id: '105', navn: 'Test  Spiller' }],
+        // 102 er allerede i g1 — en spiller kan kun være i én gruppe, og en gruppe på én er ingen gruppe
+        sammen: [{ id: 'g1', spillere: ['101', '102'], ned: true }]
     });
 });
 

@@ -14,7 +14,7 @@
     <!-- Grundstilen er statistik-sitets (nav, hero, paneler, tabeller) — kopieres ind af Dockerfile.frontend -->
     <link rel="stylesheet" href="grundstil.css?v=14">
     <link rel="stylesheet" href="../admin-menu.css?v=1">
-    <link rel="stylesheet" href="styles.css?v=26">
+    <link rel="stylesheet" href="styles.css?v=28">
 </head>
 <body class="am-side">
 
@@ -135,6 +135,7 @@
         <p class="ob-status" id="hdStatus" role="status" aria-live="polite"></p>
         <div class="bar bar--lille" id="hdBar" hidden><div class="bar-fill"></div></div>
         <div id="hdNoter"></div>
+        <div id="hdMangler"></div>
 
         <section class="panel">
             <div class="titel"><h2>Ønskede hold</h2></div>
@@ -150,6 +151,12 @@
                 <button type="button" class="knap knap--sekundaer" id="hdFraSaeson" title="Opretter sæsonens tilmeldte ungdomshold med de spillere, der oftest har spillet på dem" hidden>Start fra sæsonens hold</button>
             </form>
             <div class="hd-gitter" id="hdHold"></div>
+        </section>
+
+        <section class="panel">
+            <div class="titel"><h2>Sat sammen</h2></div>
+            <p class="panel-sub">Spillere, der skal på samme hold. Sæt flueben ved to eller flere spillere — på holdene eller under "Ikke placeret" — og tryk "Sæt sammen". Auto og forslaget placerer en gruppe samlet eller slet ikke, også når holdet bliver lidt svagere af det. Flytter eller låser I én fra gruppen, følger resten med.</p>
+            <div id="hdSammen"></div>
         </section>
 
         <section class="panel">
@@ -174,6 +181,11 @@
                 <button type="submit" class="knap knap--sekundaer">Tilføj spiller</button>
             </form>
         </section>
+        <div class="hd-valgbar" id="hdValgBar" role="region" aria-label="Valgte spillere" hidden>
+            <span id="hdValgTekst" aria-live="polite"></span>
+            <button type="button" class="knap knap--lille" id="hdSaml">Sæt sammen</button>
+            <button type="button" class="tekstknap" id="hdRydValg">Ryd valg</button>
+        </div>
         <p class="forbehold">Holddannelsen regner med tilmeldingsniveauet ved sæsonstart (1. juli), som det står på badmintonplayer.dk lige nu, og med spillerens nuværende aldersgruppe. Planlægger I næste sæson før 1. juli, er tallene derfor foreløbige — ret point og aldersgruppe med "Ret", hvor I ved bedre. De bedste på holdet tæller mod holdets pointloft (§ 9); Auto bruger kun holdets egen aldersgruppe, så oprykninger laver I selv ved at sætte spilleren på holdet. Tjek altid holdene mod reglementet og med turneringslederen, før I tilmelder.</p>
     </div>
 
@@ -547,7 +559,7 @@
 <script src="../js/nyheder-data.js?v=2"></script>
 <script src="../js/nyheder.js?v=4"></script>
 <script src="opstilling-regler.js?v=15"></script>
-<script src="holddannelse.js?v=2"></script>
-<script src="app.js?v=29"></script>
+<script src="holddannelse.js?v=3"></script>
+<script src="app.js?v=31"></script>
 </body>
 </html>
