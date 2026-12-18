@@ -172,18 +172,6 @@
                     <h1 class="am-titel">Turnering <small>Sæt planlagte kampe op på forhånd — spillernavne er klar når banen henter kampen.</small></h1>
                 </div>
 
-                <!-- Create new tournament -->
-                <div id="createTournamentForm" class="admin-panel">
-                    <h3>Opret ny turnering</h3>
-                    <div class="admin-inline">
-                        <input type="text" id="tournamentNameInput" class="admin-input" aria-label="Turneringens navn"
-                               placeholder="Turneringens navn (fx U13 stævne 28. maj)">
-                        <button id="createTournamentBtn" class="btn-primary">Opret turnering</button>
-                    </div>
-                    <!-- Turneringstilstand og QR-kode: skaermValgHtml() i admin-script.js -->
-                    <div id="opretSkaermValg"></div>
-                </div>
-
                 <!-- Import fra tournamentsoftware.com -->
                 <div id="tsImportForm" class="admin-panel">
                     <h3>Importer fra Tournament Software</h3>
@@ -222,6 +210,18 @@
                     </details>
                     <div id="tsImportStatus" style="display:none; margin-top:10px; padding:10px; border-radius:5px; font-size:0.9em;"></div>
                     <div id="tsImportPreview" style="display:none; margin-top:20px;"></div>
+                </div>
+
+                <!-- Create new tournament -->
+                <div id="createTournamentForm" class="admin-panel">
+                    <h3>Opret ny turnering</h3>
+                    <div class="admin-inline">
+                        <input type="text" id="tournamentNameInput" class="admin-input" aria-label="Turneringens navn"
+                               placeholder="Turneringens navn (fx U13 stævne 28. maj)">
+                        <button id="createTournamentBtn" class="btn-primary">Opret turnering</button>
+                    </div>
+                    <!-- Turneringstilstand og QR-kode: skaermValgHtml() i admin-script.js -->
+                    <div id="opretSkaermValg"></div>
                 </div>
 
                 <!-- Active tournaments list (rendered dynamically) -->
