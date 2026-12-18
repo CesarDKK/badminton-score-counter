@@ -682,8 +682,8 @@ function kcKampMenuHtml(t, m) {
 // ---- Til Tournament Software ----
 function kcResultatTekst(m) {
     if (m.set_scores === 'W.O.') {
-        const taber = m.winner_team === 1 ? 2 : m.winner_team === 2 ? 1 : 0;
-        return { tal: 'W.O.', note: taber ? `${turneringSide(m, taber).replace(' & ', ' / ')} gav W.O.` : '', maerke: 'W.O.' };
+        const vinder = m.winner_team === 1 || m.winner_team === 2 ? m.winner_team : 0;
+        return { tal: 'W.O.', note: vinder ? `${turneringSide(m, vinder).replace(' & ', ' / ')} vinder på W.O.` : '', maerke: 'W.O.' };
     }
     const foerTid = String(m.set_scores || '').endsWith(AFSLUTTET_FOER_TID);
     const tal = orientHistorySetScoreNumbers(m.set_scores, turneringHold(m.side1_player1, m.side1_player2)).join(', ');
