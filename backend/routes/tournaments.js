@@ -866,12 +866,14 @@ async function syncTournamentCore(tournament, { skipClubs = false, idag = null }
 
         // Spillet eller walkover på TS (fx tastet på stævnekontoret, eller
         // spillet på en bane uden tablet): kampen er færdig og skal ikke kunne
-        // sættes på en bane. Kun når TS' navne alle findes i rækken.
+        // sættes på en bane. Kun når TS' navne alle findes i rækken — med de
+        // navne, denne opdatering udfylder (fx en afmeldt spiller, der før kom
+        // ind uden navn).
         let afslut = '';
-        if ((m.tsStatus === 'walkover' || m.tsStatus === 'spillet') && navneForenelige(row, m)) {
-            const n = { ...row, ...changes };
+        const n = { ...row, ...changes };
+        if ((m.tsStatus === 'walkover' || m.tsStatus === 'spillet') && navneForenelige(n, m)) {
             const res = tsResultat(m, holdNavn(n.side1_player1, n.side1_player2),
-                holdNavn(n.side2_player1, n.side2_player2), sideOmbyttet(row, m));
+                holdNavn(n.side2_player1, n.side2_player2), sideOmbyttet(n, m));
             if (res) {
                 changes.status = 'finished';
                 changes.winner_team = res.winner_team;

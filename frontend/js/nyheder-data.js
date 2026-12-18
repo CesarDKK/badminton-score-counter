@@ -20,6 +20,13 @@
     else rod.NYHEDER = nyheder;
 })(typeof self !== 'undefined' ? self : this, [
     {
+        id: 'turnering-afmeldte-walkover',
+        dato: '2026-12-18',
+        titel: 'Afmeldte spillere fra Tournament Software giver walkover',
+        tekst: 'Er en spiller meldt fra i Tournament Software, står kampen nu som walkover til modstanderen i stedet for "?" og ligger ikke i køen til banerne. Er begge spillere meldt fra, importeres kampen ikke.',
+        hvor: { tekst: 'Turnering i menuen', href: 'admin.html#tournament' }
+    },
+    {
         id: 'turneringstilstand-automatisk',
         dato: '2026-12-18',
         titel: 'Turneringstilstand slås til og fra af sig selv',

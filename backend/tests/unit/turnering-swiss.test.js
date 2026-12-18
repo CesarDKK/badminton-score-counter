@@ -30,8 +30,8 @@ const TID = '4902eaeb-1b2c-491d-8c8b-0e187dec6745';
 // ---------- TS' HTML ----------
 let pid = 1;
 const spiller = (navn) => navn.startsWith('~')
-    // Afmeldt spiller: navnet står gennemstreget og kommer ikke med
-    ? `<a href="/sport/player.aspx?id=${TID}&amp;player=${pid++}" data-player-id="${pid}" data-club-id="" data-nationality-id="" class="nav-link"><span class="nav-link__value"><s title="Frasorteret/Afmeldt">${navn.slice(1)} [WDN]</s></span>\n</a>`
+    // Afmeldt spiller: navnet står gennemstreget med [WDN] ("Navn [2, WDN]" når seedet)
+    ? `<a href="/sport/player.aspx?id=${TID}&amp;player=${pid++}" data-player-id="${pid}" data-club-id="" data-nationality-id="" class="nav-link"><span class="nav-link__value"><s title="Frasorteret/Afmeldt" data-toggle="tooltip" data-placement="bottom">${/\]$/.test(navn) ? navn.slice(1).replace(/\]$/, ', WDN]') : `${navn.slice(1)} [WDN]`}</s></span>\n</a>`
     : `<a href="/sport/player.aspx?id=${TID}&amp;player=${pid++}" data-player-id="${pid}" data-club-id="" data-nationality-id="" class="nav-link"><span class="nav-link__value">${navn}</span>\n</a>`;
 
 function kamp({ draw = 1, kat = 'U11 D HS', runde = '', s1, s2, vinder = 0, besked = '', saet = [] }) {
@@ -117,11 +117,33 @@ test('Kampe-siden: tidspunkt fra gruppens overskrift, status og sæt fra TS', ()
     assert.deepEqual(k.map(m => m.tsStatus), ['spillet', 'walkover', 'aflyst', '']);
     assert.deepEqual(k.map(m => m.tsWinner), [2, 1, null, null]);
     assert.deepEqual(k[0].tsSets, [[8, 15], [10, 15]]);
-    // Den afmeldte spiller kommer ikke med som navn
+    // Den afmeldte spiller kommer med under sit navn, uden [WDN]
     assert.equal(k[1].side1Player1, 'Carl');
-    assert.equal(k[1].side2Player1, '');
+    assert.equal(k[1].side2Player1, 'Dorte');
+    assert.equal(k[1].side2[0].afmeldt, true);
+    assert.equal(k[1].side1[0].afmeldt, false);
     assert.equal(k[3].round, 'Runde 2');
     assert.equal(k[0].round, '', 'Swiss-kampe har ingen runde på TS');
+});
+
+// Slagelse dec. 2026: stævnekontoret har afmeldt spillere (gennemstreget
+// "[WDN]"), men ikke tastet walkoverne — kampene står uden resultat og besked.
+test('Kampe-siden: en afmeldt spiller uden tastet walkover giver walkover til modstanderen', () => {
+    const k = imp.parseMatchesHtml(dagside([
+        gruppe('09:00', [
+            kamp({ s1: ['Noah'], s2: ['~Mads'] }),
+            kamp({ s1: ['~Villads [2]'], s2: ['Valdemar'] }),   // seedet: "[2, WDN]"
+            kamp({ s1: ['~Villads [2]'], s2: ['~Mads'] }),      // begge afmeldt
+            kamp({ kat: 'U15 M HD', s1: ['~Emil', '~Villads'], s2: ['William', 'Albert'] }),
+            kamp({ s1: ['Anna'], s2: ['Berit'] }),
+        ]),
+    ]));
+    assert.deepEqual(k.map(m => m.tsStatus), ['walkover', 'walkover', 'aflyst', 'walkover', '']);
+    assert.deepEqual(k.map(m => m.tsWinner), [1, 2, null, 2, null]);
+    assert.equal(k[0].side2Player1, 'Mads');
+    assert.equal(k[1].side1Player1, 'Villads [2]', 'seedet beholdes, WDN fjernes');
+    assert.deepEqual([k[3].side1Player1, k[3].side1Player2], ['Emil', 'Villads']);
+    assert.ok(k[3].doubles);
 });
 
 test('Rækkens kampliste: TS-kamp-nr, tidspunkt (også uden) og walkover', () => {
@@ -257,6 +279,35 @@ test('Opdatér igen, når B–E har fået en dato: samme række, intet nyt', asy
         && k.params.includes('Berit') && k.params.includes('Eva')), 'B–E tilføjes ikke en gang til');
     // Kun finalen i den ukendte række (draw 7) skal godkendes
     assert.deepEqual(res.newCandidates.map(c => c.sourceMatchId), ['7#Finale#0']);
+});
+
+test('Opdatér: en kamp importeret som "Noah mod ?" bliver walkover, når den afmeldte spiller ses', async () => {
+    sider = {
+        [`/tournament/${TID}/Matches`]: hovedside,
+        [`/tournament/${TID}/matches/20261121`]: dagside([
+            gruppe('09:00', [kamp({ draw: 42, kat: 'U15 M HS - Pulje 2', runde: 'Runde 1', s1: ['Noah'], s2: ['~Mads'] })]),
+        ]),
+    };
+    const eksisterende = [{
+        id: 11, source_match_id: '42#Runde 1#0', status: 'pending', planned_time: '2026-11-21 09:00', doubles: 0,
+        side1_player1: 'Noah', side1_player2: null, side2_player1: null, side2_player2: null
+    }];
+    nulstil(async (sql) => {
+        if (/FROM tournament_matches\s+WHERE tournament_id = \?\s+ORDER BY/.test(sql)) return eksisterende;
+        if (/MAX\(match_order\)/.test(sql)) return [{ max_order: 11 }];
+        return { affectedRows: 1 };
+    });
+    await tournaments.syncTournamentCore({ id: 3, source_tournament_id: TID }, { skipClubs: true });
+    const opd = kald.filter(k => /^UPDATE tournament_matches/.test(k.sql.trim()));
+    assert.equal(opd.length, 1);
+    const kol = opd[0].sql.match(/SET (.*) WHERE/)[1].split(',').map(s => s.trim().split(' ')[0]);
+    const v = (c) => opd[0].params[kol.indexOf(c)];
+    assert.equal(v('side2_player1'), 'Mads');
+    assert.equal(v('status'), 'finished');
+    assert.equal(v('winner_team'), 1);
+    assert.equal(v('set_scores'), 'W.O.');
+    assert.equal(v('ts_tastet'), 1);
+    assert.match(opd[0].sql, /finished_at = CURRENT_TIMESTAMP/);
 });
 
 test('En walkover med en afmeldt spiller parres ikke på id med en anden kamp', () => {

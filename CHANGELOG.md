@@ -15,6 +15,10 @@ Det, klubberne selv kan se og bruge, står også i appen på siden
 
 ## På vej
 
+- Tournament Software: en afmeldt spiller (gennemstreget "[WDN]") blev importeret
+  som "?". Nu kommer navnet med, og kampen bliver walkover til modstanderen (begge
+  sider afmeldt: aflyst, importeres ikke). Allerede importerede kampe rettes ved
+  næste opdatering.
 - Turneringstilstand slås til af sig selv, når en turnering oprettes (på dagen for
   første kamp), og fra, når den sidste turnering afsluttes eller slettes. Den, der
   opretter, får det at vide og vælger, om QR-koden skal blive på TV'et. Begge dele
