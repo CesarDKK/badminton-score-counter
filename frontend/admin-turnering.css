@@ -279,7 +279,8 @@ select.kc-felt { padding-right: 8px; max-width: 170px; }
 .kc-ts__navne b { color: var(--hvid); font-weight: 700; }
 .kc-ts__under { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 3px; font-size: 12.5px; }
 .kc-ts__resultat { text-align: right; font-family: var(--font-mono); font-size: 16px; font-weight: 600; color: var(--hvid); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.kc-ts__resultat small { display: block; font-family: var(--font-body); font-size: 11.5px; font-weight: 500; color: var(--text-muted); }
+.kc-ts__wo { margin-top: 2px; font-size: 12.5px; color: var(--text-muted); }
+.kc-ts__resultat small { display: block; max-width: 14em; margin-left: auto; white-space: normal; font-family: var(--font-body); font-size: 11.5px; font-weight: 500; color: var(--text-muted); }
 .kc-tastet { position: relative; width: 52px; height: 52px; display: grid; place-items: center; cursor: pointer; border-radius: var(--r-md, 10px); }
 .kc-tastet input { position: absolute; opacity: 0; pointer-events: none; }
 .kc-tastet span { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; border: 2px solid var(--text-muted); color: transparent; font-size: 22px; transition: background .15s, border-color .15s; }
