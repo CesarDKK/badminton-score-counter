@@ -133,11 +133,11 @@ Alle detaljer, også til udviklere: **[kiosk/README.md](kiosk/README.md)**.
 | Tjeneste (container) | Hvad | Port |
 |---|---|---|
 | `mysql` (badminton-mysql) | MySQL 8.4: standarddatabasen `badminton_counter`, `badminton_master`, én database pr. klub og `football_tournament` | `127.0.0.1:3306` |
-| `backend` (badminton-backend) | Node 22 + Express: API, uploads, baggrundsjob og migrationer ved opstart | `127.0.0.1:3000` |
+| `backend` (badminton-backend) | Node 26 + Express: API, uploads, baggrundsjob og migrationer ved opstart | `127.0.0.1:3000` |
 | `frontend` (badminton-frontend) | nginx: alle statiske sider og proxy til backenderne | `80`, `8080` |
 | `football-db-init` | Engangsjob: opretter football-databasen og -brugeren og stopper | — |
-| `football-backend`, `football-frontend` | footballapp.dk, Node 22 + nginx | kun internt |
-| `stats-backend` (badminton-stats) | Klubstatistik, kampdata til Holdleder og placeringsudtræk, Node 22 | kun internt |
+| `football-backend`, `football-frontend` | footballapp.dk, Node 26 + nginx | kun internt |
+| `stats-backend` (badminton-stats) | Klubstatistik, kampdata til Holdleder og placeringsudtræk, Node 26 | kun internt |
 | `planner-solver` | Planner-løseren, Python 3.12 + OR-Tools CP-SAT | kun internt |
 | `backup` (badminton-backup) | Fuld backup af alle databaser og uploads én gang i døgnet | — |
 
@@ -290,7 +290,7 @@ tilbyder en genstart, hvis en opdatering kræver det.
 | **TV-billedet** | `kiosk/test/` | Egen workflow (`.github/workflows/tv-usb.yml`) |
 
 ```bash
-# Unit-tests (Node 22 som containerne) — samme kommando i stats/backend,
+# Unit-tests (Node 26 som containerne) — samme kommando i stats/backend,
 # football-app/backend og planner
 cd backend && npm ci && npm run test:unit
 

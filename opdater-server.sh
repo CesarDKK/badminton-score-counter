@@ -98,7 +98,7 @@ fi
 
 # ── Udgangspunktet, så opsummeringen kan sige, hvad der skiftede ──
 TMP=$(mktemp -d)
-BASE_IMAGES=(node:22-alpine nginx:alpine python:3.12-slim mysql:8.4)
+BASE_IMAGES=(node:26-alpine nginx:alpine python:3.12-slim mysql:8.4)
 
 # Installerede pakker: "navn version", sorteret
 pakker() { dpkg-query -W -f='${binary:Package} ${Version}\n' 2>/dev/null | LC_ALL=C sort -k1,1 || true; }
@@ -260,17 +260,22 @@ docker info >/dev/null 2>&1 || { echo "!!! FEJL: Docker svarer ikke efter opdate
 echo "Docker $(docker_version), $(docker compose version --short 2>/dev/null || echo '?')"
 
 # ── 2. Base-images ─────────────────────────────────────────
-trin "Henter nye base-images (MySQL 8.4, Node 22, nginx, Python)"
+trin "Henter nye base-images (MySQL 8.4, Node 26, nginx, Python)"
 # Kun tjenester med et færdigt image (MySQL) hentes; de andre bygges.
 # --ignore-buildable kom i Compose 2.15 — ældre kender kun --ignore-pull-failures.
 docker compose pull --ignore-buildable 2>/dev/null \
     || docker compose pull --ignore-pull-failures
-# --pull: byg oven på de nyeste node:22-alpine, nginx:alpine og python:3.12-slim
+# --pull: byg oven på de nyeste node:26-alpine, nginx:alpine og python:3.12-slim
 docker compose build --pull
 
 # ── 3. Start appen på de nye images ────────────────────────
 trin "Starter appen (./deploy.sh)"
 sh ./deploy.sh -j   # -j: der er allerede spurgt om kampe i gang (øverst)
+# Node-images fra en tidligere hovedversion (fx node:22-alpine efter skiftet
+# til 26) bruges ikke længere; "image prune" rører dem ikke, da de har et navn.
+for gammel in $(docker image ls --format '{{.Repository}}:{{.Tag}}' node 2>/dev/null); do
+    [ "$gammel" = "node:26-alpine" ] || docker image rm "$gammel" >/dev/null 2>&1 || true
+done
 
 # ── 4. Opsummering og genstart ─────────────────────────────
 FASE="opsummering"

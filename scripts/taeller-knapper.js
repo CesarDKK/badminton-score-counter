@@ -12,7 +12,7 @@
 //   MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/repo" -w /repo \
 //     -e PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 -e CHROMIUM=/usr/bin/chromium -e NODE_PATH=/tmp/pw/node_modules \
 //     -e BT_URL=http://host.docker.internal:8080 -e KAMPE=12 --add-host=host.docker.internal:host-gateway \
-//     node:22-alpine sh -c "apk add -q chromium nss freetype harfbuzz ttf-freefont && mkdir -p /tmp/pw && cd /tmp/pw \
+//     node:26-alpine sh -c "apk add -q chromium nss freetype harfbuzz ttf-freefont && mkdir -p /tmp/pw && cd /tmp/pw \
 //       && npm i -s playwright && cd /repo && node scripts/taeller-knapper.js"
 // KAMPE (standard 10) og SEED (standard 7) kan sættes. Bruger installationens sidste bane.
 // BT_STI: en kopi af frontend/ et andet sted på serveren (fx /_test), så en

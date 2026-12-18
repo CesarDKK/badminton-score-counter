@@ -11,9 +11,9 @@ for navn in "$@"; do
     --hide-scrollbars --font-render-hinting=none about:blank >/dev/null
   IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' shotchrome)
   for i in 1 2 3 4 5 6 7 8 9 10; do
-    MSYS_NO_PATHCONV=1 docker run --rm --network $NET node:22-alpine wget -qO- http://$IP:9222/json/version >/dev/null 2>&1 && break
+    MSYS_NO_PATHCONV=1 docker run --rm --network $NET node:26-alpine wget -qO- http://$IP:9222/json/version >/dev/null 2>&1 && break
     sleep 1
   done
-  MSYS_NO_PATHCONV=1 docker run --rm --network $NET -v "$DIR:/s" -w /s node:22-alpine node driver.mjs $IP $navn
+  MSYS_NO_PATHCONV=1 docker run --rm --network $NET -v "$DIR:/s" -w /s node:26-alpine node driver.mjs $IP $navn
   docker rm -f shotchrome >/dev/null 2>&1 || true
 done

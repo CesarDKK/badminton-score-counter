@@ -8,7 +8,7 @@
 //
 //   MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/repo" -w /repo \
 //     -e BT_URL=http://host.docker.internal:8080 --add-host=host.docker.internal:host-gateway \
-//     node:22-alpine sh -c "apk add --no-cache chromium nss freetype harfbuzz ttf-freefont && \
+//     node:26-alpine sh -c "apk add --no-cache chromium nss freetype harfbuzz ttf-freefont && \
 //       mkdir -p /tmp/pw && cd /tmp/pw && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i playwright && cd /repo && \
 //       CHROMIUM=/usr/bin/chromium NODE_PATH=/tmp/pw/node_modules node scripts/taeller-nulstil-e2e.js"
 const URL = process.env.BT_URL || 'http://localhost:8080';

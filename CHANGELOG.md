@@ -15,6 +15,9 @@ Det, klubberne selv kan se og bruge, står også i appen på siden
 
 ## På vej
 
+- Drift: backend, statistik og football kører på Node 26 (LTS til april 2029) i stedet
+  for Node 22 (slutter april 2027). CI og testopsætningerne følger med, og
+  `opdater-server.sh` fjerner det gamle Node-image efter skiftet.
 - Turneringens kontrolcenter: banerne fylder feltet. Kolonner og rækker vælges ud fra
   antallet af baner og skærmen (5 baner = 3 + 2 i fuld højde), og kortenes indhold
   skaleres med (0,75–1,8). 7+ baner giver en smallere højre kolonne. Kan banerne ikke

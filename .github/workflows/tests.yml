@@ -21,7 +21,7 @@ jobs:
 
       - uses: actions/setup-node@v5
         with:
-          node-version: 22   # samme major som containerne (node:22-alpine)
+          node-version: 26   # samme major som containerne (node:26-alpine)
 
       - name: Backend — installer afhængigheder
         working-directory: backend
@@ -117,7 +117,7 @@ jobs:
 
       - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: 26
 
       - name: Backend — installer afhængigheder
         working-directory: backend

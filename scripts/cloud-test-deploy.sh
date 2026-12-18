@@ -59,7 +59,7 @@ RUN cat /tmp/proxy-ca.crt >> /etc/ssl/certs/ca-certificates.crt && rm /tmp/proxy
 ENV NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt PIP_CERT=/etc/ssl/certs/ca-certificates.crt
 LABEL dk.badmintonapp.cloud-ca=1
 EOF
-    for base in node:22-alpine python:3.12-slim; do
+    for base in node:26-alpine python:3.12-slim; do
         if [ "$(docker image inspect -f '{{index .Config.Labels "dk.badmintonapp.cloud-ca"}}' "$base" 2>/dev/null)" != "1" ]; then
             echo "Forbereder $base med proxyens CA ..."
             docker pull -q "$base" >/dev/null
