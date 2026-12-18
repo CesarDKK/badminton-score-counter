@@ -84,7 +84,7 @@ function falske(bin, d) {
         'case "$1 $2" in',
         '  "version --format") echo 27.4.0 ;;',
         `  "image inspect") f="${d}/img-$(echo "$5" | tr ':/' '__')"; [ -f "$f" ] && cat "$f" || exit 1 ;;`,
-        `  "compose build") echo 'sha256:bbbbbbbbbbbb0000|PATH=/x NODE_VERSION=22.13.0' > "${d}/img-node_22-alpine" ;;`,
+        `  "compose build") echo 'sha256:bbbbbbbbbbbb0000|PATH=/x NODE_VERSION=26.13.0' > "${d}/img-node_26-alpine" ;;`,
         '  *) exit 0 ;;',
         'esac', ''
     ].join('\n'));
@@ -99,7 +99,7 @@ function koer(deployFejler) {
     fs.writeFileSync(path.join(app, 'deploy.sh'), deployFejler ? 'echo "[deploy] fejl"; exit 1\n' : 'echo "[deploy] ok"\n');
     fs.writeFileSync(path.join(d, 'dpkg-state'), 'docker-ce 5:27.3.1\nopenssl 3.0.13-3.4\nvim 2:9.1\nzz-gammel 1.0\n');
     fs.writeFileSync(path.join(d, 'dpkg-ny'), 'docker-ce 5:27.4.0\nlinux-image-90 6.8.0-90\nopenssl 3.0.13-3.5\nvim 2:9.1\n');
-    fs.writeFileSync(path.join(d, 'img-node_22-alpine'), 'sha256:aaaaaaaaaaaa1111|PATH=/x NODE_VERSION=22.12.0\n');
+    fs.writeFileSync(path.join(d, 'img-node_26-alpine'), 'sha256:aaaaaaaaaaaa1111|PATH=/x NODE_VERSION=26.12.0\n');
     fs.writeFileSync(path.join(d, 'img-nginx_alpine'), 'sha256:cccccccccccc2222|NGINX_VERSION=1.27.3\n');
     const r = spawnSync('bash', [path.join(app, 'opdater-server.sh'), '-j'], {
         encoding: 'utf8',
@@ -114,7 +114,7 @@ test('opdater-server.sh: opsummering på skærmen, i den gemte fil og i deploy-i
     assert.equal(r.status, 0, ud);
     assert.match(ud, /OPSUMMERING — opdatering af serveren/);
     assert.match(ud, /Resultat: {4}OK — alt gik godt/);
-    assert.match(ud, /node:22-alpine {5}22\.12\.0 → 22\.13\.0/);
+    assert.match(ud, /node:26-alpine {5}26\.12\.0 → 26\.13\.0/);
     assert.match(ud, /nginx:alpine {7}1\.27\.3 \(uændret\)/);
     assert.match(ud, /python:3\.12-slim {3}findes ikke på serveren/);
     assert.match(ud, /Linux-pakker: 2 opdateret, 1 nye, 1 fjernet/);

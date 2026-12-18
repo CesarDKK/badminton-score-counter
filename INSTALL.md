@@ -163,7 +163,7 @@ log og slutter med en fejl. Den er sikker at køre igen og igen. (Vil du køre d
 manuelt: `sh scripts/ensure-env.sh` og derefter `docker compose up -d --build`.)
 
 **Første gang** tager dette 5–10 minutter da Docker skal:
-1. Downloade base-images (MySQL 8.4, Node 22, nginx, Python)
+1. Downloade base-images (MySQL 8.4, Node 26, nginx, Python)
 2. Bygge dine containers
 3. Initialisere databasen og oprette tabeller
 4. Starte backend og frontend

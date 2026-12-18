@@ -30,7 +30,7 @@ services:
       timeout: 3s
       retries: 60
   app:
-    image: node:22-alpine
+    image: node:26-alpine
     depends_on: { mysql: { condition: service_healthy } }
     environment:
       NODE_ENV: test
@@ -58,7 +58,7 @@ services:
       timeout: 3s
       retries: 100
   e2e:
-    image: node:22-alpine
+    image: node:26-alpine
     depends_on: { app: { condition: service_healthy } }
     environment:
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
