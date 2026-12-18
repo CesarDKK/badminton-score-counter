@@ -38,7 +38,7 @@
         titel.append(el('span', 'maerke', k.hjemmebane ? 'hjemme' : 'ude'));
         if (k.spillet && k.resultat) titel.append(' ', el('span', 'kal-res', k.resultat));
         li.append(titel);
-        if (k.sted) li.append(el('p', 'kal-sted', k.vaert && !k.hjemmebane ? `Hjemmekamp, men spilles i ${k.sted}` : k.sted));
+        if (k.sted) li.append(el('p', 'kal-sted', k.sted));
 
         if (k.spillere && k.spillere.length) {
             li.append(el('p', 'kal-navne', `${k.spillet ? 'Spillede' : 'Holdet'}: ${k.spillere.join(', ')}`));

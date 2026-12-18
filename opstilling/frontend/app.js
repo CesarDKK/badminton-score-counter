@@ -145,15 +145,14 @@
         }
         return hallerFundet;
     }
-    /** → { hjemme: spilles i egen hal, vaert: står som hjemmehold, maerke, note } */
+    /** → { hjemme: spilles i egen hal, vaert: står som hjemmehold, maerke } */
     function kampSted(k, h) {
         const vaert = k.hjemme === h.hold;
         const n = halNoegle(k.sted);
         const egne = klubHaller().map(halNoegle);
         const hjemme = n && egne.length ? egne.includes(n) : vaert;
         return {
-            hjemme, vaert, maerke: hjemme ? 'hjemme' : 'ude',
-            note: vaert && !hjemme ? `Hjemmekamp, men spilles i ${k.sted}` : (!vaert && hjemme ? 'Spilles i klubbens egen hal' : '')
+            hjemme, vaert, maerke: hjemme ? 'hjemme' : 'ude'
         };
     }
 
@@ -3401,7 +3400,6 @@
                             <div class="kal-krop">
                                 <p class="kal-titel">${fed(k.hjemme, egetHjemme)} – ${fed(k.ude, !egetHjemme)} <span class="maerke">${ks.maerke}</span>${k.spillet && k.resultat ? ` <span class="kal-res">${esc(k.resultat)}</span>` : ''}</p>
                                 <p class="kal-hold">${esc(holdType(h))}</p>
-                                ${ks.note ? `<p class="kal-stednote">${esc(ks.note)}</p>` : ''}
                                 <p class="kal-sted">${esc([k.sted, l.length ? `Holdleder: ${l.map(lederTekst).join(', ')}` : ''].filter(Boolean).join(' · ') || 'Sted ikke oplyst')}</p>
                                 <p class="kal-navne">${p.ids.length ? navne : (k.spillet ? 'Ingen holdseddel (fx walkover)' : '<span class="kal-tom">Ingen opstilling gemt her</span>')}</p>
                                 <p class="kal-links"><a href="${esc(kampUrl(k.nr))}" target="_blank" rel="noopener noreferrer">${k.spillet ? 'Resultat' : 'Kampen'} på badmintonplayer.dk ↗</a>${st
@@ -3597,7 +3595,7 @@
             for (const x of hold.kampe.filter((y) => y.iso.slice(0, 10) === k.iso.slice(0, 10))) {
                 const kl = (/\d{1,2}:\d{2}$/.exec(x.tid) || [''])[0];
                 const ks = kampSted(x, hold);
-                ud.push(`Kl. ${kl} mod ${ks.vaert ? x.ude : x.hjemme} (${ks.maerke})${x.sted ? ` — ${x.sted}` : ''}${ks.vaert && !ks.hjemme ? ' — hjemmekamp i en anden hal' : ''}`);
+                ud.push(`Kl. ${kl} mod ${ks.vaert ? x.ude : x.hjemme} (${ks.maerke})${x.sted ? ` — ${x.sted}` : ''}`);
             }
         } else ud.push(`${hold.aargang} ${hold.hold}`);
         ud.push('', `Holdet: ${med.map((s) => s.navn).join(', ') || 'ikke sat endnu'}`);

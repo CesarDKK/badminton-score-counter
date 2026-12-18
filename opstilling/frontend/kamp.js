@@ -36,7 +36,7 @@
                 const li = el('li');
                 if (k.kl) li.append(el('span', 'kl', `Kl. ${k.kl}`));
                 li.append(document.createTextNode(`mod ${k.mod} (${k.hjemme ? 'hjemme' : 'ude'})`));
-                if (k.sted) li.append(el('span', 'sted', k.vaert && !k.hjemme ? `Hjemmekamp, men spilles i ${k.sted}` : k.sted));
+                if (k.sted) li.append(el('span', 'sted', k.sted));
                 liste.append(li);
             }
             dele.push(panel('Hvornår og hvor', el('p', 'kamp-dag', d.dag || ''), liste));

@@ -271,7 +271,8 @@ kampprogrammet (fællesstævner giver "hjemmekampe" i andre haller, og udehold k
   (`GET /api/hold/hjemmehal` → `{ haller, fundet }`, kun ud fra det, stats-backenden allerede har hentet).
   Det fundne gemmes aldrig: det følger kampprogrammet og kan ikke overskrive klubbens eget valg.
 - **Mærket** "hjemme"/"ude" i kalenderen, på forældrenes sider og i "Del med holdet" følger hallen.
-  Står holdet som hjemmehold et andet sted, skrives "Hjemmekamp, men spilles i …". Uden kendt hal
+  Hallen vises som den står i kampprogrammet (ingen ekstra tekst, når et hjemmehold spiller i en
+  anden hal — Jesper 2026-12-18: den forvirrede mere end den hjalp). Uden kendt hal
   eller sted bruges kampprogrammets hjemmehold.
 - Logikken står to steder og skal holdes ens: `backend/config/holdOpstilling.js` og
   `opstilling/frontend/app.js` (`klubHaller`, `kampSted`).
