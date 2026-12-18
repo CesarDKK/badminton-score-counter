@@ -15,6 +15,11 @@ Det, klubberne selv kan se og bruge, står også i appen på siden
 
 ## På vej
 
+- Turneringens kontrolcenter: banerne fylder feltet. Kolonner og rækker vælges ud fra
+  antallet af baner og skærmen (5 baner = 3 + 2 i fuld højde), og kortenes indhold
+  skaleres med (0,75–1,8). 7+ baner giver en smallere højre kolonne. Kan banerne ikke
+  stå uden at blive for små, ruller de som før. Rettet: kampvælgeren på en bane lagde
+  lange navne oven i hinanden.
 - Turneringstilstand slås til af sig selv, når en turnering oprettes (på dagen for
   første kamp), og fra, når den sidste turnering afsluttes eller slettes. Den, der
   opretter, får det at vide og vælger, om QR-koden skal blive på TV'et. Begge dele

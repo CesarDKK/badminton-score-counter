@@ -793,8 +793,81 @@ function kcTegn(container, tournaments, iGang) {
     // Kontrolcenteret fylder resten af skærmen under admins top og menu
     const kc = container.querySelector('.kc');
     if (kc) kc.style.setProperty('--kc-top', `${Math.round(kc.getBoundingClientRect().top + window.scrollY)}px`);
+    kcLayoutBaner(container);
     kcTik();
     return true;
+}
+
+// ==================== Banernes layout ====================
+// Banerne fylder feltet: kolonner og rækker vælges, så alle baner står uden at
+// rulle, og kortene bliver så store som muligt — 5 baner på en stor skærm er
+// 3 + 2 i fuld højde, ikke 4 + 1 og en tom halvdel. Indholdet vokser med
+// kortet (--kc-s; knapper og småtekst halvt så meget, --kc-s2) — og skrumper
+// lidt (ned til KC_SKALA_MIN), så 7–10 baner kan stå uden at rulle. Ved
+// mange baner bliver højre kolonne smallere (kc-hoved--mange). Kan banerne
+// stadig ikke stå (mange baner, lille skærm), ruller feltet som før.
+const KC_KORT = { bredde: 340, hoejde: 350, minBredde: 300 }; // kortet ved skala 1 (det højeste: færdig double med næste kamp)
+const KC_SKALA_MIN = 0.75;
+const KC_SKALA_MAX = 1.8;
+const KC_MANGE_BANER = 7;
+
+// Bedste { kol, raekker, s } for n kort i et felt på W × H, eller null
+function kcVaelgLayout(n, W, H, gap = 12) {
+    let bedst = null;
+    for (let kol = 1; kol <= n; kol++) {
+        const raekker = Math.ceil(n / kol);
+        const b = (W - (kol - 1) * gap) / kol;
+        const h = (H - (raekker - 1) * gap) / raekker;
+        const s = Math.min(b / KC_KORT.bredde, h / KC_KORT.hoejde);
+        if (s < KC_SKALA_MIN || b < KC_KORT.minBredde) continue;
+        // Størst muligt kort; ved lige store færrest tomme pladser
+        const tomme = kol * raekker - n;
+        if (!bedst || s > bedst.raa + 0.01 || (Math.abs(s - bedst.raa) <= 0.01 && tomme < bedst.tomme)) {
+            bedst = { kol, raekker, raa: s, tomme };
+        }
+    }
+    return bedst && { kol: bedst.kol, raekker: bedst.raekker, s: Math.min(KC_SKALA_MAX, bedst.raa) };
+}
+
+let kcLayoutObs = null;
+function kcLayoutBaner(container = document) {
+    if (kcLayoutObs) kcLayoutObs.disconnect();
+    container.querySelectorAll('.kc-baner').forEach(el => {
+        kcSaetLayout(el);
+        if (typeof ResizeObserver === 'function') {
+            kcLayoutObs = kcLayoutObs || new ResizeObserver(poster => poster.forEach(p => {
+                const baner = p.target.querySelector('.kc-baner');
+                if (baner) kcSaetLayout(baner);
+            }));
+            kcLayoutObs.observe(el.parentElement);
+        }
+    });
+}
+
+function kcSaetLayout(el) {
+    const hoved = el.parentElement;
+    const n = el.querySelectorAll(':scope > .kc-bane').length;
+    let valg = null;
+    // Under 1100 px står banerne over listerne, og siden ruller
+    const bred = window.innerWidth > 1100;
+    if (hoved) hoved.classList.toggle('kc-hoved--mange', bred && n >= KC_MANGE_BANER);
+    if (n && hoved && bred) {
+        const st = getComputedStyle(hoved);
+        const H = hoved.clientHeight - parseFloat(st.paddingTop) - parseFloat(st.paddingBottom);
+        valg = kcVaelgLayout(n, el.getBoundingClientRect().width, H, parseFloat(getComputedStyle(el).rowGap) || 12);
+    }
+    const noegle = valg ? `${valg.kol}x${valg.raekker}@${valg.s.toFixed(2)}` : '';
+    if (el.dataset.kcLayout === noegle) return;
+    el.dataset.kcLayout = noegle;
+    el.classList.toggle('kc-baner--fyld', !!valg);
+    if (valg) {
+        el.style.setProperty('--kc-kol', valg.kol);
+        el.style.setProperty('--kc-raekker', valg.raekker);
+        el.style.setProperty('--kc-s', valg.s.toFixed(3));
+        el.style.setProperty('--kc-s2', (1 + (valg.s - 1) / 2).toFixed(3));
+    } else {
+        ['--kc-kol', '--kc-raekker', '--kc-s', '--kc-s2'].forEach(v => el.style.removeProperty(v));
+    }
 }
 
 function kcFuld(til) {

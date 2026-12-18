@@ -241,3 +241,26 @@ test('kontrolcenteret: advarslen om manglende navne først 30 min før kampens s
     assert.match(kc, /if \(f\.mangler && !kcManglerNavneSnart\(m\)\) return false;/);
     assert.match(kc, /if \(kcManglerNavne\(m\)\) maerker\.push\(`<button class="kc-link"[^`]*Ret navne/);
 });
+
+test('kontrolcenteret: banerne fylder feltet — kolonner og rækker efter antal baner og skærm', () => {
+    const kc = require('fs').readFileSync(path.join(__dirname, '../../../frontend/admin-turnering.js'), 'utf8').replace(/\r/g, '');
+    const a = kc.indexOf('const KC_KORT = ');
+    const b = kc.indexOf('let kcLayoutObs');
+    const ctx = {};
+    require('vm').runInNewContext(kc.slice(a, b) + '\nthis.vaelg = kcVaelgLayout;', ctx);
+    const v = (n, W, H) => { const x = ctx.vaelg(n, W, H, 12); return x && `${x.kol}x${x.raekker}`; };
+    // Banefeltet på en skærm på 1920 × 1000 (med de 7+ banernes smallere højre kolonne)
+    assert.equal(v(5, 1148, 868), '3x2', '5 baner: 3 + 2 i fuld højde, ikke 4 + 1');
+    assert.equal(v(6, 1148, 868), '3x2');
+    assert.equal(v(4, 1148, 868), '2x2');
+    assert.equal(v(8, 1249, 868), '4x2');
+    assert.equal(v(10, 1249, 868), '4x3');
+    // Skalaen: større end 1, når der er plads; aldrig over loftet eller under gulvet
+    const fem = ctx.vaelg(5, 1148, 868, 12);
+    assert.ok(fem.s > 1 && fem.s <= 1.8, String(fem.s));
+    assert.ok(ctx.vaelg(1, 3000, 2000, 12).s <= 1.8);
+    assert.ok(ctx.vaelg(10, 1249, 868, 12).s >= 0.75);
+    // For mange baner eller for lille felt: ingen fyld (feltet ruller som før)
+    assert.equal(v(16, 1249, 868), null);
+    assert.equal(v(5, 842, 700), null, 'bærbar: 5 baner ruller i to kolonner');
+});
