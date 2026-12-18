@@ -306,10 +306,12 @@ function parseMatchesHtml(html) {
         }
         const side2Section = body.substring(rowPositions[1], side2End);
 
-        const ts = kampStatus(body, rowPositions);
-
         const side1Full = extractPlayers(side1Section);
         const side2Full = extractPlayers(side2Section);
+        const ts = kampStatus(body, rowPositions, {
+            1: side1Full.some(p => p.afmeldt),
+            2: side2Full.some(p => p.afmeldt)
+        });
         const side1Players = side1Full.map(p => p.name);
         const side2Players = side2Full.map(p => p.name);
 
@@ -355,7 +357,11 @@ function sidsteTidsoverskrift(s) {
 
 // Kampens status på TS: 'aflyst', 'walkover', 'spillet' (resultat indtastet)
 // eller '' (ikke spillet). winner er 1/2 (has-won på rækken), sets [[s1, s2], ...].
-function kampStatus(body, rowPositions) {
+// afmeldt = { 1: bool, 2: bool }: siden har en afmeldt spiller (gennemstreget
+// "[WDN]" på TS). Før stævnekontoret taster walkoveren, står kampen uden
+// resultat — den kan ikke spilles, så den regnes som walkover til den anden
+// side (begge sider afmeldt: aflyst).
+function kampStatus(body, rowPositions, afmeldt = {}) {
     const besked = [...body.matchAll(/match__message">\s*([^<]*?)\s*</g)].map(m => m[1].toLowerCase()).join(' ');
     const vandt = (i) => /^<div class="match__row\s[^"]*has-won/.test(body.substring(rowPositions[i], rowPositions[i] + 60));
     const winner = vandt(0) ? 1 : (vandt(1) ? 2 : null);
@@ -372,6 +378,8 @@ function kampStatus(body, rowPositions) {
     if (/aflyst|cancel/.test(besked)) status = 'aflyst';
     else if (/walkover|w\.o/.test(besked)) status = 'walkover';
     else if (winner) status = 'spillet';
+    else if (afmeldt[1] && afmeldt[2]) status = 'aflyst';
+    else if (afmeldt[1] || afmeldt[2]) return { status: 'walkover', winner: afmeldt[1] ? 2 : 1, sets };
     return { status, winner, sets };
 }
 
@@ -379,17 +387,27 @@ function kampStatus(body, rowPositions) {
 // det filtrerer "Bye"-tekster og lignende ud fordi de ikke har player-anchor.
 // Træk spillere (navn + player-id + club-id) ud af en match__row-sektion.
 // club-id kan være tom (=> ingen klub for spilleren).
+// En afmeldt spiller står gennemstreget: <s title="Frasorteret/Afmeldt">Navn [WDN]</s>
+// (med seed: "[2, WDN]"). Han kommer med under sit navn (uden WDN) og afmeldt: true.
 function extractPlayers(section) {
     const players = [];
-    const re = /data-player-id="(\d+)"[^>]*?data-club-id="(\d*)"[^>]*>\s*<span class="nav-link__value">\s*([^<]+?)\s*<\/span>/g;
+    const re = /data-player-id="(\d+)"[^>]*?data-club-id="(\d*)"[^>]*>\s*<span class="nav-link__value">\s*(<s\b[^>]*>\s*)?([^<]+?)\s*(?:<\/s>\s*)?<\/span>/g;
     let m;
     while ((m = re.exec(section)) !== null) {
-        const name = decodeHtmlEntities(m[3]).trim();
+        const name = udenWdn(decodeHtmlEntities(m[4]).trim());
         if (name && !players.some(p => p.name === name)) {
-            players.push({ name, playerId: m[1], clubId: m[2] || '' });
+            players.push({ name, playerId: m[1], clubId: m[2] || '', afmeldt: !!m[3] });
         }
     }
     return players;
+}
+
+// "Navn [WDN]" → "Navn", "Navn [2, WDN]" → "Navn [2]"
+function udenWdn(navn) {
+    return navn.replace(/\s*\[([^\]]*)\]\s*$/, (hel, inde) => {
+        const rest = inde.split(',').map(s => s.trim()).filter(s => s && !/^wdn$/i.test(s));
+        return rest.length ? ` [${rest.join(', ')}]` : '';
+    });
 }
 
 // Bagudkompatibel: kun navne (bruges af den eksisterende flad-felt-mapping)
