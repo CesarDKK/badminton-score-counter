@@ -15,6 +15,11 @@ Det, klubberne selv kan se og bruge, står også i appen på siden
 
 ## På vej
 
+- Turneringens kontrolcenter: banerne fylder feltet. Kolonner og rækker vælges ud fra
+  antallet af baner og skærmen (5 baner = 3 + 2 i fuld højde), og kortenes indhold
+  skaleres med (0,75–1,8). 7+ baner giver en smallere højre kolonne. Kan banerne ikke
+  stå uden at blive for små, ruller de som før. Rettet: kampvælgeren på en bane lagde
+  lange navne oven i hinanden.
 - Tournament Software: en afmeldt spiller (gennemstreget "[WDN]") blev importeret
   som "?". Nu kommer navnet med, og kampen bliver walkover til modstanderen (begge
   sider afmeldt: aflyst, importeres ikke). Allerede importerede kampe rettes ved

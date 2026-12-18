@@ -20,6 +20,13 @@
     else rod.NYHEDER = nyheder;
 })(typeof self !== 'undefined' ? self : this, [
     {
+        id: 'kontrolcenter-hele-skaermen',
+        dato: '2026-12-18',
+        titel: 'Turneringens kontrolcenter bruger hele skærmen',
+        tekst: 'Banerne fordeler sig nu, så de fylder skærmen: 5 baner står som 3 + 2 i fuld højde, og 7–10 baner kan stå uden at rulle på en stor skærm. Navne og stilling bliver større, når der er plads.',
+        hvor: { tekst: 'Turnering i menuen', href: 'admin.html#tournament' }
+    },
+    {
         id: 'turnering-afmeldte-walkover',
         dato: '2026-12-18',
         titel: 'Afmeldte spillere fra Tournament Software giver walkover',
