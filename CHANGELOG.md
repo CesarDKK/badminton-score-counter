@@ -15,6 +15,10 @@ Det, klubberne selv kan se og bruge, står også i appen på siden
 
 ## På vej
 
+- Sikkerhed: npm-pakker med kendte huller opdateret uden nye hovedversioner —
+  body-parser 1.20.9 (DoS via komprimeret body), qs 6.16.3, semver 7.8.6 og sharp 0.35.6
+  (librsvg). Statistikkens exceljs-kæde (unzipper m.fl.) er ikke rettet: vi skriver kun
+  Excel-filer og læser dem aldrig, og npm's "rettelse" er en nedgradering af exceljs.
 - Drift: backend, statistik og football kører på Node 26 (LTS til april 2029) i stedet
   for Node 22 (slutter april 2027). CI og testopsætningerne følger med, og
   `opdater-server.sh` fjerner det gamle Node-image efter skiftet.
