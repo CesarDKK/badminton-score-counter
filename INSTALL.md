@@ -260,15 +260,38 @@ sudo ufw enable
 # Tillad SSH (VIGTIGT — ellers mister du adgang!)
 sudo ufw allow 22/tcp
 
-# Tillad appen (nginx lytter på 80 og 8080; MySQL og backenden er kun bundet til 127.0.0.1)
+# Tillad appen (nginx lytter på 80, 8080 og 443; MySQL og backenden er kun bundet til 127.0.0.1)
 sudo ufw allow 80/tcp
 sudo ufw allow 8080/tcp
+sudo ufw allow 443/tcp
 
 # Tjek status
 sudo ufw status
 ```
 
 Hvis appen kun skal bruges på lokalt netværk, er firewall valgfri.
+
+> Docker åbner sine porte uden om `ufw`. Står serveren på internettet, skal
+> portene lukkes i udbyderens firewall foran serveren.
+
+### Bag Cloudflare: krypteret hele vejen
+
+nginx lytter også på port 443 med et certifikat, containeren selv laver ved
+opstart (`nginx-tls.sh`): selvsigneret, 10 år, og fornyet automatisk ved en
+opstart, når der er under et år tilbage. Det ligger i volumet `frontend_tls`.
+
+1. Sæt hvert domæne i Cloudflare til **SSL/TLS → Full**. Så taler Cloudflare
+   https med serveren på port 443 (før: http på port 80).
+2. Når alle domæner kører "Full": tillad kun **TCP 443 fra Cloudflares net**
+   (`cloudflare.com/ips-v4` og `ips-v6`) i udbyderens firewall, og SSH fra dine
+   egne adresser. Port 80 og 8080 lukkes udefra — de bruges stadig lokalt på
+   serveren (`deploy.sh` tjekker helbredet på port 80 inde i containeren).
+
+**Full (strict)** (valgfrit): læg et Cloudflare Origin-certifikat som
+`tls-origin/origin.crt` og `tls-origin/origin.key` i installationsmappen og
+genstart frontend-containeren. Mappen er i `.gitignore`. Ét filpar bruges til
+alle domæner, så certifikatet skal dække dem alle. Passer filerne ikke sammen,
+bruges det selvlavede, og loggen (`docker compose logs frontend`) siger hvorfor.
 
 ---
 

@@ -22,6 +22,9 @@ npm-debug.log*
 backend/uploads/
 backend/club-backups/
 
+# Cloudflare Origin-certifikat og nøgle (valgfrit, se INSTALL.md) — aldrig i repoet
+tls-origin/
+
 # Docker volumes
 mysql_data/
 uploads_data/

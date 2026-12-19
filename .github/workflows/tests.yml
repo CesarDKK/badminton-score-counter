@@ -86,15 +86,32 @@ jobs:
       # nginx-konfigurationen afprøves, før den når serveren: en slåfejl her tager ALLE sites ned ved deploy.
       # Upstream-navnene findes kun i docker-netværket, så de peges på localhost under testen.
       # Hvert snippet, Dockerfile.frontend kopierer til /etc/nginx/snippets/, skal også monteres her.
+      # Certifikatet laves af samme script som i containeren (nginx-tls.sh), så nginx -t også dækker port 443.
+      - name: nginx — certifikat-scriptet (nginx-tls.sh)
+        run: bash scripts/test-nginx-tls.sh
+
       - name: nginx — konfigurationen er gyldig (nginx -t)
         run: |
+          TLS_DIR="$PWD/_tls" TLS_ORIGIN_DIR="$PWD/_ingen" sh nginx-tls.sh
           docker run --rm \
             --add-host backend:127.0.0.1 --add-host football-frontend:127.0.0.1 --add-host stats-backend:127.0.0.1 \
             -v "$PWD/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
+            -v "$PWD/_tls:/etc/nginx/tls:ro" \
             -v "$PWD/nginx-security-headers.conf:/etc/nginx/snippets/security-headers.conf:ro" \
             -v "$PWD/nginx-planner-csp.conf:/etc/nginx/snippets/planner-csp.conf:ro" \
             -v "$PWD/nginx-statiske-sider-csp.conf:/etc/nginx/snippets/statiske-sider-csp.conf:ro" \
             public.ecr.aws/docker/library/nginx:alpine nginx -t
+
+      # Det rigtige image: opstartsscriptet laver certifikatet i containeren, og nginx godkender konfigurationen
+      # med det. (Imaget hentes hos Amazon og mærkes som nginx:alpine, som Dockerfile.frontend bygger på.)
+      - name: nginx — imaget starter med sit eget certifikat
+        run: |
+          docker pull -q public.ecr.aws/docker/library/nginx:alpine
+          docker tag public.ecr.aws/docker/library/nginx:alpine nginx:alpine
+          DOCKER_BUILDKIT=0 docker build -q -f Dockerfile.frontend -t frontend-test .
+          docker run --rm \
+            --add-host backend:127.0.0.1 --add-host football-frontend:127.0.0.1 --add-host stats-backend:127.0.0.1 \
+            frontend-test nginx -t
 
   integration:
     name: Integrationstest (backend + MySQL 8.4)
