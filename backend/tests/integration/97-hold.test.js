@@ -57,13 +57,13 @@ test("'Holdleder' står blandt siderne på klubbens Brugere-side", async () => {
 test('fuld adgang er holdleder og må vælge klubben', async () => {
     const r = await mig(K.adminToken);
     assert.equal(r.status, 200, JSON.stringify(r.body));
-    assert.deepEqual(r.body, { brugernavn: K.bruger, bpKlub: null, haller: [], kanIndstille: true });
+    assert.deepEqual(r.body, { brugernavn: K.bruger, bpKlub: null, haller: [], visOpstilling: 15, kanIndstille: true });
 });
 
 test('holdleder alene: ser siden, men vælger ikke klubben', async () => {
     const m = await mig(kunHold);
     assert.equal(m.status, 200, JSON.stringify(m.body));
-    assert.deepEqual(m.body, { brugernavn: 'holdleder1', bpKlub: null, haller: [], kanIndstille: false });
+    assert.deepEqual(m.body, { brugernavn: 'holdleder1', bpKlub: null, haller: [], visOpstilling: 15, kanIndstille: false });
     assert.equal((await valgt(kunHold)).status, 200);
     assert.equal((await saetKlub({ id: '1095', navn: 'Lyngby' }, kunHold)).status, 403);
     assert.equal((await mig(K.adminToken)).body.bpKlub, null);
