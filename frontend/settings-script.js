@@ -127,6 +127,33 @@ async function gemHjemmehal(haller) {
     knapper[1].disabled = false;
 }
 
+// Hvornår forældrenes link viser opstillingen (backend: H.VIS_VALG). Gemmes, når der vælges.
+async function startVisOpstilling() {
+    const felt = document.getElementById('visOpstilling');
+    let gemt;
+    try {
+        gemt = String((await api.request('/hold/vis-opstilling', {}, 1)).vis);
+    } catch {
+        document.getElementById('visOpstillingStatus').textContent = 'Indstillingen kunne ikke hentes lige nu. Genindlæs siden, og prøv igen.';
+        return;
+    }
+    felt.value = gemt;
+    felt.disabled = false;
+    felt.addEventListener('change', async () => {
+        const vis = felt.value === 'altid' ? 'altid' : Number(felt.value);
+        felt.disabled = true;
+        try {
+            gemt = String((await api.request('/hold/vis-opstilling', { method: 'PUT', body: JSON.stringify({ vis }) }, 1)).vis);
+            AdminUI.kvittering('Gemt. Det gælder forældrenes links med det samme.');
+        } catch (err) {
+            showMessage('Fejl', err.message || 'Indstillingen kunne ikke gemmes.');
+        } finally {
+            felt.value = gemt;
+            felt.disabled = false;
+        }
+    });
+}
+
 function startHjemmehal() {
     const felt = document.getElementById('hjemmehal');
     felt.addEventListener('input', visHalKnap);
@@ -145,6 +172,7 @@ async function initBpKlub() {
     }
     visBpKlub(valgt.bpKlub);
     startHjemmehal();
+    startVisOpstilling();
     const felt = document.getElementById('bpKlubSoeg');
     const knap = document.getElementById('bpKlubSoegBtn');
     const traef = document.getElementById('bpKlubTraef');

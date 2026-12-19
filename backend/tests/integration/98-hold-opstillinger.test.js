@@ -134,6 +134,20 @@ test('linket kræver en opstilling med spillere og viser kun det aftalte', async
     assert.equal((await delLink('POST', leder2)).body.delt.kode, kode);
     assert.equal((await hent(leder2)).body.hold[HOLD].kampe['5001'].delt.kode, kode);
 
+    // Kampen er i morgen: som standard ses kun, hvem der er udtaget — opstillingen sendes ikke
+    const foer = await aaben(kode);
+    assert.equal(foer.status, 200, JSON.stringify(foer.body));
+    assert.deepEqual(Object.keys(foer.body).sort(), ['dag', 'hold', 'kampe', 'opdateret', 'opstillingFra', 'over', 'raekke', 'spillere', 'udloeber']);
+    assert.equal(foer.body.opstillingFra, `${iMorgen()}T09:45`);
+    assert.deepEqual(foer.body.spillere, ['Anna Test', 'Bo Test', 'Carl Test', 'Dan Test']);
+    assert.ok(!JSON.stringify(foer.body).includes('1. single'));
+    // Klubben kan vælge, at den ses med det samme
+    const vis = (v, token = K.adminToken) => kald('/api/hold/vis-opstilling', { method: 'PUT', host: K.host, token, body: { vis: v } });
+    assert.equal((await vis('altid', leder1)).status, 403, 'kræver Indstillinger');
+    assert.equal((await vis(7)).status, 400);
+    assert.equal((await vis('altid')).status, 200);
+    assert.equal((await kald('/api/hold/mig', { host: K.host, token: leder1 })).body.visOpstilling, 'altid');
+
     const a = await aaben(kode);
     assert.equal(a.status, 200, JSON.stringify(a.body));
     assert.deepEqual(Object.keys(a.body).sort(), ['dag', 'hold', 'kampe', 'linjer', 'opdateret', 'over', 'raekke', 'spillere', 'udloeber']);

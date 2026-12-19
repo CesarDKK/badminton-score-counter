@@ -26,6 +26,8 @@ const INDSTILLINGER = 'settings';
 const BP_KLUB = 'hold_bp_klub';
 // Klubbens hjemmehal(ler), hvis klubben selv har valgt dem: [navn]. Ellers findes hallen ud fra kampprogrammet.
 const HJEMMEHAL = 'hold_hjemmehal';
+// Hvornår forældrenes links viser opstillingen: 'altid' eller minutter før kampstart (H.VIS_VALG)
+const VIS_OPSTILLING = 'hold_vis_opstilling';
 const STATS_URL = (process.env.STATS_URL || 'http://stats-backend:3002').replace(/\/+$/, '');
 const STATS_TIMEOUT_MS = 60000;
 
@@ -99,6 +101,12 @@ async function videreTilStats(req, res, sti) {
     res.status(svar.status).type('application/json').send(tekst || '{}');
 }
 
+async function hentVis() {
+    const r = await queryOne('SELECT setting_value FROM settings WHERE setting_key = ?', [VIS_OPSTILLING]);
+    const t = r ? H.tolkVis(r.setting_value) : null;
+    return t && !t.error ? t.value : H.VIS_STANDARD;
+}
+
 async function hentHaller() {
     const r = await queryOne('SELECT setting_value FROM settings WHERE setting_key = ?', [HJEMMEHAL]);
     if (!r || !r.setting_value) return [];
@@ -118,6 +126,7 @@ router.get('/mig', holdleder, async (req, res, next) => {
             brugernavn: u.username || null,
             bpKlub: await hentBpKlub(),
             haller: await hentHaller(),
+            visOpstilling: await hentVis(),
             // må brugeren selv vælge klubben under Indstillinger?
             kanIndstille: !mangler(u, INDSTILLINGER)
         });
@@ -174,6 +183,27 @@ router.get('/hjemmehal', indstillinger, async (req, res, next) => {
     try {
         const haller = await hentHaller();
         res.json({ haller, fundet: await fundneHaller() });
+    } catch (e) { next(e); }
+});
+
+// GET /api/hold/vis-opstilling — til Indstillinger: hvornår forældrenes links viser opstillingen
+router.get('/vis-opstilling', indstillinger, async (req, res, next) => {
+    try {
+        res.json({ vis: await hentVis(), valg: H.VIS_VALG });
+    } catch (e) { next(e); }
+});
+
+// PUT /api/hold/vis-opstilling — { vis: 'altid' | minutter før kampstart }
+router.put('/vis-opstilling', indstillinger, async (req, res, next) => {
+    try {
+        const t = H.tolkVis(req.body && req.body.vis);
+        if (t.error) return res.status(400).json({ error: t.error });
+        await query(
+            `INSERT INTO settings (setting_key, setting_value) VALUES (?, ?)
+             ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+            [VIS_OPSTILLING, String(t.value)]
+        );
+        res.json({ success: true, vis: t.value });
     } catch (e) { next(e); }
 });
 
@@ -567,7 +597,8 @@ router.get('/kalender/:kode', deltLimiter, async (req, res, next) => {
             if (d) delte[r.kamp_nr] = d;
         }
         const valgte = await hentHaller();
-        res.json({ ...H.bygKalender(h, delte, l.saeson, valgte.length ? valgte : H.findHaller(alle)), udloeber: tid(l.udloeber) });
+        // Før klubbens tidspunkt sendes kun, hvem der er udtaget — opstillingen forlader ikke serveren
+        res.json({ ...H.bygKalender(h, delte, l.saeson, valgte.length ? valgte : H.findHaller(alle), await hentVis()), udloeber: tid(l.udloeber) });
     } catch (e) { next(e); }
 });
 
@@ -596,10 +627,10 @@ router.get('/delt/:kode', deltLimiter, async (req, res, next) => {
         res.set('X-Robots-Tag', 'noindex, nofollow');
         const findesIkke = () => res.status(404).json({ error: 'Linket virker ikke længere' });
         if (!H.erKode(req.params.kode)) return findesIkke();
-        const r = await queryOne('SELECT del_data, aendret, del_udloeber FROM hold_opstillinger WHERE del_kode = ? AND del_udloeber >= NOW()', [req.params.kode]);
+        const r = await queryOne("SELECT del_data, aendret, del_udloeber, DATE_FORMAT(kamp_dag, '%Y-%m-%d') AS dag FROM hold_opstillinger WHERE del_kode = ? AND del_udloeber >= NOW()", [req.params.kode]);
         const del = r && r.del_data ? laesJson(r.del_data) : null;
         if (!del) return findesIkke();
-        res.json({ ...del, opdateret: tid(r.aendret), udloeber: tid(r.del_udloeber) });
+        res.json({ ...H.deltVisning(del, r.dag, await hentVis(), H.danskNu()), opdateret: tid(r.aendret), udloeber: tid(r.del_udloeber) });
     } catch (e) { next(e); }
 });
 

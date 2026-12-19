@@ -20,6 +20,13 @@
     else rod.NYHEDER = nyheder;
 })(typeof self !== 'undefined' ? self : this, [
     {
+        id: 'holdleder-foraeldre-ser-udtagne',
+        dato: '2026-12-21',
+        titel: 'Holdleder: forældre ser først opstillingen tæt på kampstart',
+        tekst: 'På holdets link står der nu kun, hvem der er udtaget til kampen. Selve opstillingen vises 15 minutter før kampstart. Klubben kan vælge et andet tidspunkt eller vise den med det samme.',
+        hvor: { tekst: 'Indstillinger → Holdleder', href: 'settings.html#holdleder' }
+    },
+    {
         id: 'kontrolcenter-hele-skaermen',
         dato: '2026-12-18',
         titel: 'Turneringens kontrolcenter bruger hele skærmen',

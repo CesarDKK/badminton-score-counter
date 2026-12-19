@@ -27,6 +27,12 @@
         return Number.isNaN(d.getTime()) ? iso : `${DAG[d.getUTCDay()]} ${d.getUTCDate()}. ${MAANED[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
     };
     const idag = () => { const d = new Date(); return `${d.getFullYear()}-${to(d.getMonth() + 1)}-${to(d.getDate())}`; };
+    // 'YYYY-MM-DDTHH:MM' (dansk tid) → "kl. 09:45" samme dag som kampen, ellers med dato
+    const fraTekst = (fra, dag) => {
+        const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})$/.exec(String(fra || ''));
+        if (!m) return '';
+        return fra.slice(0, 10) === dag ? `kl. ${m[4]}` : `${Number(m[3])}/${Number(m[2])} kl. ${m[4]}`;
+    };
     const tal = (x) => (/^\d+$/.test(String(x || '')) ? String(x) : '');
 
     function kamp(k, saeson, naeste) {
@@ -41,7 +47,8 @@
         if (k.sted) li.append(el('p', 'kal-sted', k.sted));
 
         if (k.spillere && k.spillere.length) {
-            li.append(el('p', 'kal-navne', `${k.spillet ? 'Spillede' : 'Holdet'}: ${k.spillere.join(', ')}`));
+            const skjult = !k.spillet && typeof k.opstillingFra === 'string';
+            li.append(el('p', 'kal-navne', `${k.spillet ? 'Spillede' : skjult ? 'Udtaget' : 'Holdet'}: ${k.spillere.join(', ')}`));
             if (k.over && k.over.length) li.append(el('p', 'kal-sted', `Sidder over: ${k.over.join(', ')}`));
             if (k.linjer && k.linjer.length) {
                 const d = el('details', 'kal-ops');
@@ -51,6 +58,9 @@
                 for (const l of k.linjer) { const x = el('li'); x.append(el('span', 'plads', l.plads), el('span', null, l.navne)); ul.append(x); }
                 d.append(ul);
                 li.append(d);
+            } else if (skjult) {
+                const t = fraTekst(k.opstillingFra, k.dag);
+                li.append(el('p', 'kal-sted', t ? `Opstillingen vises her fra ${t}.` : 'Opstillingen vises her tæt på kampstart.'));
             }
         } else if (!k.spillet) li.append(el('p', 'kal-sted kal-tom', 'Holdet er ikke meldt ud her endnu.'));
 

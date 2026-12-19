@@ -285,6 +285,17 @@ kampe med den gemte opstilling (`del_data`, som gemmes ved hver gemning). Linket
 tilbydes ikke længere; panelet vises kun for en kamp, der allerede har et link, så det kan kopieres
 eller stoppes, og den åbne rute `/api/hold/delt/:kode` virker stadig for dem.
 
+## Hvornår forældre ser opstillingen
+
+Klubbens indstilling `hold_vis_opstilling` (Indstillinger → Holdleder; `GET`/`PUT /api/hold/vis-opstilling`):
+`altid` eller minutter før kampstart (`H.VIS_VALG`), standard 15 — fristen for indtastning på
+badmintonplayer.dk (ungdomsreglementets § 14, stk. 2). Før tidspunktet sender de åbne ruter
+(`/api/hold/kalender/:kode` og `/api/hold/delt/:kode`) kun, hvem der er udtaget og sidder over, i
+navneorden, og `opstillingFra` (dansk tid) i stedet for `linjer` — opstillingen forlader ikke
+serveren. Spillede kampe står altid med holdsedlen. Uden klokkeslæt regnes fra midnat; en enkeltkamps
+link uden `kamp_dag` holdes skjult. Logikken: `opstillingVises`, `deltVisning` og `bygKalender` i
+`backend/config/holdOpstilling.js`.
+
 ## Browserens "tilbage"
 
 Holdleder-siden er én side, hvor visningerne skiftes ud. For at "tilbage" og "frem" i

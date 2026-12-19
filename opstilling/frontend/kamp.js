@@ -42,9 +42,10 @@
             dele.push(panel('Hvornår og hvor', el('p', 'kamp-dag', d.dag || ''), liste));
         }
 
+        const skjult = typeof d.opstillingFra === 'string';
         const hold = [el('p', 'kamp-navne', (d.spillere || []).join(', '))];
         if (d.over && d.over.length) hold.push(el('p', 'kamp-fod', `Sidder over: ${d.over.join(', ')}`));
-        dele.push(panel('Holdet', ...hold));
+        dele.push(panel(skjult ? 'Udtaget til kampen' : 'Holdet', ...hold));
 
         const linjer = el('ul', 'kamp-linjer');
         for (const l of d.linjer || []) {
@@ -52,7 +53,10 @@
             li.append(el('span', 'plads', l.plads), el('span', null, l.navne));
             linjer.append(li);
         }
-        dele.push(panel('Opstilling', linjer));
+        if (skjult) {
+            const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})$/.exec(d.opstillingFra);
+            dele.push(panel('Opstilling', el('p', 'kamp-fod', m ? `Opstillingen vises her fra ${Number(m[3])}/${Number(m[2])} kl. ${m[4]}.` : 'Opstillingen vises her tæt på kampstart.')));
+        } else dele.push(panel('Opstilling', linjer));
 
         const fod = ['Opstillingen kan blive ændret af holdlederen — siden viser altid den seneste.'];
         if (d.opdateret) fod.push(`Sidst opdateret ${naar(d.opdateret, true)}.`);

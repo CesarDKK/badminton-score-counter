@@ -208,7 +208,54 @@ function seddelLinjer(spillere, navn) {
         .map((p) => ({ plads: `${p.nr}. ${langt[p.kat] || p.kat}`, navne: p.navne.sort((a, b) => a.localeCompare(b, 'da')).slice(0, 2).join(' / ') }));
 }
 
-function bygKalender(h, delte, saeson, haller) {
+// ── Hvornår forældre ser opstillingen ──────────────────────────────────────
+// Før tidspunktet viser de åbne links kun, HVEM der er udtaget (alfabetisk) —
+// ikke hvem der spiller hvad. Klubben vælger selv: 'altid' eller et antal
+// minutter før kampstart. Standarden er fristen for indtastning på
+// badmintonplayer.dk (ungdomsreglementets § 14, stk. 2: 15 minutter før).
+const VIS_VALG = ['altid', 0, 15, 30, 60, 120, 1440];
+const VIS_STANDARD = 15;
+function tolkVis(v) {
+    const x = v === 'altid' ? v : (typeof v === 'number' || /^\d{1,4}$/.test(String(v)) ? Number(v) : null);
+    return VIS_VALG.includes(x) ? { value: x } : { error: 'Vælg et af tidspunkterne på listen' };
+}
+
+// Klokken i Danmark lige nu som 'YYYY-MM-DDTHH:MM' — samme form som kampprogrammets tider
+function danskNu(nu = new Date()) {
+    const d = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/Copenhagen', hourCycle: 'h23',
+        year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
+    }).formatToParts(nu).map((p) => [p.type, p.value]));
+    return `${d.year}-${d.month}-${d.day}T${d.hour}:${d.minute}`;
+}
+
+// { synlig, fra } — fra: dansk tid 'YYYY-MM-DDTHH:MM', eller null når den altid vises.
+// Uden klokkeslæt regnes fra midnat. En dato, der ikke kan læses, skjuler opstillingen.
+function opstillingVises(dag, kl, vis, nuTekst) {
+    if (vis === 'altid') return { synlig: true, fra: null };
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dag || ''));
+    if (!m) return { synlig: false, fra: null };
+    const t = /^(\d{2}):(\d{2})$/.exec(String(kl || '')) || [0, 0, 0];
+    const start = Date.UTC(+m[1], +m[2] - 1, +m[3], +t[1], +t[2]);
+    const fra = new Date(start - (Number.isInteger(vis) ? vis : VIS_STANDARD) * 60000).toISOString().slice(0, 16);
+    return { synlig: nuTekst >= fra, fra };
+}
+
+// Det, et åbent link må vise før tidspunktet: hvem der er udtaget, ikke opstillingen
+function udenOpstilling(d, fra) {
+    const alfabetisk = (l) => (Array.isArray(l) ? l : []).slice().sort((a, b) => String(a).localeCompare(String(b), 'da'));
+    const { linjer, ...rest } = d;   // eslint-disable-line no-unused-vars
+    return { ...rest, spillere: alfabetisk(d.spillere), over: alfabetisk(d.over), opstillingFra: fra || '' };
+}
+
+// Enkeltkampens link (/api/hold/delt): kampdagen fra rækken, første kamps klokkeslæt
+function deltVisning(del, kampDag, vis, nuTekst) {
+    const kl = ((del.kampe || []).map((k) => k && k.kl).filter((x) => /^\d{2}:\d{2}$/.test(String(x))).sort()[0]) || '';
+    const v = opstillingVises(kampDag, kl, vis, nuTekst);
+    return v.synlig ? del : udenOpstilling(del, v.fra);
+}
+
+function bygKalender(h, delte, saeson, haller, vis = 'altid', nuTekst = danskNu()) {
     const navn = new Map((h.spillere || []).map((s) => [String(s.id), tekst(s.navn, 80)]));
     const pulje = (raekke) => (h.puljer || []).find((p) => p.raekke === raekke) || (h.puljer || [])[0] || null;
     const kampe = (h.kampe || []).filter((k) => k && k.iso).map((k) => {
@@ -236,7 +283,9 @@ function bygKalender(h, delte, saeson, haller) {
             if (d && Array.isArray(d.spillere) && d.spillere.length) {
                 ud.spillere = d.spillere.map((x) => tekst(x, 80)).filter(Boolean);
                 ud.over = (d.over || []).map((x) => tekst(x, 80)).filter(Boolean);
-                ud.linjer = (d.linjer || []).map((l) => ({ plads: tekst(l.plads, 40), navne: tekst(l.navne, 200) }));
+                const v = opstillingVises(ud.dag, ud.kl, vis, nuTekst);
+                if (v.synlig) ud.linjer = (d.linjer || []).map((l) => ({ plads: tekst(l.plads, 40), navne: tekst(l.navne, 200) }));
+                else Object.assign(ud, udenOpstilling({ spillere: ud.spillere, over: ud.over }, v.fra));
             }
         }
         return ud;
@@ -346,6 +395,7 @@ async function rydHold(query) {
 }
 
 module.exports = {
-    DEL_DAGE, GEM_DAGE,
+    DEL_DAGE, GEM_DAGE, VIS_VALG, VIS_STANDARD,
+    tolkVis, danskNu, opstillingVises, deltVisning,
     tolkNoegle, tolkOps, tolkStand, tolkHolddannelse, tolkKamp, tolkDel, tolkDag, tolkKontakt, tolkAfbud, delUdloeber, kalenderUdloeber, bygKalender, halNoegle, tolkHaller, findHaller, saesonNu, spillesHjemme, nyKode, erKode, erHoldleder, rydHold
 };

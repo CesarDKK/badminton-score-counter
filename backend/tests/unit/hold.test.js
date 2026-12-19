@@ -210,6 +210,69 @@ test('tolkHaller: op til fire haller, tom tekst betyder automatisk', () => {
     assert.ok(H.tolkHaller({ haller: ['x'] }).error);
 });
 
+test('forældrenes link: før tidspunktet kun hvem der er udtaget, derefter opstillingen', () => {
+    const h = {
+        hold: 'Testhold 2', aargang: 'U13', raekker: ['U13 A'], puljer: [],
+        spillere: [{ id: '101', navn: 'Anna Test' }, { id: '102', navn: 'Bo Test' }],
+        kampe: [
+            { nr: '5000', iso: '2026-10-03T10:00', hjemme: 'Testhold 2', ude: 'Mod 1', spillet: true, resultat: '6-2', spillere: { 102: ['2.S'], 101: ['1.S'] } },
+            { nr: '5002', iso: '2027-01-17T13:30', hjemme: 'Mod 3', ude: 'Testhold 2', spillet: false, spillere: {} },
+            { nr: '5003', iso: '2027-01-18T00:00', hjemme: 'Mod 4', ude: 'Testhold 2', spillet: false, spillere: {} }
+        ]
+    };
+    const ops = { spillere: ['Carl Test', 'Anna Test'], over: ['Eva Test', 'Bo Test'], linjer: [{ plads: '1. single', navne: 'Carl Test' }] };
+    const delte = { 5002: ops, 5003: ops };
+    const kl = (nu, vis = 15) => H.bygKalender(h, delte, '2026', [], vis, nu).kampe;
+
+    const foer = kl('2027-01-17T13:14');
+    assert.equal(foer[1].linjer, undefined, 'opstillingen sendes ikke');
+    assert.deepEqual(foer[1].spillere, ['Anna Test', 'Carl Test'], 'alfabetisk — rækkefølgen røber ikke 1. single');
+    assert.deepEqual(foer[1].over, ['Bo Test', 'Eva Test']);
+    assert.equal(foer[1].opstillingFra, '2027-01-17T13:15');
+    assert.ok(!JSON.stringify(foer[1]).includes('1. single'));
+    // spillede kampe står altid med holdsedlen
+    assert.ok(foer[0].linjer.length > 0);
+    assert.equal(foer[0].opstillingFra, undefined);
+
+    const efter = kl('2027-01-17T13:15');
+    assert.deepEqual(efter[1].linjer, [{ plads: '1. single', navne: 'Carl Test' }]);
+    assert.deepEqual(efter[1].spillere, ['Carl Test', 'Anna Test']);
+    assert.equal(efter[1].opstillingFra, undefined);
+    // uden klokkeslæt regnes fra midnat
+    assert.equal(efter[2].opstillingFra, '2027-01-17T23:45');
+    assert.ok(kl('2027-01-17T23:45')[2].linjer);
+
+    // klubbens valg: et døgn før, ved kampstart, eller altid
+    assert.equal(kl('2027-01-16T13:29', 1440)[1].opstillingFra, '2027-01-16T13:30');
+    assert.ok(kl('2027-01-16T13:30', 1440)[1].linjer);
+    assert.equal(kl('2027-01-17T13:29', 0)[1].linjer, undefined);
+    assert.ok(kl('2027-01-17T13:30', 0)[1].linjer);
+    assert.ok(kl('2026-08-01T00:00', 'altid')[1].linjer);
+    assert.ok(H.bygKalender(h, delte, '2026').kampe[1].linjer, 'uden valg: som før');
+});
+
+test('forældrenes link: valget, dansk tid og enkeltkampens link', () => {
+    assert.deepEqual(H.tolkVis('altid'), { value: 'altid' });
+    assert.deepEqual(H.tolkVis('60'), { value: 60 });
+    assert.deepEqual(H.tolkVis(0), { value: 0 });
+    for (const x of [7, '-15', 'aldrig', null, undefined, '15 ', {}]) assert.ok(H.tolkVis(x).error, String(x));
+    // sommer- og vintertid
+    assert.equal(H.danskNu(new Date('2027-01-17T12:14:59Z')), '2027-01-17T13:14');
+    assert.equal(H.danskNu(new Date('2026-07-01T22:30:00Z')), '2026-07-02T00:30');
+
+    const del = { hold: 'U13 Testhold 2', kampe: [{ kl: '12:00', mod: 'B' }, { kl: '10:00', mod: 'A' }], spillere: ['Bo Test', 'Anna Test'], over: [], linjer: [{ plads: '1. single', navne: 'Bo Test' }] };
+    const foer = H.deltVisning(del, '2027-01-17', 15, '2027-01-17T09:44');
+    assert.equal(foer.linjer, undefined);
+    assert.equal(foer.opstillingFra, '2027-01-17T09:45', 'dagens første kamp tæller');
+    assert.deepEqual(foer.spillere, ['Anna Test', 'Bo Test']);
+    assert.equal(foer.hold, 'U13 Testhold 2');
+    assert.equal(H.deltVisning(del, '2027-01-17', 15, '2027-01-17T09:45'), del);
+    assert.equal(H.deltVisning(del, null, 'altid', '2027-01-01T00:00'), del);
+    // en opstilling uden kampdag kan ikke tidsfæstes: den holdes skjult
+    assert.equal(H.deltVisning(del, null, 15, '2027-12-31T23:59').linjer, undefined);
+    assert.equal(H.deltVisning(del, null, 15, '2027-12-31T23:59').opstillingFra, '');
+});
+
 test('bygKalender: hjemmebane følger hallen, vaert følger kampprogrammet', () => {
     const h = { hold: 'Test 1', aargang: 'U13', raekker: [], puljer: [], spillere: [], kampe: [
         { nr: '1', iso: '2027-01-16T10:00', hjemme: 'Test 1', ude: 'Mod', sted: 'Lånt Hal', spillet: false, spillere: {} },

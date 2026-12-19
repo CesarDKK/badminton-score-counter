@@ -3426,6 +3426,10 @@
         vis(el.kalPanel, med);
         if (!med) return;
         const l = (server.hold[hold.noegle] || {}).kalender;
+        // Klubbens valg under Indstillinger: hvornår forældrene ser, hvem der spiller hvad
+        const vis = migInfo ? migInfo.visOpstilling : 'altid';
+        const hvornaar = vis === 'altid' || vis == null ? ''
+            : ` Før kampen ser forældrene kun, hvem der er udtaget. Opstillingen vises ${vis === 0 ? 'ved kampstart' : vis === 1440 ? 'et døgn før kampstart' : vis >= 60 ? `${vis / 60} ${vis === 60 ? 'time' : 'timer'} før kampstart` : `${vis} minutter før kampstart`}${migInfo.kanIndstille ? ' (ændres under Indstillinger)' : ''}.`;
         const fod = note ? `<p class="del-note fejl">${esc(note)}</p>` : '';
         if (l) {
             // Tegn ikke om, mens linket står der — så mister feltet ikke sin markering
@@ -3439,11 +3443,11 @@
                     <button type="button" class="knap knap--sekundaer" data-kal="forny" title="Laver et nyt link. Det gamle holder op med at virke.">Nyt link</button>
                     <button type="button" class="knap knap--sekundaer" data-kal="stop">Stop deling</button>
                 </div>
-                <p class="del-note">Virker uden login${dag ? ` til og med ${dag}` : ''} og viser kun ${esc(hold.aargang)} ${esc(hold.hold)}: kampe, tid og sted, og opstillingen til hver kamp — uden point.</p>${fod}`;
+                <p class="del-note">Virker uden login${dag ? ` til og med ${dag}` : ''} og viser kun ${esc(hold.aargang)} ${esc(hold.hold)}: kampe, tid og sted, og opstillingen til hver kamp — uden point.${esc(hvornaar)}</p>${fod}`;
             return;
         }
         el.kalBoks.dataset.kode = '';
-        el.kalBoks.innerHTML = `<p class="del-note">Ét link for hele sæsonen med holdets kampe, tid og sted, resultater og opstillingen til hver kamp. Sendes én gang til holdets forældre — de behøver ikke et login, og de ser den nye opstilling, når du ændrer den.</p>
+        el.kalBoks.innerHTML = `<p class="del-note">Ét link for hele sæsonen med holdets kampe, tid og sted, resultater og opstillingen til hver kamp. Sendes én gang til holdets forældre — de behøver ikke et login, og de ser den nye opstilling, når du ændrer den.${esc(hvornaar)}</p>
             <button type="button" class="knap" data-kal="lav">Lav link</button>${fod}`;
     }
 

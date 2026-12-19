@@ -126,6 +126,22 @@
                             En holdkamp vises som "hjemme", når den spilles i klubbens egen hal — også selv om holdet står som udehold.
                             Er den fundne hal forkert, så skriv navnet, som det står på badmintonplayer.dk. Flere haller adskilles med komma.
                         </p>
+                        <div class="am-linje luft-over-12">
+                            <label class="am-felt">Forældre ser opstillingen
+                                <select id="visOpstilling" disabled>
+                                    <option value="altid">Så snart den er sat</option>
+                                    <option value="1440">Et døgn før kampstart</option>
+                                    <option value="120">2 timer før kampstart</option>
+                                    <option value="60">1 time før kampstart</option>
+                                    <option value="30">30 minutter før kampstart</option>
+                                    <option value="15">15 minutter før kampstart</option>
+                                    <option value="0">Ved kampstart</option>
+                                </select></label>
+                        </div>
+                        <p class="am-lille" id="visOpstillingStatus" role="status">
+                            Gælder holdets link til spillere og forældre. Indtil tidspunktet står der kun, hvem der er udtaget til kampen —
+                            ikke hvem der spiller hvad. 15 minutter før kampstart er fristen for at taste opstillingen ind på badmintonplayer.dk.
+                        </p>
                     </section>
 
                     <section class="am-kort indst-emne" id="adgangskode" hidden>
@@ -271,6 +287,6 @@
     <script src="js/session-vagt.js?v=2"></script>
     <script src="js/auth-guard.js?v=4"></script>
     <script src="theme-script.js?v=15"></script>
-    <script src="settings-script.js?v=35"></script>
+    <script src="settings-script.js?v=36"></script>
 </body>
 </html>
