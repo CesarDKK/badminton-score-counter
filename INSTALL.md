@@ -287,6 +287,11 @@ opstart, når der er under et år tilbage. Det ligger i volumet `frontend_tls`.
    egne adresser. Port 80 og 8080 lukkes udefra — de bruges stadig lokalt på
    serveren (`deploy.sh` tjekker helbredet på port 80 inde i containeren).
 
+Super-admin holder øje med reglen: under **Serverens helbred** står det, hvis
+Cloudflare har fået net, som port 443 ikke er åben for, eller hvis en webport
+er åben for alle. Det kræver Hetzner-nøglen (kun læseadgang) samme sted.
+Reglen rettes i hånden i Hetzner Console — koden skriver aldrig til Hetzner.
+
 **Full (strict)** (valgfrit): læg et Cloudflare Origin-certifikat som
 `tls-origin/origin.crt` og `tls-origin/origin.key` i installationsmappen og
 genstart frontend-containeren. Mappen er i `.gitignore`. Ét filpar bruges til

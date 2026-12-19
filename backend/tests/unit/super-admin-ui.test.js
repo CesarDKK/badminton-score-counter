@@ -20,7 +20,7 @@ function script() {
         setInterval() {}, setTimeout() {}, clearTimeout() {}, Ikon: () => ''
     };
     vm.createContext(sandbox);
-    vm.runInContext(`${js}\n;globalThis.t = { SIDER, KLUB_FILTRE, overblik, overblikPunkter, helbredTilOverblik, sideFraAdressen };`, sandbox);
+    vm.runInContext(`${js}\n;globalThis.t = { SIDER, KLUB_FILTRE, overblik, overblikPunkter, helbredTilOverblik, sideFraAdressen, firewallVisning };`, sandbox);
     return Object.assign(sandbox.t, { window: sandbox.window });
 }
 
@@ -71,6 +71,29 @@ test('overblikket: en klubs migrationsfejl nævnes ikke to gange, men andre data
     assert.equal(s.helbredTilOverblik(d('a'), fliser).length, 0);
     assert.equal(s.helbredTilOverblik(d('badminton_master'), fliser).length, 1);
     assert.equal(s.helbredTilOverblik(d('a', false), fliser).length, 1, 'opstarten er ikke færdig');
+});
+
+test('firewallen: kun det, der skal handles på, kommer med på overblikket', () => {
+    const s = script();
+    const d = (firewall) => ({ lokal: {}, firewall });
+    const ok = { tjekket: '2026-12-19T10:00:00.000Z', tilstand: 'ok', cfAntal: 22, manglerAntal: 0, mangler: [], aabne: [], andre: [] };
+    assert.equal(s.helbredTilOverblik(d(undefined), []).length, 0, 'ingen Hetzner-nøgle');
+    assert.equal(s.helbredTilOverblik(d(ok), []).length, 0);
+    assert.equal(s.helbredTilOverblik(d({ tjekket: null, fejl: 'Cloudflare svarede 500' }), []).length, 0, 'et tjek, der fejlede, er ikke en advarsel');
+    assert.match(s.firewallVisning({ ...ok, andre: [{ port: 443, antal: 1, net: ['203.0.113.7/32'] }] }).tekst, /203\.0\.113\.7\/32/);
+    assert.equal(s.firewallVisning({ ...ok, andre: [{ port: 443, antal: 1, net: ['203.0.113.7/32'] }] }).niveau, '', 'egne adresser er ikke en advarsel');
+
+    const mangler = s.helbredTilOverblik(d({ ...ok, tilstand: 'afvigelse', manglerAntal: 14, mangler: ['198.51.100.0/24', '2001:db8::/32'] }), []);
+    assert.equal(mangler.length, 1);
+    assert.equal(mangler[0].niveau, 'advarsel');
+    assert.equal(mangler[0].titel, 'Firewall: Cloudflares net er ændret');
+    assert.match(mangler[0].tekst, /mangler 14 af Cloudflares 22 net: 198\.51\.100\.0\/24, 2001:db8::\/32 og 12 til\. .*fejl 522/);
+
+    const aaben = s.helbredTilOverblik(d({ ...ok, tilstand: 'afvigelse', aabne: [80, 8080] }), []);
+    assert.equal(aaben[0].titel, 'Firewall: serveren kan nås uden om Cloudflare');
+    assert.match(aaben[0].tekst, /Port 80 og 8080 er åben for alle/);
+    assert.equal(s.helbredTilOverblik(d({ tjekket: 'x', tilstand: 'ingen' }), [])[0].niveau, 'advarsel');
+    assert.equal(s.helbredTilOverblik(d({ tjekket: 'x', tilstand: 'lukket', firewalls: ['web'] }), [])[0].titel, 'Firewall: port 443 er ikke åben');
 });
 
 test('klubfiltrene: "Ingen login" gælder kun aktive klubber', () => {

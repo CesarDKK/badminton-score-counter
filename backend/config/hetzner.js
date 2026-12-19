@@ -17,6 +17,7 @@ const fuldBackup = require('./fuldBackup');
 const opstart = require('./opstart');
 const migrationRunner = require('./migrationRunner');
 const noeglekontrol = require('./noeglekontrol');
+const cloudflareFirewall = require('./cloudflareFirewall');
 
 const API ='https://api.hetzner.cloud/v1';
 const TIMEOUT_MS = 8000;
@@ -68,16 +69,19 @@ async function gem(token, serverId) {
     if (serverId) await saet(SERVER, String(serverId));
     else await masterDb.query('DELETE FROM indstillinger WHERE noegle = ?', [SERVER]);
     cache = new Map();
+    cloudflareFirewall.nulstil();
 }
 
 async function vaelgServer(serverId) {
     await saet(SERVER, String(serverId));
     cache = new Map();
+    cloudflareFirewall.nulstil();
 }
 
 async function fjern() {
     await masterDb.query('DELETE FROM indstillinger WHERE noegle IN (?, ?)', [TOKEN, SERVER]);
     cache = new Map();
+    cloudflareFirewall.nulstil();
 }
 
 // ── Hetzner-kald ───────────────────────────────────────────
@@ -308,7 +312,7 @@ function serveropdatering(fil = SERVEROPDATERING) {
 
 // ── til ruten ──────────────────────────────────────────────
 
-// { opsat, kilde, ulaeselig, opdateret, lokal, hetzner?, fejl?, vaelg? }
+// { opsat, kilde, ulaeselig, opdateret, lokal, firewall?, hetzner?, fejl?, vaelg? }
 async function helbred(periode, nu = Date.now()) {
     const p = PERIODER[periode] || PERIODER['24t'];
     const o = await opsaetning();
@@ -329,6 +333,9 @@ async function helbred(periode, nu = Date.now()) {
             return { ...svar, fejl: e.message };
         }
     }
+
+    // Passer firewallen foran serveren til Cloudflares net? (kaster aldrig)
+    svar.firewall = await cloudflareFirewall.status((sti) => hent(o.token, sti), serverId, nu);
 
     const noegle = `${serverId}:${svar.periode}`;
     const c = cache.get(noegle);

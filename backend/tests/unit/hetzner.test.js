@@ -132,11 +132,13 @@ test('helbred: målinger for perioden, kun GET-kald, og svaret gemmes et minut',
     assert.equal(m.searchParams.get('step'), '60');
     assert.ok(kald.every(k => k[2] === 'GET'), 'skriver aldrig til Hetzner');
 
-    const foer = kald.length;
+    // (firewall-tjekket har sin egen cache — her tælles kun kaldene om serveren)
+    const antal = () => kald.filter(k => k[0].includes('/servers/')).length;
+    const foer = antal();
     await hetzner.helbred('1t', nu + 30 * 1000);
-    assert.equal(kald.length, foer, 'fra cachen');
+    assert.equal(antal(), foer, 'fra cachen');
     await hetzner.helbred('1t', nu + 61 * 1000);
-    assert.equal(kald.length, foer + 2, 'hentes igen efter et minut');
+    assert.equal(antal(), foer + 2, 'hentes igen efter et minut');
 });
 
 test('ukendt periode bliver til et døgn', async () => {

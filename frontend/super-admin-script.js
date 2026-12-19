@@ -470,6 +470,8 @@ function helbredTilOverblik(d, fliser) {
     const o = l.serveropdatering;
     if (o) serveropdateringMaerker(o).forEach(x => punkter.push({ niveau: x.niveau, side: 'server', titel: `Serveropdatering: ${x.tekst}`, tekst: '' }));
     if (d.fejl) punkter.push({ niveau: 'advarsel', side: 'server', titel: 'Hetzner svarer ikke', tekst: d.fejl });
+    const fw = firewallVisning(d.firewall);
+    if (fw && fw.niveau) punkter.push({ niveau: fw.niveau, side: 'server', titel: fw.titel, tekst: fw.tekst });
     return punkter;
 }
 
@@ -2266,6 +2268,7 @@ function renderHelbred(d) {
     } else {
         status.innerHTML = '';
     }
+    renderHelbredFirewall(d.firewall);
     renderHelbredGrafer();
     renderHelbredTabel();
     renderHelbredDisk(d.lokal && d.lokal.diskforbrug);
@@ -2277,6 +2280,46 @@ function renderHelbred(d) {
     const cpu = d.hetzner && d.hetzner.serier.cpu;
     if (cpu && cpu.length) dele.push(`CPU ${shTal(gennemsnit(cpu))} % i snit`);
     saetResume('helbred', dele.join(' · '));
+}
+
+// Firewallen foran serveren mod Cloudflares net (backend/config/cloudflareFirewall.js).
+// { niveau: 'advarsel' | '', titel, tekst } — null, når der ikke er noget at vise.
+// Kun det, der skal handles på, får et niveau (og kommer med på overblikket):
+// et tjek, der ikke kunne gennemføres, er ikke en advarsel.
+function firewallVisning(f) {
+    if (!f) return null;
+    if (f.fejl) return { niveau: '', titel: 'Firewall: kunne ikke tjekkes', tekst: f.fejl };
+    if (f.tilstand === 'ingen') {
+        return { niveau: 'advarsel', titel: 'Firewall: ingen Hetzner-firewall på serveren', tekst: 'Serveren kan nås uden om Cloudflare. Sæt en firewall på serveren i Hetzner Console, der kun åbner port 443 for Cloudflares net.' };
+    }
+    if (f.tilstand === 'lukket') {
+        return { niveau: 'advarsel', titel: 'Firewall: port 443 er ikke åben', tekst: 'Cloudflare kan ikke nå serveren på port 443. Tjek reglerne i Hetzner Console → Firewalls.' };
+    }
+    const dele = [];
+    if (f.manglerAntal) {
+        const flere = f.manglerAntal > f.mangler.length ? ` og ${f.manglerAntal - f.mangler.length} til` : '';
+        dele.push(`Port 443 mangler ${f.manglerAntal} af Cloudflares ${f.cfAntal} net: ${f.mangler.join(', ')}${flere}. Besøgende, der kommer gennem dem, får fejl 522.`);
+    }
+    if ((f.aabne || []).length) {
+        dele.push(`Port ${f.aabne.join(' og ')} er åben for alle, så serveren kan nås uden om Cloudflare.`);
+    }
+    if (dele.length) {
+        return { niveau: 'advarsel', titel: f.manglerAntal ? 'Firewall: Cloudflares net er ændret' : 'Firewall: serveren kan nås uden om Cloudflare',
+            tekst: dele.join(' ') + ' Ret reglen i Hetzner Console → Firewalls.' };
+    }
+    const andre = (f.andre || []).map(a => `port ${a.port}: ${a.net.join(', ')}${a.antal > a.net.length ? ' m.fl.' : ''}`);
+    return { niveau: '', titel: `Firewall: port 443 er åben for alle Cloudflares ${f.cfAntal} net`,
+        tekst: andre.length ? `Også åbent for net uden for Cloudflare — ${andre.join('; ')}.` : 'Ingen webporte er åbne for andre.' };
+}
+
+function renderHelbredFirewall(f) {
+    const el = document.getElementById('helbredFirewall');
+    const v = firewallVisning(f);
+    if (!v) { el.innerHTML = ''; return; }
+    const tid = f.tjekket ? ` <small>· tjekket ${escapeHtml(new Date(f.tjekket).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' }))}</small>` : '';
+    el.innerHTML = v.niveau
+        ? `<span class="sh-advarsel">${ikonAdvarsel()} <strong>${escapeHtml(v.titel)}</strong> — ${escapeHtml(v.tekst)}</span>${tid}`
+        : `${f.fejl ? '' : '✓ '}${escapeHtml(v.titel)}. <small>${escapeHtml(v.tekst)}</small>${tid}`;
 }
 
 function ikonAdvarsel() {
