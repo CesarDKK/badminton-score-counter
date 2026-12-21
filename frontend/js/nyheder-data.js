@@ -23,8 +23,7 @@
         id: 'tablet-uden-net',
         dato: '2026-12-22',
         titel: 'Tabletten kan tælle videre, når nettet falder ud',
-        tekst: 'Point og resultater gemmes nu på tabletten og sendes, når nettet er tilbage — også hvis siden genindlæses imens. Skærmen efter kampen viser, om resultatet er sendt. Genindlæs hver tablet én gang for at få den nye version.',
-        handling: true
+        tekst: 'Point og resultater gemmes nu på tabletten og sendes, når nettet er tilbage — også hvis siden genindlæses imens. Skærmen efter kampen viser, om resultatet er sendt.'
     },
     {
         id: 'holdleder-foraeldre-ser-udtagne',
