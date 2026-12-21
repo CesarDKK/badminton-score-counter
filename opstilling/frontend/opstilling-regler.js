@@ -269,6 +269,13 @@
         const antal = sp.length;
         if (!antal) return { fund, sum: 0, bedste: 0, antal: 0 };
 
+        // § 7 — et hold med 4 piger er kun for piger
+        if (ctx.pigehold) {
+            const drenge = sp.filter((s) => s.koen === 'M'), ukendt = sp.filter((s) => s.koen !== 'M' && s.koen !== 'K');
+            if (drenge.length) fund.push({ niveau: 'fejl', tekst: `${drenge.map((s) => s.navn).join(' og ')} er ${drenge.length === 1 ? 'dreng' : 'drenge'} — holdet er kun for piger.` });
+            if (ukendt.length) fund.push({ niveau: 'advarsel', tekst: `Køn mangler for ${ukendt.map((s) => s.navn).join(', ')} — holdet er kun for piger. Vælg Pige eller Dreng i truppen.` });
+        }
+
         // § 8 — aldersgrupper
         const ha = holdAlder(ctx.alder);
         if (ha) {
@@ -561,7 +568,10 @@
      */
     function lovligEfterBogstav(sp, ctx) {
         if (!['C', 'C-D', 'D'].includes(ctx.bogstav)) return false;
-        if (!sp.every((s) => s.alder === ctx.alder && BOGSTAV_RANG[s.bogstav])) return false;
+        // U17/U19 er én aldersgruppe på holdet, men spillerne står som U17 eller U19 på ranglisten
+        const ha = holdAlder(ctx.alder);
+        const egen = (s) => !!ha && ALDER_RANG[s.alder] >= ha.min && ALDER_RANG[s.alder] <= ha.max;
+        if (!sp.every((s) => egen(s) && BOGSTAV_RANG[s.bogstav])) return false;
         const r = sp.map((s) => BOGSTAV_RANG[s.bogstav]);
         if (ctx.bogstav === 'C') return r.every((x) => x <= 2);
         if (ctx.bogstav === 'C-D') return r.every((x) => x <= 2) && r.filter((x) => x === 2).length <= 1;
@@ -877,8 +887,9 @@
         const grundtal = GRUNDTAL[format];
         if (!grundtal) return { forslag: [], grund: 'Holdtypen er ikke understøttet endnu.', afbrudt: false };
 
-        const alle = [...new Set((valg.tilraadighed || []).map(String))].map((id) => ctx.spillere[id]).filter(Boolean);
-        if (alle.length < 2) return { forslag: [], grund: 'Kryds mindst to spillere af, der kan spille.', afbrudt: false };
+        const alle = [...new Set((valg.tilraadighed || []).map(String))].map((id) => ctx.spillere[id]).filter(Boolean)
+            .filter((s) => !ctx.pigehold || s.koen !== 'M');     // et hold med 4 piger er kun for piger
+        if (alle.length < 2) return { forslag: [], grund: ctx.pigehold ? 'Holdet er kun for piger — kryds mindst to piger af, der kan spille.' : 'Kryds mindst to spillere af, der kan spille.', afbrudt: false };
         if (alle.length > 12) return { forslag: [], grund: 'Auto kan højst regne på 12 spillere ad gangen — fjern krydset ved dem, der ikke skal med.', afbrudt: false };
 
         let k = Number(valg.antal) || grundtal;

@@ -80,6 +80,9 @@
 .tabel--trup td { padding: 7px 10px; vertical-align: middle; }
 .tabel--trup tr.fra td { opacity: 0.45; }
 .tabel--trup tr.fra td:first-child { opacity: 1; }
+.tabel--trup tr.spiller { cursor: pointer; }
+@media (hover: hover) { .tabel--trup tr.spiller:hover td { background: rgba(255, 255, 255, 0.04); } }
+.spiller-navn { font-weight: 600; }
 .tabel--trup input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--red); cursor: pointer; }
 .pointfelt, .koen, select.reserve, select.brutto-trup, .trup-raekke select {
     background: var(--bg-raise);
@@ -281,6 +284,16 @@ select.reserve { width: auto; max-width: 150px; text-align: left; }
     border: 1px solid rgba(var(--color-warning-rgb), 0.45); background: rgba(var(--color-warning-rgb), 0.08);
 }
 .afbud-boks p { font-size: 0.9em; line-height: 1.5; }
+/* Fast nederst, så rækkerne ikke flytter sig, mens der krydses af */
+.afbud-bar {
+    position: sticky; bottom: 12px; z-index: 20; margin-top: 14px; padding: 10px 14px; border-radius: 12px;
+    display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between;
+    background: var(--bg-raise); border: 1px solid rgba(var(--color-warning-rgb), 0.6); border-left: 5px solid var(--color-warning);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+.afbud-bar[hidden] { display: none; }
+.afbud-bar p { font-size: 0.9em; line-height: 1.45; flex: 1 1 240px; }
+body:has(.opdatering:not([hidden])) .afbud-bar { bottom: 130px; }
 .afbud-note { color: var(--muted); margin-bottom: 10px; }
 .dialog {
     margin: auto; width: min(440px, calc(100vw - 32px)); padding: 22px 22px 18px;
@@ -308,7 +321,7 @@ select.reserve { width: auto; max-width: 150px; text-align: left; }
 .trup-raekke select { width: auto; max-width: 100%; text-align: left; }
 .ob-linje--gemt { color: #fff; }
 #husket .tekstknap, #husket button { margin-left: 6px; }
-@media print { .ob-trupper, #modstanderPanel, #afbud { display: none !important; } }
+@media print { .ob-trupper, #modstanderPanel, #afbud, #afbudBar { display: none !important; } }
 .afbud-liste span { display: inline-block; min-width: 6.5em; color: #fff; }
 
 /* ── Fremdrift, sæsonplan ── */

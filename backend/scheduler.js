@@ -450,6 +450,33 @@ function startPlannerVindueLuk() {
     });
 }
 
+/**
+ * Kampdata til forældrenes kalenderlinks hentes på faste tider, så de er friske, også
+ * når ingen holdleder har åbnet siden (config/holdOpdatering.js). Skæve minutter, så
+ * vi ikke rammer badmintonplayer.dk på hele timer.
+ */
+function startHoldKampdata() {
+    const { opdater, FIND_LINKS } = require('./config/holdOpdatering');
+    const { danskNu } = require('./config/holdOpstilling');
+    const koer = async (aften) => {
+        const raekker = [];
+        const saml = async () => { try { raekker.push(...await query(FIND_LINKS)); } catch (err) { /* før migration 066 */ } };
+        await saml();
+        try {
+            const masterDb = require('./config/masterDatabase');
+            for (const club of await masterDb.query('SELECT db_name FROM clubs WHERE is_active = 1')) {
+                await runWithTenant(club.db_name, saml);
+            }
+        } catch (err) { /* master DB ikke tilgængelig i direkte mode */ }
+        const antal = await opdater(raekker, danskNu().slice(0, 10), aften);
+        if (antal) console.log(`🏸 Kampdata til forældrenes kalendere: ${antal} klub(ber) hentes`);
+    };
+    const valg = { scheduled: true, timezone: 'Europe/Copenhagen' };
+    cron.schedule('23 5 * * *', () => koer(false).catch((e) => console.error('Kampdata:', e.message)), valg);
+    cron.schedule('37 20 * * *', () => koer(true).catch((e) => console.error('Kampdata:', e.message)), valg);
+    console.log('⏰ Scheduled kampdata til forældrenes kalendere kl. 05:23 og på kampdage 20:37');
+}
+
 const PLANNER_RESULTAT_DAGE = 90;
 
 /**
@@ -738,4 +765,4 @@ function startUrPauser() {
     console.log('⏰ Scheduled urets pauser hvert 2. sekund (slutter ved 0:00, når uret tæller)');
 }
 
-module.exports = { resetDatabase, releaseInactiveCourts, startMidnightReset, startExpirationCheck, startInactivityCheck, startTournamentAutoSync, startHoldkampWatch, startHoldkampAutoAfslut, startPlannerVindueLuk, startUgentligBackup, ugentligBackup, indhentUgentligBackup, startSkaermLogOprydning, startSlettetOprydning, slettetOprydning, SLETTET_OPRYDNING_CRON, startUrPauser, startYoutubeVagt, startYoutubeSynlighed, youtubeSynlighed };
+module.exports = { resetDatabase, releaseInactiveCourts, startMidnightReset, startExpirationCheck, startInactivityCheck, startTournamentAutoSync, startHoldkampWatch, startHoldkampAutoAfslut, startPlannerVindueLuk, startUgentligBackup, ugentligBackup, indhentUgentligBackup, startSkaermLogOprydning, startSlettetOprydning, slettetOprydning, SLETTET_OPRYDNING_CRON, startUrPauser, startYoutubeVagt, startYoutubeSynlighed, youtubeSynlighed, startHoldKampdata };

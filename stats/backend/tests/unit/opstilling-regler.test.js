@@ -767,3 +767,27 @@ test('fund får numrene på de pladser, teksten nævner', () => {
         }
     });
 }
+
+// ── Pigehold og bogstavreglen for U17/U19 ──
+{
+    const pige = (id, koen) => ({ id, navn: `Navn ${id}`, niveau: 1000, single: 1000, double: 1000, alder: 'U13', bogstav: 'C', koen, kampe: 0 });
+    const c = (liste) => ({ format: '4spillere', alder: 'U13', bogstav: 'C', pigehold: true, holdMax: 5000, bedsteMax: 1400, spillere: Object.fromEntries(liste.map((s) => [s.id, s])) });
+    test('pigehold: en dreng er en fejl, ukendt køn et forbehold, og Auto tager ingen drenge', () => {
+        const liste = [pige('1', 'K'), pige('2', 'K'), pige('3', 'K'), pige('4', 'K'), pige('5', 'M')];
+        const ops = { singler: ['1', '2', '3', '5'], doubler: [['1', '2'], ['3', '5']] };
+        assert.ok(R.tjek(ops, c(liste)).fund.some((f) => f.niveau === 'fejl' && /kun for piger/.test(f.tekst)));
+        const uk = [...liste.slice(0, 4), pige('5', null)];
+        assert.ok(R.tjek(ops, c(uk)).fund.some((f) => f.niveau === 'advarsel' && /kun for piger/.test(f.tekst)));
+        const res = R.auto(c(liste), { tilraadighed: ['1', '2', '3', '4', '5'], antal: 5 });
+        assert.ok(res.forslag.length);
+        for (const f of res.forslag) assert.ok(!f.spillere.includes('5'));
+    });
+    test('bogstavreglen: U17- og U19-spillere er begge i aldersgruppen på et U17/U19-hold', () => {
+        const s = (alder, bogstav) => ({ alder, bogstav });
+        const hold = (b) => ({ alder: 'U17/U19', bogstav: b });
+        assert.ok(R.lovligEfterBogstav([s('U17', 'C'), s('U19', 'D')], hold('C')));
+        assert.ok(R.lovligEfterBogstav([s('U17', 'D'), s('U19', 'D')], hold('D')));
+        assert.ok(!R.lovligEfterBogstav([s('U17', 'B'), s('U19', 'D')], hold('C')));
+        assert.ok(!R.lovligEfterBogstav([s('U15', 'C'), s('U19', 'D')], hold('C')));
+    });
+}

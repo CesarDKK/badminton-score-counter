@@ -39,7 +39,7 @@
         afbudDialog: $('afbudDialog'), afbudTitel: $('afbudTitel'), afbudListe: $('afbudListe'), afbudForm: $('afbudForm'), afbudFra: $('afbudFra'),
         afbudTil: $('afbudTil'), afbudNote: $('afbudNote'), afbudFejl: $('afbudFejl'), afbudLuk: $('afbudLuk'),
         delHold: $('delHold'),
-        afbud: $('afbud'), holdstatus: $('holdstatus'), flereSpillere: $('flereSpillere'), aendringDialog: $('aendringDialog'), aendringTitel: $('aendringTitel'), aendringTekst: $('aendringTekst'), aendringJa: $('aendringJa'), aendringNej: $('aendringNej'), husket: $('husket'), glem: $('glem'),
+        afbud: $('afbud'), holdstatus: $('holdstatus'), flereSpillere: $('flereSpillere'), spoergDialog: $('spoergDialog'), spoergTitel: $('spoergTitel'), spoergTekst: $('spoergTekst'), spoergJa: $('spoergJa'), spoergNej: $('spoergNej'), afbudBar: $('afbudBar'), fortrydKnap: $('fortrydKnap'), delNote: $('delNote'), husket: $('husket'), glem: $('glem'),
         opdatering: $('opdatering'), opdateringTekst: $('opdateringTekst'), opdateringFill: $('opdateringFill'),
         pointBar: $('pointBar'), overblikBar: $('overblikBar'), kandidatBar: $('kandidatBar'), overblikKalender: $('overblikKalender'),
         planKnap: $('planKnap'), kalenderKnap: $('kalenderKnap'), planHylster: $('planHylster'), plan: $('plan'), planNote: $('planNote'),
@@ -84,11 +84,13 @@
     let standFra = new Set();   // krydset af, når ingen holdkamp er valgt
     let fraLokal = {};          // afkrydsningen pr. kamp i dette besøg, også før den er gemt
     let fraVedValg = '[]';      // afkrydsningen, som den var, da kampen blev valgt
+    let standOps = {};          // opstillingen uden en holdkamp valgt: { s, d, o }, som den står i holdets stand
+    let fortryd = null;         // { ops, format, efter, tekst } — det, "Ryd" lige har fjernet
     let antalValgt = false;     // har holdlederen selv valgt, hvor mange der skal spille?
     let overblikGen = 0;
     let overblikData = [];      // det viste overblik — bruges til CSV
     let beroert = false;        // holdlederen har ændret noget — først da gemmes holdet i browseren
-    let aendring = null;        // { ind, ud, foer, efter, grund, besvaret } — sidste ændring af truppen
+    let aendring = null;        // { ind, ud, foer, foerOps, efter, grund } — de seneste ændringer af truppen
     let modGen = 0;
     let saedvanlig = null;      // spillerId → { noegle, kampe } for klubbens ungdomshold
     const tildelt = new Map();  // overblikket: spillerId → holdnøgle ('' = ikke på noget hold)
@@ -114,13 +116,10 @@
     let migInfo = null;         // svaret fra /api/hold/mig
     let server = null;          // { hold: { noegle: { stand, kampe, ledere } }, brugere, mig }
     let gemTimer = null;
-    let gemmer = false;
-    let gemIgen = false;
-    let gemFejl = '';
-    let konflikt = null;        // { nu } — en anden holdleder har gemt imens
     let aktivKamp = '';         // holdkampen, opstillingen på skærmen hører til
-    let opsVedValg = '';        // opstillingen, da kampen blev valgt — uændret = intet at gemme
+    let kampVedValg = '';       // kampen, som den så ud, da den blev valgt — uændret = intet at gemme
     let tvingKamp = false;
+    let fletNote = '';          // en anden holdleders ændringer er lagt sammen med dine
     let sidsteQ = '';
 
     // ── Klubbens hjemmehal ──────────────────────────────────────────────────
@@ -164,9 +163,62 @@
         if (!migInfo || !migInfo.bpKlub || !klub || String(klub.id) !== String(migInfo.bpKlub.id)) { server = null; return; }
         try {
             const r = await api(`/api/hold/opstillinger?saeson=${encodeURIComponent(saeson)}`);
-            if (r.status === 200 && r.json.hold) server = r.json;
+            if (r.status === 200 && r.json.hold) { server = r.json; laegKoeOver(); }
         } catch { /* behold det, vi har */ }
     }
+
+    // ── Køen af det, der mangler at blive gemt (hold-hjaelp.js) ─────────────
+    // Hver ændring lægges i kø med det samme, sammen med den udgave, den bygger på. Skift af
+    // kamp eller hold, et langsomt net eller en lukket fane taber derfor ikke noget.
+    // server.hold viser altid det nyeste, vi ved — også det, der er på vej.
+    const HH = window.HoldHjaelp;
+    const KOE_LAGER = 'opstilling.koe.v1';
+    let igenTimer = null;
+    const koe = HH.opretKoe({
+        lager: {
+            laes() { try { return JSON.parse(localStorage.getItem(KOE_LAGER)) || []; } catch { return []; } },
+            skriv(p) { try { if (p.length) localStorage.setItem(KOE_LAGER, JSON.stringify(p)); else localStorage.removeItem(KOE_LAGER); } catch { /* privat tilstand */ } }
+        },
+        async send(p) {
+            const body = JSON.stringify({ saeson: p.saeson, hold: p.hold, kampNr: p.kampNr, data: p.data, version: p.base.version, kampDag: p.kampDag, del: p.del });
+            try {
+                // keepalive: når også frem, hvis fanen lukkes lige efter (browseren tillader højst 64 kB)
+                return await api('/api/hold/opstillinger', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body, keepalive: body.length < 50000 });
+            } catch { return null; }
+        },
+        gemt(p, m) {
+            if (!server || p.klub !== klub.id || p.saeson !== saeson) return;
+            const h = sHold(p.hold);
+            const x = p.kampNr === '' ? h.stand : h.kampe[p.kampNr];
+            if (x) Object.assign(x, { version: m.version, aendretAf: m.aendretAf, aendret: m.aendret }, m.kampDag !== undefined ? { kampDag: m.kampDag } : {}, m.delt !== undefined ? { delt: m.delt } : {});
+            if (hold && hold.noegle === p.hold) tegnDel();
+        },
+        flettet(p) {
+            if (!server || p.klub !== klub.id || p.saeson !== saeson) return;
+            sHold(p.hold).stand = { ...(sHold(p.hold).stand || {}), q: p.data.q };
+            if (hold && hold.noegle === p.hold) { fletNote = 'En anden holdleder har ændret truppen imens — begges ændringer er med.'; indlaesStand(p.data.q); }
+        },
+        aendret() { if (hold) tegnGem(); },
+        igen(ms) { clearTimeout(igenTimer); igenTimer = setTimeout(() => koe.toem(), ms); }
+    });
+    const koeRaekke = (p) => {
+        const h = server.hold[p.hold];
+        if (!h) return null;
+        if (p.kampNr === '') return h.stand ? { ...h.stand, data: { q: h.stand.q } } : null;
+        return h.kampe[p.kampNr] || null;
+    };
+    /** Det hentede er klubbens udgave: læg det, der endnu ikke er gemt, ovenpå. */
+    function laegKoeOver() {
+        const mine = (p) => p.klub === klub.id && p.saeson === saeson && p.af === server.mig;
+        koe.genoptag(koeRaekke, mine);
+        for (const p of koe.alle().filter(mine)) {
+            const h = sHold(p.hold);
+            if (p.kampNr === '') h.stand = { version: 0, ...(h.stand || {}), q: p.data.q };
+            else h.kampe[p.kampNr] = { version: 0, ...(h.kampe[p.kampNr] || {}), data: p.data };
+        }
+        if (koe.alle().length) koe.toem();
+    }
+    const konflikter = () => (hold && egen() ? koe.alle().filter((p) => p.konflikt && p.hold === hold.noegle && p.saeson === saeson) : []);
 
     /** Det gemte for et hold: { q, kampe: { nr: { fmt, ops, navne, …, status, af } } } — fra klubben eller fra browseren. */
     function gemtHold(noegle) {
@@ -363,7 +415,13 @@
             if (!perKamp) standFra = new Set(trup.filter((s) => !s.kan).map((s) => s.id));
             const fra = perKamp ? [...standFra].filter((id) => trup.some((s) => s.id === id)) : [...standFra];
             if (fra.length) q.set('fra', fra.join('.'));
-            if (ops && R.brugte(ops).length && !laastKamp()) opsTilQuery(q, ops);
+            // Opstillingen til en holdkamp gemmes med kampen, ikke i holdets stand — ellers ville to
+            // holdledere på hver sin kamp rette i det samme
+            if (perKamp) for (const n of ['s', 'd', 'o']) { if (standOps[n]) q.set(n, standOps[n]); }
+            else {
+                if (ops && R.brugte(ops).length && !laastKamp()) opsTilQuery(q, ops);
+                standOps = Object.fromEntries(['s', 'd', 'o'].map((n) => [n, q.get(n) || '']));
+            }
             const FELTER = ['niveau', 'single', 'double', 'mix'];
             const man = trup.filter((s) => s.manuel && FELTER.some((f) => typeof s.manuel[f] === 'number'))
                 .map((s) => [s.id, ...FELTER.map((f) => (typeof s.manuel[f] === 'number' ? s.manuel[f] : ''))].join(':').replace(/:+$/, ''));
@@ -424,8 +482,8 @@
         if (!data || !klub || (u.klubId && String(u.klubId) !== String(klub.id))) return location.reload();
         navPop = true;
         try {
-            await gemStraks();      // det, der ventede på at blive gemt i den visning, vi forlader
-            const lukHold = () => { hold = null; ops = null; trup = []; aktivKamp = ''; konflikt = null; clearTimeout(pointTimer); };
+            gemStraks();            // det, der ventede på at blive gemt i den visning, vi forlader
+            const lukHold = () => { hold = null; ops = null; trup = []; aktivKamp = ''; clearTimeout(pointTimer); };
             if (u.vis === 'dannelse' && egen()) { lukHold(); if (!hdAktiv || (u.hs || saeson) !== hdSaeson || (u.hu === '2' ? 2 : 1) !== hdUdgave) visDannelse(u); }
             else if (u.vis === 'brutto' && egen() && !el.bruttoKnap.disabled) { lukHold(); visBrutto(u); }
             else if (u.vis === 'kalender' && !el.kalKnap.disabled) { lukHold(); visKalender(u); }
@@ -479,32 +537,41 @@
         });
     }
 
-    /** Det, der mangler at blive gemt for holdet lige nu: holdets stand og/eller den valgte kamps opstilling. */
+    /** Det, der er ændret for holdet siden sidst: holdets stand og/eller den valgte kamps opstilling. */
+    const kampTilstand = () => (ops ? JSON.stringify([format, ops, fraNu(), trup.filter((s) => s.reserve && R.brugte(ops).includes(s.id)).map((s) => [s.id, s.reserve]).sort()]) : '');
     function gemOpgaver() {
         const h = sHold(hold.noegle);
         const opgaver = [];
-        if (!h.stand || h.stand.q !== sidsteQ) opgaver.push({ kampNr: '', data: { q: sidsteQ }, version: h.stand ? h.stand.version : 0 });
+        if (!HH.ensStand(h.stand && h.stand.q, sidsteQ)) opgaver.push({ kampNr: '', data: { q: sidsteQ }, basis: h.stand ? { version: h.stand.version, data: { q: h.stand.q } } : null });
         const kb = kampBody();
         if (kb) {
             const r = h.kampe[kb.kampNr];
             const j = (x) => JSON.stringify(x || {});
-            const fraGemt = r && Array.isArray(r.data.fra) ? j([...r.data.fra].sort()) : fraVedValg;
-            const ens = r && j(r.data.ops) === j(kb.data.ops) && j(r.data.reserver) === j(kb.data.reserver) && r.data.fmt === kb.data.fmt && fraGemt === j(kb.data.fra);
-            // En kamp uden noget gemt får først en række, når holdlederen har ændret noget efter at have valgt den
-            const nyt = !r && (tvingKamp || (R.brugte(ops).length > 0 && JSON.stringify(ops) !== opsVedValg) || j(kb.data.fra) !== fraVedValg);
-            if ((r && !ens) || nyt) opgaver.push({ ...kb, version: r ? r.version : 0 });
+            const ens = r && j(r.data.ops) === j(kb.data.ops) && j(r.data.reserver) === j(kb.data.reserver) && r.data.fmt === kb.data.fmt
+                && Array.isArray(r.data.fra) && j([...r.data.fra].sort()) === j(kb.data.fra);
+            // Kun når holdlederen har ændret noget efter at have valgt kampen — at åbne den gemmer aldrig
+            const roert = tvingKamp || kampTilstand() !== kampVedValg;
+            const nyt = tvingKamp || R.brugte(ops).length > 0 || j(kb.data.fra) !== fraVedValg;
+            if (roert && !ens && (r || nyt)) opgaver.push({ ...kb, basis: r ? { version: r.version, data: r.data } : null });
         }
         return opgaver;
     }
 
     function planGem() {
-        clearTimeout(gemTimer); gemTimer = null;
-        if (konflikt || (!gemmer && !gemOpgaver().length)) return tegnGem();
-        gemTimer = setTimeout(gemNu, 900);
+        for (const { basis, ...o } of gemOpgaver()) {
+            koe.saet({ saeson, hold: hold.noegle, klub: klub.id, af: server.mig, ...o }, basis);
+            const h = sHold(hold.noegle);
+            if (o.kampNr === '') h.stand = { version: 0, ...(h.stand || {}), q: o.data.q };
+            else { h.kampe[o.kampNr] = { version: 0, ...(h.kampe[o.kampNr] || {}), data: o.data, kampDag: o.kampDag }; kampVedValg = ''; }
+            fletNote = '';
+            clearTimeout(gemTimer);
+            gemTimer = setTimeout(gemStraks, 900);
+        }
+        tvingKamp = false;
         tegnGem();
     }
-    /** Gem det, der venter, med det samme — før der skiftes kamp eller hold. */
-    function gemStraks() { if (gemTimer) { clearTimeout(gemTimer); gemTimer = null; return gemNu(); } return Promise.resolve(); }
+    /** Send det, der venter, med det samme. */
+    function gemStraks() { clearTimeout(gemTimer); gemTimer = null; return koe.toem(); }
 
     /** Det, forældrene ser på holdkampens link: tid, sted, hvem der er med, og hvem der spiller hvad. */
     function delData() {
@@ -547,37 +614,72 @@
         };
     }
 
-    async function gemNu() {
-        gemTimer = null;
-        if (!hold || !egen() || konflikt) return tegnGem();
-        if (gemmer) { gemIgen = true; return; }
-        const noegle = hold.noegle, h = sHold(noegle);
-        const opgaver = gemOpgaver();
-        tvingKamp = false;
-        if (!opgaver.length) return tegnGem();
-        gemmer = true; gemFejl = '';
-        tegnGem();
-        for (const o of opgaver) {
-            let svar;
-            try {
-                svar = await api('/api/hold/opstillinger', {
-                    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ saeson, hold: noegle, ...o }),
-                    keepalive: true   // når også at blive sendt, hvis fanen lukkes lige efter
-                });
-            } catch { svar = null; }
-            if (svar && svar.status === 409 && svar.json.nu) { konflikt = { nu: svar.json.nu }; break; }
-            if (!svar || svar.status !== 200) { gemFejl = (svar && svar.json.error) || 'Kunne ikke gemme i klubben — prøver igen ved næste ændring.'; break; }
-            const v = svar.json;
-            if (o.kampNr === '') h.stand = { q: o.data.q, version: v.version, aendretAf: v.aendretAf, aendret: v.aendret };
-            else h.kampe[o.kampNr] = { data: o.data, version: v.version, aendretAf: v.aendretAf, aendret: v.aendret, kampDag: v.kampDag, delt: v.delt };
+    /** Holdets stand er ændret af en anden: ret truppen på skærmen uden at røre det, der er sat. */
+    function indlaesStand(q) {
+        const g = laesQuery(q);
+        const faste = new Set(hold.spillere.map((s) => String(s.id)));
+        const paa = new Set(ops ? R.brugte(ops) : []);
+        trup = trup.filter((s) => faste.has(s.id) || g.ekstra.includes(s.id) || paa.has(s.id));
+        const nye = laegRettelser(g, g.ekstra);
+        standFra = new Set(g.fra);
+        const u = new URLSearchParams(q);
+        standOps = Object.fromEntries(['s', 'd', 'o'].map((n) => [n, u.get(n) || '']));
+        if (!aktivKamp) {
+            ops = opsFraQuery(g);
+            for (const s of trup) s.kan = !standFra.has(s.id);
         }
-        gemmer = false;
-        if (gemIgen && !konflikt) { gemIgen = false; planGem(); }
-        gemIgen = false;
-        if (hold && hold.noegle === noegle) { tegnGem(); tegnDel(); }
+        forslag = [];
+        const foer = beroert;
+        beroert = false;            // intet nyt at gemme — det er lige lagt i kø
+        tegnAlt();
+        beroert = foer;
+        if (nye) hentPoint();
     }
 
-    /** Henter opstillingen til den valgte holdkamp ind, hvis klubben har gemt en. */
+    /** Læg holdledernes rettelser (point, køn, reserve) og tilføjede spillere ind i truppen. → antal nye */
+    function laegRettelser(g, ekstra) {
+        let nye = 0;
+        for (const id of ekstra) {
+            if (!/^\d{1,9}$/.test(id) || trup.some((s) => s.id === id)) continue;
+            const kendt = data.spillere.find((s) => String(s.id) === id);
+            const profil = profilCache.get(id) || null;
+            trup.push({ id, navn: kendt ? kendt.navn : (profil && profil.navn) || `Spiller ${id}`, kampe: 0, sidst: '', koen: kendt ? kendt.koen : null, kan: true, profil, manuel: {}, status: profil ? 'klar' : 'henter', reserve: '' });
+            nye++;
+        }
+        const man = new Map(g.manuel.map(([id, ...v]) => [id, v])), kn = new Map(g.koen), rs = new Map(g.reserver);
+        for (const s of trup) {
+            s.manuel = manuelle(man.get(s.id), kn.get(s.id));
+            s.reserve = rs.has(s.id) ? (rs.get(s.id) && trup.some((x) => x.id === rs.get(s.id)) ? rs.get(s.id) : 'ja') : '';
+        }
+        return nye;
+    }
+    /** Rettede point og køn, som de står i holdets stand → { niveau, single, double, mix, koen } */
+    function manuelle(v, k) {
+        const m = {};
+        ['niveau', 'single', 'double', 'mix'].forEach((f, i) => { const x = (v || [])[i]; if (x !== '' && x != null && Number.isFinite(Number(x))) m[f] = Number(x); });
+        if (k === 'K' || k === 'M') m.koen = k;
+        return m;
+    }
+    const iTrup = (id) => (id && trup.some((s) => s.id === String(id)) ? String(id) : null);
+    /** En gemt opstilling i det nuværende format, kun med spillere fra truppen */
+    function opsFraQuery(o) {
+        const ny = R.tomOpstilling(format);
+        if (!o) return ny;
+        if (o.pladser && ny.pladser) ny.pladser = ny.pladser.map((p, i) => p.map((_, j) => iTrup((o.pladser[i] || [])[j])));
+        else if (o.singler && o.doubler && ny.singler) {
+            ny.singler = ny.singler.map((_, i) => iTrup(o.singler[i]));
+            ny.doubler = ny.doubler.map((_, i) => [iTrup((o.doubler[i] || [])[0]), iTrup((o.doubler[i] || [])[1])]);
+        }
+        return ny;
+    }
+    /** 6 og 8 kampe er samme holdtype: brug den model, kampen er gemt eller spillet med. */
+    const toModeller = (f) => f === '4spillere' || f === '4spillere8';
+    function saetFormat(f) {
+        if (f === format || !toModeller(f) || !toModeller(format)) return;
+        format = f;
+        el.model.value = f === '4spillere' ? '2' : '4';
+    }
+
     // ── Spillede holdkampe og fordelingen over sæsonen ───────────────────────
     const spilletKamp = () => { const k = hold && hold.kampe.find((x) => x.nr === aktivKamp); return k && k.spillet ? k : null; };
     const harSeddel = (k) => !!k && Object.keys(k.spillere || {}).length > 0;
@@ -644,56 +746,73 @@
         el.forslag.hidden = laas;
     }
 
-    function brugSeddel() {
+    /** Et ja/nej-spørgsmål i sidens egen dialog. */
+    function spoerg(titel, tekst, ja, nej) {
+        const d = el.spoergDialog;
+        el.spoergTitel.textContent = titel; el.spoergTekst.textContent = tekst;
+        el.spoergJa.textContent = ja; el.spoergNej.textContent = nej;
+        return new Promise((ok) => {
+            const slut = (svar) => { d.removeEventListener('close', luk); el.spoergJa.onclick = el.spoergNej.onclick = null; if (d.open) d.close(); ok(svar); };
+            const luk = () => slut(false);
+            d.addEventListener('close', luk);
+            el.spoergJa.onclick = () => slut(true);
+            el.spoergNej.onclick = () => slut(false);
+            d.showModal();
+        });
+    }
+
+    async function brugSeddel() {
         const n = naesteKamp(hold);
         if (!n || !ops) return;
-        const kopi = JSON.parse(JSON.stringify(ops));
+        const holdVed = hold, kampVed = aktivKamp;
+        const kopi = JSON.parse(JSON.stringify(ops)), fmt = format;
+        const r = (server && server.hold[hold.noegle] ? server.hold[hold.noegle].kampe : {})[n.nr];
+        if (r && r.data && R.brugte(r.data.ops).length) {
+            const ja = await spoerg('Næste kamp har allerede en opstilling',
+                `Holdet til ${n.tid} er sat${r.aendretAf ? ` af ${lederNavn(r.aendretAf)}` : ''}. Skal det erstattes med opstillingen herfra?`, 'Ja, erstat den', 'Nej, behold den');
+            if (!ja || hold !== holdVed || aktivKamp !== kampVed) return;
+        }
         el.kamp.value = n.nr;
         el.kamp.dispatchEvent(new Event('change'));
+        saetFormat(fmt);
         ops = kopi;
-        const paa = new Set(R.brugte(ops));
-        for (const s of trup) if (paa.has(s.id)) s.kan = true;
+        // Den, der har afbud eller er krydset fra til kampen, kommer ikke med over
+        const snap = foerSkift();
+        const ude = trup.filter((s) => !s.kan && snap.brugte.includes(s.id));
+        for (const s of ude) fjernFraOps(s.id);
         beroert = true; forslag = []; aendring = null;
         gaaTil('hold');
         tegnAlt();
+        trupSkift(snap, [], ude, `${opremsning(ude.map((x) => x.navn))} kan ikke spille den kamp og er ikke sat på.`);
     }
 
     function indlaesKamp(behold) {
         const sp = spilletKamp();
         if (harSeddel(sp) && !behold) {
+            if (sp.doubler) saetFormat(sp.doubler >= 4 ? '4spillere8' : '4spillere');
             ops = opsFraSeddel(sp);
             for (const s of trup) { s.kan = !!sp.spillere[s.id]; s.skal = false; }
-            opsVedValg = JSON.stringify(ops);
+            kampVedValg = kampTilstand();
             fraVedValg = JSON.stringify(fraNu());
             return;
         }
         if (!behold) for (const s of trup) s.skal = false;
         const r = sKamp();
-        const iTrup = (id) => (id && trup.some((s) => s.id === id) ? id : null);
-        let gemt = null;
-        if (r && r.data && r.data.ops && r.data.fmt === format) {
-            const o = r.data.ops;
-            gemt = R.tomOpstilling(format);
-            if (gemt.pladser && o.pladser) gemt.pladser = gemt.pladser.map((p, i) => p.map((_, j) => iTrup((o.pladser[i] || [])[j])));
-            else if (gemt.singler && o.singler && o.doubler) {
-                gemt.singler = gemt.singler.map((_, i) => iTrup(o.singler[i]));
-                gemt.doubler = gemt.doubler.map((_, i) => [iTrup((o.doubler[i] || [])[0]), iTrup((o.doubler[i] || [])[1])]);
-            }
-        }
+        const har = r && r.data && r.data.ops ? r.data : null;
         // behold: opstillingen på skærmen kom med udefra (et link, sæsonplanen) og skal ikke byttes ud
-        const ens = gemt && JSON.stringify(gemt) === JSON.stringify(ops);
-        if (gemt && (!behold || ens)) {
-            ops = gemt;
-            behold = false;
+        if (har && !behold) {
+            saetFormat(har.fmt);
+            // Er holdtypen en anden end dengang, kan det gemte ikke vises — start forfra, og lad det gemte ligge
+            ops = har.fmt === format ? opsFraQuery(har.ops) : R.tomOpstilling(format);
         }
-        opsVedValg = behold ? '' : JSON.stringify(ops);
         // Hvem kan spille netop denne kamp
-        if (egen() && !behold) {
+        if (egen()) {
             const fra = kampFra();
             const paa = new Set(ops ? R.brugte(ops) : []);
             const dag = kampDagNu();
-            for (const s of trup) s.kan = paa.has(s.id) || !(fra.has(s.id) || afbudDag(s.id, dag).length > 0);
+            if (!behold) for (const s of trup) s.kan = paa.has(s.id) || !(fra.has(s.id) || afbudDag(s.id, dag).length > 0);
         }
+        kampVedValg = behold ? '' : kampTilstand();
         fraVedValg = JSON.stringify(fraNu());
     }
 
@@ -725,41 +844,41 @@
 
     function tegnGem() {
         const med = !!hold && egen();
-        vis(el.gemlinje, med); vis(el.konflikt, med && !!konflikt);
+        const kf = konflikter();
+        vis(el.gemlinje, med); vis(el.konflikt, med && kf.length > 0);
         if (!med) return;
         const h = server.hold[hold.noegle] || { stand: null, kampe: {} };
         const r = sKamp();
         const sidst = [r, h.stand].filter((x) => x && x.aendret).sort((a, b) => (a.aendret < b.aendret ? 1 : -1))[0];
         const harSpillere = !!ops && R.brugte(ops).length > 0;
+        const venter = koe.alle().some((p) => !p.konflikt);
+        const fejl = venter ? koe.fejl : '';
         let t;
-        if (konflikt) t = 'Ikke gemt';
-        else if (gemFejl) t = gemFejl;
+        if (kf.length) t = 'Ikke gemt';
+        else if (fejl) t = fejl;
+        else if (venter) t = 'Gemmer …';
         else if (laastKamp()) t = 'En spillet holdkamp gemmes ikke her — den vises, som den står på badmintonplayer.dk.';
-        else if (gemmer || gemTimer) t = 'Gemmer …';
-        else if (aktivKamp && !r && harSpillere) t = 'Opstillingen her er ikke gemt til denne holdkamp endnu — det bliver den, når du ændrer den.';
-        else if (sidst) t = `Gemt i klubben · sidst ændret af ${sidst.aendretAf || 'en holdleder'} ${naar(sidst.aendret)}`;
+        else if (aktivKamp && !(r && r.data) && harSpillere) t = 'Opstillingen her er ikke gemt til denne holdkamp endnu — det bliver den, når du ændrer den.';
+        else if (sidst) t = `Gemt i klubben · sidst ændret af ${sidst.aendretAf ? lederNavn(sidst.aendretAf) : 'en holdleder'} ${naar(sidst.aendret)}`;
         else t = 'Gemmes i klubben, når du ændrer noget. Alle klubbens holdledere kan se og rette holdet.';
-        el.gemTekst.textContent = t;
-        el.gemTekst.classList.toggle('fejl', !!gemFejl || !!konflikt);
+        el.gemTekst.textContent = fletNote && !kf.length && !fejl ? `${t} · ${fletNote}` : t;
+        el.gemTekst.classList.toggle('fejl', !!fejl || kf.length > 0);
 
-
-        if (konflikt) {
-            const n = konflikt.nu;
-            el.konflikt.innerHTML = `<p><strong>${esc(n.aendretAf || 'En anden holdleder')}</strong> har gemt ændringer på dette hold ${esc(naar(n.aendret))}, mens du arbejdede. Dine ændringer er ikke gemt endnu.</p>
-                <div class="konflikt-knapper"><button type="button" class="knap" data-konflikt="deres">Indlæs deres</button>
-                <button type="button" class="knap knap--sekundaer" data-konflikt="mine">Behold mine og gem</button></div>`;
-        }
+        el.konflikt.innerHTML = kf.map((p) => {
+            const n = p.konflikt, k = hold.kampe.find((x) => x.nr === p.kampNr);
+            return `<p><strong>${esc(n.aendretAf ? lederNavn(n.aendretAf) : 'En anden holdleder')}</strong> har også ændret opstillingen til ${k ? `holdkampen ${esc(k.tid)}` : 'holdkampen'} ${esc(naar(n.aendret))}. Dine ændringer til den kamp er ikke gemt endnu.</p>
+                <div class="konflikt-knapper"><button type="button" class="knap" data-konflikt="deres" data-nr="${esc(p.kampNr)}">Brug deres</button>
+                <button type="button" class="knap knap--sekundaer" data-konflikt="mine" data-nr="${esc(p.kampNr)}">Behold mine og gem</button></div>`;
+        }).join('');
     }
 
     /** Gem opstillingen til den valgte kamp nu — også selv om den ikke er ændret siden kampen blev valgt. */
     async function gemKampNu() {
         if (!aktivKamp || !ops || !R.brugte(ops).length) return;
         beroert = true;
-        for (let i = 0; gemmer && i < 40; i++) await new Promise((f) => setTimeout(f, 150));
         tvingKamp = true;
-        skrivUrl();                 // holdets stand, som den er nu
-        clearTimeout(gemTimer); gemTimer = null;
-        await gemNu();
+        skrivUrl();                 // lægger holdets stand og kampen i kø
+        await gemStraks();
     }
 
     const delUrl = (kode) => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}kamp.html?k=${encodeURIComponent(kode)}`;
@@ -798,7 +917,7 @@
         knap.disabled = true;
         if (hvad === 'lav') {
             await gemKampNu();
-            if (konflikt || gemFejl || !sKamp()) return tegnDel(gemFejl || 'Opstillingen blev ikke gemt, så linket kunne ikke laves.');
+            if (koe.hent(saeson, noegle, nr) || !sKamp()) return tegnDel(koe.fejl || 'Opstillingen blev ikke gemt, så linket kunne ikke laves.');
         }
         let svar;
         try { svar = await api('/api/hold/opstillinger/del', { method: hvad === 'lav' ? 'POST' : 'DELETE', headers: json, body: krop }); } catch { svar = null; }
@@ -938,14 +1057,16 @@
         if (hold) {
             const dag = kampDagNu();
             const s = trup.find((x) => x.id === id);
-            const paa = new Set(ops ? R.brugte(ops) : []);
-            if (s && dag) {
+            const snap = foerSkift();
+            let taget = false;
+            if (s && dag && !laastKamp()) {
                 const har = afbudDag(id, dag).length > 0;
-                if (har && !paa.has(id)) s.kan = false;
+                if (har && s.kan) { s.kan = false; fjernFraOps(id); taget = true; }
                 if (!har && fjernet) s.kan = true;
             }
             beroert = true; forslag = [];
             tegnAlt();
+            if (taget) trupSkift(snap, [], [s]);
         } else if (bruttoAktiv) tegnBrutto();
         else if (kalenderAktiv) tegnKalender();
     }
@@ -1233,7 +1354,7 @@
                 opdStand('klar', `<strong>Nye kampdata er hentet.</strong> Du arbejder stadig på de gamle.
                     <button type="button" class="knap knap--sekundaer" id="indlaes">Indlæs de nye</button>
                     <span class="opdatering-note">Din opstilling og dine valg bevares.</span>`);
-                $('indlaes').addEventListener('click', async () => { await gemStraks(); location.reload(); });
+                $('indlaes').addEventListener('click', async () => { await Promise.race([gemStraks(), pause(4000)]); forladOk = true; location.reload(); });
                 return;
             }
             tegn(j);
@@ -1358,6 +1479,22 @@
         hdVersion = r.json.version || 0;
         hdGemTekst = r.json.aendretAf ? `Sidst gemt af ${lederNavn(r.json.aendretAf)}` : '';
         tegnDannelse();
+        hdSidsteSaeson();
+    }
+
+    /** I starten af en sæson er der næsten ingen holdkampe endnu: så bygges truppen af sidste sæsons. */
+    let hdHenterForrige = false;
+    const faaSpillere = () => data.spillere.filter((s) => s.aargange.some(erU)).length < 20;
+    async function hdSidsteSaeson() {
+        if (forrigeSaeson.has(klub.id) || !faaSpillere() || hdHenterForrige) return;
+        hdHenterForrige = true;
+        const klubVed = klub;
+        const f = await hentForrigeSaeson((t) => { if (hdAktiv) el.hdStatus.textContent = t; }, () => klub === klubVed);
+        hdHenterForrige = false;
+        if (!hdAktiv || klub !== klubVed) return;
+        hdForsoegt.clear();
+        hdNote = f ? 'Truppen er bygget af sidste sæsons holdkampe, fordi der kun er spillet få i den nye sæson.' : 'Sidste sæsons spillere kunne ikke hentes — prøv igen om lidt.';
+        tegnDannelse();
     }
 
     /**
@@ -1384,11 +1521,11 @@
         if (!hdUgemt || !hdPlan) return;
         hdUgemt = false;
         const plan = hdPlan;
+        const body = JSON.stringify({ saeson: hdSaeson, udgave: hdUdgave, data: plan, version: hdVersion });
         let r;
         try {
             r = await api('/api/hold/holddannelse', {
-                method: 'PUT', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ saeson: hdSaeson, udgave: hdUdgave, data: plan, version: hdVersion })
+                method: 'PUT', headers: { 'Content-Type': 'application/json' }, body, keepalive: body.length < 50000
             });
         } catch { r = null; }
         if (plan !== hdPlan) return;                 // en anden sæson eller plan er åbnet imens
@@ -1403,7 +1540,8 @@
             hdNote = `${r.json.nu.aendretAf ? lederNavn(r.json.nu.aendretAf) : 'En anden holdleder'} har ændret planen imens — den nyeste er hentet, og din seneste ændring er ikke med.`;
         } else {
             hdUgemt = true;
-            hdGemTekst = (r && r.json.error) || 'Kunne ikke gemmes — prøver igen ved næste ændring';
+            hdGemTekst = (r && r.json.error) || 'Ikke gemt endnu — prøver igen af sig selv';
+            if (!r || r.status >= 500 || r.status === 429) { clearTimeout(hdGemTimer); hdGemTimer = setTimeout(hdGemNu, 5000); }
         }
         if (hdAktiv) tegnDannelse();
     }
@@ -1807,7 +1945,7 @@
         // Point for dem, der mangler — i bidder, så badmintonplayer.dk ikke belastes
         const mangler = alle.filter((s) => !s.harProfil && !hdForsoegt.has(s.id)).map((s) => s.id);
         const utal = alle.filter((s) => typeof s.niveau !== 'number').length;
-        if (!hdHenter) {
+        if (!hdHenter && !hdHenterForrige) {
             el.hdStatus.classList.remove('fejl');
             el.hdStatus.innerHTML = (hdNote ? `${esc(hdNote)} ` : '') + (mangler.length && hdForsoegt.size
                 ? `Point mangler for ${mangler.length} spillere. <button type="button" class="tekstknap" id="hdFlere">Hent point for de næste ${Math.min(mangler.length, BRUTTO_MAKS)}</button>`
@@ -1880,18 +2018,15 @@
         el.klubMeta.textContent = `Sæson ${saeson}/${Number(saeson) + 1}${alder}${opdateres ? ' · ' + OPDATERES : ''}`;
 
         const ungdom = data.hold.filter(erUngdom);
-        if (!ungdom.length) {
-            el.holdliste.innerHTML = '<p class="ingen">Klubben har ingen ungdomshold i denne sæson på badmintonplayer.dk.</p>';
-            vis(el.holdValg, true);
-            return;
-        }
         const grupper = new Map();
         for (const h of ungdom) {
             if (!grupper.has(h.aargang)) grupper.set(h.aargang, []);
             grupper.get(h.aargang).push(h);
         }
         const nr = holdNr;
-        el.holdliste.innerHTML = [...grupper.entries()].sort((a, b) => a[0].localeCompare(b[0], 'da', { numeric: true })).map(([aargang, liste]) => `
+        if (!ungdom.length) {
+            el.holdliste.innerHTML = `<p class="ingen">Klubben har ingen ungdomshold på badmintonplayer.dk i sæsonen ${saeson}/${Number(saeson) + 1} endnu.${egen() ? ' Holddannelse kan bruges allerede nu — truppen bygges af sidste sæsons holdkampe.' : ''}</p>`;
+        } else el.holdliste.innerHTML = [...grupper.entries()].sort((a, b) => a[0].localeCompare(b[0], 'da', { numeric: true })).map(([aargang, liste]) => `
             <h3 class="aargang">${esc(aargang)}</h3>
             <div class="holdgitter">${liste.sort((a, b) => nr(a) - nr(b)).map((h) => {
                 const r = holdRaekke(h);
@@ -1971,16 +2106,22 @@
         raekke = holdRaekke(hold);
         // En opstilling i adressen (et link fra en anden holdleder, sæsonplanen eller overblikket) går forud
         const fraLink = !!(u && (u.singler || u.pladser));
-        // Ellers: fortsæt, hvor holdlederne slap (i klubben — eller på denne enhed for en fremmed klub)
+        // Holdets gemte stand gælder altid: tilføjede spillere, rettede point, køn og reserver.
+        // Et link lægger sin opstilling ovenpå (og sine egne rettelser, hvis det har nogen).
         const gemt = gemtHold(noegle);
-        let fraGemt = false;
-        if (gemt && gemt.q && (!u || (!u.singler && !u.pladser && !u.ekstra.length))) {
-            const g = laesQuery(gemt.q);
-            fraGemt = !(u && u.kamp);
-            u = { ...g, kamp: (u && u.kamp) || g.kamp };
-        }
+        const g = laesQuery((gemt && gemt.q) || '');
+        const fraGemt = !!(gemt && gemt.q) && !(u && u.kamp);
+        if (u) {
+            const begge = (a, b) => [...new Map([...a, ...b].map((x) => [x[0], x])).values()];
+            u = {
+                ...g, kamp: u.kamp || g.kamp, model: u.model || g.model, ekstra: [...new Set([...g.ekstra, ...u.ekstra])],
+                manuel: begge(g.manuel, u.manuel), koen: begge(g.koen, u.koen), reserver: begge(g.reserver, u.reserver),
+                fra: fraLink || u.fra.length ? u.fra : g.fra,
+                ...(fraLink ? { singler: u.singler, doubler: u.doubler, pladser: u.pladser } : {})
+            };
+        } else u = g;
         beroert = false; antalValgt = false;
-        clearTimeout(gemTimer); gemTimer = null; gemFejl = ''; konflikt = null; tvingKamp = false;
+        tvingKamp = false; fletNote = ''; fortryd = null;
         sidsteQ = gemt && gemt.q ? gemt.q : '';
         vis(el.lederValg, false);
         aendring = null;
@@ -1994,40 +2135,19 @@
         vis(el.antalFelt, !blandet());
         el.mixKol.textContent = blandet() ? 'Single / double / mix' : 'Single / double';
         aabne.clear();
-
-        const man = new Map((u ? u.manuel : []).map(([id, n, s, d, x]) => [id, { niveau: n, single: s, double: d, mix: x }]));
-        const kn = new Map(u ? u.koen : []);
-        const fra = new Set(u ? u.fra : []);
-        standFra = new Set(fra);
+        const fra = new Set(u.fra);
+        standFra = new Set(g.fra);
+        const gq = new URLSearchParams((gemt && gemt.q) || '');
+        standOps = Object.fromEntries(['s', 'd', 'o'].map((n) => [n, gq.get(n) || '']));
         fraLokal = {};
-        const lav = (s) => {
-            const m = {};
-            const x = man.get(s.id);
-            if (x) for (const f of ['niveau', 'single', 'double', 'mix']) if (x[f] !== '' && x[f] != null && Number.isFinite(Number(x[f]))) m[f] = Number(x[f]);
-            if (['K', 'M'].includes(kn.get(s.id))) m.koen = kn.get(s.id);
+        trup = hold.spillere.map((s) => {
             const profil = profilCache.get(String(s.id)) || null;
-            return { id: String(s.id), navn: s.navn, kampe: s.kampe || 0, sidst: s.sidst || '', koen: s.koen || null, kan: !fra.has(String(s.id)), profil, manuel: m, status: profil ? 'klar' : 'henter', reserve: '' };
-        };
-        trup = hold.spillere.map(lav);
-        for (const id of (u ? u.ekstra : [])) {
-            if (!/^\d{1,9}$/.test(id) || trup.some((s) => s.id === id)) continue;
-            const kendt = data.spillere.find((s) => s.id === id);
-            trup.push(lav({ id, navn: kendt ? kendt.navn : `Spiller ${id}`, kampe: 0, sidst: '', koen: kendt ? kendt.koen : null }));
-        }
+            return { id: String(s.id), navn: s.navn, kampe: s.kampe || 0, sidst: s.sidst || '', koen: s.koen || null, kan: true, profil, manuel: {}, status: profil ? 'klar' : 'henter', reserve: '' };
+        });
+        laegRettelser(u, u.ekstra);
+        for (const s of trup) s.kan = !fra.has(s.id);
 
-        for (const [id, for_] of (u ? u.reserver : [])) {
-            const s = trup.find((x) => x.id === id);
-            if (s) s.reserve = for_ && trup.some((x) => x.id === for_) ? for_ : 'ja';
-        }
-
-        ops = R.tomOpstilling(format);
-        const iTrup = (id) => (id && trup.some((s) => s.id === id) ? id : null);
-        if (u && u.pladser && ops.pladser) {
-            ops.pladser = ops.pladser.map((p, i) => p.map((_, j) => iTrup((u.pladser[i] || [])[j])));
-        } else if (u && u.singler && u.doubler && ops.singler) {
-            ops.singler = ops.singler.map((_, i) => iTrup(u.singler[i]));
-            ops.doubler = ops.doubler.map((_, i) => [iTrup((u.doubler[i] || [])[0]), iTrup((u.doubler[i] || [])[1])]);
-        }
+        ops = opsFraQuery(u);
         forslag = [];
         el.autoNote.textContent = '';
         rydKandidater();
@@ -2047,6 +2167,8 @@
         // Sidst åbnet på en kamp, der nu er spillet: gå til den næste i stedet
         if (fraGemt && naeste && egen() && (hold.kampe.find((k) => k.nr === el.kamp.value) || {}).spillet) el.kamp.value = naeste.nr;
         aktivKamp = el.kamp.value;
+        // En kamp uden noget gemt starter tom — ikke med det, der sidst blev sat uden en kamp valgt
+        if (egen() && aktivKamp && !fraLink) ops = R.tomOpstilling(format);
         indlaesKamp(fraLink);
 
         el.klubSpillere.innerHTML = data.spillere.map((s) => `<option value="${esc(s.navn)} (${esc(s.id)})">${esc(s.aargange.join(', '))}</option>`).join('');
@@ -2156,9 +2278,9 @@
                 + (s.skal && s.kan ? ' <span class="maerke maerke--sat">skal spille</span>' : '')
                 + afbudDag(s.id, kampDagNu()).map((a) => ` <span class="maerke maerke--advarsel" title="Noteret af ${esc(lederNavn(a.af))}">afbud ${esc(afbudTekst(a))}${s.kan ? ' — men krydset på' : ''}</span>`).join('')
                 + (rettet ? ' <span class="maerke" title="Point er rettet i hånden">rettet</span>' : '');
-            return `<tr class="${s.kan ? '' : 'fra'}${aaben ? ' aaben' : ''}">
+            return `<tr class="spiller${s.kan ? '' : ' fra'}${aaben ? ' aaben' : ''}" data-id="${esc(s.id)}">
                 <td class="c-kan"><input type="checkbox" class="kan" data-id="${esc(s.id)}" ${s.kan ? 'checked' : ''} aria-label="${esc(s.navn)} kan spille"></td>
-                <td class="navn"><a class="spiller-link" href="${esc(profilUrl(s.id))}" target="_blank" rel="noopener">${esc(s.navn)}<span class="ud" aria-hidden="true">↗</span></a>${klubNote}${andetHold}${note}${maerker}</td>
+                <td class="navn"><span class="spiller-navn">${esc(s.navn)}</span>${klubNote}${andetHold}${note}${maerker}</td>
                 <td class="tal">${p('niveau')}</td>
                 <td class="tal sd">${p('single')} / ${p('double')}${blandet() ? ` / ${p('mix')}` : ''}</td>
                 <td class="tal">${s.kampe}</td>
@@ -2172,7 +2294,7 @@
                 ${blandet() ? `<label>Mix${felt(s, 'mix', 'Mixpoint')}</label>` : ''}
                 <label title="En reserve spiller også på sit eget hold i samme spillerunde (§ 17). Vælg, hvem spilleren er reserve for, hvis den erstattede står i truppen uden kryds.">Reserve${res}</label>
                 <label class="skal-valg" title="Auto sætter altid spilleren på holdet til denne kamp — fx når der skal en stærk 1. single med."><input type="checkbox" class="skal" data-id="${esc(s.id)}" ${s.skal ? 'checked' : ''}> Skal spille</label>
-                <span class="detalje-info">Række ${rk} · sidst på holdet ${dato(s.sidst)}</span>
+                <span class="detalje-info">Række ${rk} · sidst på holdet ${dato(s.sidst)} · <a class="spiller-link" href="${esc(profilUrl(s.id))}" target="_blank" rel="noopener">Se på badmintonplayer.dk<span class="ud" aria-hidden="true">↗</span></a></span>
                 ${egen() ? `<button type="button" class="tekstknap afbud-knap" data-id="${esc(s.id)}" title="Spilleren kan ikke en dag eller en periode — gælder på alle klubbens hold">Afbud …</button>` : ''}
                 ${faste.has(s.id) ? '' : `<button type="button" class="tekstknap fjern" data-id="${esc(s.id)}" aria-label="Fjern ${esc(s.navn)}">Fjern fra truppen</button>`}
             </div></td></tr>` : ''}`;
@@ -2273,7 +2395,7 @@
         const valg = (valgt, felt, saede) => {
             const liste = kan.filter((s) => !saede || !koen(s) || koen(s) === saede || s.id === valgt)
                 .sort((a, b) => (tal(b, felt) || 0) - (tal(a, felt) || 0));
-            return '<option value="">— Ikke fremmødt —</option>' + liste.map((s) => {
+            return '<option value="">— Ikke sat —</option>' + liste.map((s) => {
                 const p = tal(s, felt);
                 return `<option value="${esc(s.id)}"${s.id === valgt ? ' selected' : ''}>${esc(s.navn)}${p == null ? '' : ` (${p})`}</option>`;
             }).join('');
@@ -2370,72 +2492,70 @@
 
     /** Kaldes FØR truppen ændres: holder på opstillingen, som den så ud. */
     function foerSkift() {
-        return { foer: linjer(ops), brugte: R.brugte(ops) };
+        return { foer: linjer(ops), brugte: R.brugte(ops), ops: JSON.stringify(ops), format };
     }
 
     /**
-     * Kaldes EFTER truppen er ændret. Spørger kun, når ændringen rører opstillingen:
-     * en spiller på holdet er taget ud, eller en ny er kommet til, mens der står et hold.
+     * Kaldes EFTER truppen er ændret. Rører ændringen opstillingen (en på holdet er taget ud, eller
+     * en ny er kommet til, mens der står et hold), samles den i én linje, der tilbyder Auto —
+     * uden at afbryde, så flere afbud kan krydses af lige efter hinanden.
      */
-    function trupSkift(snap, ind, ud) {
-        const udSat = ud.filter((x) => snap.brugte.includes(x.id));
-        const indNye = snap.brugte.length ? ind : [];
-        if (!udSat.length && !indNye.length) return;
-        aendring = { ind: indNye, ud: udSat, foer: snap.foer, efter: null, grund: null, besvaret: false };
-        tegnAendring();
+    function trupSkift(snap, ind, ud, tekst) {
+        const aaben = aendring && !aendring.efter && !aendring.grund ? aendring : null;
+        const a = aaben || { ind: [], ud: [], foer: snap.foer, foerOps: snap.ops, format: snap.format, efter: null, grund: null };
+        // Krydset på igen lige efter: sæt spilleren tilbage på sine pladser, hvis de stadig er tomme
+        const igen = ind.filter((x) => a.ud.some((y) => y.id === x.id));
+        if (igen.length) {
+            const foer = JSON.parse(a.foerOps);
+            if (a.format === format) R.pladsListe(format).forEach((_, i) => {
+                R.hentPlads(foer, format, i).forEach((id, j) => { if (igen.some((x) => x.id === id) && !R.hentPlads(ops, format, i)[j]) R.saetPlads(ops, format, i, j, id); });
+            });
+            a.ud = a.ud.filter((x) => !igen.some((y) => y.id === x.id));
+        }
+        a.ud.push(...ud.filter((x) => snap.brugte.includes(x.id) && !a.ud.some((y) => y.id === x.id)));
+        const nye = ind.filter((x) => !igen.includes(x));
+        a.ind = a.ind.filter((x) => !ud.some((y) => y.id === x.id));
+        if (snap.brugte.length || aaben) a.ind.push(...nye);
+        if (tekst && a.ud.length) a.tekst = tekst;
+        aendring = a.ud.length || a.ind.length ? a : null;
+        if (igen.length) tegnAlt(); else tegnAendring();
     }
 
     function aendringTekst() {
+        if (aendring.tekst) return aendring.tekst;
         const dele = [];
         if (aendring.ud.length) dele.push(`${opremsning(aendring.ud.map((x) => x.navn))} er taget ud`);
         if (aendring.ind.length) dele.push(`${opremsning(aendring.ind.map((x) => x.navn))} er kommet med i truppen`);
         return dele.join(', og ') + '.';
     }
 
+    /** Linjen står på fanen Opstilling og — mens man krydser af — fast nederst på fanen Spillere. */
     function tegnAendring() {
-        const d = el.aendringDialog;
         if (!aendring) {
-            if (d.open) d.close();
-            el.afbud.hidden = true; el.afbud.innerHTML = '';
+            el.afbud.hidden = el.afbudBar.hidden = true;
+            el.afbud.innerHTML = el.afbudBar.innerHTML = '';
             return;
         }
-        if (!aendring.besvaret) {
-            // Nye spilleres point skal være hentet, før Auto kan regne rigtigt
-            const henter = trup.some((s) => s.status === 'henter' && aendring.ind.some((x) => x.id === s.id));
-            el.aendringTitel.textContent = aendringTekst();
-            el.aendringTekst.textContent = aendring.ud.length
-                ? 'Skal opstillingen sættes om med Auto, så pladserne bliver fyldt ud med dem, der er tilbage?'
-                : 'Skal opstillingen sættes om med Auto, så den nye spiller kommer med i overvejelserne?';
-            el.aendringJa.disabled = henter;
-            el.aendringJa.textContent = henter ? 'Henter point …' : 'Ja, opdatér med Auto';
-            el.aendringNej.textContent = aendring.ud.length ? 'Nej, lad pladserne stå tomme' : 'Nej, behold opstillingen';
-            el.afbud.hidden = true;
-            if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }
-            return;
-        }
-        if (d.open) d.close();
+        // Nye spilleres point skal være hentet, før Auto kan regne rigtigt
+        const henter = trup.some((s) => s.status === 'henter' && aendring.ind.some((x) => x.id === s.id));
+        const auto = `<button type="button" class="knap knap--lille" data-aendring="auto"${henter ? ' disabled' : ''}>${henter ? 'Henter point …' : 'Opdatér med Auto'}</button>`;
+        const luk = (t) => `<button type="button" class="knap knap--sekundaer knap--lille" data-aendring="luk">${t}</button>`;
         const aendret = aendring.efter ? aendring.efter.map((l, i) => ({ plads: l.plads, foer: aendring.foer[i] ? aendring.foer[i].navne : '', efter: l.navne })).filter((x) => x.foer !== x.efter) : [];
         const status = aendring.efter
             ? (aendret.length ? 'Opstillingen er sat om med Auto:' : 'Auto gav samme opstilling som før.')
-            : (aendring.grund ? aendring.grund
-                : (aendring.ud.length ? 'Pladserne står tomme, til du sætter en anden på.' : 'Opstillingen er ikke ændret.'));
+            : (aendring.grund || (aendring.ud.length ? 'Pladserne står tomme, til du sætter en anden på.' : 'Opstillingen er ikke ændret.'));
         el.afbud.hidden = false;
         el.afbud.innerHTML = `<div class="afbud-boks">
             <p><strong>${esc(aendringTekst())}</strong> ${esc(status)}</p>
             ${aendret.length ? `<ul class="afbud-liste">${aendret.map((x) => `<li><span>${esc(x.plads)}</span>${esc(x.foer)} → <strong>${esc(x.efter)}</strong></li>`).join('')}</ul>
-                <p class="afbud-note">Andre forslag står under Auto længere nede.</p>` : ''}
-            <div class="eksport">
-                ${aendring.efter ? '' : '<button type="button" class="knap" id="afbudAuto">Opdatér med Auto</button>'}
-                <button type="button" class="knap knap--sekundaer" id="afbudLuk">Luk</button>
-            </div></div>`;
-        const k = $('afbudAuto');
-        if (k) k.addEventListener('click', saetOm);
-        $('afbudLuk').addEventListener('click', () => { aendring = null; tegnAendring(); });
+                <p class="afbud-note">Andre forslag står under Auto.</p>` : ''}
+            <div class="eksport">${aendring.efter ? '' : auto}${luk('Luk')}</div></div>`;
+        el.afbudBar.hidden = !!(aendring.efter || aendring.grund);
+        el.afbudBar.innerHTML = el.afbudBar.hidden ? '' : `<p><strong>${esc(aendringTekst())}</strong> ${aendring.ud.length ? 'Pladserne på holdet er tomme.' : ''}</p><div class="eksport">${auto}${luk('Lad stå')}</div>`;
     }
 
     function saetOm() {
         if (!aendring) return;
-        aendring.besvaret = true;
         const holdVed = hold, kampVed = aktivKamp, a = aendring;
         gaaTil('hold');
         autoMedLinje().then((res) => {
@@ -2456,10 +2576,14 @@
         });
     }
 
-    function beholdOps() {
-        if (!aendring || aendring.besvaret) return;
-        aendring.besvaret = true;
-        tegnAendring();
+    /** Husk opstillingen, til den næste ændring af pladserne. Kaldes, når den nye er sat ind i ops. */
+    function huskFortryd(gammel, gammeltFormat, tekst) {
+        fortryd = { ops: JSON.stringify(gammel), format: gammeltFormat, efter: JSON.stringify(ops), kamp: aktivKamp, tekst };
+    }
+    function tegnFortryd() {
+        if (fortryd && (fortryd.kamp !== aktivKamp || fortryd.efter !== JSON.stringify(ops))) fortryd = null;
+        vis(el.fortrydKnap, !!fortryd);
+        if (fortryd) el.fortrydKnap.textContent = fortryd.tekst;
     }
 
     // ── Auto ────────────────────────────────────────────────────────────────
@@ -2486,7 +2610,7 @@
         return new Promise((ok, fejl) => {
             if (autoWorker) autoWorker.terminate();
             const id = ++autoNr;
-            const w = autoWorker = new Worker('auto-worker.js?v=1');
+            const w = autoWorker = new Worker('auto-worker.js?v=2');
             const slut = () => { w.terminate(); if (autoWorker === w) autoWorker = null; };
             w.onmessage = (e) => {
                 if (e.data.id !== id) return;
@@ -2535,10 +2659,12 @@
     function linjer(o, medReserve) {
         const S = Object.fromEntries(trup.map((s) => [s.id, s]));
         const mrk = (s) => (!medReserve || !s.reserve ? '' : (s.reserve !== 'ja' && S[s.reserve] ? ` (reserve for ${S[s.reserve].navn})` : ' (reserve)'));
-        const n = (id) => (id && S[id] ? S[id].navn + mrk(S[id]) : 'Ikke fremmødt');
+        // Kun afskriften til badmintonplayer.dk skriver "Ikke fremmødt" — ellers er pladsen bare ikke sat
+        const tom = medReserve ? 'Ikke fremmødt' : 'Ikke sat';
+        const n = (id) => (id && S[id] ? S[id].navn + mrk(S[id]) : tom);
         return R.pladsListe(format).map((p, i) => {
             const ids = R.hentPlads(o, format, i);
-            return { plads: p.navn, navne: ids.some(Boolean) ? ids.map(n).join(' / ') : 'Ikke fremmødt' };
+            return { plads: p.navn, navne: ids.some(Boolean) ? ids.map(n).join(' / ') : tom };
         });
     }
 
@@ -2976,10 +3102,10 @@
     }
 
     function linjerFor(fmt, o, navne) {
-        const n = (id) => navne.get(id) || 'Ikke fremmødt';
+        const n = (id) => navne.get(id) || 'Ikke sat';
         return R.pladsListe(fmt).map((p, i) => {
             const ids = R.hentPlads(o, fmt, i);
-            return { plads: p.navn, navne: ids.some(Boolean) ? ids.map((id) => (id ? n(id) : 'Ikke fremmødt')).join(' / ') : 'Ikke fremmødt' };
+            return { plads: p.navn, navne: ids.some(Boolean) ? ids.map((id) => (id ? n(id) : 'Ikke sat')).join(' / ') : 'Ikke sat' };
         });
     }
 
@@ -3116,13 +3242,26 @@
         for (const [id, n] of [...tildelt]) if (n && !kendteHold.has(n)) tildelt.delete(id);
         const holdFor = (id) => (tildelt.has(id) ? tildelt.get(id) : ((bedst.get(id) || {}).noegle || ''));
         // Holdets spillere: dem, der hører til her — plus dem, klublederen har flyttet hertil
+        const opsaetning = new Map(holdMed.map((h) => {
+            const g = laesQuery((gemtHold(h.noegle) || {}).q || '');
+            return [h.noegle, { ekstra: g.ekstra, man: new Map(g.manuel.map(([id, ...v]) => [id, v])), kn: new Map(g.koen) }];
+        }));
         const fast = (h) => {
             const har = new Set(h.spillere.map((x) => x.id));
+            const navne = (gemtHold(h.noegle) || { kampe: {} }).kampe;
+            const lagt = opsaetning.get(h.noegle).ekstra.filter((id) => !har.has(id) && !tildelt.has(id) && !(bedst.get(id) || {}).noegle);
             return h.spillere.filter((x) => holdFor(x.id) === h.noegle).concat(
                 [...tildelt].filter(([id, n]) => n === h.noegle && !har.has(id)).map(([id]) => {
                     const k = info.get(id);
                     return { id, navn: k ? k.navn : `Spiller ${id}`, koen: k ? k.koen : null, kampe: 0, sidst: '' };
-                }));
+                })).concat(lagt.map((id) => ({ id, navn: Object.values(navne).map((x) => (x.navne || {})[id]).find(Boolean) || (profilCache.get(id) || {}).navn || `Spiller ${id}`, koen: null, kampe: 0, sidst: '' })));
+        };
+        /** Spillerens point og køn, som holdlederen har rettet dem på holdet */
+        const rettet = (h, s) => {
+            const o = opsaetning.get(h.noegle), m = manuelle(o.man.get(s.id), o.kn.get(s.id)), p = { ...(profilCache.get(s.id) || {}) };
+            let har = profilCache.has(s.id);
+            for (const f of Object.keys(KILDE)) if (typeof m[f] === 'number') { p[KILDE[f]] = m[f]; har = true; }
+            return { koen: m.koen || s.koen, profil: har ? p : null };
         };
         tegnTrupper(holdMed, fast, holdFor);
         // Opstillinger, holdlederne har gemt i byggeren, går forud for Auto
@@ -3156,7 +3295,7 @@
                 if (!aktuel()) return;
                 const alleFast = fast(h);
                 const spillere = alleFast.filter((s) => (!optaget.has(s.id) || optaget.get(s.id) === h.noegle) && !afbudDag(s.id, dag).length)
-                    .map((s) => ({ id: s.id, navn: s.navn, koen: s.koen, kampe: taeller.get(s.id) || 0, profil: profilCache.get(s.id) || null }));
+                    .map((s) => ({ id: s.id, navn: s.navn, kampe: taeller.get(s.id) || 0, ...rettet(h, s) }));
                 const g = gemtFor(h, kampeFor(h));
                 const x = g ? fraGemt(h, g, spillere, info, taeller) : saetHold(h, spillere, prioritet);
                 x.kampe = kampeFor(h);
@@ -3560,6 +3699,7 @@
         gemStraks();
         el.kamp.value = d.kampe[0].nr;
         aktivKamp = el.kamp.value;
+        saetFormat(d.x.fmt || format);
         ops = JSON.parse(JSON.stringify(d.x.forslag.ops));
         indlaesKamp(true);
         beroert = true;
@@ -3588,6 +3728,12 @@
     const UGEDAG = { ma: 'mandag', ti: 'tirsdag', on: 'onsdag', to: 'torsdag', fr: 'fredag', 'lø': 'lørdag', 'sø': 'søndag' };
 
     /** Tekst til spillere og forældre: hvornår, hvor, hvem og hvilke kampe — uden point. */
+    /** Må opstillingen vises for forældrene nu? Dagens første holdkamp tæller, som på forældrenes link. */
+    const visesNu = () => {
+        const dag = ((valgtKamp() || {}).iso || '').slice(0, 10);
+        const foerste = dag ? hold.kampe.map((x) => x.iso).filter((x) => x.slice(0, 10) === dag).sort()[0] : '';
+        return HH.opstillingVises(foerste, migInfo ? migInfo.visOpstilling : 'altid');
+    };
     function holdTekst() {
         const k = valgtKamp();
         const S = Object.fromEntries(trup.map((s) => [s.id, s]));
@@ -3605,7 +3751,10 @@
         ud.push('', `Holdet: ${med.map((s) => s.navn).join(', ') || 'ikke sat endnu'}`);
         const over = trup.filter((s) => s.kan && !med.includes(s));
         if (over.length) ud.push(`Sidder over: ${over.map((s) => s.navn).join(', ')}`);
-        if (med.length) ud.push('', 'Opstilling', ...linjer(ops).map((l) => `${l.plads}: ${l.navne}`));
+        // Samme regel som forældrenes kalender: før klubbens tidspunkt kun, hvem der er udtaget
+        const v = visesNu();
+        if (med.length && v.synlig) ud.push('', 'Opstilling', ...linjer(ops).map((l) => `${l.plads}: ${l.navne}`));
+        else if (med.length && v.fra) ud.push('', `Hvem der spiller hvad, kan ses fra ${langDag(v.fra.slice(0, 10))} kl. ${v.fra.slice(11)}.`);
         return ud.join('\n');
     }
 
@@ -3615,6 +3764,12 @@
             try { await navigator.share({ title: `${hold.aargang} ${hold.hold}`, text: tekst }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
         }
         kopier(tekst, el.delHold);
+    }
+
+    function tegnDelNote() {
+        const v = visesNu();
+        vis(el.delNote, !v.synlig);
+        el.delNote.textContent = v.synlig ? '' : `"Del med holdet" sender kun, hvem der er med. Klubben har valgt, at opstillingen først vises ${v.fra ? `${langDag(v.fra.slice(0, 10))} kl. ${v.fra.slice(11)}` : 'kort før kampstart'}.`;
     }
 
     // ── Modstanderen ────────────────────────────────────────────────────────
@@ -3674,6 +3829,8 @@
         tegnForslag();
         tegnKalLink();
         tegnSeddel();
+        tegnDelNote();
+        tegnFortryd();
         skrivUrl();
         tegnGem();
         tegnDel();
@@ -3688,7 +3845,7 @@
 
     // ── Hændelser ───────────────────────────────────────────────────────────
     el.form.addEventListener('submit', soeg);
-    el.tilbage.addEventListener('click', () => { gemStraks(); hold = null; ops = null; trup = []; aktivKamp = ''; konflikt = null; clearTimeout(pointTimer); skrivUrl(); visHoldliste(); window.scrollTo({ top: 0 }); });
+    el.tilbage.addEventListener('click', () => { gemStraks(); hold = null; ops = null; trup = []; aktivKamp = ''; clearTimeout(pointTimer); skrivUrl(); visHoldliste(); window.scrollTo({ top: 0 }); });
     el.trup.addEventListener('change', trupAendret);
     el.trup.addEventListener('click', (e) => {
         const ret = e.target.closest('.ret');
@@ -3697,6 +3854,13 @@
             tegnTrup();
             const igen = el.trup.querySelector(`.ret[data-id="${ret.dataset.id}"]`);
             if (igen) igen.focus();
+            return;
+        }
+        // Hele rækken krydser af og på — ikke kun det lille felt
+        const raek = e.target.closest('tr.spiller');
+        if (raek && !e.target.closest('button, input, select, a, label')) {
+            const c = raek.querySelector('input.kan');
+            if (c && !c.disabled) { c.checked = !c.checked; c.dispatchEvent(new Event('change', { bubbles: true })); }
             return;
         }
         const b = e.target.closest('.fjern');
@@ -3729,17 +3893,21 @@
         }
     });
     el.holdstatus.addEventListener('click', () => gaaTil('hold', true));
-    el.aendringJa.addEventListener('click', saetOm);
-    el.aendringNej.addEventListener('click', beholdOps);
-    // Esc lukker dialogen: det tæller som "nej"
-    el.aendringDialog.addEventListener('cancel', (e) => { e.preventDefault(); beholdOps(); });
+    [el.afbud, el.afbudBar].forEach((n) => n.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-aendring]');
+        if (!b) return;
+        if (b.dataset.aendring === 'auto') return saetOm();
+        aendring = null; tegnAendring();
+    }));
     el.tilfoejForm.addEventListener('submit', tilfoejSpiller);
     el.pladser.addEventListener('change', pladsAendret);
     el.model.addEventListener('change', () => {
+        const gammel = ops, foerFormat = format;
         format = R.formatFor(raekke.type, Number(el.model.value), raekke.alder);
-        const gammel = ops;
         ops = R.tomOpstilling(format);
         ops.singler = gammel.singler.slice();
+        ops.doubler = ops.doubler.map((p, i) => (gammel.doubler[i] ? gammel.doubler[i].slice() : p));
+        if (R.brugte(gammel).length) huskFortryd(gammel, foerFormat, 'Fortryd skift');
         forslag = [];
         el.autoNote.textContent = '';
         tegnAlt();
@@ -3752,7 +3920,7 @@
         el.kamp.dispatchEvent(new Event('change'));
     });
     el.kamp.addEventListener('change', () => {
-        gemStraks();                // det, der hører til den kamp, vi forlader
+        gemStraks();                // det, der hører til den kamp, vi forlader, er allerede i kø — send det nu
         if (laastKamp()) ops = R.tomOpstilling(format);
         else if (aktivKamp) fraLokal[aktivKamp] = fraNu();
         aktivKamp = el.kamp.value;
@@ -3763,15 +3931,19 @@
     el.konflikt.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-konflikt]');
         if (!b || !hold) return;
-        b.disabled = true;
-        const noegle = hold.noegle, nr = aktivKamp;
-        await hentGemte();          // de andres udgave — og de versioner, der skal gemmes oven på
+        const p = koe.hent(saeson, hold.noegle, b.dataset.nr);
+        if (!p) return tegnGem();
+        el.konflikt.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+        if (b.dataset.konflikt === 'mine') { koe.behold(p); koe.toem(); return; }
+        // Deres: kun den ene kamp. Truppen kan også være ny, så den hentes med
+        const noegle = hold.noegle;
+        koe.fjern(p);
+        await hentGemte();
         if (!hold || hold.noegle !== noegle) return;
-        konflikt = null;
-        if (b.dataset.konflikt === 'deres') {
-            fraUrl = { ...laesQuery(''), hold: noegle, kamp: nr };
-            vaelgHold(noegle);
-        } else { beroert = true; planGem(); }
+        const st = sHold(noegle).stand;
+        if (st && !HH.ensStand(st.q, sidsteQ)) indlaesStand(st.q);
+        if (aktivKamp === p.kampNr) { beroert = false; forslag = []; aendring = null; indlaesKamp(); tegnAlt(); }
+        tegnGem();
     });
     el.delBoks.addEventListener('click', (e) => { const b = e.target.closest('[data-del]'); if (b && hold) delHandling(b.dataset.del, b); });
     el.delBoks.addEventListener('focusin', (e) => { if (e.target.id === 'delUrl') e.target.select(); });
@@ -3780,7 +3952,11 @@
     el.lederFortryd.addEventListener('click', () => vis(el.lederValg, false));
     // Fanen lukkes eller skjules: gem det, der venter
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') gemStraks(); });
-    window.addEventListener('pagehide', () => { gemStraks(); });
+    let forladOk = false;
+    window.addEventListener('pagehide', () => { koe.luk(); if (hdUgemt) hdGemNu(); });
+    window.addEventListener('online', () => { koe.toem(); if (hdUgemt) hdGemNu(); });
+    // Er noget stadig ikke gemt, spørger browseren, før siden forlades
+    window.addEventListener('beforeunload', (e) => { if (!forladOk && (koe.alle().length || hdUgemt)) { koe.toem(); e.preventDefault(); e.returnValue = ''; } });
     el.delHold.addEventListener('click', delMedHoldet);
     el.planKnap.addEventListener('click', lavPlan);
     el.kalenderKnap.addEventListener('click', holdKalender);
@@ -3798,7 +3974,25 @@
     });
     el.antal.addEventListener('change', () => { antalValgt = true; forslag = []; tegnForslag(); });
     el.autoKnap.addEventListener('click', koerAuto);
-    el.rydKnap.addEventListener('click', () => { ops = R.tomOpstilling(format); tegnAlt(); });
+    el.rydKnap.addEventListener('click', () => {
+        const gammel = ops;
+        ops = R.tomOpstilling(format);
+        if (R.brugte(gammel).length) huskFortryd(gammel, format, 'Fortryd ryd');
+        aendring = null;
+        tegnAlt();
+        if (!el.fortrydKnap.hidden) el.fortrydKnap.focus();
+    });
+    el.fortrydKnap.addEventListener('click', () => {
+        if (!fortryd) return;
+        const f = fortryd;
+        fortryd = null;
+        saetFormat(f.format);
+        ops = JSON.parse(f.ops);
+        // En, der er krydset fra imens, kommer ikke med tilbage
+        for (const s of trup) if (!s.kan) fjernFraOps(s.id);
+        tegnAlt();
+        el.rydKnap.focus();
+    });
     el.kandidatKnap.addEventListener('click', findKandidater);
     el.kandidatTilfoej.addEventListener('click', tilfoejKandidater);
     el.indsaetKnap.addEventListener('click', tjekIndsat);

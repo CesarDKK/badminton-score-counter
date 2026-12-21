@@ -95,6 +95,19 @@ anden klub (fx en modstander), huskes den kun i browseren som før.
 - Gemning sker 0,9 sekund efter sidste ændring, og straks når der skiftes kamp
   eller hold, eller fanen skjules.
 
+### Gemmekøen (hold-hjaelp.js)
+
+Hver ændring lægges straks i en kø sammen med den udgave, den bygger på, og sendes efter
+et øjeblik. Skift af kamp eller hold, et langsomt net og en lukket fane taber derfor ikke noget:
+
+- Uden net prøves igen hvert 5. sekund, og når nettet er tilbage. Det, der ikke er sendt, ligger i
+  `localStorage` (`opstilling.koe.v1`, højst 24 timer) og sendes, næste gang samme bruger åbner siden.
+- **Holdets stand** (trup, rettede point, køn, reserver) flettes af sig selv, når to har rettet den.
+  Opstillingen til en holdkamp står kun i kampens egen række, så to holdledere på hver sin kamp
+  aldrig er i konflikt.
+- **Samme holdkamp** rettet af to: banneret "Brug deres" / "Behold mine" gælder kun den kamp.
+- At åbne en kamp gemmer aldrig noget. Er den gemt med 6 eller 8 kampe, skifter siden til den model.
+
 ### Link til spillere og forældre
 
 `/hold/kamp.html?k=<kode>` er en åben side for én holdkamp
@@ -192,6 +205,13 @@ det samme, og en fast bjælke nederst siger, hvor gamle de er, og hvor langt
 hentningen af de nye er. På holdlisten skiftes data ud af sig selv (og bjælken
 siger det). Inde i et hold eller i overblikket ændres intet, før brugeren
 trykker "Indlæs de nye" — opstillingen bevares.
+
+Hold, hvis forældre har et aktivt kalenderlink, får kampdata hentet på faste tider
+(`config/holdOpdatering.js`, startes i `scheduler.js`): kl. 05:23, og kl. 20:37 på de dage, et delt
+hold spiller. Forældrenes egen side starter aldrig et opslag; den viser, hvornår data er hentet.
+
+Fejler et enkelt opslag, bruges det, vi vidste sidst, eller kampprogrammet, så kampen ikke
+forsvinder — og data regnes kun for friske i 3 timer i stedet for 24.
 
 ## API (routes/hold.js)
 

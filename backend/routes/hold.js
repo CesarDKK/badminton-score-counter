@@ -560,21 +560,24 @@ async function klubbensHold(id, navn, saeson, { tomIgen = false } = {}) {
     const n = `${id}|${saeson}`;
     const c = klubCache.get(n);
     if (c && Date.now() - c.tid < KLUB_CACHE_MS && (c.hold.length || !tomIgen)) return c.hold;
-    let hold = null;
+    let hold = null, hentet = null;
     try {
         const qs = new URLSearchParams({ clubId: id, clubName: navn || 'klub', season: saeson, passiv: '1' });
         const svar = await fetch(`${STATS_URL}/api/opstilling/klub?${qs}`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
         if (svar.status === 200) {
             const j = await svar.json();
-            if (j && j.data && Array.isArray(j.data.hold)) hold = j.data.hold;
+            if (j && j.data && Array.isArray(j.data.hold)) { hold = j.data.hold; hentet = tid(j.data.hentet); }
         } else if (svar.status === 404) hold = [];
     } catch { /* stats-backenden svarer ikke */ }
     if (hold) {
         if (klubCache.size > 50) klubCache.clear();
-        klubCache.set(n, { tid: Date.now(), hold });
+        klubCache.set(n, { tid: Date.now(), hold, hentet });
     }
     return hold;
 }
+
+// Hvornår hentede vi sidst klubbens kampe? (efter klubbensHold)
+const kampeHentet = (id, saeson) => (klubCache.get(`${id}|${saeson}`) || {}).hentet || null;
 
 // GET /api/hold/kalender/:kode — ÅBEN: holdets kampe for den, der har linket.
 router.get('/kalender/:kode', deltLimiter, async (req, res, next) => {
@@ -598,7 +601,7 @@ router.get('/kalender/:kode', deltLimiter, async (req, res, next) => {
         }
         const valgte = await hentHaller();
         // Før klubbens tidspunkt sendes kun, hvem der er udtaget — opstillingen forlader ikke serveren
-        res.json({ ...H.bygKalender(h, delte, l.saeson, valgte.length ? valgte : H.findHaller(alle), await hentVis()), udloeber: tid(l.udloeber) });
+        res.json({ ...H.bygKalender(h, delte, l.saeson, valgte.length ? valgte : H.findHaller(alle), await hentVis()), hentet: kampeHentet(l.bp_klub, l.saeson), udloeber: tid(l.udloeber) });
     } catch (e) { next(e); }
 });
 

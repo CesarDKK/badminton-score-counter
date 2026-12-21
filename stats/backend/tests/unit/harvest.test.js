@@ -9,6 +9,7 @@ const bpSti = require.resolve('../../badmintonplayer');
 const aegte = require(bpSti);
 let kald = {};
 let resultat = '5-4';
+let fejlPaa = null;
 
 const S = (sub, team, kamp) => `return ShowStanding('${sub}', '2026', '100', '4', '8', '${team}', '${kamp}', '1', '');`;
 const gammel = (() => { const d = new Date(Date.now() - 30 * 86400000); const p = (n) => String(n).padStart(2, '0'); return `${p(d.getUTCDate())}&#8209;${p(d.getUTCMonth() + 1)}&#8209;${d.getUTCFullYear()}`; })();
@@ -24,6 +25,7 @@ const sider = {
 require.cache[bpSti] = { id: bpSti, filename: bpSti, loaded: true, exports: { ...aegte,
     standing: async ({ subPage }) => {
         kald[subPage] = (kald[subPage] || 0) + 1;
+        if (fejlPaa === subPage) throw new Error('timeout');
         const s = sider[subPage];
         return typeof s === 'function' ? s() : s;
     } } };
@@ -96,4 +98,24 @@ test('afvisning opstrøms stopper indsamlingen i stedet for at prøve næste kam
         await assert.rejects(() => hent(null), /afvist/);
         assert.strictEqual(femmere, 1);
     } finally { require.cache[bpSti].exports.standing = gem; }
+});
+
+test('et fejlet opslag får ikke kampen til at forsvinde', async () => {
+    resultat = '5-4';
+    const foerste = await hent(null);
+    // Ny hentning, hvor holdsedlen fejler (resultatet er rettet, så den gamle ikke bare genbruges)
+    resultat = '6-3'; fejlPaa = 5;
+    const medGammel = await hent(foerste);
+    const uden = await hent(null);
+    fejlPaa = null;
+    assert.strictEqual(medGammel.kampe.length, 2);
+    assert.strictEqual(medGammel.kampe[0].resultat, '6-3');
+    assert.strictEqual(medGammel.deltagelser.length, 1);
+    assert.strictEqual(medGammel.fejlede, 1);
+    assert.deepStrictEqual([uden.kampe[0].kampnr, uden.kampe[0].fejl, uden.kampe[0].hjemme, uden.kampe[0].resultat], ['9001', undefined, 'Testby 1', '6-3']);
+    // … og næste gang hentes den rigtigt
+    const igen = await hent(medGammel);
+    assert.strictEqual(kald[5], 1);
+    assert.strictEqual(igen.fejlede, 0);
+    resultat = '4-5';
 });

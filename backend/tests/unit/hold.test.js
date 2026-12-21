@@ -266,8 +266,10 @@ test('forældrenes link: valget, dansk tid og enkeltkampens link', () => {
     assert.equal(foer.opstillingFra, '2027-01-17T09:45', 'dagens første kamp tæller');
     assert.deepEqual(foer.spillere, ['Anna Test', 'Bo Test']);
     assert.equal(foer.hold, 'U13 Testhold 2');
-    assert.equal(H.deltVisning(del, '2027-01-17', 15, '2027-01-17T09:45'), del);
-    assert.equal(H.deltVisning(del, null, 'altid', '2027-01-01T00:00'), del);
+    assert.deepEqual(H.deltVisning(del, '2027-01-17', 15, '2027-01-17T09:45'), del);
+    assert.deepEqual(H.deltVisning(del, null, 'altid', '2027-01-01T00:00'), del);
+    // gamle opstillinger skrev "Ikke fremmødt" på pladser, der bare ikke var sat
+    assert.equal(H.deltVisning({ ...del, linjer: [{ plads: '1. double', navne: 'Bo Test / Ikke fremmødt' }] }, null, 'altid', '').linjer[0].navne, 'Bo Test / Ikke sat');
     // en opstilling uden kampdag kan ikke tidsfæstes: den holdes skjult
     assert.equal(H.deltVisning(del, null, 15, '2027-12-31T23:59').linjer, undefined);
     assert.equal(H.deltVisning(del, null, 15, '2027-12-31T23:59').opstillingFra, '');

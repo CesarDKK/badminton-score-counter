@@ -14,7 +14,7 @@
     <!-- Grundstilen er statistik-sitets (nav, hero, paneler, tabeller) — kopieres ind af Dockerfile.frontend -->
     <link rel="stylesheet" href="grundstil.css?v=14">
     <link rel="stylesheet" href="../admin-menu.css?v=4">
-    <link rel="stylesheet" href="styles.css?v=30">
+    <link rel="stylesheet" href="styles.css?v=31">
 </head>
 <body class="am-side">
 
@@ -349,7 +349,7 @@
                 <div class="kort-hoved">
                     <div>
                         <div class="titel"><h2>Hvem kan spille?</h2><button type="button" class="hjaelp-knap" aria-expanded="false" aria-controls="hj-trup" aria-label="Hjælp til truppen">?</button></div>
-                        <p class="panel-sub" id="hj-trup" hidden>Kryds af, hvem der kan spille. Point hentes fra badmintonplayer.dk. "Ret" åbner spillerens køn, point og reserve, så de kan ændres i hånden. Niveau 1/7 er tilmeldingsniveauet ved sæsonstart og afgør, om holdet er lovligt (§ 9); single- og doublepoint afgør rækkefølgen (§ 15).</p>
+                        <p class="panel-sub" id="hj-trup" hidden>Tryk på en spiller for at krydse af, om vedkommende kan spille. Point hentes fra badmintonplayer.dk. "Ret" åbner spillerens køn, point og reserve, så de kan ændres i hånden, og linket til badmintonplayer.dk. Niveau 1/7 er tilmeldingsniveauet ved sæsonstart og afgør, om holdet er lovligt (§ 9); single- og doublepoint afgør rækkefølgen (§ 15).</p>
                     </div>
                     <p class="pointstatus" id="pointStatus" role="status" aria-live="polite"></p>
                 </div>
@@ -410,6 +410,7 @@
                 </details>
             </section>
             <div class="videre"><button type="button" class="knap" data-gaa="hold">Videre: sæt holdet →</button></div>
+            <div class="afbud-bar" id="afbudBar" role="status" aria-live="polite" hidden></div>
         </div>
 
         <!-- ── 2. Sæt holdet ── -->
@@ -427,6 +428,7 @@
                         </div>
                         <button type="button" class="knap" id="autoKnap">Sæt holdet med Auto</button>
                         <button type="button" class="knap knap--sekundaer" id="rydKnap">Ryd</button>
+                        <button type="button" class="knap knap--sekundaer" id="fortrydKnap" hidden>Fortryd</button>
                     </div>
                 </div>
                 <p class="auto-note" id="autoNote" role="status" aria-live="polite"></p>
@@ -455,12 +457,13 @@
                         <p class="panel-sub" id="hj-del" hidden>Opstillingen skal tastes på holdsedlen senest 15 minutter før kampstart (§ 14). "Del med holdet" er en besked til spillere og forældre uden point.</p>
                     </div>
                     <div class="eksport">
-                        <button type="button" class="knap knap--sekundaer" id="delHold" title="En besked til spillere og forældre: tid, sted, hvem der er med og opstillingen — uden point">Del med holdet</button>
+                        <button type="button" class="knap knap--sekundaer" id="delHold" title="En besked til spillere og forældre: tid, sted og hvem der er med — og opstillingen, når klubben har valgt, at den må vises">Del med holdet</button>
                         <button type="button" class="knap knap--sekundaer" id="kopierTekst">Kopiér tekst</button>
                         <button type="button" class="knap knap--sekundaer" id="kalenderKnap" title="Holdets kommende kampe som en fil til telefonens eller computerens kalender">Kalenderfil</button>
                         <button type="button" class="knap knap--sekundaer" id="udskriv">Udskriv</button>
                     </div>
                 </div>
+                <p class="del-note" id="delNote" hidden></p>
                 <div class="seddel" id="seddel"></div>
             </section>
 
@@ -549,12 +552,12 @@
 </div>
 
 <script src="holdkamp-formater.js?v=1"></script>
-<dialog id="aendringDialog" class="dialog" aria-labelledby="aendringTitel">
-    <h2 id="aendringTitel"></h2>
-    <p id="aendringTekst"></p>
+<dialog id="spoergDialog" class="dialog" aria-labelledby="spoergTitel">
+    <h2 id="spoergTitel"></h2>
+    <p id="spoergTekst"></p>
     <div class="dialog-knapper">
-        <button type="button" class="knap" id="aendringJa">Ja, opdatér med Auto</button>
-        <button type="button" class="knap knap--sekundaer" id="aendringNej">Nej, behold opstillingen</button>
+        <button type="button" class="knap" id="spoergJa"></button>
+        <button type="button" class="knap knap--sekundaer" id="spoergNej"></button>
     </div>
 </dialog>
 
@@ -584,8 +587,9 @@
 <script src="../js/admin-menu.js?v=2"></script>
 <script src="../js/nyheder-data.js?v=7"></script>
 <script src="../js/nyheder.js?v=5"></script>
-<script src="opstilling-regler.js?v=15"></script>
+<script src="opstilling-regler.js?v=16"></script>
+<script src="hold-hjaelp.js?v=1"></script>
 <script src="holddannelse.js?v=4"></script>
-<script src="app.js?v=35"></script>
+<script src="app.js?v=36"></script>
 </body>
 </html>

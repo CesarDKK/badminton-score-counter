@@ -62,7 +62,8 @@
                 const t = fraTekst(k.opstillingFra, k.dag);
                 li.append(el('p', 'kal-sted', t ? `Opstillingen vises her fra ${t}.` : 'Opstillingen vises her tæt på kampstart.'));
             }
-        } else if (!k.spillet) li.append(el('p', 'kal-sted kal-tom', 'Holdet er ikke meldt ud her endnu.'));
+        } else if (!k.spillet && k.dag >= idag()) li.append(el('p', 'kal-sted kal-tom', 'Holdet er ikke meldt ud her endnu.'));
+        if (!k.spillet && k.dag < idag()) li.append(el('p', 'kal-sted', 'Resultatet står ikke på badmintonplayer.dk endnu.'));
 
         const links = el('p', 'kal-links');
         if (tal(k.nr)) links.append(link(`${k.spillet ? 'Resultat' : 'Kampen'} på badmintonplayer.dk ↗`, `${BP}#5,${tal(saeson)},,,,,${tal(k.nr)},,`));
@@ -80,7 +81,7 @@
         if (d.raekke) dele.push(el('p', 'raekke', d.raekke));
         const nu = idag();
         const kommende = (d.kampe || []).filter((k) => !k.spillet && k.dag >= nu);
-        const spillede = (d.kampe || []).filter((k) => k.spillet).reverse();
+        const spillede = (d.kampe || []).filter((k) => k.spillet || k.dag < nu).reverse();
         const liste = (kampe, medNaeste) => {
             const ul = el('ul', 'kal-poster');
             kampe.forEach((k, i) => ul.append(kamp(k, d.saeson, medNaeste && k.dag === kampe[0].dag && i < 4)));
@@ -89,7 +90,8 @@
         const panel = (overskrift, ...born) => { const p = el('section', 'panel'); p.append(el('h2', null, overskrift), ...born); return p; };
         dele.push(panel('Kommende kampe', kommende.length ? liste(kommende, true) : el('p', 'kal-sted', 'Holdet har ingen kommende kampe på badmintonplayer.dk.')));
         if (spillede.length) dele.push(panel('Spillede kampe', liste(spillede, false)));
-        const fod = ['Tid og sted kan blive ændret — tjek på badmintonplayer.dk. Holdet kan blive ændret af holdlederen; siden viser altid det seneste.'];
+        const fod = ['Tid og sted kan blive ændret — tjek på badmintonplayer.dk. Holdet kan blive ændret af holdlederen.'];
+        if (d.hentet) { const h = new Date(d.hentet); if (!Number.isNaN(h.getTime())) fod.push(`Kampe og resultater er hentet fra badmintonplayer.dk ${h.getDate()}/${h.getMonth() + 1} kl. ${to(h.getHours())}:${to(h.getMinutes())}.`); }
         if (d.udloeber) { const u = new Date(d.udloeber); if (!Number.isNaN(u.getTime())) fod.push(`Linket virker til og med ${to(u.getDate())}-${to(u.getMonth() + 1)}-${u.getFullYear()}.`); }
         dele.push(el('p', 'kamp-fod', fod.join(' ')));
         side.replaceChildren(...dele);

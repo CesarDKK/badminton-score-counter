@@ -241,6 +241,10 @@ function opstillingVises(dag, kl, vis, nuTekst) {
     return { synlig: nuTekst >= fra, fra };
 }
 
+// En tom plads er ikke det samme som et udeblevet barn: opstillinger, der er gemt før
+// december 2026, skrev "Ikke fremmødt" på alt, der ikke var sat endnu.
+const tomPlads = (navne) => tekst(navne, 250).replace(/Ikke fremmødt/g, 'Ikke sat');
+
 // Det, et åbent link må vise før tidspunktet: hvem der er udtaget, ikke opstillingen
 function udenOpstilling(d, fra) {
     const alfabetisk = (l) => (Array.isArray(l) ? l : []).slice().sort((a, b) => String(a).localeCompare(String(b), 'da'));
@@ -252,7 +256,7 @@ function udenOpstilling(d, fra) {
 function deltVisning(del, kampDag, vis, nuTekst) {
     const kl = ((del.kampe || []).map((k) => k && k.kl).filter((x) => /^\d{2}:\d{2}$/.test(String(x))).sort()[0]) || '';
     const v = opstillingVises(kampDag, kl, vis, nuTekst);
-    return v.synlig ? del : udenOpstilling(del, v.fra);
+    return v.synlig ? { ...del, linjer: (del.linjer || []).map((l) => ({ ...l, navne: tomPlads(l.navne) })) } : udenOpstilling(del, v.fra);
 }
 
 function bygKalender(h, delte, saeson, haller, vis = 'altid', nuTekst = danskNu()) {
@@ -284,7 +288,7 @@ function bygKalender(h, delte, saeson, haller, vis = 'altid', nuTekst = danskNu(
                 ud.spillere = d.spillere.map((x) => tekst(x, 80)).filter(Boolean);
                 ud.over = (d.over || []).map((x) => tekst(x, 80)).filter(Boolean);
                 const v = opstillingVises(ud.dag, ud.kl, vis, nuTekst);
-                if (v.synlig) ud.linjer = (d.linjer || []).map((l) => ({ plads: tekst(l.plads, 40), navne: tekst(l.navne, 200) }));
+                if (v.synlig) ud.linjer = (d.linjer || []).map((l) => ({ plads: tekst(l.plads, 40), navne: tomPlads(l.navne) }));
                 else Object.assign(ud, udenOpstilling({ spillere: ud.spillere, over: ud.over }, v.fra));
             }
         }

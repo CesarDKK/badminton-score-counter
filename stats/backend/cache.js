@@ -15,6 +15,9 @@ const TTL_TIMER = Number(process.env.CACHE_TTL_HOURS) || 24;
 // klubnavn — det holder derfor kun kort, så det ikke sætter sig fast et døgn.
 const TOM_TTL_TIMER = Number(process.env.CACHE_EMPTY_TTL_HOURS) || 1;
 
+// Fejlede enkelte opslag, er data brugbare, men skal hentes igen samme dag
+const MANGEL_TTL_TIMER = 3;
+
 function erTomt(data) {
     return !data || !Array.isArray(data.hold) || data.hold.length === 0;
 }
@@ -49,7 +52,7 @@ function laes(clubId, season) {
         const data = JSON.parse(fs.readFileSync(p, 'utf8'));
         const alder = Date.now() - new Date(data.hentet).getTime();
         const nyNok = (data.version || 1) >= DATA_VERSION;
-        const ttl = (erTomt(data) ? TOM_TTL_TIMER : TTL_TIMER) * 3600 * 1000;
+        const ttl = (erTomt(data) ? TOM_TTL_TIMER : data.fejlede > 0 ? Math.min(MANGEL_TTL_TIMER, TTL_TIMER) : TTL_TIMER) * 3600 * 1000;
         return { data, alderMs: alder, frisk: nyNok && alder < ttl };
     } catch {
         return null;

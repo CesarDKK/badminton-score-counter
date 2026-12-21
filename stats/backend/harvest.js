@@ -91,9 +91,11 @@ async function harvestClub({ clubId, clubName, season, onProgress = () => {}, fo
     // Kun data for samme klubnavn genbruges — navnet afgør, hvilke hold der er klubbens
     const gamle = new Map();
     const gamleDelt = new Map();
+    const sidst = new Map();      // alt, vi vidste sidst — bruges, når et opslag fejler
     if (forrige && forrige.klub === clubName && String(forrige.season) === String(season)) {
         for (const k of forrige.kampe || []) {
-            if (!k.fejl && !k.kommende && /\d/.test(k.resultat || '')) gamle.set(k.kampnr, k);
+            if (!k.fejl) sidst.set(k.kampnr, k);
+            if (!k.fejl && !k.kommende && !k.ufuldstaendig && /\d/.test(k.resultat || '')) gamle.set(k.kampnr, k);
         }
         for (const d of forrige.deltagelser || []) {
             if (!gamleDelt.has(d.kampnr)) gamleDelt.set(d.kampnr, []);
@@ -245,7 +247,14 @@ async function harvestClub({ clubId, clubName, season, onProgress = () => {}, fo
             if (e && e.afvist) throw e;
             // En enkelt kamp der fejler må ikke vælte hele indsamlingen.
             fejlede++;
-            kampe.push({ kampnr: nr, fejl: String(e.message || e), hold: t.navn, raekke: t.raekke, aargang: t.aargang });
+            // Kampen må heller ikke forsvinde, til der hentes igen: brug det, vi vidste sidst,
+            // ellers det, der står i kampprogrammet.
+            const s = sidst.get(nr);
+            if (s) {
+                kampe.push({ ...s, tid: (p && p.tid) || s.tid, sted: (p && p.sted) || s.sted || '', resultat: (p && p.resultat) || s.resultat || '', raekke: t.raekke, aargang: t.aargang, ufuldstaendig: true });
+                for (const d of gamleDelt.get(nr) || []) deltagelser.push({ ...d, raekke: t.raekke, aargang: t.aargang });
+            } else if (p) kampe.push({ ...kommende(nr, p, t), resultat: p.resultat || '', ufuldstaendig: true });
+            else kampe.push({ kampnr: nr, fejl: String(e.message || e), hold: t.navn, raekke: t.raekke, aargang: t.aargang });
         }
         rapport('holdsedler', i + 1, numre.length);
     }
@@ -257,7 +266,7 @@ async function harvestClub({ clubId, clubName, season, onProgress = () => {}, fo
         throw new Error(`For mange kampe fejlede (${fejlede} af ${numre.length}) — badmintonplayer svarer ustabilt. Prøv igen senere.`);
     }
 
-    return { klub: clubName, clubId, season, hold, kampe, deltagelser, genbrugt };
+    return { klub: clubName, clubId, season, hold, kampe, deltagelser, genbrugt, fejlede };
 }
 
 /** Estimeret antal opstrømskald — bruges til at vise en realistisk ventetid. */

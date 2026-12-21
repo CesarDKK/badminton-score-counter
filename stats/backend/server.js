@@ -366,14 +366,18 @@ app.get('/api/opstilling/klub', (req, res) => {
     const passiv = req.query.passiv === '1';
     const cached = cache.laes(clubId, season);
     if (cached) {
-        if (!passiv && !cached.frisk && !findJob(clubId, season) && maaStarte(klientIp(req))) {
+        // aeldre=8: hent også forfra, når data er mere end 8 timer gamle (backendens faste
+        // opdatering af de klubber, hvis forældre har et kalenderlink)
+        const aeldre = /^\d{1,2}$/.test(String(req.query.aeldre || '')) ? Math.max(1, Number(req.query.aeldre)) : null;
+        const frisk = cached.frisk && !(aeldre && cached.alderMs > aeldre * 3600000);
+        if (!passiv && !frisk && !findJob(clubId, season) && maaStarte(klientIp(req))) {
             opretJob({ clubId, clubName: cached.data.klub || clubName, season });
         }
         return res.json({
             status: 'klar',
-            forældet: !cached.frisk,
+            forældet: !frisk,
             alderTimer: Math.round(cached.alderMs / 3600000),
-            job: cached.frisk ? undefined : (findJob(clubId, season) || undefined),
+            job: frisk ? undefined : (findJob(clubId, season) || undefined),
             data: opstilling.byg(cached.data)
         });
     }
