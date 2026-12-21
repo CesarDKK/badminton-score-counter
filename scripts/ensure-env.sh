@@ -131,7 +131,7 @@ tilfoej() {
 
 echo "Sikrer hemmeligheder i $(pwd)/$ENV_FILE ..."
 
-# Alle fem genskabes fra containerne, så INTET password ændres på en
+# De fem første genskabes fra containerne, så INTET password ændres på en
 # eksisterende installation — vi skriver bare de nuværende værdier ned i .env.
 # På en frisk installation (ingen containere, ingen database) genereres de.
 # NB: inde i football-containeren hedder variablerne DB_PASSWORD / JWT_SECRET.
@@ -140,6 +140,9 @@ tilfoej MYSQL_PASSWORD       badminton-mysql   MYSQL_PASSWORD      24 mysql
 tilfoej JWT_SECRET           badminton-backend JWT_SECRET         32 jwt
 tilfoej FOOTBALL_DB_PASSWORD football-backend  DB_PASSWORD        24 0
 tilfoej FOOTBALL_JWT_SECRET  football-backend  JWT_SECRET         32 0
+# Låsen mellem hovedbackenden og statistiktjenesten. En ny værdi er ufarlig:
+# begge containere får den samme ved samme deploy.
+tilfoej STATS_INTERN_NOEGLE  badminton-stats   STATS_INTERN_NOEGLE 32 0
 
 # Alt er på plads: skriv kun .env, hvis noget er ændret. "cat >" bevarer den
 # eksisterende fils ejer og rettigheder.

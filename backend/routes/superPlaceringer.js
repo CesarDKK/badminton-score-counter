@@ -4,16 +4,15 @@
  *
  * Selve hentningen hos badmintonplayer.dk og de gemte data ligger hos stats-
  * backenden (stats/backend/placeringer.js). Her er kun låsen: super-admin-login,
- * og en nøgle afledt af JWT_SECRET, som stats-backenden kræver på /api/intern/.
+ * og en nøgle (STATS_INTERN_NOEGLE), som stats-backenden kræver på /api/intern/.
  * Se docs/placeringer-udtraek.md.
  */
 const express = require('express');
-const crypto = require('crypto');
 const { superAdminAuth } = require('../middleware/superAdminAuth');
 
 const router = express.Router();
 const STATS_URL = (process.env.STATS_URL || 'http://stats-backend:3002').replace(/\/+$/, '');
-const noegle = () => crypto.createHmac('sha256', process.env.JWT_SECRET || '').update('stats-intern').digest('hex');
+const noegle = () => process.env.STATS_INTERN_NOEGLE || '';
 
 async function stats(sti, valg = {}) {
     try {

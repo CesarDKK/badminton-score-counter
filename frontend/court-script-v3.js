@@ -3525,13 +3525,16 @@ async function saveMatchResult(winner, loser, winnerGames, loserGames, winnerKey
         if (capturedGameId && capturedTeamMatch) {
             const candidateGames = capturedTeamMatch.games || (capturedTeamMatch.game ? [capturedTeamMatch.game] : []);
             const game = candidateGames.find(g => g.id === capturedGameId);
-            let winnerTeam = 2;
+            // Kendes delkampen ikke, gættes der ikke på en vinder (før: altid hold 2).
+            // Serveren har selv meldt kampen ind ud fra stillingen (resultatMelding.js)
             if (game) {
                 const team1Names = [game.team1_player1, game.team1_player2].filter(Boolean);
                 const [h1, h2] = holdkampHoldNavne(game, capturedTeamMatch);
-                winnerTeam = vinderErSide1(h1, h2, () => team1Names.some(name => winner.includes(name))) ? 1 : 2;
+                const winnerTeam = vinderErSide1(h1, h2, () => team1Names.some(name => winner.includes(name))) ? 1 : 2;
+                await reportHoldkampResult(winnerTeam, setScoresText, capturedTeamMatch.id, capturedGameId);
+            } else {
+                console.error('Delkampen kendes ikke på tabletten — resultatet meldes ikke ind herfra:', capturedGameId);
             }
-            await reportHoldkampResult(winnerTeam, setScoresText, capturedTeamMatch.id, capturedGameId);
         }
 
         // Report tournament result (parallel til holdkamp — uafhængigt resultat-flow)
@@ -3751,7 +3754,15 @@ async function serverSyncTick(reason) {
                 // er afgjort. Efter første sæt har switchSides() byttet slots, og at
                 // genanvende de oprindelige navne ville efterlade navne/score forkert.
                 const byCourt = await api.getTeamMatchByCourt(courtId);
-                if (byCourt && byCourt.game) {
+                if (byCourt && byCourt.game && byCourt.game.id !== assignedHoldkampGameId) {
+                    // Admin har sat en anden delkamp på banen. Tælles der allerede,
+                    // røres intet: navnene hører til den gamle, og serveren afviser
+                    // et resultat til en delkamp, der ikke står på banen
+                    if (banebindingKanSkiftes()) bindOmTilDelkamp(byCourt);
+                } else if (!byCourt || !byCourt.game) {
+                    // Taget af banen eller afsluttet i admin (fx W.O.)
+                    if (banebindingKanSkiftes()) await slipDelkamp();
+                } else {
                     activeTeamMatch = byCourt;
                     const myGame = byCourt.game;
 
@@ -3853,7 +3864,7 @@ async function serverSyncTick(reason) {
                     assignedTournamentMatchId = myMatch.id;
                     activeTournament = parentTournament;
                     applyTournamentMatchToCourt(myMatch);
-                } else if (myMatch.id !== assignedTournamentMatchId && turneringskampKanSkiftes()) {
+                } else if (myMatch.id !== assignedTournamentMatchId && banebindingKanSkiftes()) {
                     bindOmTilTurneringskamp(myMatch, parentTournament);
                 } else {
                     // Allerede tildelt — opdatér state-referencen så reportTournamentResult
@@ -3878,7 +3889,7 @@ async function serverSyncTick(reason) {
                         }
                     }
                 }
-            } else if (assignedTournamentMatchId && turneringskampKanSkiftes()) {
+            } else if (assignedTournamentMatchId && banebindingKanSkiftes()) {
                 await slipTurneringskamp();
             }
         } catch (error) {
@@ -4269,6 +4280,37 @@ function showHoldkampAssigned(game) {
     panel.style.display = 'none';
 }
 
+// Admin har sat en anden delkamp på banen, før der blev talt: som en første
+// tildeling, men fra en tom kamp (svarer til bindOmTilTurneringskamp). Før blev
+// tabletten ved den gamle delkamp og meldte den nyes resultat ind på den
+function bindOmTilDelkamp(byCourt) {
+    const [hold1, hold2] = holdkampHoldNavne(byCourt.game, byCourt);
+    activeTeamMatch = byCourt;
+    assignedHoldkampGameId = byCourt.game.id;
+    nulstilKamp({ navne: { p1: hold1[0], p1b: hold1[1], p2: hold2[0], p2b: hold2[1] },
+        isDoubles: HoldkampFormater.erDouble(byCourt.game.category) });
+    applyHoldkampGameToState(byCourt.game);
+    showHoldkampAssigned(byCourt.game);
+}
+
+// Banen har ingen delkamp mere (W.O. i admin, eller taget af): glem koblingen
+// og vis banen, som serveren har den (svarer til slipTurneringskamp)
+async function slipDelkamp() {
+    const loaded = await api.getGameState(courtId);
+    if (!assignedHoldkampGameId || !banebindingKanSkiftes()) return;
+    const p1 = loaded.player1 || {}, p2 = loaded.player2 || {};
+    if (!loaded.matchStartTime && !p1.score && !p2.score && !p1.games && !p2.games) {
+        await adoptServerReset(loaded);
+    } else {
+        assignedHoldkampGameId = null;
+        activeTeamMatch = null;
+        gameState.setsToWin = 2; // golden set hørte til delkampen
+        const tilknyttet = document.getElementById('holdkampAssigned');
+        if (tilknyttet) tilknyttet.style.display = 'none';
+        runServerSync('poll');
+    }
+}
+
 // Er banen bundet til en delkamp, der er i gang?
 function holdkampIGang() {
     return !!assignedHoldkampGameId && kampIGang();
@@ -4401,7 +4443,7 @@ function applyTournamentMatchToCourt(match) {
 // nr. 105). Før fulgte tabletten kun navnene og blev ved den gamle kamp og dens
 // single/double, til den blev genindlæst. Kun når tabletten står helt i ro: ingen
 // kamp i gang, ingen pause, dialog eller gemning undervejs, og ikke "ser med"/QR.
-function turneringskampKanSkiftes() {
+function banebindingKanSkiftes() {
     const p1 = gameState.player1, p2 = gameState.player2;
     return !serMed && !isMatchSessionToken() && !kampStartet() && !gameState.matchCompleted &&
         !p1.score && !p2.score && !p1.games && !p2.games &&
@@ -4424,7 +4466,7 @@ function bindOmTilTurneringskamp(match, turnering) {
 // koblingen og vis banen, som serveren har den — en tom bane som efter "Nulstil"
 async function slipTurneringskamp() {
     const loaded = await api.getGameState(courtId);
-    if (!assignedTournamentMatchId || !turneringskampKanSkiftes()) return;
+    if (!assignedTournamentMatchId || !banebindingKanSkiftes()) return;
     const p1 = loaded.player1 || {}, p2 = loaded.player2 || {};
     if (!loaded.matchStartTime && !p1.score && !p2.score && !p1.games && !p2.games) {
         await adoptServerReset(loaded);

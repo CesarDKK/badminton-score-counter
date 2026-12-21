@@ -13,14 +13,15 @@ const { rydAfsluttetBane, rydBanerForSlettedeKampe } = require('../config/banery
 const holdkampFormater = require('../config/holdkampFormater');
 const { KLADDE_MULIG } = require('../config/bpResultat'); // kun om koden er sat — aldrig koden selv
 const { historikSide } = require('../config/historikSide');
-const { banenErIGang, delkampAendringAfvist, qrDelkampAfvist, sammeBane } = require('../config/delkampRegler');
+const { banenErIGang, delkampAendringAfvist, forkertDelkamp, qrDelkampAfvist, sammeBane } = require('../config/delkampRegler');
+const turneringEnhed = require('../config/turneringEnhed'); // hvem er en tablet, og hvilken bane er dens
 const baneTildeling = require('../config/baneTildeling');
 
 // Banens stilling (point, sæt, ur) — til "er banen i gang?" i banenErIGang
 function banensStilling(courtNumber) {
     return queryOne(
         `SELECT gs.player1_score, gs.player2_score,
-                gs.player1_games, gs.player2_games, gs.timer_seconds
+                gs.player1_games, gs.player2_games, gs.timer_seconds, gs.match_completed
          FROM courts c
          JOIN game_states gs ON c.id = gs.court_id
          WHERE c.court_number = ?`,
@@ -407,6 +408,19 @@ router.put('/:id/games/:gameId', requireWriteAuthInClubMode, requirePage('holdka
             const egenBaneIGang = flytterIgangvaerende && banenErIGang(await banensStilling(game.court_number));
             const afvist = delkampAendringAfvist({ erEnhed, delkamp: game, status, courtNumber, egenBaneIGang });
             if (afvist) return res.status(409).json({ error: afvist });
+        }
+
+        // Tabletten er bundet til en delkamp, admin har afsluttet eller byttet ud
+        // (forkertDelkamp). Svaret er 200 uden ændring, som for turneringer (nr. 105)
+        if (turneringEnhed.erEnhed(req)) {
+            const bane = turneringEnhed.egenBane(req);
+            const stilling = !bane && status === 'finished' && game.status === 'active' && game.court_number !== null
+                ? await banensStilling(game.court_number) : null;
+            const grund = forkertDelkamp({ delkamp: game, courtNumber, status, bane, baneAfgjort: !!(stilling && stilling.match_completed) });
+            if (grund) {
+                console.log(`Delkamp #${game.id}: tablettens ændring (${status || 'ingen status'}) ignoreret — ${grund}`);
+                return res.json({ success: true, uaendret: true });
+            }
         }
 
         const fields = [];

@@ -20,8 +20,9 @@ Kun super-admin kan bruge det:
 - `backend/routes/superPlaceringer.js` kræver super-admin-login og sender
   kaldene videre til stats-backenden.
 - Stats-backenden (`/api/intern/placeringer/…` i `stats/backend/server.js`)
-  kræver en nøgle afledt af `JWT_SECRET`, som den får fra `.env` gennem
-  `INTERN_HEMMELIGHED` i `docker-compose.yml`. Der skal ikke sættes noget nyt op.
+  kræver nøglen `STATS_INTERN_NOEGLE`, som begge containere får fra `.env`.
+  `deploy.sh` laver den selv; der skal ikke sættes noget op. Statistiktjenesten
+  er offentlig og får derfor aldrig `JWT_SECRET`.
 - nginx svarer 404 på `/api/intern/` på statistik-sitet.
 
 Udtrækket deler kø med statistiksidens indsamlinger, så der kun er ét job ad

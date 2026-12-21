@@ -61,12 +61,14 @@ const KOMPLET = [
     'JWT_SECRET=jwt-i-env-0123456789abcdef0123456789',
     'FOOTBALL_DB_PASSWORD=fb-i-env',
     'FOOTBALL_JWT_SECRET=fbjwt-i-env',
+    'STATS_INTERN_NOEGLE=stats-i-env',
     'YOUTUBE_CLIENT_ID=noget-andet',
 ].join('\n') + '\n';
 const CONTAINERE = {
     'badminton-mysql': { MYSQL_ROOT_PASSWORD: 'rod-i-container', MYSQL_PASSWORD: 'bruger-i-container' },
     'badminton-backend': { JWT_SECRET: 'jwt-i-container' },
     'football-backend': { DB_PASSWORD: 'fb-i-container', JWT_SECRET: 'fbjwt-i-container' },
+    'badminton-stats': { STATS_INTERN_NOEGLE: 'stats-i-container' },
 };
 
 test('21c: den eksisterende installation (.env på plads) går lige igennem — .env er byte for byte uændret', { skip }, () => {
@@ -87,12 +89,12 @@ test('21c: den eksisterende installation (.env på plads) går lige igennem — 
     }
 });
 
-test('21c: frisk installation (ingen database, ingen containere) får alle fem værdier', { skip }, () => {
+test('21c: frisk installation (ingen database, ingen containere) får alle værdierne', { skip }, () => {
     const m = miljoe({});
     try {
         const r = m.koer();
         assert.equal(r.status, 0, r.stderr + r.stdout);
-        for (const n of ['MYSQL_ROOT_PASSWORD', 'MYSQL_PASSWORD', 'JWT_SECRET', 'FOOTBALL_DB_PASSWORD', 'FOOTBALL_JWT_SECRET']) {
+        for (const n of ['MYSQL_ROOT_PASSWORD', 'MYSQL_PASSWORD', 'JWT_SECRET', 'FOOTBALL_DB_PASSWORD', 'FOOTBALL_JWT_SECRET', 'STATS_INTERN_NOEGLE']) {
             assert.match(m.vaerdi(n) || '', /^[0-9a-f]{48,}$/, n);
         }
         assert.equal(m.vaerdi('JWT_SECRET').length, 64);
@@ -145,6 +147,17 @@ test('21c: .env væk, men containerne findes → værdierne genskabes præcist (
         assert.equal(m.vaerdi('MYSQL_PASSWORD'), 'bruger-i-container');
         assert.equal(m.vaerdi('FOOTBALL_JWT_SECRET'), 'fbjwt-i-container');
         assert.doesNotMatch(r.stdout, /genereret/);
+    } finally { m.ryd(); }
+});
+
+test('første deploy med STATS_INTERN_NOEGLE: kun den tilføjes, resten af .env er uændret', { skip }, () => {
+    const uden = KOMPLET.replace(/^STATS_INTERN_NOEGLE=.*\n/m, '');
+    const m = miljoe({ env: uden, volume: true, containere: { ...CONTAINERE, 'badminton-stats': { INTERN_HEMMELIGHED: 'gammel' } } });
+    try {
+        const r = m.koer();
+        assert.equal(r.status, 0, r.stderr);
+        assert.match(m.vaerdi('STATS_INTERN_NOEGLE'), /^[0-9a-f]{64}$/);
+        assert.equal(m.envFil().replace(/^STATS_INTERN_NOEGLE=.*\n/m, ''), uden);
     } finally { m.ryd(); }
 });
 

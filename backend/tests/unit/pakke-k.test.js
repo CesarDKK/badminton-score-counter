@@ -113,7 +113,7 @@ test('74: kun samme draw og runde — en spiller i flere puljekampe forveksles i
 
 test('75: kun import- og bulk-ruten får 5 MB; resten har standardgrænsen', () => {
     const kilde = laes('backend/server.js');
-    const m = kilde.match(/const STOR_JSON = (\/.+\/);/);
+    const m = kilde.match(/const STOR_JSON = (\/.+\/i?);/);
     assert.ok(m, 'STOR_JSON findes');
     const re = eval(m[1]);   // eslint-disable-line no-eval
     assert.ok(re.test('/api/tournaments/import'));
@@ -121,7 +121,8 @@ test('75: kun import- og bulk-ruten får 5 MB; resten har standardgrænsen', () 
     assert.ok(!re.test('/api/tournaments/12/matches/3'));
     assert.ok(!re.test('/api/game-states/1'));
     assert.ok(!re.test('/api/integrations/planned-round'));
-    assert.match(kilde, /express\.json\(\{ limit: '5mb' \}\)/);
+    // Læses i ruterne, efter login (stor-krop-efter-login.test.js)
+    assert.match(laes('backend/routes/tournaments.js'), /const storJson = express\.json\(\{ limit: '5mb' \}\)/);
     assert.doesNotMatch(kilde, /app\.use\(express\.json\(\)\)/);
 });
 

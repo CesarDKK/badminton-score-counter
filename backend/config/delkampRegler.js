@@ -90,4 +90,29 @@ function qrDelkampAfvist({ egenBane, delkamp, courtNumber }) {
     return null;
 }
 
-module.exports = { banenErIGang, delkampAendringAfvist, qrDelkampAfvist, sammeBane };
+/**
+ * Er en tablet bundet til en forkert delkamp? Samme sag som turneringernes nr. 105
+ * (config/turneringEnhed.js): admin taster W.O. for HS1 og sætter HS2 på banen.
+ * En tablet, der stadig var bundet til HS1, tæller HS2 og meldte så HS2's sæt ind
+ * på HS1. Resultat, navne og frigivelse fra en tablet gælder derfor kun en
+ * delkamp, der er i gang på en bane — og tablettens egen, når den kendes.
+ * En tildeling (courtNumber er en bane) har sine egne regler ovenfor.
+ *
+ * @param {object}  p.delkamp      { status, court_number } fra databasen
+ * @param {*}       p.courtNumber  ny bane fra kaldet (undefined = uændret, null = frigiv)
+ * @param {*}       p.status       ny status fra kaldet
+ * @param {number|null} p.bane     tablettens egen bane (null = ukendt, fri navigation)
+ * @param {boolean} p.baneAfgjort  står delkampens bane med en afgjort kamp?
+ * @returns {string|null} grunden til, at intet ændres — eller null (tilladt)
+ */
+function forkertDelkamp({ delkamp, courtNumber, status, bane, baneAfgjort }) {
+    if (courtNumber !== undefined && courtNumber !== null) return null;
+    if (delkamp.status !== 'active' || delkamp.court_number === null || delkamp.court_number === undefined) {
+        return 'delkampen er ikke i gang på en bane';
+    }
+    if (bane && !sammeBane(delkamp.court_number, bane)) return `delkampen står på bane ${delkamp.court_number}`;
+    if (!bane && status === 'finished' && !baneAfgjort) return `kampen på bane ${delkamp.court_number} er ikke slut`;
+    return null;
+}
+
+module.exports = { banenErIGang, delkampAendringAfvist, forkertDelkamp, qrDelkampAfvist, sammeBane };

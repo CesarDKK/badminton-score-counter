@@ -516,13 +516,12 @@ app.post('/api/opstilling/point', (req, res) => {
 
 // ── Placeringsudtræk til super-admin ────────────────────────────────────────
 // Kun hovedbackenden må kalde disse (routes/superPlaceringer.js, bag super-admin-
-// login). nginx lukker /api/intern/ udefra, og nøglen her er den anden lås: den
-// er afledt af JWT_SECRET, som begge containere får fra .env.
-const INTERN_NOEGLE = process.env.INTERN_HEMMELIGHED
-    ? crypto.createHmac('sha256', process.env.INTERN_HEMMELIGHED).update('stats-intern').digest('hex') : '';
+// login). nginx lukker /api/intern/ udefra, og nøglen her er den anden lås: begge
+// containere får den fra .env (scripts/ensure-env.sh laver den).
+const INTERN_NOEGLE = process.env.STATS_INTERN_NOEGLE || '';
 
 function kunIntern(req, res, next) {
-    if (!INTERN_NOEGLE) return res.status(503).json({ fejl: 'Udtrækket er ikke sat op på serveren (INTERN_HEMMELIGHED mangler hos statistik-tjenesten).' });
+    if (!INTERN_NOEGLE) return res.status(503).json({ fejl: 'Udtrækket er ikke sat op på serveren (STATS_INTERN_NOEGLE mangler hos statistik-tjenesten).' });
     const faaet = Buffer.from(String(req.get('X-Intern-Noegle') || ''));
     const ventet = Buffer.from(INTERN_NOEGLE);
     if (faaet.length !== ventet.length || !crypto.timingSafeEqual(faaet, ventet)) return res.status(404).json({ fejl: 'Ukendt endpoint.' });

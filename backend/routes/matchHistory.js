@@ -93,12 +93,12 @@ router.get('/seneste-slut', authMiddleware, async (req, res, next) => {
     }
 });
 
-// GET /api/match-history/:courtId/latest - Newest match on court across all sources (public)
+// GET /api/match-history/:courtId/latest - Newest match on court across all sources (admin)
 // match_history rummer kun ad-hoc kampe og holdkampe (turneringskampe gemmes ikke
 // dér for at undgaa duplikater i Historik-fanen). Saa for at "Seneste kamp"-knappen
 // paa admin-baneoversigten kan vise den faktisk-nyeste kamp, queryer vi alle tre
 // kilder og vaelger den nyeste paa finished_at / match_date.
-router.get('/:courtId/latest', async (req, res, next) => {
+router.get('/:courtId/latest', authMiddleware, async (req, res, next) => {
     try {
         const courtNumber = parseInt(req.params.courtId, 10);
         if (!Number.isInteger(courtNumber)) {
@@ -247,10 +247,11 @@ router.get('/:courtId/latest', async (req, res, next) => {
     }
 });
 
-// GET /api/match-history/:courtId - Get history for specific court (public)
+// GET /api/match-history/:courtId - Get history for specific court. Kræver login som
+// resten af historikken: den gav før alle op til 1000 kampe pr. bane med navne
 // courtId i URL'en er court_number — vi mapper til court.id (DB primary key),
 // da match_history.court_id altid lagrer den interne id (sat ved POST).
-router.get('/:courtId', async (req, res, next) => {
+router.get('/:courtId', authMiddleware, requirePage('history'), async (req, res, next) => {
     try {
         const { courtId } = req.params;
 

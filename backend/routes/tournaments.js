@@ -19,6 +19,11 @@ const demo = require('../config/demo');
 const testTurnering = require('../config/testTurnering');
 const skaerme = require('../config/turneringSkaerme');
 
+// De to ruter, der tager imod alle kampe på én gang, må få 5 MB. Altid efter
+// login og side-rettighed, så en fremmed ikke kan få serveren til at læse den
+// (server.js springer dem over)
+const storJson = express.json({ limit: '5mb' });
+
 // Testturneringer (config/testTurnering.js) hører ikke til historikken og
 // eksporten — de er kun til at prøve turneringsdelen af. (SQL; alias t = tournaments)
 const IKKE_TEST = "(t.source_tournament_id IS NULL OR t.source_tournament_id NOT LIKE 'test-%')";
@@ -681,7 +686,7 @@ async function startKlubOpsamling(id) {
 // kampe i ÉN transaktion (nr. 75/81). Før var det to kald (opret, så kampe):
 // fejlede det andet (fx for stor JSON-krop), stod der en tom, aktiv turnering,
 // som spærrede holdkamp-køen, og et nyt forsøg lavede en turnering mere.
-router.post('/import', authMiddleware, requirePage('tournament'), async (req, res, next) => {
+router.post('/import', authMiddleware, requirePage('tournament'), storJson, async (req, res, next) => {
     try {
         const { name, sourceTournamentId, matches, sourceLocations, skaerme: valg } = req.body || {};
         if (!name || !String(name).trim()) {
@@ -740,7 +745,7 @@ router.post('/import', authMiddleware, requirePage('tournament'), async (req, re
 
 // POST /api/tournaments/:id/matches/bulk - Tilføj mange kampe på én gang (kræver auth)
 // Bruges når brugeren tilføjer nye kampe fra "Opdater" (kandidaterne).
-router.post('/:id/matches/bulk', authMiddleware, requirePage('tournament'), async (req, res, next) => {
+router.post('/:id/matches/bulk', authMiddleware, requirePage('tournament'), storJson, async (req, res, next) => {
     try {
         const { id } = req.params;
         const { matches } = req.body;

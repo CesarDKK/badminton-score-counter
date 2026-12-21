@@ -120,7 +120,7 @@ async function main() {
         return (a >= vind && a - b >= 2) || a === maks || (b >= vind && b - a >= 2) || b === maks;
     };
     const serverState = () => api(`/api/game-states/${BANE}`);
-    const historik = () => api(`/api/match-history/${BANE}?limit=500`);   // standard er 10
+    const historik = () => api(`/api/match-history/${BANE}?limit=500`, 'GET', null, true);   // standard er 10
     const navnPaa = (s, side) => s[`player${side}`].name;
 
     // ───────── 1. Adhoc single 21/30: pause løber ud, deuce, sideskift i 3. sæt, fortryd, genindlæsning

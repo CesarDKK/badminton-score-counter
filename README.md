@@ -204,6 +204,7 @@ genereres de. Skabelonen er `.env.example`.
 | `MYSQL_ROOT_PASSWORD`, `MYSQL_PASSWORD` | Databasen |
 | `JWT_SECRET` | Login — og nøglen til de krypterede hemmeligheder i databasen. Skift den aldrig i hånden |
 | `FOOTBALL_DB_PASSWORD`, `FOOTBALL_JWT_SECRET` | Football-modulet |
+| `STATS_INTERN_NOEGLE` | Låsen mellem hoved-appen og statistiktjenesten |
 
 **Valgfri:**
 

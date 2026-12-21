@@ -501,23 +501,13 @@ class BadmintonAPI {
     // ==================== Match History ====================
 
     /**
-     * Get match history for specific court
-     * @param {number} courtId - Court ID
-     * @param {number} limit - Max results (default 10)
-     * @returns {Promise<Array>} - Array of match objects
-     */
-    async getCourtMatchHistory(courtId, limit = 10) {
-        return this.request(`/match-history/${courtId}?limit=${limit}`, { requiresAuth: false });
-    }
-
-    /**
      * Get the newest match on a court across match_history, tournament_matches
      * and team_match_games (since turneringskampe ikke duplikeres i match_history).
      * @param {number} courtId - Court number
      * @returns {Promise<object|null>} - Normalized match object or null
      */
     async getLatestMatchForCourt(courtId) {
-        return this.request(`/match-history/${courtId}/latest`, { requiresAuth: false });
+        return this.request(`/match-history/${courtId}/latest`);
     }
 
     /**

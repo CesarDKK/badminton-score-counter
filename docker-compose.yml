@@ -75,6 +75,7 @@ services:
       YOUTUBE_CLIENT_SECRET: ${YOUTUBE_CLIENT_SECRET:-}
       # Holdleder-siden henter kampdata og point her (routes/hold.js)
       STATS_URL: http://stats-backend:3002
+      STATS_INTERN_NOEGLE: ${STATS_INTERN_NOEGLE:?sæt STATS_INTERN_NOEGLE i .env (deploy.sh gør det selv)}
       UPLOAD_DIR: /app/uploads
       CLUB_BACKUP_DIR: /app/club-backups
       # Den fulde backups status (status.json fra backup-tjenesten) til super-admin
@@ -246,9 +247,10 @@ services:
       # Pause mellem hvert kald mod badmintonplayer.dk
       BP_MIN_DELAY_MS: 700
       BP_JITTER_MS: 400
-      # Placeringsudtrækket i super-admin: hovedbackenden viser en nøgle afledt af
-      # denne, så kun den kan kalde /api/intern/ (stats/backend/server.js)
-      INTERN_HEMMELIGHED: ${JWT_SECRET:?sæt JWT_SECRET i .env (mindst 32 tegn)}
+      # Placeringsudtrækket i super-admin: kun hovedbackenden kender nøglen og kan
+      # kalde /api/intern/ (stats/backend/server.js). Sin egen nøgle — aldrig
+      # JWT_SECRET: tjenesten er offentlig, og med den kunne man lave admin-login
+      STATS_INTERN_NOEGLE: ${STATS_INTERN_NOEGLE:?sæt STATS_INTERN_NOEGLE i .env (deploy.sh gør det selv)}
     volumes:
       - stats_cache:/data
     networks:

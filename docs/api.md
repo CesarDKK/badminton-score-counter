@@ -61,7 +61,7 @@ Login har loft over antal forsøg, se [README → Sikkerhed](../README.md#sikker
 
 | Kald | Adgang | Hvad |
 |---|---|---|
-| `GET /api/match-history/:courtId` | Åben | Banens seneste kampe. `limit` (standard 10, højst 1000) |
+| `GET /api/match-history/:courtId` | Admin: Kamphistorik | Banens seneste kampe. `limit` (standard 10, højst 1000) |
 | `GET /api/match-history/all` | Admin: Kamphistorik | Side for side: `limit` (standard 30), `offset` |
 | `GET /api/match-history/export.csv` | Admin: Kamphistorik | Hele historikken til Excel. Findes også under `team-matches` og `tournaments` |
 | `POST /api/match-history` | Adgangslink | `{ "courtId", "winnerName", "loserName", "gamesWon", "duration", "setScores" }` |
