@@ -3427,9 +3427,9 @@
         if (!med) return;
         const l = (server.hold[hold.noegle] || {}).kalender;
         // Klubbens valg under Indstillinger: hvornår forældrene ser, hvem der spiller hvad
-        const vis = migInfo ? migInfo.visOpstilling : 'altid';
-        const hvornaar = vis === 'altid' || vis == null ? ''
-            : ` Før kampen ser forældrene kun, hvem der er udtaget. Opstillingen vises ${vis === 0 ? 'ved kampstart' : vis === 1440 ? 'et døgn før kampstart' : vis >= 60 ? `${vis / 60} ${vis === 60 ? 'time' : 'timer'} før kampstart` : `${vis} minutter før kampstart`}${migInfo.kanIndstille ? ' (ændres under Indstillinger)' : ''}.`;
+        const visFra = migInfo ? migInfo.visOpstilling : 'altid';
+        const hvornaar = visFra === 'altid' || visFra == null ? ''
+            : ` Før kampen ser forældrene kun, hvem der er udtaget. Opstillingen vises ${visFra === 0 ? 'ved kampstart' : visFra === 1440 ? 'et døgn før kampstart' : visFra >= 60 ? `${visFra / 60} ${visFra === 60 ? 'time' : 'timer'} før kampstart` : `${visFra} minutter før kampstart`}${migInfo.kanIndstille ? ' (ændres under Indstillinger)' : ''}.`;
         const fod = note ? `<p class="del-note fejl">${esc(note)}</p>` : '';
         if (l) {
             // Tegn ikke om, mens linket står der — så mister feltet ikke sin markering
