@@ -83,7 +83,7 @@ anden klub (fx en modstander), huskes den kun i browseren som før.
   efter at have valgt kampen, eller markerer den som sat.
 - **Alle holdledere må rette alle hold.** `version` tæller op ved hver gemning.
   Sender en klient en gammel version, får den 409 med den gemte udgave, og
-  siden spørger: "Indlæs deres" eller "Behold mine og gem".
+  siden fletter eller spørger (se Gemmekøen).
 - **Ingen kladde/sat.** En opstilling er bare gemt. Et trin med "Markér som
   sat" blev bygget og fjernet igen, fordi det var for omstændeligt.
 - **Adressen** peger kun på hold og kamp, så en genindlæsning viser det gemte.
@@ -199,7 +199,7 @@ lagt i truppen.
 
 ### Hvor friske er data?
 
-Der er ingen fast opdatering. Holdkampe fornyes, når nogen åbner siden, og det
+Holdkampe fornyes, når en holdleder åbner siden, og det
 gemte er over 24 timer gammelt; point efter 12 timer. De gamle data vises med
 det samme, og en fast bjælke nederst siger, hvor gamle de er, og hvor langt
 hentningen af de nye er. På holdlisten skiftes data ud af sig selv (og bjælken
