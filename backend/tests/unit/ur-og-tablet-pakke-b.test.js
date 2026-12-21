@@ -182,7 +182,7 @@ test('nr. 25: tablettens mærke vises ved første fejl eller en hængende gemnin
     const css = laes('court-v3-styles.css');
     const z = css.match(/#syncStatusBadge \{[^}]*z-index:\s*(\d+)/)[1];
     assert.ok(Number(z) > 10000, `z-index ${z} skal ligge over beskedoverlayet (10000)`);
-    assert.match(laes('court-v3.html'), /Ingen forbindelse — tæl videre, genindlæs ikke/);
+    assert.match(laes('court-v3.html'), /Ingen forbindelse — tæl videre, det gemmes her/);
 });
 
 test('nr. 26: fortryd i sætpausen og kampslut; "Ny kamp" rydder direkte; kampslut vises igen ved indlæsning', () => {
@@ -200,7 +200,7 @@ test('nr. 26: fortryd i sætpausen og kampslut; "Ny kamp" rydder direkte; kampsl
     // (nr. 67: og kun når der er noget at fortryde)
     assert.match(src, /outcome \|\| !\(gameState\.history && gameState\.history\.length > 0\) \? \[\]\s*: \[\{ text: 'Fortryd sidste point'/);
     // Fast tablet med afsluttet kamp: dialogen igen i stedet for en død tavle
-    assert.match(src, /if \(!isMatchSessionToken\(\)\) \{\s*\n\s*showMatchWonMessage\(!!\(assignedHoldkampGameId \|\| assignedTournamentMatchId\)\)/);
+    assert.match(src, /if \(!isMatchSessionToken\(\)\) \{\s*\n\s*showMatchWonMessage\(!!\(assignedHoldkampGameId \|\| assignedTournamentMatchId \|\| _kampSlutRapporteret\)\)/);
 });
 
 test('nr. 31: TV\'et henter QR-koden igen ved reset og i sikkerhedsnettet, og prøver /api/mode igen', () => {

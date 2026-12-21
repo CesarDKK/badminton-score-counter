@@ -28,4 +28,12 @@ function historikFelterFejl({ gamesWon, duration }) {
     return null;
 }
 
-module.exports = { historikFelterFejl };
+// Kampens id fra tabletten (js/tablet-lager.js), så samme kamp kun gemmes én gang
+const klientId = (v) => (typeof v === 'string' && /^[A-Za-z0-9_-]{8,40}$/.test(v) ? v : null);
+
+// Hvor mange sekunder siden sluttede kampen? Sendes af en tablet, der har været
+// uden net, så kampen får sin rigtige tid. Højst to døgn.
+const MAKS_ALDER_SEK = 2 * 24 * 60 * 60;
+const alderSek = (v) => (Number.isInteger(v) && v > 0 ? Math.min(v, MAKS_ALDER_SEK) : 0);
+
+module.exports = { historikFelterFejl, klientId, alderSek, MAKS_ALDER_SEK };

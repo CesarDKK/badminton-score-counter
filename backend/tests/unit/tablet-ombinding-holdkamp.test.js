@@ -143,9 +143,9 @@ test('samme delkamp: et rettet navn følges som før', async () => {
 });
 
 test('kendes delkampen ikke, meldes der intet ind (før: altid hold 2 som vinder)', () => {
-    const del = udsnit('if (capturedGameId && capturedTeamMatch) {', '// Report tournament result');
-    assert.doesNotMatch(del, /let winnerTeam = 2/);
-    assert.match(del, /if \(game\) \{[\s\S]+await reportHoldkampResult\([\s\S]+\} else \{\s+console\.error/);
+    // Opførslen testes i tablet-lager.test.js
+    const del = udsnit('function saetHoldkamp(', '// Turneringskampe gemmes IKKE');
+    assert.match(del, /if \(!game\) \{\s+console\.error\([^\n]+\s+return;/);
 });
 
 // ---------- Serveren: forkertDelkamp ----------

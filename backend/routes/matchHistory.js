@@ -6,7 +6,7 @@ const { authMiddleware, requireWriteAuthInClubMode } = require('../middleware/au
 const { requirePage } = require('../middleware/pagePermission');
 const { kunEgenBane } = require('../middleware/qrSession');
 const { varighedTekst } = require('../config/matchTiming');
-const { historikFelterFejl } = require('../config/historikFelter');
+const { historikFelterFejl, klientId, alderSek } = require('../config/historikFelter');
 const { rettetRaekke } = require('../config/historikRettelse');
 const eksport = require('../config/historikEksport');
 
@@ -310,22 +310,37 @@ router.post('/', requireWriteAuthInClubMode, kunEgenBane((req) => req.body && re
         }
 
         // Insert match result using actual court id
-        const result = await query(
-            `INSERT INTO match_history (court_id, winner_name, loser_name, games_won, duration, set_scores)
-             VALUES (?, ?, ?, ?, ?, ?)`,
-            [court.id, winnerName, loserName, gamesWon, duration, setScores || null]
-        );
+        // Tabletten prøver igen, til den får svar: samme kamp-id giver kun én række.
+        // En kamp, der har ventet på nettet, får den tid, den sluttede
+        const id = klientId(req.body.klientId);
+        const alder = alderSek(req.body.alderSek);
+        let result;
+        try {
+            result = await query(
+                `INSERT INTO match_history (court_id, winner_name, loser_name, games_won, duration, set_scores, klient_id, match_date)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, NOW() - INTERVAL ${alder} SECOND)`,
+                [court.id, winnerName, loserName, gamesWon, duration, setScores || null, id]
+            );
+        } catch (e) {
+            if (!id || e.code !== 'ER_DUP_ENTRY') throw e;
+            const findes = await queryOne('SELECT id FROM match_history WHERE klient_id = ?', [id]);
+            return res.json({ success: true, id: findes ? findes.id : null, uaendret: true });
+        }
 
         // Husk rækken på banens kamp, så "Ret resultat" opdaterer den i stedet for
         // at lave en dublet (se POST /api/game-states/:courtId/result), og så en
         // fortrudt matchbold kan slette den igen (PUT /api/game-states/:courtId).
         // Kræver ikke match_completed: tælleren sender resultatet samtidig med
         // gemningen af "kamp afgjort", og nåede resultatet frem først, blev
-        // koblingen aldrig sat.
+        // koblingen aldrig sat. En forsinket kamp kobles kun, hvis det er den, der
+        // står afgjort på banen — ellers fik den næste kamp dens række, og en
+        // fortrudt matchbold slettede den forkerte.
         try {
             await query(
-                'UPDATE game_states SET result_history_id = ? WHERE court_id = ? AND match_start_time IS NOT NULL',
-                [result.insertId, court.id]
+                `UPDATE game_states SET result_history_id = ? WHERE court_id = ? AND match_start_time IS NOT NULL
+                 ${alder > 30 ? `AND match_completed AND result_history_id IS NULL
+                    AND (LEFT(?, CHAR_LENGTH(player1_name)) = player1_name OR LEFT(?, CHAR_LENGTH(player2_name)) = player2_name)` : ''}`,
+                alder > 30 ? [result.insertId, court.id, winnerName, winnerName] : [result.insertId, court.id]
             );
         } catch (e) { /* kolonnen findes først efter migration 029 */ }
 

@@ -28,7 +28,7 @@ function matchIsLive() {
 }
 
 // ── Sync-status (offline-indikator) ──
-// Mærket "Ingen forbindelse — tæl videre, genindlæs ikke" vises, når en gemning
+// Mærket "Ingen forbindelse — tæl videre, det gemmes her" vises, når en gemning
 // er fejlet (api.js har da allerede prøvet tre gange), eller når en gemning har
 // hængt i SYNC_LANGSOM_MS uden svar — før kom det først efter to fejlede
 // gemninger, dvs. 11 s ved dødt net og op mod 80 s ved halvdødt wifi, mens
@@ -161,7 +161,12 @@ function gaaTilSerMed(s) {
     }
     gameState.restBreakCallback = null;
     if (saveTimeout) { clearTimeout(saveTimeout); saveTimeout = null; }
+    if (_gemIgenTimer) { clearTimeout(_gemIgenTimer); _gemIgenTimer = null; }
     pendingSave = false;
+    _usendt = false;
+    _genskabt = false;
+    lager.sletKopi();
+    slipUbekraeftede();
     assignedHoldkampGameId = null;
     activeTeamMatch = null;
     assignedTournamentMatchId = null;
@@ -407,8 +412,194 @@ let gameState = {
     history: []
 };
 
+// ===== Intet går tabt uden net (js/tablet-lager.js) =====
+// Kampen skrives i tablettens eget lager ved hvert point, før den sendes, og et
+// resultat bliver i køen, til serveren har svaret. Før fandtes begge dele kun i
+// sidens hukommelse: en genindlæsning uden net kostede de seneste point, og et
+// resultat, der ikke kom igennem første gang, var væk.
+const lager = TabletLager.opret(courtId, (() => {
+    try { return window.localStorage; } catch (e) { return null; }
+})());
+let _usendt = false;       // serveren mangler noget af det, der er talt her
+let _genskabt = false;     // kampen kom fra kopien, og serveren har ikke svaret på den endnu
+let _aendringNr = 0;       // tæller ændringer, så et svar kun kvitterer for det, det dækker
+let _kampSlutPost = null;  // den seneste kamps id i resultatkøen
+
+// Skriv kampen i lageret. usendt = false: serveren har alt
+function huskKamp(usendt = true) {
+    if (serMed) return;
+    _usendt = usendt;
+    if (usendt) _aendringNr++;
+    if (!gameState.matchStartTime) { lager.sletKopi(); return; }
+    const state = {};
+    for (const k of KOPI_FELTER) state[k] = gameState[k];
+    lager.gemKopi({
+        usendt,
+        startUsendt: !!gameState._sendStartNow,
+        sek: (_timerFrozen !== null ? _timerFrozen : anchoredElapsed()) || 0,
+        rapporteret: gameState.matchCompleted && _kampSlutRapporteret,
+        // Bindingen følger med, så en kamp, der afgøres uden net efter en
+        // genindlæsning, stadig er holdkampens eller turneringens
+        gameId: assignedHoldkampGameId, teamMatch: assignedHoldkampGameId ? activeTeamMatch : null,
+        matchId: assignedTournamentMatchId, tournament: assignedTournamentMatchId ? activeTournament : null,
+        state
+    });
+}
+const KOPI_FELTER = ['player1', 'player2', 'timerSeconds', 'isActive', 'isDoubles', 'gameMode', 'decidingGameSwitched',
+    'matchStartTime', 'matchEndTime', 'setScoresHistory', 'matchCompleted', 'resultOutcome', 'resultWinner', 'planner',
+    'restBreakActive', 'restBreakSecondsLeft', 'restBreakTitle', 'restBreakTaken', 'restBreakStartedAt', 'restBreakDuration',
+    'sidesManuallySwitched', 'sidesSwapped', 'setsToWin', 'servingPlayer', 'initialServer', 'servingTeam',
+    'servingPlayerOnTeam', 'team1RightCourt', 'team2RightCourt', 'betweenSets', 'version'];
+
+// Tæl videre fra kopien. server: banens tilstand, eller null uden forbindelse
+function genskabKamp(kopi, server) {
+    console.warn('Fortsætter kampen fra tablettens egen kopi', server ? '' : '(ingen forbindelse)');
+    applyLoadedState(TabletLager.kopiSomTilstand(kopi));
+    gameState._sendStartNow = !!kopi.startUsendt;
+    assignedHoldkampGameId = kopi.gameId || null;
+    if (kopi.teamMatch) activeTeamMatch = kopi.teamMatch;
+    assignedTournamentMatchId = kopi.matchId || null;
+    if (kopi.tournament) activeTournament = kopi.tournament;
+    _kampSlutRapporteret = !!kopi.rapporteret;
+    if (server) {
+        gameState.version = server.version || 0;
+        gameState.planner = server.planner || null;
+        const navne = kopi.gameId || kopi.matchId || !server.matchStartTime ? null : navneEfterKonflikt(gameState, server);
+        if (navne) {
+            Object.assign(gameState.player1, navne.player1);
+            Object.assign(gameState.player2, navne.player2);
+        }
+    }
+    _genskabt = true;
+    _usendt = !!kopi.usendt;
+    if (kopi.usendt) saveGameState();
+}
+
+// Banens tilstand er hentet ved indlæsning: serverens, eller kopien, hvis
+// serveren mangler det seneste
+function tagBanenIBrug(loaded, kopi) {
+    if (TabletLager.kopiGaelder(kopi, loaded, TAELLER_ID.slice(0, 8))) {
+        genskabKamp(kopi, loaded);
+        return;
+    }
+    // Frigivet efter inaktivitet, mens tabletten var væk: vis kampen, så
+    // spørger synken "Fortsæt kampen?" (haandterTomBane)
+    if (kopi && !loaded.matchStartTime && !isMatchSessionToken() && erFrigivetKampHer(kopi.state, loaded.frigivetKamp)) {
+        genskabKamp({ ...kopi, usendt: false }, null);
+        return;
+    }
+    applyLoadedState(loaded);
+    if (kopi) lager.sletKopi();
+    const anden = loaded.matchStartTime && loaded.taeller && !minTaeller(loaded.taeller);
+    if (anden) slipUbekraeftede(); else bekraeftResultater();
+}
+
+// ---- "Ny kamp"/"Ryd banen", mens nettet er væk ----
+// Tabletten er klar til næste kamp med det samme; banen ryddes på serveren, så
+// snart den svarer, og før noget nyt gemmes — ellers fik den nye kamp den
+// gamles starttid og navne. Returnerer false, når serveren stadig ikke svarer.
+let _rydder = null;
+function sendRydning({ tjek = true } = {}) {
+    if (_rydder) return _rydder;
+    _rydder = (async () => {
+        const r = lager.hentRydning();
+        if (!r && tjek) return true;
+        try {
+            if (tjek) {
+                // Er banen brugt af andre imens, røres den ikke
+                const nu = await api.getGameState(courtId);
+                const vores = nu.matchStartTime ? minTaeller(nu.taeller)
+                    : (nu.version || 0) > 0 && (nu.version || 0) === (r.version || 0);
+                if (!vores) { lager.sletRydning(); _genskabt = true; return true; }
+            }
+            await api.resetGameState(courtId);
+            lager.sletRydning();
+            return true;
+        } catch (e) {
+            if (TabletLager.skalProevesIgen(e)) return false;
+            lager.sletRydning();
+            throw e;
+        }
+    })().finally(() => { _rydder = null; });
+    return _rydder;
+}
+
+// ---- Resultatkøen ----
+// En post er én afgjort kamp: { id, at, bekraeftet, historik, holdkamp, turnering, opslag, ... }.
+// Den sendes først, når serveren har kampens slutstilling (bekræftet) — er
+// tællingen overtaget af en anden enhed, skal intet meldes ind herfra.
+function bekraeftResultater() {
+    for (const p of lager.koe().filter(x => !x.bekraeftet)) lager.gemPost({ ...p, bekraeftet: true });
+    if (lager.koe().length) sendResultater();
+}
+function slipUbekraeftede() {
+    for (const p of lager.koe().filter(x => !x.bekraeftet)) lager.sletPost(p.id);
+}
+const iKoe = (id) => lager.koe().some(p => p.id === id);
+
+let _koeSender = null;
+function sendResultater() {
+    if (_koeSender) return _koeSender;
+    _koeSender = (async () => {
+        for (const post of lager.koe().filter(p => p.bekraeftet)) {
+            try {
+                await sendPost(post);
+                lager.sletPost(post.id);
+            } catch (e) {
+                if (TabletLager.skalProevesIgen(e)) return;   // ingen forbindelse: resten venter også
+                console.error('Resultatet blev afvist af serveren:', e);
+                lager.sletPost(post.id);
+                if (post.id === _kampSlutPost && gameState.matchCompleted) {
+                    visAdvarselOgKampSlut('Kampresultatet kunne ikke gemmes: ' + (e.message || 'afvist af serveren'), !post.historik || !!post.holdkamp);
+                }
+            }
+        }
+    })().finally(() => { _koeSender = null; });
+    return _koeSender;
+}
+
+// Hver del nulstilles, når den er nået frem, så et genforsøg kun sender resten.
+// Fortrydes matchbolden imens, er posten væk, og resten sendes ikke.
+async function sendPost(post) {
+    const videre = (aendring) => {
+        Object.assign(post, aendring);
+        if (iKoe(post.id)) lager.gemPost(post);
+        return iKoe(post.id);
+    };
+    if (post.opslag) {
+        await slaaKampenOp(post);
+        if (!videre({ opslag: false })) return;
+    }
+    if (post.historik) {
+        const alderSek = Math.max(0, Math.round((Date.now() - post.at) / 1000));
+        await api.saveMatchResult({ ...post.historik, klientId: post.id, alderSek });
+        if (!videre({ historik: null })) return;
+    }
+    if (post.holdkamp) {
+        const h = post.holdkamp;
+        await reportHoldkampResult(h.winnerTeam, h.setScores, h.teamMatchId, h.gameId);
+        if (!videre({ holdkamp: null })) return;
+    }
+    if (post.turnering) {
+        const t = post.turnering;
+        await reportTournamentResult(t.winnerTeam, t.setScores, t.tournamentId, t.matchId);
+        videre({ turnering: null });
+    }
+}
+
+// Når nettet er tilbage: det, der venter, sendes med det samme
+function toemLager() {
+    if (serMed) return;
+    if (_usendt) { if (!isSaving) performSave(); return; }
+    if (!isSaving && lager.hentRydning()) sendRydning().catch(e => console.error('Banen kunne ikke ryddes:', e));
+    if (lager.koe().some(p => p.bekraeftet)) sendResultater();
+}
+window.addEventListener('online', () => toemLager());
+
 // Debouncing variables
 let saveTimeout = null;
+let _gemIgenTimer = null;   // højst ét planlagt genforsøg ad gangen
+const GEM_IGEN_MS = 5000;
 let isSaving = false;
 let pendingSave = false;
 let _fortsaetSpoerges = false;   // "Fortsæt kampen?" står fremme (rest af nr. 4, se haandterTomBane)
@@ -570,6 +761,9 @@ document.addEventListener('DOMContentLoaded', async function() {
 
     // Start periodic sync to detect admin resets
     startPeriodicSync();
+    // Resultater og rydninger, der venter på nettet
+    toemLager();
+    setInterval(toemLager, 10000);
 
     // Load holdkamp panel
     await initHoldkampPanel();
@@ -1098,17 +1292,16 @@ function kampVundet(vinder) {
         matchId: assignedTournamentMatchId, tournament: activeTournament
     };
     _kampSlutInfo = kampSlutInfo();
+    _kampSlutRapporteret = isReportedMatch;
 
     // Gem øjeblikkeligt (afbryd debounced timer) så oversigt ser matchCompleted=true
     // inden brugeren evt. klikker "Ny Kamp" og nulstiller tilstanden.
     if (saveTimeout) { clearTimeout(saveTimeout); saveTimeout = null; }
     const kampGemt = performSave();
 
-    // Save match result to database — først når kampslut er gemt (er
-    // tællingen overtaget, må denne enhed ikke melde resultatet ind).
-    // Fortryd venter på den, så tablettens egen indmelding aldrig lander efter,
-    // at serveren har genåbnet kampen
-    _kampSlutIndmelding = saveMatchResult(winnerNames, loserNames, winner.games, loser.games, winnerKey, kampGemt)
+    // Resultatet lægges i køen med det samme og sendes, når kampslut er gemt (er
+    // tællingen overtaget, må denne enhed ikke melde resultatet ind)
+    saveMatchResult(winnerNames, loserNames, winner.games, loser.games, winnerKey, kampGemt)
         .catch(e => console.error('Indmelding af resultatet fejlede:', e));
 
     showMatchWonMessage(isReportedMatch);
@@ -1171,6 +1364,7 @@ function foelgServerEfterPause(s) {
     const overlay = document.getElementById('restBreakOverlay');
     if (overlay) overlay.style.display = 'none';
     applyLoadedState(s);
+    huskKamp(false);
     updateDisplay();
 }
 
@@ -1215,7 +1409,30 @@ function switchSides() {
 
 // Selve nulstillingen — kaldes baade fra "Er du sikker"-prompten i clearCourt()
 // og fra den 3-sekunders hold-knap der vises efter holdkamp/turneringskamp.
+// Har serveren endnu ikke fået kampens slutresultat?
+const slutUsendt = () => !!gameState.matchCompleted && _usendt;
+
+// En holdkamp-, turnerings- eller planner-bane må ikke ryddes, før serveren har
+// resultatet: rydningen sætter ellers kampen tilbage til "afventer". Det samme
+// på en QR-telefon, der mister sin adgang, når banen ryddes. En almindelig kamp
+// er i resultatkøen og kan ryddes uden net.
+async function maaRyddes() {
+    for (let i = 0; i < 6 && slutUsendt(); i++) await new Promise(ok => setTimeout(ok, 500));
+    if (!slutUsendt()) return true;
+    return !_kampSlutRapporteret && !gameState.planner && !isMatchSessionToken();
+}
+
 async function performClearCourtNow() {
+    if (!await maaRyddes()) {
+        showMessage('Resultatet er ikke sendt endnu',
+            'Der er ingen forbindelse til serveren lige nu.\n\nResultatet er gemt på enheden og sendes af sig selv, når nettet er tilbage. Så kan banen ryddes.',
+            [{ text: 'OK', style: 'primary', callback: () => { if (gameState.matchCompleted) showMatchWonMessage(_kampSlutRapporteret); } }]);
+        return;
+    }
+    // Kampens historik skal være sendt, før en QR-telefon mister sin adgang
+    // (højst 3 sek. — den faste tablet sender den ellers bagefter)
+    bekraeftResultater();
+    if (_koeSender) await Promise.race([_koeSender, new Promise(ok => setTimeout(ok, 3000))]);
     releaseWakeLock(); // banen ryddes — ingen aktiv kamp at holde skærmen vågen for
     // En afgjort kamp frigives IKKE her (nr. 71): serverens "Ryd banen" (DELETE)
     // melder resultatet ind, hvis delkampen/turneringskampen stadig står som i
@@ -1258,22 +1475,31 @@ async function performClearCourtNow() {
         await endRestBreak();
     }
 
-    // Banen er tom: ingen navne, ingen kamp
+    // Banen er tom: ingen navne, ingen kamp. Rydningen huskes, til serveren har
+    // svaret — også hvis siden genindlæses imens
+    lager.gemRydning({ version: gameState.version });
     nulstilKamp();
     gameState.version = 0;  // Rækken slettes — næste save opretter forfra
+    lager.sletKopi();
+    _usendt = false;
+    _genskabt = false;
 
     // Update display
     updateDisplay();
 
     // Annullér ventende gemninger — de ville genskabe rækken efter DELETE
     if (saveTimeout) { clearTimeout(saveTimeout); saveTimeout = null; }
+    if (_gemIgenTimer) { clearTimeout(_gemIgenTimer); _gemIgenTimer = null; }
     pendingSave = false;
 
     // Delete game state from database completely
     try {
-        await api.resetGameState(courtId);
-        console.log('Court cleared successfully');
-        await refreshHoldkampPanel();
+        if (await sendRydning({ tjek: false })) {
+            console.log('Court cleared successfully');
+            await refreshHoldkampPanel();
+        } else {
+            setSyncStatus(false);   // ryddes på serveren, når den svarer
+        }
     } catch (error) {
         console.error('Failed to clear court:', error);
         showMessage('Fejl', 'Kunne ikke rydde banen i databasen.');
@@ -1409,17 +1635,29 @@ async function hentIndstillingerIgen() {
 // Knapperne får først deres funktioner bagefter (setupEventListeners), så der
 // kan ikke tælles imens — beskeden siger hvorfor.
 const HENT_BANE_IGEN_MS = 3000;
+// Undtagen når tabletten selv har kampen i sit lager: så tælles der videre fra
+// den, og serveren får det hele, når den svarer.
+const VENT_PAA_SERVER_MS = 6000;
 async function loadGameState() {
+    const kopi = lager.hentKopi();
     let fejlet = false;
     for (;;) {
         try {
-            applyLoadedState(await api.getGameState(courtId));
+            if (lager.hentRydning() && !await sendRydning() && !kopi) throw new Error('banen er ikke ryddet endnu');
+            const hentet = api.getGameState(courtId);
+            tagBanenIBrug(kopi ? await Promise.race([hentet, new Promise((_, nej) =>
+                setTimeout(() => nej(new Error('serveren svarer ikke')), VENT_PAA_SERVER_MS))]) : await hentet, kopi);
             if (fejlet) hideMessage();
             return;
         } catch (error) {
             console.error('Failed to load game state:', error);
             // Et afslag fra serveren (fx banen findes ikke) ændrer sig ikke ved at vente
             if (error && error.status >= 400 && error.status < 500) return;
+            if (kopi) {
+                genskabKamp(kopi, null);
+                setSyncStatus(false);
+                return;
+            }
             if (!fejlet) {
                 fejlet = true;
                 showMessage('Henter banen …',
@@ -1503,6 +1741,7 @@ function applyLoadedState(loaded) {
 
     // Clear history when loading from database (can't undo server-side state)
     gameState.history = [];
+    _usendt = false;
 }
 
 // Returns true if any player name differs from the default placeholder names
@@ -1937,6 +2176,7 @@ async function undoLastAction() {
     // TaellerRegler.fortryd: kun serveren valgt → valget fortrydes, ellers
     // tilbage til før seneste point (højst 20)
     const varPause = gameState.restBreakActive;
+    const varAfgjort = gameState.matchCompleted;
     const { ok, haendelser } = TaellerRegler.fortryd(gameState);
     if (!ok) {
         // Er kampen afgjort, fører OK tilbage til kampslut-dialogen — ellers
@@ -1948,6 +2188,15 @@ async function undoLastAction() {
             style: 'primary'
         }]);
         return;
+    }
+
+    // Matchbolden er fortrudt: resultatet skal ikke sendes. Er det på vej netop
+    // nu, ventes der, så det ikke lander, efter at serveren har genåbnet kampen
+    if (varAfgjort && _kampSlutPost) {
+        lager.sletPost(_kampSlutPost);
+        _kampSlutPost = null;
+        huskKamp();
+        if (_koeSender) await _koeSender;
     }
 
     if (haendelser.includes('server-fortrudt')) {
@@ -2078,6 +2327,7 @@ let lastSaveStartedAt = 0;
 
 function saveGameState() {
     if (serMed) return; // en anden enhed tæller
+    huskKamp();         // i lageret, før der sendes noget
     // Mark that we have a pending save
     pendingSave = true;
 
@@ -2155,6 +2405,7 @@ async function performSave() {
         // spørgsmålet frem på ny (409 → handleSaveConflict → haandterTomBane)
         _fortsaetSpoerges = false;
     }
+    huskKamp();
     if (isSaving) {
         // Already saving, will retry
         pendingSave = true;
@@ -2163,11 +2414,18 @@ async function performSave() {
 
     isSaving = true;
     pendingSave = false;
+    if (_gemIgenTimer) { clearTimeout(_gemIgenTimer); _gemIgenTimer = null; }
     lastSaveStartedAt = Date.now();
     syncGemningBegyndt();
 
     try {
+        // Forrige kamp er ryddet uden net: banen skal ryddes på serveren først
+        if (lager.hentRydning()) {
+            if (!await sendRydning()) throw new Error('banen er ikke ryddet på serveren endnu');
+            gameState.version = 0;
+        }
         const stateToSave = buildSavePayload();
+        const aendringNr = _aendringNr;
 
         const result = await api.updateGameState(courtId, stateToSave);
         syncGemningFaerdig();
@@ -2177,6 +2435,10 @@ async function performSave() {
         if (gameState._sendStartNow) gameState._sendStartNow = false; // starttid er nu sat af serveren
         lastOwnSaveAt = Date.now();
         setSyncStatus(true); // gemning lykkedes — skjul evt. offline-badge
+        _genskabt = false;
+        huskKamp(_aendringNr !== aendringNr);   // talt videre imens? Så mangler serveren stadig noget
+        // Serveren har slutstillingen: nu må resultatet meldes ind
+        if (stateToSave.matchCompleted) bekraeftResultater();
         console.log('Game state saved');
     } catch (error) {
         syncGemningFaerdig();
@@ -2207,7 +2469,9 @@ async function performSave() {
         setSyncStatus(false); // forbindelses-/serverfejl — vis offline-badge
         // Prøv igen om 5 sek. (ikke også pendingSave — så kørte finally et
         // genforsøg mere efter 100 ms, og løkken gik uden pause)
-        setTimeout(performSave, 5000);
+        if (!_gemIgenTimer) {
+            _gemIgenTimer = setTimeout(() => { _gemIgenTimer = null; performSave(); }, GEM_IGEN_MS);
+        }
     } finally {
         isSaving = false;
 
@@ -2286,6 +2550,24 @@ async function handleSaveConflict(conflict) {
     }
 
     const server = conflict.state;
+    // Kampen kom fra tablettens kopi efter en genindlæsning uden net. Er banen
+    // brugt til noget andet imens, vinder serveren — ellers skrev en gammel kamp
+    // sig oven i den nye
+    if (_genskabt && !TabletLager.kopiGaelder(
+        { usendt: true, startUsendt: !!gameState._sendStartNow, state: gameState },
+        server, TAELLER_ID.slice(0, 8))) {
+        console.warn('Banen er ændret, mens tabletten var uden net — følger serveren');
+        _genskabt = false;
+        gameState._sendStartNow = false;
+        lager.sletKopi();
+        slipUbekraeftede();
+        assignedHoldkampGameId = null;
+        assignedTournamentMatchId = null;
+        applyLoadedState(server);
+        updateDisplay();
+        showMessage('Banen er ændret', 'Banen er brugt på en anden måde, mens enheden var uden forbindelse. Her vises nu banens kamp.');
+        return;
+    }
     console.warn('Save-konflikt: adopterer serverversion', conflict.version, 'og prøver igen');
     gameState.version = conflict.version || server.version || 0;
 
@@ -2401,6 +2683,12 @@ async function adoptServerReset(loaded) {
     // Version sættes FØR endRestBreak — dens save skal bruge den friske version
     gameState.version = (loaded && loaded.version) || 0;
 
+    // Er en afgjort kamp ryddet fra admin, før den nåede frem, gemmes den stadig
+    // i kamphistorikken (en holdkamp afgør serveren selv)
+    _genskabt = false;
+    if (_gemIgenTimer) { clearTimeout(_gemIgenTimer); _gemIgenTimer = null; }
+    bekraeftResultater();
+
     // Resultatet fra forrige kamp hører ikke til den nye
     closeResultForm();
     if (_kampSlutVist) hideMessage();
@@ -2437,6 +2725,8 @@ async function adoptServerReset(loaded) {
         gameMode: loaded.gameMode || gameState.gameMode
     });
     gameState.planner = loaded.planner || null;
+    lager.sletKopi();
+    _usendt = false;
     // Serveren har frigivet holdkamp-/turneringskampen — glem koblingen, ellers
     // blev banens næste resultat meldt ind på den gamle delkamp
     assignedHoldkampGameId = null;
@@ -2477,7 +2767,7 @@ function promptStartFreshIfCompleted() {
         return;
     }
     if (!isMatchSessionToken()) {
-        showMatchWonMessage(!!(assignedHoldkampGameId || assignedTournamentMatchId));
+        showMatchWonMessage(!!(assignedHoldkampGameId || assignedTournamentMatchId || _kampSlutRapporteret));
         return;
     }
 
@@ -2565,6 +2855,8 @@ document.addEventListener('visibilitychange', () => {
 // pagehide (ikke beforeunload) bevarer browserens bfcache.
 window.addEventListener('pagehide', () => {
     if (!pendingSave && !saveTimeout) return;
+    // Banen skal ryddes først — kampen ligger i lageret og sendes ved næste indlæsning
+    if (lager.hentRydning()) return;
     try {
         const headers = { 'Content-Type': 'application/json' };
         if (api.token) headers['Authorization'] = `Bearer ${api.token}`;
@@ -2786,7 +3078,6 @@ let _kampSlutRapporteret = false; // seneste kampslut-dialog var holdkamp/turner
 const FORTRYD_KAMPSLUT_MS = 7000;
 const AUTO_RYD_MS = 5 * 60 * 1000;     // backend/config/banerydning.js AUTO_RYD_EFTER_MIN
 let _fortrydBinding = null;            // kampens binding, som den var ved matchbolden
-let _kampSlutIndmelding = null;        // tablettens egen indmelding (saveMatchResult)
 let _kampSlutInfo = null;              // { raekke } til skærmens top
 let _kampSlutUr = null;                // sekund-uret (nedtællinger)
 let _kampSlutNaeste = null;            // næste kamp i kø til banen (server) eller null
@@ -2888,6 +3179,26 @@ function kampSlutKanFortryde(fri = false) {
         && (fri || (!!slut && Date.now() - slut < FORTRYD_KAMPSLUT_MS));
 }
 
+// Linjen under resultatet siger, hvad der er sket: sendt, på vej, eller gemt på
+// enheden, til nettet er tilbage. Før stod der altid "gemt og meldt ind"
+const KAMPSLUT_VENTER_MS = 4000;
+function kampSlutGemtStatus(slut) {
+    const venter = _usendt || (_kampSlutPost ? iKoe(_kampSlutPost) : false);
+    if (!venter) return 'sendt';
+    return Date.now() - slut < KAMPSLUT_VENTER_MS ? 'sender' : 'venter';
+}
+function opdaterKampSlutGemt(el, fri, slut) {
+    const linje = el.querySelector('[data-ks-gemt]');
+    const status = kampSlutGemtStatus(slut);
+    if (!linje || linje.dataset.status === status) return;
+    linje.dataset.status = status;
+    linje.classList.toggle('ks-gemt--venter', status === 'venter');
+    linje.innerHTML = status === 'sendt'
+        ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>${fri ? 'Resultatet er gemt i kamphistorikken' : 'Resultatet er gemt og meldt ind'}`
+        : status === 'sender' ? 'Gemmer resultatet …'
+        : 'Ingen forbindelse — resultatet er gemt her og sendes, når nettet er tilbage';
+}
+
 function visKampSlutSkaerm(d) {
     const el = document.getElementById('kampSlutSkaerm');
     if (!el) return false;
@@ -2915,7 +3226,7 @@ function visKampSlutSkaerm(d) {
             ${hold(d.sideA, d.sideAWinsMatch, cA, d.sideAGames)}
             ${hold(d.sideB, !d.sideAWinsMatch, cB, d.sideBGames)}
         </div>
-        <div class="ks-gemt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>${d.fri ? 'Resultatet er gemt i kamphistorikken' : 'Resultatet er gemt og meldt ind'}</div>
+        <div class="ks-gemt" data-ks-gemt role="status"></div>
         <div data-ks-handling>${kampSlutHandlingHtml(kampSlutKanFortryde(d.fri), d.fri)}</div>`;
     el.hidden = false;
     el.dataset.naeste = !d.fri && _kampSlutNaeste ? String(_kampSlutNaeste.id) : '';
@@ -2924,6 +3235,7 @@ function visKampSlutSkaerm(d) {
     clearInterval(_kampSlutUr);
     const opdater = () => {
         if (el.hidden) { clearInterval(_kampSlutUr); _kampSlutUr = null; return; }
+        opdaterKampSlutGemt(el, d.fri, slut);
         const auto = el.querySelector('[data-ks-auto]');
         if (auto) auto.textContent = mmss(slut + AUTO_RYD_MS - Date.now());
         const f = el.querySelector('[data-ks="fortryd"]');
@@ -2965,11 +3277,9 @@ async function hentKampSlutNaeste(el) {
 }
 
 // "Fortryd sidste point" efter matchbolden: kampens binding sættes tilbage,
-// og først når tablettens egen indmelding er færdig (ellers kunne den lande,
-// efter at serveren har åbnet kampen igen)
+// og undoLastAction tager resultatet ud af køen
 async function fortrydMatchbold() {
     hideMessage();
-    try { await _kampSlutIndmelding; } catch (e) { /* logget i forvejen */ }
     const b = _fortrydBinding;
     if (b && !assignedHoldkampGameId && !assignedTournamentMatchId) {
         assignedHoldkampGameId = b.gameId; activeTeamMatch = b.teamMatch || activeTeamMatch;
@@ -3414,150 +3724,111 @@ async function adoptEnteredResult(loaded) {
     showMatchWonMessage();
 }
 
-// Save match result to database
+// Den afgjorte kamp lægges i resultatkøen med det samme (før noget sendes) og
+// sendes, når serveren har slutstillingen (performSave → bekraeftResultater)
 async function saveMatchResult(winner, loser, winnerGames, loserGames, winnerKey, kampGemt) {
-    // Navnene som de står nu — banen kan være ryddet, før opslagene herunder svarer
-    const spillere = {
-        player1: { ...gameState.player1 },
-        player2: { ...gameState.player2 }
-    };
-    // Vandt hold/side 1? Ud fra vinderens plads og hvor hold 1 står (efter
-    // sideskift), ikke ud fra navne-tekst: "Mads Nielsen".includes("Mads") gav
-    // før den forkerte vinder, og manglende navne gav altid hold 2
-    const vinderErSide1 = (side1, side2, gammelGaet) => {
-        const o = sideOrientering(side1, side2, spillere);
-        if (!winnerKey || o === null) return gammelGaet();
-        return (winnerKey === 'player1') === (o === 'lige');
-    };
-
-    // Fang state-oplysninger med det samme og nulstil assigned-IDs straks.
-    // saveMatchResult køres IKKE-afventet fra kampVundet, så clearCourt() kan
-    // køre parallelt og overskrive de globale assigned-vars inden vi når at rapportere.
-    let capturedGameId = assignedHoldkampGameId;
-    let capturedTeamMatch = activeTeamMatch;
+    // Fang kampens binding, og slip den straks: banen kan blive ryddet, før
+    // opslag og indmelding er færdige
+    const gameId = assignedHoldkampGameId, teamMatch = activeTeamMatch;
+    const matchId = assignedTournamentMatchId, tournament = activeTournament;
     assignedHoldkampGameId = null;
-
-    let capturedTournamentMatchId = assignedTournamentMatchId;
-    let capturedTournament = activeTournament;
     assignedTournamentMatchId = null;
 
-    // Kun én tæller ad gangen: blev tællingen overtaget, mens dette point blev
-    // talt, er det den anden enheds kamp — så meldes intet ind herfra (før
-    // kunne en spærret tablet melde et forkert holdkamp-resultat ind)
+    // Calculate duration from timestamps
+    let duration = '00:00';
+    if (gameState.matchStartTime && gameState.matchEndTime) {
+        duration = formatDuration(Math.max(0, Math.floor((gameState.matchEndTime - gameState.matchStartTime) / 1000)));
+    }
+    const setScores = gameState.setScoresHistory.map(set => {
+        if (typeof set === 'string') return set;
+        const p1 = formatPlayerNames(set.player1Name, set.player1Name2);
+        const p2 = formatPlayerNames(set.player2Name, set.player2Name2);
+        return `${p1} ${set.score} ${p2}`;
+    }).join(', ');
+
+    const post = {
+        id: TabletLager.nyId(),
+        at: Date.now(),
+        bekraeftet: false,
+        // Navnene som de står nu
+        spillere: { player1: { ...gameState.player1 }, player2: { ...gameState.player2 } },
+        winner, winnerKey, setScores,
+        historik: {
+            courtId, winnerName: winner, loserName: loser,
+            gamesWon: `${winnerGames}-${loserGames}`, duration, setScores
+        },
+        holdkamp: null, turnering: null,
+        // Bindingen sættes af synken. Blev kampen tildelt og afgjort, før den
+        // nåede det, slås tildelingen op, inden resultatet sendes
+        opslag: !gameId && !matchId
+    };
+    if (matchId && tournament) saetTurnering(post, tournament, matchId);
+    else if (gameId && teamMatch) saetHoldkamp(post, teamMatch, gameId);
+    lager.gemPost(post);
+    _kampSlutPost = post.id;
+
     try { await kampGemt; } catch { /* performSave håndterer selv sine fejl */ }
-    const ejerskabNu = await taellerPing();
-    if (serMed || (ejerskabNu && !ejerskabNu.ejer && !ejerskabNu.ledig)) {
-        console.warn('Tællingen er overtaget — kampresultatet meldes ikke ind herfra');
+    if (serMed) return;   // tællingen er overtaget — intet meldes ind herfra
+    if (_koeSender) await _koeSender;
+
+    // Show holdkamp panel if there are more pending games
+    await refreshHoldkampPanel();
+}
+
+// Vandt hold/side 1? Ud fra vinderens plads og hvor hold 1 står (efter
+// sideskift), ikke ud fra navne-tekst: "Mads Nielsen".includes("Mads") gav
+// før den forkerte vinder, og manglende navne gav altid hold 2
+function vinderErSide1(post, side1, side2, navne1) {
+    const o = sideOrientering(side1, side2, post.spillere);
+    if (!post.winnerKey || o === null) return navne1.some(name => post.winner.includes(name));
+    return (post.winnerKey === 'player1') === (o === 'lige');
+}
+
+// tm kan være en fuld holdkamp (.games) eller et by-court-svar (.game)
+function saetHoldkamp(post, tm, gameId) {
+    const game = (tm.games || (tm.game ? [tm.game] : [])).find(g => g.id === gameId);
+    // Kendes delkampen ikke, gættes der ikke på en vinder (før: altid hold 2).
+    // Serveren har selv meldt kampen ind ud fra stillingen (resultatMelding.js)
+    if (!game) {
+        console.error('Delkampen kendes ikke på tabletten — resultatet meldes ikke ind herfra:', gameId);
         return;
     }
+    const [h1, h2] = holdkampHoldNavne(game, tm);
+    const navne1 = [game.team1_player1, game.team1_player2].filter(Boolean);
+    post.holdkamp = {
+        teamMatchId: tm.id, gameId, setScores: post.setScores,
+        winnerTeam: vinderErSide1(post, h1, h2, navne1) ? 1 : 2
+    };
+}
 
-    try {
-        // Fallback-binding: de globale assigned-vars sættes KUN af den periodiske
-        // sync (hvert 5. sek). Hvis en turnerings-/holdkamp blev tildelt banen og
-        // spillet færdig inden for ét sync-interval (typisk ved hurtig test, eller
-        // hvis court-siden lige er åbnet), nåede syncen aldrig at binde — og så blev
-        // resultatet hverken rapporteret eller fjernet fra kamplisten. Vi slår derfor
-        // tildelingen op direkte her, så afslutningen altid registreres korrekt.
-        if (!capturedTournamentMatchId && !capturedGameId) {
-            try {
-                const tournaments = await api.getTournamentForCourt(courtId);
-                for (const t of (tournaments || [])) {
-                    const m = (t.matches || []).find(mm => mm.court_number === courtId && mm.status === 'active');
-                    if (m) { capturedTournamentMatchId = m.id; capturedTournament = t; break; }
-                }
-            } catch (e) {
-                console.error('Fallback-opslag af turneringskamp fejlede:', e);
-            }
-
-            if (!capturedTournamentMatchId) {
-                try {
-                    const byCourt = await api.getTeamMatchByCourt(courtId);
-                    if (byCourt && byCourt.game) { capturedGameId = byCourt.game.id; capturedTeamMatch = byCourt; }
-                } catch (e) {
-                    console.error('Fallback-opslag af holdkamp fejlede:', e);
-                }
-            }
-        }
-
-        // Calculate duration from timestamps
-        let duration = '00:00';
-        if (gameState.matchStartTime && gameState.matchEndTime) {
-            const durationSeconds = Math.floor((gameState.matchEndTime - gameState.matchStartTime) / 1000);
-            duration = formatDuration(durationSeconds);
-        }
-
-        const setScoresText = gameState.setScoresHistory.map(set => {
-            if (typeof set === 'string') {
-                return set;
-            } else {
-                const p1 = formatPlayerNames(set.player1Name, set.player1Name2);
-                const p2 = formatPlayerNames(set.player2Name, set.player2Name2);
-                return `${p1} ${set.score} ${p2}`;
-            }
-        }).join(', ');
-
-        const matchData = {
-            courtId: courtId,
-            winnerName: winner,
-            loserName: loser,
-            gamesWon: `${winnerGames}-${loserGames}`,
-            duration: duration,
-            setScores: setScoresText
-        };
-
-        // Turneringskampe gemmes IKKE i enkelt-kamp-historikken — de findes kun
-        // under Turnering-fanen så historikken ikke duplikeres.
-        // Fejler gemningen i historikken, skal holdkampens resultat alligevel
-        // indrapporteres nedenfor — før sprang en fejl her den over.
-        if (!capturedTournamentMatchId) {
-            try {
-                await api.saveMatchResult(matchData);
-            } catch (historikFejl) {
-                console.error('Kampen kunne ikke gemmes i kamphistorikken:', historikFejl);
-                visAdvarselOgKampSlut('Kampresultatet kunne ikke gemmes i kamphistorikken.',
-                    !!(capturedGameId || capturedTournamentMatchId));
-            }
-        }
-
-        // Report holdkamp result using captured values (assignedHoldkampGameId may already be null).
-        // capturedTeamMatch kan være enten et fuldt holdkamp-objekt (.games) eller et
-        // by-court-objekt (.game) — håndtér begge.
-        if (capturedGameId && capturedTeamMatch) {
-            const candidateGames = capturedTeamMatch.games || (capturedTeamMatch.game ? [capturedTeamMatch.game] : []);
-            const game = candidateGames.find(g => g.id === capturedGameId);
-            // Kendes delkampen ikke, gættes der ikke på en vinder (før: altid hold 2).
-            // Serveren har selv meldt kampen ind ud fra stillingen (resultatMelding.js)
-            if (game) {
-                const team1Names = [game.team1_player1, game.team1_player2].filter(Boolean);
-                const [h1, h2] = holdkampHoldNavne(game, capturedTeamMatch);
-                const winnerTeam = vinderErSide1(h1, h2, () => team1Names.some(name => winner.includes(name))) ? 1 : 2;
-                await reportHoldkampResult(winnerTeam, setScoresText, capturedTeamMatch.id, capturedGameId);
-            } else {
-                console.error('Delkampen kendes ikke på tabletten — resultatet meldes ikke ind herfra:', capturedGameId);
-            }
-        }
-
-        // Report tournament result (parallel til holdkamp — uafhængigt resultat-flow)
-        if (capturedTournamentMatchId && capturedTournament) {
-            const match = (capturedTournament.matches || []).find(m => m.id === capturedTournamentMatchId);
-            let winnerTeam = 2;
-            if (match) {
-                const side1Names = [match.side1_player1, match.side1_player2].filter(Boolean);
-                const [s1, s2] = turneringSideNavne(match);
-                winnerTeam = vinderErSide1(s1, s2, () => side1Names.some(name => winner.includes(name))) ? 1 : 2;
-            }
-            await reportTournamentResult(winnerTeam, setScoresText, capturedTournament.id, capturedTournamentMatchId);
-        }
-
-        // Show holdkamp panel if there are more pending games
-        await refreshHoldkampPanel();
-
-        console.log('Match result saved:', matchData);
-    } catch (error) {
-        console.error('Failed to save match result:', error);
-        visAdvarselOgKampSlut('Kampresultatet kunne ikke gemmes i databasen.',
-            !!(capturedGameId || capturedTournamentMatchId));
+// Turneringskampe gemmes IKKE i enkelt-kamp-historikken — de findes kun under
+// Turnering-fanen, så historikken ikke duplikeres
+function saetTurnering(post, tournament, matchId) {
+    post.historik = null;
+    const match = (tournament.matches || []).find(m => m.id === matchId);
+    if (!match) {
+        console.error('Turneringskampen kendes ikke på tabletten — resultatet meldes ikke ind herfra:', matchId);
+        return;
     }
+    const [s1, s2] = turneringSideNavne(match);
+    const navne1 = [match.side1_player1, match.side1_player2].filter(Boolean);
+    post.turnering = {
+        tournamentId: tournament.id, matchId, setScores: post.setScores,
+        winnerTeam: vinderErSide1(post, s1, s2, navne1) ? 1 : 2
+    };
+}
+
+// Hvilken kamp stod på banen? Har resultatet ventet på nettet, kan banen have
+// fået en anden kamp — så gælder opslaget kun, når navnene er kampens
+const OPSLAG_FRISK_MS = 30000;
+async function slaaKampenOp(post) {
+    const passer = (side1, side2) => Date.now() - post.at < OPSLAG_FRISK_MS || sideOrientering(side1, side2, post.spillere) !== null;
+    for (const t of (await api.getTournamentForCourt(courtId) || [])) {
+        const m = (t.matches || []).find(mm => mm.court_number === courtId && mm.status === 'active');
+        if (m && passer(...turneringSideNavne(m))) { saetTurnering(post, t, m.id); return; }
+    }
+    const byCourt = await api.getTeamMatchByCourt(courtId);
+    if (byCourt && byCourt.game && passer(...holdkampHoldNavne(byCourt.game, byCourt))) saetHoldkamp(post, byCourt, byCourt.game.id);
 }
 
 // Advarslen erstatter "Kamp Vundet!"-beskeden — og dermed knappen til at rydde
@@ -3667,6 +3938,8 @@ async function serverSyncTick(reason) {
         // assignment-events og ukendt grund — ikke ved almindelige point-events.
         const checkAssignments = reason !== 'update' && reason !== 'reset' && reason !== 'config';
         try {
+            // Banen skal ryddes på serveren først — ellers hentes forrige kamps navne
+            if (lager.hentRydning() && !await sendRydning()) return;
             const syncStartedAt = Date.now();
             const loaded = await api.getGameState(courtId);
             // En egen gemning er undervejs, eller blev færdig mens vi hentede: så
@@ -4386,20 +4659,9 @@ function showQrSessionExpired(titel = 'Kamp Afsluttet', tekst = 'Banen er ryddet
     document.querySelectorAll('button').forEach(b => b.disabled = true);
 }
 
+// Fejl går videre til resultatkøen (sendResultater), som prøver igen
 async function reportHoldkampResult(winnerTeam, setScores, teamMatchId, gameId) {
-    // Brug eksplicitte IDs — assignedHoldkampGameId kan allerede være null pga. race-condition-fix
-    const tmId = teamMatchId ?? activeTeamMatch?.id;
-    const gId  = gameId      ?? assignedHoldkampGameId;
-    if (!tmId || !gId) return;
-    try {
-        await api.updateTeamMatchGame(tmId, gId, {
-            status: 'finished',
-            winnerTeam,
-            setScores
-        });
-    } catch (error) {
-        console.error('Failed to report holdkamp result:', error);
-    }
+    await api.updateTeamMatchGame(teamMatchId, gameId, { status: 'finished', winnerTeam, setScores });
 }
 
 // ==================== TOURNAMENT (Planlagte kampe) — passiv modtagelse ====================
@@ -4478,16 +4740,5 @@ async function slipTurneringskamp() {
 }
 
 async function reportTournamentResult(winnerTeam, setScores, tournamentId, matchId) {
-    const tId = tournamentId ?? activeTournament?.id;
-    const mId = matchId      ?? assignedTournamentMatchId;
-    if (!tId || !mId) return;
-    try {
-        await api.updateTournamentMatch(tId, mId, {
-            status: 'finished',
-            winnerTeam,
-            setScores
-        });
-    } catch (error) {
-        console.error('Failed to report tournament result:', error);
-    }
+    await api.updateTournamentMatch(tournamentId, matchId, { status: 'finished', winnerTeam, setScores });
 }

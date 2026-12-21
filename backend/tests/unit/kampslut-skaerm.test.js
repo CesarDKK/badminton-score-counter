@@ -42,7 +42,9 @@ test('almindelig kamp: "Ny kamp" som tryk, ingen kø og ingen automatisk rydning
 
     const vis = udsnit('function visKampSlutSkaerm(', '\nfunction bindKampSlutHandling(');
     assert.match(vis, /if \(!d\.fri && Date\.now\(\) - _kampSlutNaesteHentet > 5000\) hentKampSlutNaeste\(el\);/);
-    assert.match(vis, /Resultatet er gemt i kamphistorikken/);
+    // Linjen skrives efter, hvad der er sket (tablet-lager.test.js), ikke på forhånd
+    assert.doesNotMatch(vis, /Resultatet er gemt/);
+    assert.match(udsnit('function opdaterKampSlutGemt(', '\n}\n'), /Resultatet er gemt i kamphistorikken/);
 });
 
 test('fortryd: 7 sek. efter en indmeldt kamp, uden tidsgrænse ved en almindelig kamp', () => {

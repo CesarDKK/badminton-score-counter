@@ -2085,6 +2085,7 @@ html, body {
 .ks-saettal { flex-shrink: 0; width: 9cqh; align-self: stretch; display: grid; place-items: center; margin-left: .4cqw; padding-left: 1.6cqw; border-left: 1px solid rgba(255,255,255,.22); font-family: var(--font-display, 'Bebas Neue', sans-serif); font-size: 13cqh; line-height: 1; color: var(--text-muted, rgba(255,255,255,.62)); font-variant-numeric: tabular-nums; }
 .ks-hold--vinder .ks-saettal { color: var(--color-win, #45d17e); }
 .ks-gemt { flex: 0 0 7cqh; display: flex; align-items: center; justify-content: center; gap: 1cqw; border-top: 1px solid rgba(255,255,255,.10); font-size: max(14px, 2.9cqh); font-weight: 600; color: var(--color-win, #45d17e); white-space: nowrap; }
+.ks-gemt--venter { color: var(--color-warning); }
 .ks-gemt svg { width: 3.4cqh; height: 3.4cqh; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 [data-ks-handling] { display: contents; }
 .ks-handling { flex: 0 0 22cqh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6cqh; padding: 0 2.4cqw; background: var(--color-bg-card, #06141b); border-top: 1px solid rgba(255,255,255,.10); position: relative; }
