@@ -75,6 +75,25 @@
         return li;
     }
 
+    /** Abonnement på kalenderen: flyttes en kamp, flytter den også i telefonen. */
+    function abonnement() {
+        const sti = `${location.host}/api/hold/kalender/${kode}.ics`;
+        const d = el('details', 'panel kal-abon');
+        d.append(el('summary', null, 'Få kampene i telefonens kalender'));
+        const link2 = (tekst, href) => { const a = el('a', 'knap', tekst); a.href = href; a.rel = 'noopener noreferrer'; return a; };
+        const knapper = el('p', 'kal-abon-knapper');
+        const google = link2('Google Kalender', `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(`webcal://${sti}`)}`);
+        google.target = '_blank';
+        const kopi = el('button', 'knap knap--sekundaer', 'Kopiér adressen');
+        kopi.type = 'button';
+        kopi.addEventListener('click', async () => {
+            try { await navigator.clipboard.writeText(`https://${sti}`); kopi.textContent = 'Kopieret'; } catch { kopi.textContent = `https://${sti}`; }
+        });
+        knapper.append(link2('iPhone, iPad og Mac', `webcal://${sti}`), google, kopi);
+        d.append(knapper, el('p', 'kal-sted', 'Kalenderen opdaterer sig selv: flyttes en kamp, flytter den også i telefonen — hos nogle kalendere først efter et døgn. Der står hold, tid og sted, men ingen spilleres navne.'));
+        return d;
+    }
+
     function tegn(d) {
         document.title = `${d.hold} — kalender`;
         const dele = [el('h1', null, d.hold)];
@@ -88,6 +107,7 @@
             return ul;
         };
         const panel = (overskrift, ...born) => { const p = el('section', 'panel'); p.append(el('h2', null, overskrift), ...born); return p; };
+        if (kommende.length) dele.push(abonnement());
         dele.push(panel('Kommende kampe', kommende.length ? liste(kommende, true) : el('p', 'kal-sted', 'Holdet har ingen kommende kampe på badmintonplayer.dk.')));
         if (spillede.length) dele.push(panel('Spillede kampe', liste(spillede, false)));
         const fod = ['Tid og sted kan blive ændret — tjek på badmintonplayer.dk. Holdet kan blive ændret af holdlederen.'];

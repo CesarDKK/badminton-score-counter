@@ -134,6 +134,7 @@ function renderHoldkampBlocker(activeTournament) {
 
 // ---- Tabellen ----
 
+const hkVist = new Map();      // holdkampens id → holdkampen, som den sidst blev tegnet
 const hkAaben = new Set();     // delkampe med "Ret" foldet ud
 
 const HK_ORDEN = { mangler: 0, venter: 1, igang: 2, faerdig: 3 };
@@ -227,6 +228,7 @@ function hkTegnHoldkamp(blok, tm, states, optaget, courtCount, gameMode) {
 }
 
 function hkStillingKort(tm, states) {
+    hkVist.set(tm.id, tm);
     const t = holdkampTal(tm);
     const mangler = (tm.games || []).filter(g => hkTilstand(g, states) === 'mangler').length;
     const iGang = t.iGang - mangler;
@@ -239,6 +241,7 @@ function hkStillingKort(tm, states) {
         ${renderHoldkampAabenStatus(tm, states)}
         <div class="raekke luft-over-12">
             <button onclick="finishHoldkamp(${tm.id})" class="btn-secondary btn-sm">Afslut holdkamp</button>
+            ${t.faerdige ? `<button onclick="kopierHoldkamp(hkVist.get(${tm.id}), this)" class="btn-secondary btn-sm">Kopiér resultat</button>` : ''}
             <button onclick="editHoldkampLogos(${tm.id})" class="btn-secondary btn-sm">Logoer</button>
             <button onclick="deleteHoldkamp(${tm.id})" class="btn-danger btn-sm">Slet</button>
         </div>`;

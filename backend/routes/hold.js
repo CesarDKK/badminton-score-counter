@@ -19,6 +19,7 @@ const { requirePage } = require('../middleware/pagePermission');
 const rateLimit = require('express-rate-limit');
 const { klientIp } = require('../middleware/rateLimiter');
 const H = require('../config/holdOpstilling');
+const kalenderfil = require('../config/kalenderfil');
 
 const HOLDLEDER = 'holdleder';
 const INDSTILLINGER = 'settings';
@@ -350,6 +351,31 @@ router.delete('/afbud', holdleder, async (req, res, next) => {
     } catch (e) { next(e); }
 });
 
+// Den udgave, der bliver skrevet over eller slettet, lægges i historikken — de fem seneste
+// pr. holdkamp. En fejl her må aldrig koste holdlederen den nye opstilling.
+async function gemHistorik(gammel, nyData, nyAf) {
+    const data = laesJson(gammel.data);
+    if (!H.skalIHistorik({ data, af: gammel.aendret_af, aendret: tid(gammel.aendret) }, nyData, nyAf)) return;
+    const noegle = [gammel.saeson, gammel.bp_klub, gammel.hold_noegle, gammel.kamp_nr];
+    try {
+        await query('INSERT INTO hold_historik (saeson, bp_klub, hold_noegle, kamp_nr, data, af, tid) VALUES (?, ?, ?, ?, ?, ?, ?)', [...noegle, gammel.data, gammel.aendret_af, gammel.aendret]);
+        const gamle = await query('SELECT id FROM hold_historik WHERE saeson = ? AND bp_klub = ? AND hold_noegle = ? AND kamp_nr = ? ORDER BY id DESC', noegle);
+        for (const r of gamle.slice(H.HISTORIK_ANTAL)) await query('DELETE FROM hold_historik WHERE id = ?', [r.id]);
+    } catch (e) { console.error('[hold] historikken kunne ikke gemmes:', e.message); }
+}
+
+// GET /api/hold/opstillinger/historik?saeson=&hold=&kampNr= — tidligere udgaver, nyeste først
+router.get('/opstillinger/historik', holdleder, async (req, res, next) => {
+    try {
+        const n = H.tolkNoegle(req.query);
+        if (n.error || !n.value.kampNr) return res.status(400).json({ error: n.error || 'Kampens nummer mangler' });
+        const k = await medKlub(req, res);
+        if (!k) return;
+        const r = await query('SELECT id, data, af, tid FROM hold_historik WHERE saeson = ? AND bp_klub = ? AND hold_noegle = ? AND kamp_nr = ? ORDER BY id DESC LIMIT 5', [n.value.saeson, k.id, n.value.hold, n.value.kampNr]);
+        res.json({ udgaver: r.map((x) => ({ id: x.id, data: laesJson(x.data), af: x.af, tid: tid(x.tid) })) });
+    } catch (e) { next(e); }
+});
+
 // PUT /api/hold/opstillinger — gem holdets stand (kampNr '') eller opstillingen til en holdkamp.
 //   { saeson, hold, kampNr, data, version, kampDag?, del?, tving? }
 // del er det, forældrene ser på holdkampens link (uden point) — fornyes ved hver gemning.
@@ -395,6 +421,7 @@ router.put('/opstillinger', holdleder, async (req, res, next) => {
                 [json, kampDag, af, del, nu.id, nu.version]
             );
             if (!r.affectedRows) { nu = await queryOne(FIND, noegle); return konflikt(); }
+            if (kampNr) await gemHistorik(nu, d.value, af);
         }
         nu = await queryOne(FIND, noegle);
         // Flyttet kamp: linket følger kampdagen
@@ -467,7 +494,10 @@ router.delete('/opstillinger', holdleder, async (req, res, next) => {
         if (n.error || !n.value.kampNr) return res.status(400).json({ error: n.error || 'Kampens nummer mangler' });
         const k = await medKlub(req, res);
         if (!k) return;
-        await query('DELETE FROM hold_opstillinger WHERE saeson = ? AND bp_klub = ? AND hold_noegle = ? AND kamp_nr = ?', [n.value.saeson, k.id, n.value.hold, n.value.kampNr]);
+        const noegle = [n.value.saeson, k.id, n.value.hold, n.value.kampNr];
+        const nu = await queryOne(FIND, noegle);
+        if (nu) await gemHistorik(nu, null, '');
+        await query('DELETE FROM hold_opstillinger WHERE saeson = ? AND bp_klub = ? AND hold_noegle = ? AND kamp_nr = ?', noegle);
         res.json({ success: true });
     } catch (e) { next(e); }
 });
@@ -579,29 +609,51 @@ async function klubbensHold(id, navn, saeson, { tomIgen = false } = {}) {
 // Hvornår hentede vi sidst klubbens kampe? (efter klubbensHold)
 const kampeHentet = (id, saeson) => (klubCache.get(`${id}|${saeson}`) || {}).hentet || null;
 
+// Holdets kampe for den, der har linket. → { l, d } eller { status, error }
+async function kalenderForKode(kode) {
+    if (!H.erKode(kode)) return { status: 404, error: 'Linket virker ikke længere' };
+    const l = await queryOne('SELECT * FROM hold_kalenderlinks WHERE kode = ? AND udloeber >= NOW()', [kode]);
+    if (!l) return { status: 404, error: 'Linket virker ikke længere' };
+    const alle = await klubbensHold(l.bp_klub, l.bp_navn, l.saeson);
+    if (!alle) return { status: 503, error: 'Kampprogrammet kan ikke hentes lige nu' };
+    const h = alle.find((x) => x.noegle === l.hold_noegle) || { hold: l.hold_noegle, aargang: '', raekker: [], puljer: [], kampe: [], spillere: [] };
+    const delte = {};
+    for (const r of await query(
+        "SELECT kamp_nr, del_data FROM hold_opstillinger WHERE saeson = ? AND bp_klub = ? AND hold_noegle = ? AND kamp_nr <> '' AND del_data IS NOT NULL",
+        [l.saeson, l.bp_klub, l.hold_noegle]
+    )) {
+        const d = laesJson(r.del_data);
+        if (d) delte[r.kamp_nr] = d;
+    }
+    const valgte = await hentHaller();
+    // Før klubbens tidspunkt sendes kun, hvem der er udtaget — opstillingen forlader ikke serveren
+    return { l, d: H.bygKalender(h, delte, l.saeson, valgte.length ? valgte : H.findHaller(alle), await hentVis()) };
+}
+
+// GET /api/hold/kalender/:kode.ics — ÅBEN: holdets kampe som et kalender-abonnement.
+// Kun hold, tid, sted og resultat — ingen spillernavne (config/kalenderfil.js).
+router.get('/kalender/:kode.ics', deltLimiter, async (req, res, next) => {
+    try {
+        res.set('Cache-Control', 'no-store');
+        res.set('X-Robots-Tag', 'noindex, nofollow');
+        const r = await kalenderForKode(req.params.kode);
+        if (r.status) return res.status(r.status).type('text/plain').send(r.error);
+        // Et tomt svar ville tømme kalenderen i telefonen: lad den beholde det, den har
+        if (!r.d.kampe.length) return res.status(503).type('text/plain').send('Kampprogrammet kan ikke hentes lige nu');
+        const url = `https://${req.hostname}/hold/kalender.html?k=${encodeURIComponent(req.params.kode)}`;
+        res.type('text/calendar; charset=utf-8').set('Content-Disposition', 'inline; filename="holdkampe.ics"')
+            .send(kalenderfil.abonnement(kalenderfil.kalender(kalenderfil.begivenheder(r.d, url), r.d.hold)));
+    } catch (e) { next(e); }
+});
+
 // GET /api/hold/kalender/:kode — ÅBEN: holdets kampe for den, der har linket.
 router.get('/kalender/:kode', deltLimiter, async (req, res, next) => {
     try {
         res.set('Cache-Control', 'no-store');
         res.set('X-Robots-Tag', 'noindex, nofollow');
-        const findesIkke = () => res.status(404).json({ error: 'Linket virker ikke længere' });
-        if (!H.erKode(req.params.kode)) return findesIkke();
-        const l = await queryOne('SELECT * FROM hold_kalenderlinks WHERE kode = ? AND udloeber >= NOW()', [req.params.kode]);
-        if (!l) return findesIkke();
-        const alle = await klubbensHold(l.bp_klub, l.bp_navn, l.saeson);
-        if (!alle) return res.status(503).json({ error: 'Kampprogrammet kan ikke hentes lige nu' });
-        const h = alle.find((x) => x.noegle === l.hold_noegle) || { hold: l.hold_noegle, aargang: '', raekker: [], puljer: [], kampe: [], spillere: [] };
-        const delte = {};
-        for (const r of await query(
-            "SELECT kamp_nr, del_data FROM hold_opstillinger WHERE saeson = ? AND bp_klub = ? AND hold_noegle = ? AND kamp_nr <> '' AND del_data IS NOT NULL",
-            [l.saeson, l.bp_klub, l.hold_noegle]
-        )) {
-            const d = laesJson(r.del_data);
-            if (d) delte[r.kamp_nr] = d;
-        }
-        const valgte = await hentHaller();
-        // Før klubbens tidspunkt sendes kun, hvem der er udtaget — opstillingen forlader ikke serveren
-        res.json({ ...H.bygKalender(h, delte, l.saeson, valgte.length ? valgte : H.findHaller(alle), await hentVis()), hentet: kampeHentet(l.bp_klub, l.saeson), udloeber: tid(l.udloeber) });
+        const r = await kalenderForKode(req.params.kode);
+        if (r.status) return res.status(r.status).json({ error: r.error });
+        res.json({ ...r.d, hentet: kampeHentet(r.l.bp_klub, r.l.saeson), udloeber: tid(r.l.udloeber) });
     } catch (e) { next(e); }
 });
 

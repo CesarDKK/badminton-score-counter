@@ -79,6 +79,7 @@
                 <button type="button" class="knap knap--sekundaer" id="overblikKnap">Klubbens overblik</button>
             </div>
         </div>
+        <section class="panel naeste" id="naeste" aria-labelledby="naesteTitel" hidden></section>
         <div id="holdliste"></div>
         <section class="panel kontakter" id="kontakter" hidden></section>
     </section>
@@ -435,7 +436,13 @@
                 <div class="forslag" id="forslag"></div>
                 <div id="afbud" hidden></div>
                 <div class="ops-gitter">
-                    <div class="pladser" id="pladser"></div>
+                    <div>
+                        <div class="pladser" id="pladser"></div>
+                        <details class="ob-flere historik" id="historik" hidden>
+                            <summary>Tidligere udgaver af opstillingen</summary>
+                            <div id="historikIndhold"></div>
+                        </details>
+                    </div>
                     <div class="ops-side">
                         <div class="noegletal noegletal--ops" id="holdtal"></div>
                         <div class="fund" id="fund" role="status" aria-live="polite"></div>
@@ -561,6 +568,16 @@
     </div>
 </dialog>
 
+<dialog id="reserveDialog" class="dialog dialog--bred" aria-labelledby="reserveTitel">
+    <h2 id="reserveTitel"></h2>
+    <p id="reserveTekst"></p>
+    <div id="reserveListe"></div>
+    <div class="dialog-knapper">
+        <button type="button" class="knap knap--sekundaer" id="reservePoint" hidden></button>
+        <button type="button" class="knap knap--sekundaer" id="reserveLuk">Luk</button>
+    </div>
+</dialog>
+
 <dialog id="afbudDialog" class="dialog" aria-labelledby="afbudTitel">
     <h2 id="afbudTitel"></h2>
     <p>Spilleren kan ikke spille i perioden. Afbuddet gælder på alle klubbens hold og ses af klubbens holdledere.</p>
@@ -581,11 +598,11 @@
 
 <div id="hdPrint"></div>
 
-<script src="../js/api.js?v=63"></script>
+<script src="../js/api.js?v=64"></script>
 <script src="../js/ikoner.js?v=5"></script>
 <script src="../js/logo-match.js?v=2"></script>
 <script src="../js/admin-menu.js?v=3"></script>
-<script src="../js/nyheder-data.js?v=7"></script>
+<script src="../js/nyheder-data.js?v=8"></script>
 <script src="../js/nyheder.js?v=5"></script>
 <script src="opstilling-regler.js?v=16"></script>
 <script src="hold-hjaelp.js?v=1"></script>

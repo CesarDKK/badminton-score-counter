@@ -9,6 +9,7 @@ const { varighedTekst } = require('../config/matchTiming');
 const { historikFelterFejl, klientId, alderSek } = require('../config/historikFelter');
 const { rettetRaekke } = require('../config/historikRettelse');
 const eksport = require('../config/historikEksport');
+const { beregnBaneforbrug, tolkPeriode, varighedMin } = require('../config/baneforbrug');
 
 // Én kamps id i URL'en (ikke "all")
 const kampId = (v) => (/^\d{1,10}$/.test(String(v)) ? Number(v) : null);
@@ -58,6 +59,32 @@ router.get('/export.csv', authMiddleware, requirePage('history'), async (req, re
             eksport.enkeltRaekke);
     } catch (error) {
         if (res.headersSent) { console.error('Eksport af kamphistorik fejlede:', error.message); return res.destroy(); }
+        next(error);
+    }
+});
+
+// GET /api/match-history/baneforbrug?fra=&til= - baner i brug pr. ugedag og time
+// (config/baneforbrug.js). Kun tal, ingen navne. Skal stå før /:courtId.
+router.get('/baneforbrug', authMiddleware, requirePage('history'), async (req, res, next) => {
+    try {
+        const p = tolkPeriode(req.query);
+        if (p.error) return res.status(400).json({ error: p.error });
+        // Et døgn ekstra i hver ende: databasen regner i UTC, perioden er danske datoer
+        const historik = await query(
+            `SELECT c.court_number AS bane, mh.match_date AS til, mh.duration
+               FROM match_history mh JOIN courts c ON c.id = mh.court_id
+              WHERE mh.match_date >= DATE_SUB(?, INTERVAL 1 DAY) AND mh.match_date < DATE_ADD(?, INTERVAL 2 DAY) AND mh.games_won <> 'W.O.'`, [p.fra, p.til]);
+        const turnering = await query(
+            `SELECT m.court_number AS bane, m.started_at AS fra, m.finished_at AS til
+               FROM tournament_matches m
+              WHERE m.status = 'finished' AND m.court_number IS NOT NULL AND m.started_at IS NOT NULL AND COALESCE(m.set_scores, '') <> 'W.O.'
+                AND m.finished_at >= DATE_SUB(?, INTERVAL 1 DAY) AND m.finished_at < DATE_ADD(?, INTERVAL 2 DAY)`, [p.fra, p.til]);
+        const ms = (d) => new Date(d).getTime();
+        res.json(beregnBaneforbrug([
+            ...historik.map((h) => ({ bane: h.bane, til: ms(h.til), fra: ms(h.til) - varighedMin(h.duration) * 60000 })),
+            ...turnering.map((t) => ({ bane: t.bane, fra: ms(t.fra), til: ms(t.til) }))
+        ], p.fra, p.til));
+    } catch (error) {
         next(error);
     }
 });

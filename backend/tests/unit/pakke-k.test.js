@@ -342,7 +342,8 @@ test('82: ingen QR-session på en bane med en turneringskamp', async () => {
 test('82: game-states melder kun en delkamp ind fra en QR-session og spærrer den på turneringsbaner', () => {
     const kilde = laes('backend/routes/gameStates.js');
     assert.match(kilde, /meldAfgjortKamp\(req, courtId, frisk, \{ kunHoldkamp: erQrSession\(req\.user\) \}\)/);
-    assert.match(kilde, /meldAfgjortKamp\(req, courtId, existing, \{ erDouble: !!court\.is_doubles, kunHoldkamp: erQrSession\(req\.user\) \}\)/);
+    assert.match(kilde, /meldAfgjortKamp\(req, courtId, existing, \{ erDouble: !!court\.is_doubles, indtastet: true, kunHoldkamp: erQrSession\(req\.user\) \}\)/);
+    assert.match(kilde, /meldAfgjortKamp\(req, courtNumber, frisk, \{ erDouble, indtastet: true, kunHoldkamp: erQrSession\(req\.user\) \}\)/);
     assert.match(kilde, /if \(await turneringPaaBane\(parseInt\(req\.params\.courtId, 10\)\)\)/);
     for (const rute of ["router.put('/:courtId'", "router.post('/:courtId/taeller'", "router.post('/:courtId/result'", "router.delete('/:courtId'"]) {
         const linje = kilde.slice(kilde.indexOf(rute)).split('\n')[0];

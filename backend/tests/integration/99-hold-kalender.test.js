@@ -89,3 +89,14 @@ test('linket dør, når sæsonen er slut, og når delingen stoppes', async () =>
     assert.equal((await link('DELETE', leder)).status, 200);
     assert.equal((await aaben(kode)).status, 404);
 });
+
+test('kalender-abonnementet følger linket: ukendt og stoppet kode giver 404, og svaret røber intet', async () => {
+    const kode = (await link('POST', leder)).body.kalender.kode;
+    // Uden kampdata svares 503, så telefonen beholder det, den har
+    const r = await kald(`/api/hold/kalender/${kode}.ics`, { host: K.host });
+    assert.ok([200, 503].includes(r.status), String(r.status));
+    assert.equal((await kald(`/api/hold/kalender/${kode}.ics`, { host: anden.host })).status, 404);
+    assert.equal((await kald(`/api/hold/kalender/${'x'.repeat(43)}.ics`, { host: K.host })).status, 404);
+    await link('DELETE', leder);
+    assert.equal((await kald(`/api/hold/kalender/${kode}.ics`, { host: K.host })).status, 404);
+});

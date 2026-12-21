@@ -22,7 +22,7 @@ const ejerskab = require('../taeller/ejerskab');
 // Klubbens tablets' batteri til admin (kun faste bane-adgangslinks, se taeller/batteri.js)
 const batteri = require('../taeller/batteri');
 // Afgjorte holdkamp-/turneringskampe meldes ind af serveren
-const { meldAfgjortKamp, genaabnAfgjortKamp } = require('../taeller/resultatMelding');
+const { meldAfgjortKamp, kanMeldesInd, kampensNavne, genaabnAfgjortKamp } = require('../taeller/resultatMelding');
 // TV'ets LIVE-mærke: sender banens TV-PC kameraet lige nu?
 const { senderBane } = require('../screens/livestream');
 
@@ -943,7 +943,8 @@ router.post('/:courtId/taeller', requireWriteAuthInClubMode, kunEgenBane('courtI
 
 // POST /api/game-states/:courtId/result - Indtast resultatet i stedet for at tælle
 //
-// Til baner med en kamp fra badmintonplanner.dk, hvor der typisk ikke er en
+// Til baner med en delkamp (holdkamp) eller turneringskamp, der ender med en skade
+// eller W.O. — og til baner med en kamp fra badmintonplanner.dk, hvor der typisk ikke er en
 // tæller: spillerne taster sættene bagefter (også en kamp, der blev stoppet
 // før tid, fx 15-7 13-4) og vælger vinderen, eller registrerer walkover.
 // Body: { sets: [[p1, p2], ...], winner: 1|2, walkover: bool, expectedVersion? }
@@ -962,11 +963,33 @@ router.post('/:courtId/result', requireWriteAuthInClubMode, kunEgenBane('courtId
         try {
             plannerKamp = await queryOne('SELECT court_number FROM planner_court_assignments WHERE court_number = ?', [courtNumber]);
         } catch (e) { /* tabellen findes først efter migration 027 */ }
+        // Holdkamp eller turnering: skade og W.O. meldes ind på kampen med det samme
+        let kampType = null;
         if (!plannerKamp) {
-            return res.status(409).json({ error: 'Resultat kan kun indtastes for kampe fra badmintonplanner.dk', code: 'not_planner_court' });
+            kampType = await queryOne(
+                `SELECT 1 FROM team_match_games g JOIN team_matches tm ON tm.id = g.team_match_id
+                  WHERE g.court_number = ? AND g.status = 'active' AND tm.status = 'active' LIMIT 1`, [courtNumber])
+                ? 'holdkamp' : await turneringPaaBane(courtNumber) ? 'turnering' : null;
+            if (!kampType) {
+                return res.status(409).json({ error: 'Der er ingen holdkamp eller turneringskamp i gang på banen', code: 'not_planner_court' });
+            }
         }
 
-        const gs = await queryOne('SELECT * FROM game_states WHERE court_id = ?', [court.id]);
+        let gs = await queryOne('SELECT * FROM game_states WHERE court_id = ?', [court.id]);
+        if (!gs && kampType) {
+            // En spiller, der ikke møder op: tabletten har endnu ikke gemt noget, så banen
+            // får kampens navne først (side 1 til venstre, som tabletten sætter dem)
+            const k = await kampensNavne(courtNumber);
+            if (k) {
+                court.is_doubles = k.erDouble ? 1 : 0;
+                await query('UPDATE courts SET is_doubles = ? WHERE id = ?', [k.erDouble, court.id]);
+                await query(
+                    `INSERT IGNORE INTO game_states (court_id, player1_name, player1_name2, player2_name, player2_name2, version)
+                     VALUES (?, ?, ?, ?, ?, 0)`,
+                    [court.id, k.hold1[0], k.erDouble ? k.hold1[1] || null : null, k.hold2[0], k.erDouble ? k.hold2[1] || null : null]);
+                gs = await queryOne('SELECT * FROM game_states WHERE court_id = ?', [court.id]);
+            }
+        }
         if (!gs) return res.status(409).json({ error: 'Der er ingen kamp på banen', code: 'no_match' });
 
         const body = req.body || {};
@@ -993,6 +1016,15 @@ router.post('/:courtId/result', requireWriteAuthInClubMode, kunEgenBane('courtId
         };
         const historik = sets.map(([a, b]) => ({ ...navne, score: `${a}-${b}` }));
         const [g1, g2] = vundneSaet(sets, court.game_mode);
+
+        // Passer banens navne ikke til kampen, kan resultatet ikke meldes ind — sig det,
+        // før noget gemmes, i stedet for at lade kampen stå uden resultat
+        if (kampType) {
+            const proeve = { ...gs, match_completed: 1, result_outcome: outcome, result_winner: winner, match_start_time: null };
+            if (!await kanMeldesInd(courtNumber, proeve, !!court.is_doubles)) {
+                return res.status(409).json({ error: 'Navnene på banen passer ikke til kampen. Lad admin indtaste resultatet.', code: 'names_mismatch' });
+            }
+        }
 
         const opdateret = await query(
             `UPDATE game_states SET
@@ -1037,6 +1069,11 @@ router.post('/:courtId/result', requireWriteAuthInClubMode, kunEgenBane('courtId
             varighedTekst(frisk.match_start_time, frisk.match_end_time) || '00:00',
             historikTekst
         ];
+        // Turneringskampe står kun under Turnering, ikke i kamphistorikken (som talte kampe)
+        if (kampType) {
+            try { await meldAfgjortKamp(req, courtNumber, frisk, { erDouble, indtastet: true, kunHoldkamp: erQrSession(req.user) }); }
+            catch (e) { console.error('Indmelding af det indtastede resultat fejlede:', e.message); }
+        }
         let historyId = gs.result_history_id || null;
         if (historyId) {
             const r = await query(
@@ -1045,7 +1082,7 @@ router.post('/:courtId/result', requireWriteAuthInClubMode, kunEgenBane('courtId
             );
             if (!r.affectedRows) historyId = null; // rækken er slettet i mellemtiden
         }
-        if (!historyId) {
+        if (!historyId && kampType !== 'turnering') {
             const r = await query(
                 `INSERT INTO match_history (court_id, winner_name, loser_name, games_won, duration, set_scores)
                  VALUES (?, ?, ?, ?, ?, ?)`,
@@ -1109,7 +1146,7 @@ router.delete('/:courtId', requireWriteAuthInClubMode, kunEgenBane('courtId'), q
         // og en afgjort double blev så aldrig genkendt som sin double-delkamp
         // Fra en QR-session kun en holdkamps delkamp (nr. 82)
         if (existing && existing.match_completed) {
-            try { await meldAfgjortKamp(req, courtId, existing, { erDouble: !!court.is_doubles, kunHoldkamp: erQrSession(req.user) }); }
+            try { await meldAfgjortKamp(req, courtId, existing, { erDouble: !!court.is_doubles, indtastet: true, kunHoldkamp: erQrSession(req.user) }); }
             catch (e) { console.error('Indmelding af kampresultat fejlede:', e.message); }
         }
 

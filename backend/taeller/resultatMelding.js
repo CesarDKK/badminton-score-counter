@@ -58,13 +58,23 @@ function saetTekst(saet, erDouble) {
  * Returnerer { winnerTeam, setScores } — eller null, når stillingen ikke med
  * sikkerhed er denne kamp (navnene passer ikke, eller ingen har vundet).
  */
-function resultatFraBane(gs, { erDouble, hold1, hold2 }) {
+function resultatFraBane(gs, { erDouble, hold1, hold2, indtastet = false }) {
     if (!gs || !gs.match_completed) return null;
-    // Et indtastet resultat (badmintonplanner) er ikke talt på banen
-    if (gs.result_outcome) return null;
+    // Et indtastet resultat er ikke talt på banen: det meldes kun ind, når kaldet
+    // siger, at det er tastet til netop denne kamp (skade og W.O. på tabletten)
+    if (gs.result_outcome && !indtastet) return null;
     const plads1 = holdPaaPlads([gs.player1_name, erDouble ? gs.player1_name2 : null], hold1, hold2);
     const plads2 = holdPaaPlads([gs.player2_name, erDouble ? gs.player2_name2 : null], hold1, hold2);
     if (!plads1 || !plads2 || plads1 === plads2) return null;
+
+    if (gs.result_outcome) {
+        const v = Number(gs.result_winner);
+        if (v !== 1 && v !== 2) return null;
+        // Samme tekster som admins egen indtastning (historikRettelse.js, turnering-program.js)
+        const setScores = gs.result_outcome === 'walkover' ? 'W.O.'
+            : saetTekst(parseSaet(gs.set_scores_history), erDouble) + (gs.result_outcome === 'ended_early' ? ' (afsluttet før tid)' : '');
+        return { winnerTeam: v === 1 ? plads1 : plads2, setScores };
+    }
 
     const s1 = Number(gs.player1_games) || 0;
     const s2 = Number(gs.player2_games) || 0;
@@ -102,6 +112,7 @@ function holdkampNavne(g) {
  * er ved at blive ryddet (DELETE nulstiller is_doubles), læses den ikke igen.
  * opts.kunHoldkamp: meld kun en delkamp ind, aldrig en turneringskamp — når
  * banen tælles fra en QR-telefon (nr. 82).
+ * opts.indtastet: resultatet må også være tastet på tabletten (skade eller W.O.).
  */
 async function meldAfgjortKamp(req, courtNumber, gs, opts = {}) {
     const bane = parseInt(courtNumber, 10);
@@ -127,7 +138,7 @@ async function meldAfgjortKamp(req, courtNumber, gs, opts = {}) {
     if (g) {
         if (holdkampFormater.erDouble(g.category) !== erDouble) return null;
         if (startetFoerTildeling(gs, g.started_at)) return null;
-        const r = resultatFraBane(gs, { erDouble, ...holdkampNavne(g) });
+        const r = resultatFraBane(gs, { erDouble, indtastet: !!opts.indtastet, ...holdkampNavne(g) });
         if (!r) return null;
         // status = 'active' i WHERE: tabletten kan have meldt ind i mellemtiden
         const res = await query(
@@ -157,7 +168,7 @@ async function meldAfgjortKamp(req, courtNumber, gs, opts = {}) {
         if (!!m.doubles !== erDouble) return null;
         if (startetFoerTildeling(gs, m.started_at)) return null;
         const r = resultatFraBane(gs, {
-            erDouble,
+            erDouble, indtastet: !!opts.indtastet,
             hold1: [m.side1_player1, m.side1_player2].filter(Boolean),
             hold2: [m.side2_player1, m.side2_player2].filter(Boolean)
         });
@@ -238,4 +249,25 @@ async function genaabnAfgjortKamp(req, courtNumber, gs, opts = {}) {
     return null;
 }
 
-module.exports = { meldAfgjortKamp, genaabnAfgjortKamp, GENAABN_SEK, resultatFraBane, saetTekst, holdPaaPlads, holdkampNavne, startetFoerTildeling };
+/** Banens delkamp eller turneringskamp i gang → { erDouble, hold1, hold2 }, ellers null */
+async function kampensNavne(courtNumber) {
+    const g = await queryOne(
+        `SELECT g.category, g.team1_player1, g.team1_player2, g.team2_player1, g.team2_player2, tm.team1_name, tm.team2_name
+           FROM team_match_games g JOIN team_matches tm ON tm.id = g.team_match_id
+          WHERE g.court_number = ? AND g.status = 'active' AND tm.status = 'active' ORDER BY g.id LIMIT 1`, [courtNumber]);
+    if (g) return { erDouble: holdkampFormater.erDouble(g.category), ...holdkampNavne(g) };
+    const m = await queryOne(
+        `SELECT m.doubles, m.side1_player1, m.side1_player2, m.side2_player1, m.side2_player2
+           FROM tournament_matches m JOIN tournaments t ON t.id = m.tournament_id
+          WHERE m.court_number = ? AND m.status = 'active' AND t.status = 'active' ORDER BY m.id LIMIT 1`, [courtNumber]);
+    const l = m && [m.side1_player1, m.side1_player2].filter(Boolean), r = m && [m.side2_player1, m.side2_player2].filter(Boolean);
+    return m && l.length && r.length ? { erDouble: !!m.doubles, hold1: l, hold2: r } : null;
+}
+
+/** Er navnene på banen dem, der står på kampen? Tjekkes, før et tastet resultat gemmes. */
+async function kanMeldesInd(courtNumber, gs, erDouble) {
+    const k = await kampensNavne(courtNumber);
+    return !!k && k.erDouble === erDouble && !!resultatFraBane(gs, { ...k, indtastet: true });
+}
+
+module.exports = { meldAfgjortKamp, kanMeldesInd, kampensNavne, genaabnAfgjortKamp, GENAABN_SEK, resultatFraBane, saetTekst, holdPaaPlads, holdkampNavne, startetFoerTildeling };

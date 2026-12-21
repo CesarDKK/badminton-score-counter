@@ -32,7 +32,9 @@ const HISTORIK = {
         hent: hentTurneringHistorik, tegn: visTurneringHistorik, antal: () => historikTurneringer().length,
         slet: () => api.deleteAllTournaments(),
         sletTekst: 'alle afsluttede turneringer og deres kampe', bevares: ' Turneringer i gang bevares.', tom: 'Ingen afsluttede turneringskampe endnu.'
-    }
+    },
+    // Tal på tværs af de tre andre — har intet at søge i, eksportere eller slette
+    baner: { hent: hentBaneforbrug, tegn: visBaneforbrug, antal: () => 0 }
 };
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -62,7 +64,12 @@ document.addEventListener('DOMContentLoaded', () => {
         else if (knap.dataset.hi === 'slet') sletHistorikKamp(id);
         else if (knap.dataset.hi === 'gem') gemHistorikRet(id);
         else if (knap.dataset.hi === 'wo') toggleHistorikWO();
+        else if (knap.dataset.hi === 'kopier-holdkamp') kopierHoldkamp(sidsteHoldkampHistorik.find(t => t.id === id), knap);
+        else if (knap.dataset.hi === 'kopier-opsamling') kopierOpsamling(id, knap);
         else if (knap.dataset.hi === 'flere') { historikVis += HISTORIK_SIDE; visEnkelteKampe(); }
+    });
+    liste.addEventListener('change', (e) => {
+        if (e.target.id === 'bfFra' || e.target.id === 'bfTil') { baneforbrugPeriode[e.target.id === 'bfFra' ? 'fra' : 'til'] = e.target.value; hentHistorikFane('baner'); }
     });
     // toggle bobler ikke — capture
     liste.addEventListener('toggle', (e) => {
@@ -76,13 +83,14 @@ async function showMatchHistory() {
     AdminMenu.saetAktiv('history');
     history.replaceState(null, '', '#history');
     // Alle tre hentes, så fanerne viser, hvor der er noget
-    await Promise.all(Object.keys(HISTORIK).map(hentHistorikFane));
+    await Promise.all(Object.keys(HISTORIK).filter((f) => f !== 'baner' || activeHistoryTab === 'baner').map(hentHistorikFane));
 }
 
 async function hentHistorikFane(fane) {
     try {
         await HISTORIK[fane].hent();
-        document.querySelector(`#historikFaner [data-fane="${fane}"] .am-antal`).textContent = HISTORIK[fane].antal().toLocaleString('da-DK');
+        const antal = document.querySelector(`#historikFaner [data-fane="${fane}"] .am-antal`);
+        if (antal) antal.textContent = HISTORIK[fane].antal().toLocaleString('da-DK');
         if (fane === activeHistoryTab) HISTORIK[fane].tegn();
     } catch (error) {
         console.error('Kamphistorikken kunne ikke hentes:', error);
@@ -94,6 +102,7 @@ function switchHistoryTab(fane) {
     activeHistoryTab = fane;
     AdminUI.vaelgFane(document.getElementById('historikFaner'), fane);
     document.getElementById('courtFilterSelect').hidden = fane !== 'single';
+    for (const id of ['historikFiltre', 'historikSlet', 'historikEksportBtn']) document.getElementById(id).hidden = fane === 'baner';
     document.getElementById('matchSearchInput').placeholder = fane === 'single' ? 'Søg efter spiller'
         : fane === 'team' ? 'Søg efter hold eller spiller' : 'Søg efter spiller, række eller turnering';
     HISTORIK[fane].tegn();
@@ -414,8 +423,9 @@ function visHoldkampHistorik() {
             </tr>`;
         }).join('');
         // Kladden til badmintonplayer.dk kræver adgang til Holdkamp
-        const overfoer = Number(tm.bp_kladde) && AdminMenu.maaSe('holdkamp') ? `<div class="am-knaprad hi-overfoer">
-            <button type="button" onclick="visBpKladde(${tm.id})" class="btn-secondary btn-sm">Overfør resultater til badmintonplayer.dk</button></div>` : '';
+        const overfoer = `<div class="am-knaprad hi-overfoer">
+            <button type="button" data-hi="kopier-holdkamp" data-id="${tm.id}" class="btn-secondary btn-sm">Kopiér resultat</button>${Number(tm.bp_kladde) && AdminMenu.maaSe('holdkamp')
+            ? `<button type="button" onclick="visBpKladde(${tm.id})" class="btn-secondary btn-sm">Overfør resultater til badmintonplayer.dk</button>` : ''}</div>`;
         return historikGruppe(`h${tm.id}`, false,
             `<strong>${escapeHtml(tm.team1_name)} <span class="am-tal">${sejre(1)}–${sejre(2)}</span> ${escapeHtml(tm.team2_name)}</strong>
              <span class="am-antal">${escapeHtml(format || '')}</span><span class="am-antal hi-dato">${historikDato(tm.created_at)}</span>`,
@@ -473,10 +483,108 @@ function visTurneringHistorik() {
         return historikGruppe(`t${t.id}`, t.status === 'active' || (historikSoeg !== '' && !heleTurneringen),
             `<strong>${escapeHtml(t.name)}</strong>${t.status === 'active' ? '<span class="maerke maerke--igang">I gang</span>' : ''}
              <span class="am-antal">${faerdige.length} af ${t.matches.length} kampe spillet</span><span class="am-antal hi-dato">${historikDato(t.created_at)}</span>`,
-            `<table class="am-tabel am-tabel--taet am-tabel--kort hi-tabel">
+            `${opsamlingHtml(t)}<table class="am-tabel am-tabel--taet am-tabel--kort hi-tabel">
                 <thead><tr><th>Slut</th><th>Række</th><th>Side 1</th><th>Side 2</th><th>Sæt</th><th>Varighed</th><th><span class="am-kun-laeser">Ret</span></th></tr></thead>
                 <tbody>${raekker}</tbody></table>`);
     }).join('');
     if (!grupper) return historikBesked('Ingen turneringskampe passer til søgningen.');
     document.getElementById('historikListe').innerHTML = grupper;
+}
+
+// ==================== Kopiér resultat ====================
+
+// Kopierer og viser det på knappen. Uden adgang til udklipsholderen vises teksten, så den kan markeres
+async function kopierTilUdklip(tekst, knap) {
+    const foer = knap.textContent;
+    try {
+        await navigator.clipboard.writeText(tekst);
+        knap.textContent = 'Kopieret';
+        setTimeout(() => { knap.textContent = foer; }, 2000);
+    } catch {
+        showMessage('Kopiér teksten', tekst);
+    }
+}
+
+// Også fra siden Holdkamp (admin-holdkamp.js), mens holdkampen er i gang
+function kopierHoldkamp(tm, knap) {
+    if (!tm) return;
+    kopierTilUdklip(HistorikOpsamling.holdkampTekst(tm, {
+        kategori: (k, nr) => HoldkampFormater.kategoriNavn(k, nr),
+        erDouble: (k) => DOUBLES_CATEGORIES.includes(k),
+        saet: orientHistorySetScoreNumbers
+    }), knap);
+}
+
+// ==================== Opsamling efter en turnering ====================
+
+function opsamlingHtml(t) {
+    const o = HistorikOpsamling.turneringOpsamling(t.matches);
+    if (o.medTid < 3) return '';   // for lidt til at sige noget
+    const m = HistorikOpsamling.minTekst;
+    const kl = (x) => new Date(x).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' });
+    const tal = (navn, vaerdi, note = '') => `<div><dt>${navn}</dt><dd>${vaerdi}${note ? `<small>${note}</small>` : ''}</dd></div>`;
+    const v = o.ventetid && o.ventetid.laengste[0];
+    return `<details class="hi-opsamling" data-gruppe="o${t.id}"${historikFoldet.get(`o${t.id}`) ? ' open' : ''}>
+        <summary>Opsamling: kamptider, forsinkelser og ventetid</summary>
+        <dl class="hi-noegletal">
+            ${tal('Kamptid i snit', m(o.snit), `${o.medTid} kampe på ${o.baner} ${o.baner === 1 ? 'bane' : 'baner'}`)}
+            ${o.forsinkelse ? tal('Forsinkelse i snit', m(o.forsinkelse.snit), `${o.forsinkelse.over15} af ${o.forsinkelse.kampe} over 15 min · størst ${m(o.forsinkelse.stoerst)}`) : ''}
+            ${v ? tal('Længste ventetid', m(v.min), `${escapeHtml(v.navn)}, kl. ${kl(v.fra)}–${kl(v.til)}`) : ''}
+            ${o.wo || o.foerTid ? tal('Ikke spillet færdig', String(o.wo + o.foerTid), `${o.wo} W.O. · ${o.foerTid} før tid`) : ''}
+        </dl>
+        <table class="am-tabel am-tabel--taet hi-raekketid">
+            <thead><tr><th>Række</th><th>Kampe</th><th>Kamptid i snit</th><th>Længste</th></tr></thead>
+            <tbody>${o.raekker.map(r => `<tr><td>${escapeHtml(r.navn)}</td><td class="am-tal">${r.kampe}</td><td class="am-tal">${m(r.snit)}</td><td class="am-tal">${m(r.laengste)}</td></tr>`).join('')}</tbody></table>
+        <div class="am-knaprad"><button type="button" class="btn-secondary btn-sm" data-hi="kopier-opsamling" data-id="${t.id}">Kopiér opsamling</button></div>
+    </details>`;
+}
+
+function kopierOpsamling(id, knap) {
+    const t = sidsteTurneringHistorik.find(x => x.id === id);
+    if (t) kopierTilUdklip(HistorikOpsamling.opsamlingTekst(t.name, HistorikOpsamling.turneringOpsamling(t.matches)), knap);
+}
+
+// ==================== Baneforbrug ====================
+
+let baneforbrug = null;
+const baneforbrugPeriode = { fra: '', til: '' };   // tom = serverens standard, de seneste 90 dage
+const UGEDAGE = ['', 'Mandag', 'Tirsdag', 'Onsdag', 'Torsdag', 'Fredag', 'Lørdag', 'Søndag'];
+
+async function hentBaneforbrug() {
+    baneforbrug = await api.getBaneforbrug(baneforbrugPeriode);
+}
+
+function visBaneforbrug() {
+    if (activeHistoryTab !== 'baner') return;
+    if (!baneforbrug) return historikBesked('Henter …');
+    const b = baneforbrug;
+    const tal = (x) => x.toLocaleString('da-DK', { maximumFractionDigits: 1 });
+    const kl = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}.${String(min % 60).padStart(2, '0')}`;
+    const felter = `<div class="hi-periode">
+        <label>Fra <input type="date" id="bfFra" value="${escapeHtml(b.fra)}"></label>
+        <label>Til <input type="date" id="bfTil" value="${escapeHtml(b.til)}"></label></div>`;
+    const boks = document.getElementById('historikListe');
+    if (!b.kampe) {
+        boks.innerHTML = `${felter}<p class="am-lille">Der er ikke talt kampe i perioden.</p>`;
+        return;
+    }
+    // Kun de timer på dagen, hvor der er spillet
+    const brugt = [...Array(24).keys()].filter(t => b.ugedage.some(u => u.timer[t] > 0));
+    const timer = []; for (let t = brugt[0]; t <= brugt[brugt.length - 1]; t++) timer.push(t);
+    const maks = Math.max(...b.ugedage.flatMap(u => u.timer));
+    boks.innerHTML = `${felter}
+        <p>${b.kampe.toLocaleString('da-DK')} kampe · ${tal(b.banetimer)} banetimer</p>
+        <h2 class="am-kort__titel">Baner i brug i gennemsnit<small>pr. ugedag og time</small></h2>
+        <div class="hi-varme-rul"><table class="hi-varme">
+            <thead><tr><th scope="col">Dag</th>${timer.map(t => `<th scope="col">${t}</th>`).join('')}<th scope="col">Banetimer i alt</th></tr></thead>
+            <tbody>${b.ugedage.map(u => `<tr><th scope="row">${UGEDAGE[u.ugedag]}</th>${timer.map(t => {
+                const v = u.timer[t];
+                return `<td style="--styrke:${maks ? (v / maks).toFixed(2) : 0}" title="${UGEDAGE[u.ugedag]} kl. ${t}–${t + 1}: ${tal(v)} baner i gennemsnit">${v ? tal(v) : ''}</td>`;
+            }).join('')}<td class="hi-varme-sum">${u.banetimer ? tal(u.banetimer) : ''}</td></tr>`).join('')}</tbody></table></div>
+        <p class="am-lille">2 betyder, at to baner i gennemsnit var i brug den time. Gennemsnittet tager alle dage i perioden med, også dem uden kampe. Kun kampe, der er talt eller tastet på banerne, tæller — træning uden tæller er ikke med.</p>
+        <h2 class="am-kort__titel">Dag for dag</h2>
+        <table class="am-tabel am-tabel--taet am-tabel--kort">
+            <thead><tr><th>Dato</th><th>Kampe</th><th>Baner</th><th>Banetimer</th><th>Tidsrum</th></tr></thead>
+            <tbody>${b.dage.slice(0, 200).map(d => `<tr><td data-navn="Dato">${UGEDAGE[((new Date(d.dato + 'T12:00:00').getDay() + 6) % 7) + 1].slice(0, 3)} ${historikDato(d.dato + 'T12:00:00')}</td>
+                <td data-navn="Kampe" class="am-tal">${d.kampe}</td><td data-navn="Baner" class="am-tal">${d.baner}</td><td data-navn="Banetimer" class="am-tal">${tal(d.banetimer)}</td><td data-navn="Tidsrum" class="am-tal">${kl(d.fra)}–${kl(d.til)}</td></tr>`).join('')}</tbody></table>`;
 }

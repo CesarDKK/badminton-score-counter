@@ -958,6 +958,7 @@ function setStanding(on) {
 
 function openSettingsMenu() {
     document.getElementById('settingsMenu').style.display = 'flex';
+    updateResultButtons();
     opdaterU9Knap();
     opdaterLivestreamKnap();
     opdaterUrKnap();
@@ -3244,7 +3245,9 @@ function visKampSlutSkaerm(d) {
     const el = document.getElementById('kampSlutSkaerm');
     if (!el) return false;
     const slut = Number(gameState.matchEndTime) || Date.now();
-    const varighed = gameState.matchStartTime && gameState.matchEndTime
+    // Tastet uden at være spillet (W.O.): ingen spilletid at vise
+    const varighed = gameState.matchStartTime && gameState.matchEndTime && d.outcome !== 'walkover'
+        && gameState.matchEndTime - gameState.matchStartTime >= 1000
         ? formatDuration(Math.floor((gameState.matchEndTime - gameState.matchStartTime) / 1000)) : '';
     const titel = d.outcome === 'walkover' ? 'WALKOVER' : d.outcome === 'ended_early' ? 'KAMP AFSLUTTET' : 'KAMP VUNDET';
     const raekke = (_kampSlutInfo && _kampSlutInfo.raekke) || '';
@@ -3515,6 +3518,9 @@ const resultForm = {
     saving: false
 };
 
+// Spiller banen en delkamp eller en turneringskamp?
+const officielKamp = () => !!(assignedHoldkampGameId || assignedTournamentMatchId);
+
 function updateResultButtons() {
     const planner = !!gameState.planner;
     const btn = document.getElementById('enterResultBtn');
@@ -3523,8 +3529,11 @@ function updateResultButtons() {
     // også midt i en talt kamp, der skal stoppes, og for at rette resultatet
     if (btn) btn.style.display = planner && !gameState.matchStartTime ? 'block' : 'none';
     if (menuBtn) {
-        menuBtn.style.display = planner ? 'block' : 'none';
-        menuBtn.textContent = gameState.matchCompleted ? 'Ret resultat' : 'Indtast resultat';
+        // Holdkamp og turnering: kun til en kamp, der ikke kan spilles færdig. Er den
+        // afgjort, rettes den i admin
+        const skade = !planner && officielKamp() && !gameState.matchCompleted;
+        menuBtn.style.display = planner || skade ? 'block' : 'none';
+        menuBtn.textContent = skade ? 'Skade eller W.O.' : gameState.matchCompleted ? 'Ret resultat' : 'Indtast resultat';
     }
 
     // Serv-hintet hører kun til før kampen, mens "Start kamp" er deaktiveret
@@ -3588,7 +3597,12 @@ function openResultForm() {
     resultForm.values = values;
     resultForm.walkover = gameState.resultOutcome === 'walkover';
     resultForm.winner = gameState.resultWinner || null;
-    resultForm.winnerChosen = !!gameState.resultWinner;
+    // Ved en skade er det ofte den, der fører, der må stoppe: foreslå ingen vinder
+    const skade = !gameState.planner && officielKamp();
+    resultForm.winnerChosen = !!gameState.resultWinner || skade;
+    resultForm.skade = skade;
+    // Synken kan slippe bindingen, mens der gemmes — husk rækken til kampslut-skærmen
+    resultForm.info = skade ? kampSlutInfo() : null;
     resultForm.touched = saet.length > 0;
     const forsteTomme = values.indexOf('');
     resultForm.active = forsteTomme === -1 ? 0 : forsteTomme;
@@ -3596,7 +3610,7 @@ function openResultForm() {
     resultForm.saving = false;
     resultForm.open = true;
 
-    document.getElementById('resultTitle').textContent = gameState.matchCompleted ? 'Ret resultat' : 'Indtast resultat';
+    document.getElementById('resultTitle').textContent = skade ? 'Skade eller W.O.' : gameState.matchCompleted ? 'Ret resultat' : 'Indtast resultat';
     document.getElementById('resultName1').textContent = formatPlayerNames(gameState.player1.name, gameState.player1.name2);
     document.getElementById('resultName2').textContent = formatPlayerNames(gameState.player2.name, gameState.player2.name2);
     setResultStatus('', '');
@@ -3606,6 +3620,7 @@ function openResultForm() {
 
 function closeResultForm() {
     resultForm.open = false;
+    resultForm.skade = false;
     const overlay = document.getElementById('resultOverlay');
     if (overlay) overlay.style.display = 'none';
 }
@@ -3685,7 +3700,8 @@ function renderResultForm() {
 
     if (resultForm.saving) return;
     if (v.error) {
-        if (resultForm.touched) setResultStatus(v.error, 'error');
+        if (resultForm.skade && !resultForm.winner) setResultStatus('Tryk ✓ ud for den side, der vinder kampen', '');
+        else if (resultForm.touched) setResultStatus(v.error, 'error');
         else setResultStatus('Tryk på et felt og tast point — eller vælg walkover', '');
         return;
     }
@@ -3758,11 +3774,20 @@ async function adoptEnteredResult(loaded) {
         const pause = document.getElementById('restBreakOverlay');
         if (pause) pause.style.display = 'none';
     }
+    // Skade eller W.O. i en holdkamp eller turnering: serveren har meldt kampen ind,
+    // så bindingen slippes, og kampslut vises som efter en talt kamp
+    const officiel = !loaded.planner && (resultForm.skade || officielKamp() || _kampSlutRapporteret);
+    if (!loaded.planner && (resultForm.skade || officielKamp())) {
+        _kampSlutInfo = resultForm.skade ? resultForm.info : kampSlutInfo();
+        _fortrydBinding = null;
+        assignedHoldkampGameId = null;
+        assignedTournamentMatchId = null;
+    }
     applyLoadedState(loaded);
     resultForm.saving = false;
     closeResultForm();
     updateDisplay();
-    showMatchWonMessage();
+    showMatchWonMessage(officiel);
 }
 
 // Den afgjorte kamp lægges i resultatkøen med det samme (før noget sendes) og

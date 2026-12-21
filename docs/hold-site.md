@@ -197,6 +197,24 @@ lagt i truppen.
 
 "Kopiér link til holdledere" på fanen Del er fjernet: alle holdledere ser det samme hold i klubben.
 
+## Næste kampe, reserve, historik og kalenderabonnement (migration 073)
+
+**Næste kampe** øverst på holdlisten: egne holds kampe de næste seks uger, og om holdet er sat,
+mangler pladser eller har en spiller med afbud.
+
+**Find reserve** foreslår klubbens spillere til en plads ud fra køn, alder, point, afbud og om
+de allerede er på et andet hold i samme runde. Mangler der point, hentes de først, når
+holdlederen trykker på knappen (højst 30 spillere).
+
+**Historik** (`hold_historik`): de seneste fem udgaver af en opstilling. Der gemmes en ny udgave,
+når en anden person retter, eller der er gået 10 minutter siden sidst — ikke ved hver lille
+ændring. "Brug denne" lægger en udgave tilbage. Ryddes sammen med opstillingerne (`rydHold`).
+
+**Abonnement** (`GET /api/hold/kalender/:kode.ics`, `config/kalenderfil.js`): holdets kampe i
+telefonens kalender. Uden spillernavne, og med samme `passiv=1` som siden, så en telefon, der
+henter igen og igen, aldrig sætter opslag i gang. Er der ingen kampe at vise, svares 503, så
+telefonen beholder dem, den har.
+
 ### Hvor friske er data?
 
 Holdkampe fornyes, når en holdleder åbner siden, og det
@@ -226,12 +244,14 @@ forsvinder — og data regnes kun for friske i 3 timer i stedet for 24.
 | `PUT /api/hold/opstillinger` | holdleder | gemmer holdets stand eller en holdkamps opstilling; 409 ved gammel `version` |
 | `DELETE /api/hold/opstillinger` | holdleder | fjerner en holdkamps opstilling |
 | `POST` / `DELETE /api/hold/opstillinger/del` | holdleder | laver / stopper linket til forældre |
+| `GET /api/hold/opstillinger/historik?saeson=&hold=&kampNr=` | holdleder | de seneste fem udgaver af en opstilling |
 | `PUT /api/hold/holdledere` | holdleder | hvem har holdet |
 | `PUT /api/hold/kontakt` | holdleder | navn, telefon og mail på en holdleder (`brugernavn` udeladt = én selv) |
 | `POST` / `DELETE /api/hold/afbud` | holdleder | noter / fjern et afbud (`{ saeson, spiller, navn, fra, til, note }` / `{ id }`) |
 | `GET` / `PUT /api/hold/holddannelse` | holdleder | klubbens plan for sæsonens hold (`?saeson=` / `{ saeson, data, version, tving? }`) — 409 med den gemte plan, når en anden har gemt imens |
 | `GET /api/hold/delt/:kode` | åben | holdkampens gemte opstilling, uden point |
 | `POST|DELETE /api/hold/kalenderlink` | holdleder | lav, forny (`forny: true`) eller stop holdets kalenderlink |
+| `GET /api/hold/kalender/:kode.ics` | åben | holdets kampe som kalenderabonnement, uden spillernavne |
 | `GET /api/hold/kalender/:kode` | åben | holdets kampe i sæsonen, uden point |
 
 ## Filer

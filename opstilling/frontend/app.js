@@ -48,6 +48,8 @@
         ledere: $('ledere'), lederValg: $('lederValg'), lederListe: $('lederListe'), lederFortryd: $('lederFortryd'), lederNote: $('lederNote'),
         gemlinje: $('gemlinje'), gemTekst: $('gemTekst'), konflikt: $('konflikt'),
         delPanel: $('delPanel'), delBoks: $('delBoks'),
+        naeste: $('naeste'), historik: $('historik'), historikIndhold: $('historikIndhold'),
+        reserveDialog: $('reserveDialog'), reserveTitel: $('reserveTitel'), reserveTekst: $('reserveTekst'), reserveListe: $('reserveListe'), reservePoint: $('reservePoint'), reserveLuk: $('reserveLuk'),
         hdKnap: $('hdKnap'), dannelse: $('dannelse'), hdTilbage: $('hdTilbage'), hdNavn: $('hdNavn'), hdMeta: $('hdMeta'), hdSaeson: $('hdSaeson'),
         hdAuto: $('hdAuto'), hdFortryd: $('hdFortryd'), hdStatus: $('hdStatus'), hdBar: $('hdBar'), hdNoter: $('hdNoter'), hdNytForm: $('hdNytForm'),
         hdRaekke: $('hdRaekke'), hdForeslaa: $('hdForeslaa'), hdNytFaelles: $('hdNytFaelles'), hdFraSaeson: $('hdFraSaeson'), hdHold: $('hdHold'), hdLedigeTitel: $('hdLedigeTitel'),
@@ -2055,6 +2057,7 @@
             b.disabled = false;
             vaelgHold(b.dataset.noegle);
         }));
+        tegnNaeste();
         vis(el.holdValg, true);
 
         const udefra = !!fraUrl, foerPop = navPop;
@@ -2401,6 +2404,8 @@
             }).join('');
         };
         const S = Object.fromEntries(trup.map((s) => [s.id, s]));
+        // På en helt tom opstilling er det Auto, man skal bruge — ikke en reserve til hver plads
+        const medReserve = !laastKamp() && R.brugte(ops).length > 0;
         el.pladser.innerHTML = R.pladsListe(format).map((p, i) => {
             const ids = R.hentPlads(ops, format, i);
             const fuld = ids.every((id) => id && S[id]);
@@ -2411,8 +2416,199 @@
                     const hvem = ids.length === 2 ? (p.saeder[j] ? `, ${SAEDE_NAVN[p.saeder[j]]}` : `, ${j ? 'anden' : 'første'} spiller`) : '';
                     return `<select data-p="${i}" data-j="${j}" aria-label="${esc(p.navn)}${hvem}">${valg(id, p.felt, p.saeder[j])}</select>`;
                 }).join('')}</div>
-                <span class="plads-point">${sum == null ? '' : sum}</span>${fundHer}</div>`;
+                <span class="plads-point">${sum == null ? '' : sum}</span>${fundHer}${medReserve && ids.some((id) => !id)
+                    ? `<button type="button" class="tekstknap plads-reserve" data-reserve="${i}">Find reserve</button>` : ''}</div>`;
         }).join('');
+    }
+
+    // ── Find reserve: hvem er ledig og må spille på en tom plads ────────────
+    let reservePlads = null;   // { i, j }
+    const RESERVE_POINT = 30;  // opslag pr. gang — af hensyn til badmintonplayer.dk
+
+    /** Klubbens spillere til pladsen → { mulige: [...], ikke: [{ navn, grund }] } */
+    function reserveKandidater(i, j) {
+        const plads = R.pladsListe(format)[i], saede = plads.saeder[j];
+        const dag = kampDagNu(), uge = dag ? mandag(dag) : '';
+        const iRunden = uge ? kalPoster().filter((p) => p.uge === uge && p.h.noegle !== hold.noegle) : [];
+        const vant = saedvanligt(), brugte = new Set(R.brugte(ops)), ctx = kontekst();
+        const fejlFoer = new Set(R.tjek(ops, ctx).fund.filter((f) => f.niveau === 'fejl').map((f) => f.tekst));
+        const alle = trup.filter((s) => !brugte.has(s.id)).map((s) => ({ id: s.id, navn: s.navn, koen: koen(s), profil: s.profil, trup: s }));
+        for (const s of bruttoSpillere()) if (!trup.some((t) => t.id === s.id)) alle.push({ id: s.id, navn: s.navn, koen: s.koen, profil: s.profil, aargange: s.aargange, trup: null });
+        const mulige = [], ikke = [];
+        for (const s of alle) {
+            const nej = (grund) => { ikke.push({ navn: s.navn, grund }); };
+            if (saede && s.koen && s.koen !== saede) continue;          // pladsen er til det andet køn — ikke værd at nævne
+            const p = s.profil || {}, t = (v) => (typeof v === 'number' ? v : null);
+            const c = s.trup ? ctx.spillere[s.id] : {
+                id: s.id, navn: s.navn, koen: s.koen, alder: p.alder || null, bogstav: p.bogstav || null, kampe: 0,
+                niveau: t(p.niveauStart), single: t(p.single), double: t(p.double), mix: t(p.mix), over: 0, reserve: false, reserveFor: null
+            };
+            // Uden profil kendes alderen kun fra de hold, spilleren har spillet på
+            if (!c.alder && !s.trup) {
+                const ha = R.ALDER_RANG[(R.normAlder(raekke.alder) || '').replace('U17/U19', 'U17')] || 0;
+                if (!s.aargange.some((a) => Math.abs((R.ALDER_RANG[(R.normAlder(a) || '').replace('U17/U19', 'U17')] || 0) - ha) <= 1)) continue;
+            }
+            const st = R.spillerStatus(c, ctx);
+            if (st.status === 'nej') { if (s.trup) nej(st.note); continue; }
+            const ab = afbudDag(s.id, dag);
+            if (ab.length) { nej(`afbud ${afbudTekst(ab[0])}`); continue; }
+            const andet = iRunden.find((x) => x.ids.includes(s.id));
+            if (andet) { nej(`${andet.k.spillet ? 'har spillet' : 'står'} på ${andet.h.aargang} ${andet.h.hold} i samme runde`); continue; }
+            const proev = JSON.parse(JSON.stringify(ops));
+            R.saetPlads(proev, format, i, j, s.id);
+            const fejl = R.tjek(proev, { ...ctx, spillere: { ...ctx.spillere, [s.id]: c } }).fund.find((f) => f.niveau === 'fejl' && !fejlFoer.has(f.tekst));
+            if (fejl) { nej(fejl.tekst); continue; }
+            const v = (vant.get(s.id) || {}).noegle;
+            const noter = [];
+            if (s.trup && !s.trup.kan) noter.push('krydset fra under Spillere');
+            if (v && v !== hold.noegle) noter.push(`spiller normalt på ${v}`);
+            if (!s.profil) noter.push('alder og point tjekkes, når de er hentet'); else if (st.note) noter.push(st.note);
+            mulige.push({ ...s, point: c[plads.felt], iTrup: !!s.trup, kan: !!(s.trup && s.trup.kan), sikker: st.status === 'ok', noter });
+        }
+        // Først dem i truppen, der kan — så de sikre, så dem med noget at tjekke. Flest point først
+        const orden = (s) => (s.kan ? 0 : s.sikker ? 1 : 2);
+        mulige.sort((a, b) => orden(a) - orden(b) || (b.point || 0) - (a.point || 0) || a.navn.localeCompare(b.navn, 'da'));
+        return { mulige, ikke };
+    }
+
+    function tegnReserver(note) {
+        const { i, j } = reservePlads, plads = R.pladsListe(format)[i];
+        const { mulige, ikke } = reserveKandidater(i, j);
+        el.reserveTitel.textContent = `Reserve til ${plads.navn}${plads.saeder[j] && R.hentPlads(ops, format, i).length === 2 ? ` (${SAEDE_NAVN[plads.saeder[j]]})` : ''}`;
+        el.reserveTekst.textContent = note || (mulige.length
+            ? `${mulige.length} ${mulige.length === 1 ? 'spiller er ledig' : 'spillere er ledige'}. ${mulige.some((s) => !s.profil) ? 'Hent point for at se, hvem der også må stå på pladsen.' : 'De må alle stå på pladsen — se eventuelle noter.'}`
+            : 'Ingen af klubbens kendte spillere er ledige og må stå på pladsen.');
+        el.reserveListe.innerHTML = (mulige.length ? `<ul class="reserveliste">${mulige.map((s) => `<li>
+                <button type="button" class="reserve" data-id="${esc(s.id)}">
+                    <span class="reserve-navn">${esc(s.navn)}${s.iTrup ? ' <span class="maerke maerke--sat">i truppen</span>' : ''}</span>
+                    <span class="reserve-point">${s.point == null ? 'point ikke hentet' : `${nf.format(s.point)} point`}</span>
+                    ${s.noter.length ? `<span class="reserve-note">${esc(s.noter.join(' · '))}</span>` : ''}
+                </button></li>`).join('')}</ul>` : '')
+            + (ikke.length ? `<details class="ob-flere"><summary>${ikke.length} kan ikke</summary><ul>${ikke.map((x) => `<li>${esc(x.navn)}: ${esc(x.grund)}</li>`).join('')}</ul></details>` : '');
+        const uden = mulige.filter((s) => !s.profil).slice(0, RESERVE_POINT);
+        vis(el.reservePoint, uden.length > 0);
+        el.reservePoint.disabled = false;
+        el.reservePoint.dataset.ids = uden.map((s) => s.id).join('.');
+        el.reservePoint.textContent = `Hent point for ${uden.length}`;
+    }
+
+    function aabnReserve(i) {
+        const j = R.hentPlads(ops, format, i).findIndex((id) => !id);
+        if (j < 0) return;
+        reservePlads = { i, j };
+        tegnReserver();
+        if (!el.reserveDialog.open) el.reserveDialog.showModal();
+    }
+
+    function vaelgReserve(id) {
+        const { i, j } = reservePlads;
+        let s = trup.find((x) => x.id === id);
+        if (!s) {
+            if (trup.length >= 30) { el.reserveTekst.textContent = 'Truppen kan højst have 30 spillere. Fjern en under Spillere først.'; return; }
+            const b = bruttoSpillere().find((x) => x.id === id);
+            if (!b) return;
+            const kendt = data.spillere.find((x) => String(x.id) === id);
+            // Køn, der kun kendes fra sidste sæson, skal gemmes med
+            const manuel = b.koen && !(kendt && kendt.koen) ? { koen: b.koen } : {};
+            s = { id, navn: b.navn, kampe: 0, sidst: '', koen: kendt ? kendt.koen : null, kan: true, profil: b.profil, manuel, status: b.profil ? 'klar' : 'henter', reserve: '' };
+            trup.push(s);
+        }
+        const gammel = JSON.parse(JSON.stringify(ops));
+        s.kan = true;
+        R.saetPlads(ops, format, i, j, id);
+        huskFortryd(gammel, format, 'Fortryd reserve');
+        beroert = true; forslag = [];
+        aendring = null;
+        el.reserveDialog.close();
+        tegnAlt();
+        hentPoint();
+    }
+
+    // ── Tidligere udgaver af opstillingen ───────────────────────────────────
+    let historikFor = '', historikUdgaver = [];
+    function tegnHistorik() {
+        const med = egen() && !!aktivKamp && !laastKamp() && !!sKamp();
+        vis(el.historik, med);
+        const n = `${hold.noegle}|${aktivKamp}`;
+        if (historikFor !== n) { historikFor = n; historikUdgaver = []; el.historik.open = false; el.historikIndhold.innerHTML = ''; }
+    }
+    async function hentHistorik() {
+        const n = historikFor;
+        el.historikIndhold.innerHTML = '<p class="panel-sub">Henter …</p>';
+        let svar;
+        try {
+            await gemStraks();
+            svar = await api(`/api/hold/opstillinger/historik?${new URLSearchParams({ saeson, hold: hold.noegle, kampNr: aktivKamp })}`);
+        } catch { svar = null; }
+        if (historikFor !== n || !hold) return;
+        if (!svar || svar.status !== 200) { el.historikIndhold.innerHTML = '<p class="panel-sub">Kunne ikke hentes — prøv igen.</p>'; return; }
+        historikUdgaver = svar.json.udgaver.filter((u) => u.data && u.data.ops && (u.data.fmt === format || (toModeller(u.data.fmt) && toModeller(format))));
+        el.historikIndhold.innerHTML = historikUdgaver.length ? `<p class="panel-sub">De seneste udgaver, der er skrevet over. Bruger du en af dem, gemmes den, der står nu, i stedet her.</p>
+            <ol class="historikliste">${historikUdgaver.map((u, i) => `<li>
+                <p><strong>${esc(naar(u.tid))}</strong> ${esc(u.af ? lederNavn(u.af) : 'en holdleder')} <button type="button" class="knap knap--sekundaer knap--lille" data-udgave="${i}">Brug denne</button></p>
+                <ul>${linjerFor(u.data.fmt, u.data.ops, new Map(Object.entries(u.data.navne || {}))).map((l) => `<li><span>${esc(l.plads)}</span> ${esc(l.navne)}</li>`).join('')}</ul></li>`).join('')}</ol>`
+            : '<p class="panel-sub">Ingen endnu. En udgave gemmes her, når en anden holdleder retter opstillingen, eller når den ændres efter en pause.</p>';
+    }
+    function brugUdgave(i) {
+        const u = historikUdgaver[i];
+        if (!u || laastKamp()) return;
+        const gammel = JSON.parse(JSON.stringify(ops)), foerFormat = format;
+        saetFormat(u.data.fmt);
+        ops = opsFraQuery(u.data.ops);
+        const dag = kampDagNu(), ude = [];
+        for (const id of R.brugte(u.data.ops)) {
+            const s = trup.find((x) => x.id === id);
+            const navn = s ? s.navn : (u.data.navne || {})[id] || `Spiller ${id}`;
+            if (!s) ude.push(`${navn} er ikke i truppen mere`);
+            else if (afbudDag(id, dag).length) { fjernFraOps(id); ude.push(`${navn} har afbud`); }
+            else s.kan = true;
+        }
+        huskFortryd(gammel, foerFormat, 'Fortryd skift');
+        beroert = true; forslag = []; aendring = null;
+        el.historik.open = false;
+        tegnAlt();
+        el.autoNote.textContent = `Udgaven fra ${naar(u.tid)} er sat ind.${ude.length ? ` ${opremsning(ude)}, så pladsen er tom.` : ''}`;
+        el.autoNote.classList.toggle('fejl', ude.length > 0);
+    }
+
+    // ── Næste runde: det, holdlederen skal have styr på ─────────────────────
+    /** Dine hold (ellers klubbens) i den næste runde: er holdet sat, hvem har afbud, og hvem står på to hold. */
+    function tegnNaeste() {
+        const idag = idagIso(), slut = plusDage(idag, 42);
+        const alle = egen() ? kalPoster().filter((p) => holdRaekke(p.h).understoettet) : [];
+        const kommende = alle.filter((p) => !p.k.spillet && p.dag >= idag && p.dag <= slut);
+        const mine = kommende.filter((p) => server.hold[p.h.noegle] && server.hold[p.h.noegle].ledere.includes(server.mig));
+        const grund = mine.length ? mine : kommende;
+        vis(el.naeste, grund.length > 0);
+        if (!grund.length) return;
+        // Den næste runde pr. hold; uden egne hold kun klubbens allernæste runde
+        const foerste = new Map();
+        for (const p of grund) if (!foerste.has(p.h.noegle)) foerste.set(p.h.noegle, p.uge);
+        const viste = grund.filter((p) => (mine.length ? p.uge === foerste.get(p.h.noegle) : p.uge === grund[0].uge));
+        const dobbelt = kalDobbelt(alle), vant = saedvanligeHold().bedst;
+        let klar = 0;
+        const raekker = viste.map((p) => {
+            const g = p.ids.length ? gemtHold(p.h.noegle).kampe[p.k.nr] : null;
+            const tomme = g ? R.pladsListe(g.fmt).reduce((n, _, i) => n + R.hentPlads(g.ops, g.fmt, i).filter((id) => !id).length, 0) : 0;
+            const adv = [];
+            p.ids.forEach((id, i) => { if (afbudDag(id, p.dag).length) adv.push(`${p.navne[i]} har afbud, men står på holdet`); });
+            for (const d of dobbelt.get(p.uge) || []) if (!d.reserve && p.navne.includes(d.navn)) adv.push(d.tekst);
+            const afbud = p.h.spillere.filter((s) => !p.ids.includes(String(s.id)) && (vant.get(s.id) || {}).noegle === p.h.noegle && afbudDag(s.id, p.dag).length).map((s) => s.navn);
+            if (g && !tomme && !adv.length) klar++;
+            const maerke = !g ? '<span class="maerke maerke--advarsel">Ikke sat</span>'
+                : tomme ? `<span class="maerke maerke--advarsel">${tomme} ${tomme === 1 ? 'plads mangler' : 'pladser mangler'}</span>` : '<span class="maerke maerke--sat">Hold sat</span>';
+            const q = new URLSearchParams({ klub: klub.id, navn: klub.navn, hold: p.h.noegle, kamp: p.k.nr, f: g ? 'hold' : 'trup' });
+            return `<li><a class="naeste-kamp" href="?${esc(q.toString())}">
+                <span class="naeste-tid">${esc(langDag(p.dag))}${klokken(p.k) ? ` kl. ${esc(klokken(p.k))}` : ''}</span>
+                <span class="naeste-hold"><strong>${esc(p.h.aargang)} ${esc(p.h.hold)}</strong> mod ${esc(p.k.hjemme === p.h.hold ? p.k.ude : p.k.hjemme)} <span class="maerke">${kampSted(p.k, p.h).maerke}</span></span>
+                ${maerke}
+                ${adv.length ? `<span class="naeste-note naeste-note--adv">${[...new Set(adv)].map(esc).join('<br>')}</span>` : ''}
+                ${afbud.length ? `<span class="naeste-note">Afbud: ${esc(afbud.join(', '))}</span>` : ''}
+            </a></li>`;
+        });
+        el.naeste.innerHTML = `<div class="titel"><h2 id="naesteTitel">${mine.length ? 'Dine næste kampe' : 'Klubbens næste runde'}</h2></div>
+            <p class="panel-sub">${klar === viste.length ? 'Alt er klar.' : `${klar} af ${viste.length} er klar.`}</p>
+            <ul class="naesteliste">${raekker.join('')}</ul>`;
     }
 
     function pladsAendret(e) {
@@ -3831,6 +4027,7 @@
         tegnSeddel();
         tegnDelNote();
         tegnFortryd();
+        tegnHistorik();
         skrivUrl();
         tegnGem();
         tegnDel();
@@ -3901,6 +4098,19 @@
     }));
     el.tilfoejForm.addEventListener('submit', tilfoejSpiller);
     el.pladser.addEventListener('change', pladsAendret);
+    el.pladser.addEventListener('click', (e) => { const b = e.target.closest('[data-reserve]'); if (b) aabnReserve(Number(b.dataset.reserve)); });
+    el.reserveListe.addEventListener('click', (e) => { const b = e.target.closest('.reserve'); if (b) vaelgReserve(b.dataset.id); });
+    el.reserveLuk.addEventListener('click', () => el.reserveDialog.close());
+    el.reservePoint.addEventListener('click', async () => {
+        const gen = hentGen, kamp = aktivKamp, holdVed = hold;
+        el.reservePoint.disabled = true;
+        el.reserveTekst.textContent = 'Henter point …';
+        const aktuel = () => gen === hentGen && hold === holdVed && aktivKamp === kamp && el.reserveDialog.open;
+        const r = await hentProfiler(el.reservePoint.dataset.ids.split('.'), () => {}, aktuel);
+        if (aktuel()) tegnReserver(r.mangler.length ? `Point kunne ikke hentes for ${r.mangler.length}. Prøv igen om lidt.` : '');
+    });
+    el.historik.addEventListener('toggle', () => { if (el.historik.open && hold) hentHistorik(); });
+    el.historikIndhold.addEventListener('click', (e) => { const b = e.target.closest('[data-udgave]'); if (b) brugUdgave(Number(b.dataset.udgave)); });
     el.model.addEventListener('change', () => {
         const gammel = ops, foerFormat = format;
         format = R.formatFor(raekke.type, Number(el.model.value), raekke.alder);
@@ -3963,7 +4173,7 @@
     el.overblikKalender.addEventListener('click', overblikKalender);
     el.plan.addEventListener('click', (e) => { const b = e.target.closest('[data-plan]'); if (b) aabnPlan(Number(b.dataset.plan)); });
     // Alt, holdlederen selv ændrer i holdvisningen, gør holdet "berørt" — først da gemmes det på enheden
-    const roer = (e) => { if (!e.target.closest('#tilbage, #kopierTekst, #udskriv, .afbud-knap, #spilletBanner, #delHold, #delPanel, #kalPanel, #kampLinje, #ledere, #lederValg, #konflikt, a')) beroert = true; };
+    const roer = (e) => { if (!e.target.closest('#tilbage, #kopierTekst, #udskriv, .afbud-knap, #spilletBanner, #delHold, #delPanel, #kalPanel, #historik, #kampLinje, #ledere, #lederValg, #konflikt, a')) beroert = true; };
     el.holdVisning.addEventListener('change', roer, true);
     el.holdVisning.addEventListener('click', (e) => { if (e.target.closest('button')) roer(e); }, true);
     el.glem.addEventListener('click', (e) => {

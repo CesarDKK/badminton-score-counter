@@ -227,3 +227,25 @@ test('en gemt opstilling kan fjernes igen — og linket med den', async () => {
     // holdets stand kan ikke slettes ad den vej
     assert.equal((await kald('/api/hold/opstillinger', { method: 'DELETE', host: K.host, token: leder2, body: { saeson: '2026', hold: HOLD } })).status, 400);
 });
+
+test('historik: udgaven, en anden skriver over, gemmes — højst fem, og kun for holdledere i klubben', async () => {
+    const hist = (token, host = K.host) => kald(`/api/hold/opstillinger/historik?saeson=2026&hold=${encodeURIComponent(HOLD)}&kampNr=5900`, { host, token });
+    assert.equal((await hist(null)).status, 401);
+    assert.equal((await hist(kunBaner)).status, 403);
+    const foerste = await gem({ kampNr: '5900', data: kampData('104'), version: 0, kampDag: iMorgen() }, leder1);
+    assert.equal(foerste.status, 200, JSON.stringify(foerste.body));
+    assert.deepEqual((await hist(leder1)).body.udgaver, []);
+    // samme holdleder lige efter: ingen ny udgave. En anden holdleder: den gamle gemmes
+    assert.equal((await gem({ kampNr: '5900', data: kampData('103'), version: 1 }, leder1)).status, 200);
+    assert.equal((await hist(leder1)).body.udgaver.length, 0);
+    assert.equal((await gem({ kampNr: '5900', data: kampData('104'), version: 2 }, leder2)).status, 200);
+    const h = (await hist(leder2)).body.udgaver;
+    assert.equal(h.length, 1);
+    assert.equal(h[0].af, 'leder1');
+    assert.equal(h[0].data.ops.singler[0], '103');
+    for (let i = 0; i < 6; i++) {
+        const r = await gem({ kampNr: '5900', data: kampData(i % 2 ? '104' : '103'), version: 3 + i }, i % 2 ? leder2 : leder1);
+        assert.equal(r.status, 200, JSON.stringify(r.body));
+    }
+    assert.equal((await hist(leder1)).body.udgaver.length, 5);
+});

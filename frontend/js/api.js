@@ -520,6 +520,11 @@ class BadmintonAPI {
         return this.request(`/match-history/all?limit=${limit}&offset=${offset}`);
     }
 
+    /** Baner i brug pr. ugedag og time. periode: { fra, til } ('YYYY-MM-DD' eller tom) */
+    async getBaneforbrug({ fra = '', til = '' } = {}) {
+        return this.request(`/match-history/baneforbrug?fra=${encodeURIComponent(fra)}&til=${encodeURIComponent(til)}`);
+    }
+
     /**
      * Save match result
      * @param {object} matchData - { courtId, winnerName, loserName, gamesWon, duration }

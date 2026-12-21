@@ -20,6 +20,13 @@
     else rod.NYHEDER = nyheder;
 })(typeof self !== 'undefined' ? self : this, [
     {
+        id: 'skade-wo-baneforbrug',
+        dato: '2026-12-22',
+        titel: 'Skade og W.O. på tabletten, og se, hvor meget banerne bruges',
+        tekst: 'Holdkampe og turneringskampe kan nu afsluttes med skade eller W.O. i tablettens menu. Kamphistorik viser baneforbrug pr. ugedag og time og en opsamling efter hver turnering, og en holdkamps resultat kan kopieres til holdets chat.',
+        hvor: { tekst: 'Kamphistorik i menuen', href: 'admin.html#history' }
+    },
+    {
         id: 'tablet-uden-net',
         dato: '2026-12-22',
         titel: 'Tabletten kan tælle videre, når nettet falder ud',

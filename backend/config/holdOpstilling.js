@@ -384,6 +384,17 @@ function tolkHolddannelse(d) {
     return { value };
 }
 
+// En ny udgave i historikken, når en anden retter, eller når der har været en pause.
+// Opstillingen gemmes for hver lille rettelse, og fem af dem ville være uden værdi.
+const HISTORIK_ANTAL = 5, HISTORIK_PAUSE_MS = 10 * 60 * 1000;
+const harOpstilling = (data) => !!(data && data.ops && Object.values(data.ops).some((v) => /\d/.test(JSON.stringify(v) || '')));
+/** Skal den gemte række (gammel) lægges i historikken, før den skrives over? */
+function skalIHistorik({ data, af, aendret }, nyData, nyAf, nu = Date.now()) {
+    if (!harOpstilling(data)) return false;
+    if (nyData && JSON.stringify(data.ops) === JSON.stringify(nyData.ops) && data.fmt === nyData.fmt) return false;
+    return af !== nyAf || !aendret || nu - new Date(aendret).getTime() > HISTORIK_PAUSE_MS;
+}
+
 async function rydHold(query) {
     // Afbud, der er over et år gamle
     await query(`DELETE FROM hold_afbud WHERE til_dag < CURDATE() - INTERVAL ${GEM_DAGE} DAY`);
@@ -394,6 +405,10 @@ async function rydHold(query) {
     // Gamle opstillinger (børns navne) gemmes ikke længere end nødvendigt
     await query(`DELETE FROM hold_opstillinger WHERE kamp_dag IS NOT NULL AND kamp_dag < CURDATE() - INTERVAL ${GEM_DAGE} DAY`);
     await query(`DELETE FROM hold_opstillinger WHERE kamp_nr = '' AND aendret < NOW() - INTERVAL ${GEM_DAGE} DAY`);
+    // Tidligere udgaver følger deres holdkamp — og lever aldrig længere end opstillingerne selv
+    await query(`DELETE h FROM hold_historik h LEFT JOIN hold_opstillinger o
+        ON o.saeson = h.saeson AND o.bp_klub = h.bp_klub AND o.hold_noegle = h.hold_noegle AND o.kamp_nr = h.kamp_nr
+        WHERE h.tid < NOW() - INTERVAL ${GEM_DAGE} DAY OR (o.id IS NULL AND h.tid < NOW() - INTERVAL 30 DAY)`);
     // Telefon og mail på holdledere, hvis bruger er slettet (også slettet fra super-admin)
     await query('DELETE FROM hold_kontakter WHERE brugernavn NOT IN (SELECT username FROM club_admins)');
     // Holddannelsen fra sæsoner, der er slut
@@ -401,7 +416,7 @@ async function rydHold(query) {
 }
 
 module.exports = {
-    DEL_DAGE, GEM_DAGE, VIS_VALG, VIS_STANDARD,
+    DEL_DAGE, GEM_DAGE, VIS_VALG, VIS_STANDARD, HISTORIK_ANTAL, skalIHistorik,
     tolkVis, danskNu, opstillingVises, deltVisning,
     tolkNoegle, tolkOps, tolkStand, tolkHolddannelse, tolkKamp, tolkDel, tolkDag, tolkKontakt, tolkAfbud, delUdloeber, kalenderUdloeber, bygKalender, halNoegle, tolkHaller, findHaller, saesonNu, spillesHjemme, nyKode, erKode, erHoldleder, rydHold
 };
