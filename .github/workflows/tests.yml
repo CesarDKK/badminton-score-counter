@@ -113,6 +113,36 @@ jobs:
             --add-host backend:127.0.0.1 --add-host football-frontend:127.0.0.1 --add-host stats-backend:127.0.0.1 \
             frontend-test nginx -t
 
+  images:
+    name: Byg alle containere
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Scripts til drift (sh -n, shellcheck)
+        run: |
+          shellcheck -S warning deploy.sh tilbage.sh scripts/backup-loop.sh scripts/tjek-tjenester.sh scripts/ensure-env.sh
+
+      # Base-images hentes fra AWS' spejl: Docker Hub svarer jævnligt 429
+      - name: Hent base-images
+        run: |
+          for b in node:26-alpine nginx:alpine python:3.12-slim; do
+            docker pull -q "public.ecr.aws/docker/library/$b" && docker tag "public.ecr.aws/docker/library/$b" "$b"
+          done
+
+      - name: Byg som deploy.sh gør
+        run: |
+          printf 'MYSQL_ROOT_PASSWORD=x\nMYSQL_PASSWORD=x\nJWT_SECRET=x\nFOOTBALL_DB_PASSWORD=x\nFOOTBALL_JWT_SECRET=x\nSTATS_INTERN_NOEGLE=x\n' > .env
+          docker compose build
+
+      - name: Tjenesterne kan starte deres kode
+        run: |
+          docker compose run --rm --no-deps -T --entrypoint node stats-backend -e "require('./server'); setTimeout(() => process.exit(0), 1500)"
+          docker compose run --rm --no-deps -T --entrypoint sh backend -c 'for f in server.js routes/*.js config/*.js; do node --check $f || exit 1; done'
+          docker compose run --rm --no-deps -T --entrypoint sh football-backend -c 'for f in *.js; do node --check $f || exit 1; done'
+          docker compose run --rm --no-deps -T --entrypoint python planner-solver -c "import ortools; print('ortools', ortools.__version__)"
+
   integration:
     name: Integrationstest (backend + MySQL 8.4)
     runs-on: ubuntu-24.04

@@ -74,3 +74,24 @@ test('ugyldige tegn i id/sæson skrælles af filnavnet', () => {
     cache.skriv('9../x', '2025;', GODT);
     assert.ok(fs.existsSync(path.join(DIR, 'klub-9-2025.json')));
 });
+
+test('en hentning, der er skrumpet voldsomt, fortrænger ikke de gode data', () => {
+    const delt = (n) => Array.from({ length: n }, (_, i) => ({ kampnr: String(i) }));
+    cache.skriv('77', '2025', { ...GODT, clubId: '77', deltagelser: delt(100) });
+    assert.equal(cache.skriv('77', '2025', { ...GODT, clubId: '77', deltagelser: delt(3) }).deltagelser.length, 100);
+    const c = cache.laes('77', '2025');
+    assert.equal(c.data.deltagelser.length, 100);
+    assert.equal(c.frisk, true, 'der prøves ikke igen ved hvert besøg');
+    // Under et andet klubnavn er det ikke de samme data — og en lille ændring er i orden
+    assert.equal(cache.skriv('77', '2025', { ...GODT, clubId: '77', deltagelser: delt(90) }).deltagelser.length, 90);
+    assert.equal(cache.laes('77', '2025').data.kasseret, undefined);
+});
+
+test('ryd: gamle filer med spillernavne slettes, resten bliver', () => {
+    const gl = (p, dage) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, '{}'); const t = Date.now() / 1000 - dage * 86400; fs.utimesSync(p, t, t); return p; };
+    const vaek = [gl(path.join(DIR, 'klub-901-2024.json'), 200), gl(path.join(DIR, 'profiler', '5-2025.json'), 40), gl(path.join(DIR, 'placeringer', 't-9.json'), 500)];
+    const bliver = [gl(path.join(DIR, 'klub-902-2025.json'), 100), gl(path.join(DIR, 'profiler', '6-2025.json'), 10), gl(path.join(DIR, 'placeringer', 'res-1.json'), 900)];
+    assert.equal(cache.ryd(), 3);
+    assert.ok(vaek.every((p) => !fs.existsSync(p)));
+    assert.ok(bliver.every((p) => fs.existsSync(p)));
+});

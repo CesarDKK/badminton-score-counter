@@ -49,7 +49,8 @@ function throttle() {
         lastCall = Date.now();
     });
     raekke = tur.catch(() => {});
-    return tur;
+    // Er vi blevet afvist, mens kaldet stod i kø, sendes det ikke
+    return tur.then(() => { if (pause()) throw new Afvist(pauseTekst()); });
 }
 
 // ── Pause ved afvisning ─────────────────────────────────────────────────────

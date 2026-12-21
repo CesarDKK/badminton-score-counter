@@ -83,6 +83,7 @@ function koerDeploy({ foer = 'id1 2026-11-18T10:00:00Z', efter = foer, forbered 
     const d = tmp();
     fs.copyFileSync(path.join(ROD, 'deploy.sh'), path.join(d, 'deploy.sh'));
     fs.mkdirSync(path.join(d, 'scripts'));
+    for (const f of ['backup-loop.sh', 'tjek-tjenester.sh']) fs.copyFileSync(path.join(ROD, 'scripts', f), path.join(d, 'scripts', f));
     fs.writeFileSync(path.join(d, 'scripts', 'ensure-env.sh'), 'exit 0\n');
     const bin = path.join(d, 'bin');
     fs.mkdirSync(bin);
@@ -90,6 +91,7 @@ function koerDeploy({ foer = 'id1 2026-11-18T10:00:00Z', efter = foer, forbered 
     fs.writeFileSync(svar, `${foer}\n${efter}\n`);
     // docker: inspect svarer linje for linje fra inspect-svar; alt andet lykkes
     fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh
+case "$*" in inspect*{{.Image}}*) echo "sha256:billede"; exit 0 ;; esac
 case "$1" in
   inspect)
     linje=$(head -n 1 "${svar}"); sed -i 1d "${svar}"

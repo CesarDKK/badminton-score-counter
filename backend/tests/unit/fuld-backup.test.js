@@ -70,3 +70,15 @@ test('et andet interval end 24 timer flytter grænserne med', () => {
     assert.equal(vurder(hver6, NU).niveau, 'advarsel');                 // over 9 timer siden sidste kørsel
     assert.equal(vurder({ ...hver6, senesteGode: iso(NU - 20 * TIME) }, NU).niveau, 'kritisk');   // over 18 timer
 });
+
+test('den ugentlige prøve: fejlet er kritisk, for gammel er en advarsel, manglende er intet', () => {
+    const proeve = (dage, ekstra = {}) => ({ tid: iso(NU - dage * 24 * TIME), ok: true, fejl: null, databaser: 4, tabeller: 120, ...ekstra });
+    assert.equal(vurder(status(), NU).proeve, null);
+    const god = vurder(status({ proeve: proeve(3) }), NU);
+    assert.equal(god.niveau, null);
+    assert.equal(god.proeve.tabeller, 120);
+    const fejlet = vurder(status({ proeve: proeve(1, { ok: false, fejl: 'dumpen kunne ikke læses ind' }) }), NU);
+    assert.equal(fejlet.niveau, 'kritisk');
+    assert.match(fejlet.proeve.fejl, /læses ind/);
+    assert.equal(vurder(status({ proeve: proeve(20) }), NU).niveau, 'advarsel');
+});

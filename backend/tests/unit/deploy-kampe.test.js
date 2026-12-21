@@ -19,10 +19,11 @@ const { spawnSync } = require('child_process');
 const ROD = path.join(__dirname, '..', '..', '..');
 const laes = (f) => fs.readFileSync(path.join(ROD, f), 'utf8');
 
-function koerDeploy({ kampe = '', kode = 0, args = [], input = '' } = {}) {
+function koerDeploy({ kampe = '', kode = 0, kopi = 'echo "foerdeploy-1.sql.gz (1M)"; exit 0', svarer = 'exit 0', args = [], input = '' } = {}) {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-kampe-'));
     fs.copyFileSync(path.join(ROD, 'deploy.sh'), path.join(d, 'deploy.sh'));
     fs.mkdirSync(path.join(d, 'scripts'));
+    for (const f of ['backup-loop.sh', 'tjek-tjenester.sh']) fs.copyFileSync(path.join(ROD, 'scripts', f), path.join(d, 'scripts', f));
     fs.copyFileSync(path.join(ROD, 'scripts', 'aktive-kampe.sh'), path.join(d, 'scripts', 'aktive-kampe.sh'));
     fs.writeFileSync(path.join(d, 'scripts', 'ensure-env.sh'), `echo ensure-env >> "${d}/kald"\n`);
     fs.writeFileSync(path.join(d, 'scripts', 'diskforbrug.sh'), 'exit 0\n');
@@ -30,6 +31,11 @@ function koerDeploy({ kampe = '', kode = 0, args = [], input = '' } = {}) {
     const bin = path.join(d, 'bin');
     fs.mkdirSync(bin);
     fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh
+case "$*" in
+  *BACKUP_FOER_DEPLOY*) cat >/dev/null; ${kopi} ;;
+  exec*badminton-stats*) ${svarer} ;;
+  inspect*{{.Image}}*) echo "sha256:billede" ; exit 0 ;;
+esac
 case "$1" in
   exec)
     if [ "$2" = "-i" ]; then cat >/dev/null; cat "${d}/kampe-svar"; exit ${kode}; fi
@@ -128,4 +134,24 @@ test('opdater-server.sh spørger om kampe, før noget ændres, og kalder deploy.
     assert.ok(kampe > s.indexOf('Har du taget et snapshot'));
     assert.ok(kampe < s.indexOf('trin "Opdaterer Linux og pakkerne"'));
     assert.match(s, /^sh \.\/deploy\.sh -j/m);
+});
+
+test('kopien af databaserne tages før noget startes — og fejler den, spørges der', () => {
+    const god = koerDeploy();
+    assert.match(god.ud, /foerdeploy-1\.sql\.gz/);
+    const nej = koerDeploy({ kopi: 'echo "disken er fuld"; exit 1', input: 'n\n' });
+    assert.equal(nej.status, 1, nej.ud);
+    assert.match(nej.ud, /Kopien kunne ikke laves: disken er fuld/);
+    assert.doesNotMatch(nej.kald, /compose up/);
+    assert.equal(koerDeploy({ kopi: 'exit 1', args: ['-j'] }).status, 0);
+});
+
+test('svarer en tjeneste ikke, siger deployet det, peger på tilbage.sh og ender med en fejl', () => {
+    process.env.TJEK_VENT = '0';
+    const r = koerDeploy({ svarer: 'exit 1' });
+    delete process.env.TJEK_VENT;
+    assert.equal(r.status, 1, r.ud);
+    assert.match(r.ud, /FEJL {2}Statistik-tjenesten/);
+    assert.match(r.ud, /\.\/tilbage\.sh/);
+    assert.doesNotMatch(r.ud, /Deploy færdig/);
 });

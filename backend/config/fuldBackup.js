@@ -20,6 +20,17 @@ const tid = (v) => {
 };
 const tal = (v, standard) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : standard);
 
+// Den ugentlige prøve: dumpen læses ind i en midlertidig database (backup-loop.sh)
+const PROEVE_MAKS_DAGE = 16;
+function tolkProeve(p) {
+    if (!p || typeof p !== 'object' || tid(p.tid) === null) return null;
+    return {
+        tid: new Date(tid(p.tid)).toISOString(), ok: p.ok === true,
+        fejl: p.ok === true ? null : String(p.fejl || 'ukendt fejl').slice(0, 300),
+        databaser: tal(p.databaser, 0), tabeller: tal(p.tabeller, 0)
+    };
+}
+
 /**
  * Vurderer indholdet af status.json. raa: det parsede indhold (eller null, når
  * filen ikke findes). Returnerer
@@ -44,6 +55,7 @@ function vurder(raa, nu = Date.now()) {
         antal: tal(raa.antal, 0),
         intervalTimer: interval,
         beholdDage: tal(raa.beholdDage, 14),
+        proeve: tolkProeve(raa.proeve),
         niveau: null,
         besked: null
     };
@@ -64,6 +76,12 @@ function vurder(raa, nu = Date.now()) {
     } else if (s.uploadsOk === false) {
         s.niveau = 'advarsel';
         s.besked = 'Databaserne er gemt, men billederne kunne ikke arkiveres';
+    } else if (s.proeve && !s.proeve.ok) {
+        s.niveau = 'kritisk';
+        s.besked = 'Backuppen kunne ikke gendannes ved den ugentlige prøve';
+    } else if (s.proeve && nu - tid(s.proeve.tid) > PROEVE_MAKS_DAGE * 24 * TIME_MS) {
+        s.niveau = 'advarsel';
+        s.besked = `Backuppen er ikke prøvet gendannet i ${Math.floor(timerSiden(tid(s.proeve.tid)) / 24)} dage`;
     }
     return s;
 }

@@ -394,6 +394,8 @@ async function rydHold(query) {
     // Gamle opstillinger (børns navne) gemmes ikke længere end nødvendigt
     await query(`DELETE FROM hold_opstillinger WHERE kamp_dag IS NOT NULL AND kamp_dag < CURDATE() - INTERVAL ${GEM_DAGE} DAY`);
     await query(`DELETE FROM hold_opstillinger WHERE kamp_nr = '' AND aendret < NOW() - INTERVAL ${GEM_DAGE} DAY`);
+    // Telefon og mail på holdledere, hvis bruger er slettet (også slettet fra super-admin)
+    await query('DELETE FROM hold_kontakter WHERE brugernavn NOT IN (SELECT username FROM club_admins)');
     // Holddannelsen fra sæsoner, der er slut
     await query(`DELETE FROM hold_holddannelse WHERE aendret < NOW() - INTERVAL ${GEM_DAGE} DAY`);
 }

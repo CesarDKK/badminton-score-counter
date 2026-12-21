@@ -18,6 +18,12 @@ const TOM_TTL_TIMER = Number(process.env.CACHE_EMPTY_TTL_HOURS) || 1;
 // Fejlede enkelte opslag, er data brugbare, men skal hentes igen samme dag
 const MANGEL_TTL_TIMER = 3;
 
+// En ny hentning med under halvdelen af de kendte kampe er ikke en ny virkelighed, men
+// en fejl: siden hos badmintonplayer har fået et nyt format, eller navnet passer ikke.
+const SVIND_FRA = 20;
+const antalDelt = (d) => ((d && d.deltagelser) || []).length;
+const erSvundet = (gammel, ny) => !!gammel && gammel.klub === ny.klub && antalDelt(gammel) >= SVIND_FRA && antalDelt(ny) < antalDelt(gammel) / 2;
+
 function erTomt(data) {
     return !data || !Array.isArray(data.hold) || data.hold.length === 0;
 }
@@ -53,7 +59,9 @@ function laes(clubId, season) {
         const alder = Date.now() - new Date(data.hentet).getTime();
         const nyNok = (data.version || 1) >= DATA_VERSION;
         const ttl = (erTomt(data) ? TOM_TTL_TIMER : data.fejlede > 0 ? Math.min(MANGEL_TTL_TIMER, TTL_TIMER) : TTL_TIMER) * 3600 * 1000;
-        return { data, alderMs: alder, frisk: nyNok && alder < ttl };
+        // Blev den seneste hentning kasseret, prøves der igen om nogle timer — ikke ved hvert besøg
+        const kasseret = data.kasseret && Date.now() - new Date(data.kasseret).getTime() < MANGEL_TTL_TIMER * 3600 * 1000;
+        return { data, alderMs: alder, frisk: !!kasseret || (nyNok && alder < ttl) };
     } catch {
         return null;
     }
@@ -65,13 +73,43 @@ function skriv(clubId, season, raw) {
     // Et forkert klubnavn eller en opstrømsfejl kan give 0 hold — findes der
     // allerede en hentning med hold, beholder vi den. Er der ingen gamle data,
     // gemmes også det tomme (med kort TTL), så vi ikke genhenter i en løkke.
-    if (erTomt(raw)) {
-        const gammel = laes(clubId, season);
-        if (gammel && !erTomt(gammel.data)) return gammel.data;
+    const gammel = laes(clubId, season);
+    if (gammel && !erTomt(gammel.data) && (erTomt(raw) || erSvundet(gammel.data, raw))) {
+        console.warn(`Klub ${clubId}, ${season}: hentningen gav ${antalDelt(raw)} deltagelser mod ${antalDelt(gammel.data)} før — den gamle beholdes`);
+        gem(fil(clubId, season), { ...gammel.data, kasseret: new Date().toISOString() });
+        return gammel.data;
     }
     const data = { ...raw, version: DATA_VERSION, hentet: new Date().toISOString() };
-    fs.writeFileSync(fil(clubId, season), JSON.stringify(data), 'utf8');
+    gem(fil(clubId, season), data);
     return data;
 }
 
-module.exports = { laes, skriv, TTL_TIMER, DIR, DATA_VERSION, GENBRUG_FRA_VERSION };
+/** Hele filen eller ingenting: en afbrudt skrivning må ikke efterlade en halv fil. */
+function gem(p, data) {
+    fs.writeFileSync(p + '.tmp', JSON.stringify(data), 'utf8');
+    fs.renameSync(p + '.tmp', p);
+}
+
+/**
+ * Børns navne og point gemmes ikke længere end nødvendigt. Filer, der ikke er skrevet i
+ * `dage`, slettes: en klub, nogen stadig slår op, bliver hentet igen og er derfor ny.
+ * Super-admins gemte udtræk (res-*.json) røres ikke — dem sletter man selv på siden.
+ */
+const GEM_DAGE = { klubber: 180, profiler: 30, placeringer: 400 };
+function ryd(nu = Date.now(), dir = DIR) {
+    let slettet = 0;
+    const tag = (mappe, moenster, dage) => {
+        let filer = [];
+        try { filer = fs.readdirSync(mappe).filter((f) => moenster.test(f)); } catch { return; }
+        for (const f of filer) {
+            const p = path.join(mappe, f);
+            try { if (nu - fs.statSync(p).mtimeMs > dage * 86400000) { fs.unlinkSync(p); slettet++; } } catch { /* allerede væk */ }
+        }
+    };
+    tag(dir, /^klub-\d+-\d{4}\.json$/, GEM_DAGE.klubber);
+    tag(path.join(dir, 'profiler'), /\.json$/, GEM_DAGE.profiler);
+    tag(path.join(dir, 'placeringer'), /^t-\d+\.json$/, GEM_DAGE.placeringer);
+    return slettet;
+}
+
+module.exports = { laes, skriv, ryd, TTL_TIMER, DIR, DATA_VERSION, GENBRUG_FRA_VERSION };

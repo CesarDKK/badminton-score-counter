@@ -691,7 +691,8 @@ test('53: ruten står før klub-opslaget og nås gennem nginx\' /api/ på app.-d
     const nginx = laes('nginx.conf');
     const app = nginx.slice(nginx.indexOf('listen 80 default_server'));
     assert.match(app, /location \/api\/ \{[\s\S]*?proxy_pass \$backend;/);
-    assert.match(laes('deploy.sh'), /wget -q -O \/dev\/null http:\/\/127\.0\.0\.1\/api\/health/);
+    assert.match(laes('deploy.sh'), /sh scripts\/tjek-tjenester\.sh/);
+    assert.match(laes('scripts/tjek-tjenester.sh'), /n-app\) +site_ok localhost \/api\/health/);
 });
 
 // ======================= Nr. 55: databasens forbindelser og klub-opslaget =======================

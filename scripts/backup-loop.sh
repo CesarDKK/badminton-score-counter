@@ -21,7 +21,14 @@
 # Adgangskoden lægges i en beskyttet ~/.my.cnf, så den aldrig står på en
 # kommandolinje (synlig i procesliste/`docker inspect`).
 #
+# Én gang om ugen (BACKUP_PROEVE_DAGE) prøves den nyeste dump også gendannet: en
+# midlertidig MySQL inde i denne container læser den ind, og antallet af databaser og
+# tabeller sammenlignes med den rigtige. Den rigtige database røres ikke.
+#
 # BACKUP_EEN_GANG=1: tag én backup og afslut (0 = god dump) — til afprøvning.
+# BACKUP_FOER_DEPLOY=1: kun databaserne, gemt som foerdeploy-*.sql.gz (de 5 nyeste
+#   beholdes), uden status.json — bruges af deploy.sh.
+# BACKUP_PROEV_NU=1: prøv den nyeste dump gendannet nu (0 = det lykkedes).
 # ---------------------------------------------------------------------------
 set -uo pipefail
 
@@ -30,6 +37,7 @@ INTERVAL_HOURS="${BACKUP_INTERVAL_HOURS:-24}"
 # En dump af alle databaser fylder mange MB; under dette er den ikke rigtig
 MIN_BYTES="${BACKUP_MIN_BYTES:-20000}"
 DEST="${BACKUP_DEST:-/backups}"
+PROEVE_DAGE="${BACKUP_PROEVE_DAGE:-7}"
 
 # Credentials-fil i stedet for -p på kommandolinjen
 umask 077
@@ -56,10 +64,80 @@ skriv_status() {   # ok(true|false)  fejltekst  uploads_ok(true|false|null)
     fi
     antal="$(ls -1 "$DEST"/db-*.sql.gz 2>/dev/null | wc -l | tr -d ' ')"
     if [ -n "$fejl" ]; then fejl="\"$(printf '%s' "$fejl" | ren)\""; else fejl="null"; fi
-    printf '{"tid":"%s","ok":%s,"fejl":%s,"uploadsOk":%s,"senesteGode":%s,"senesteGodeBytes":%s,"antal":%s,"intervalTimer":%s,"beholdDage":%s}\n' \
-        "$(iso)" "$ok" "$fejl" "$up_ok" "$gode_tid" "$gode_bytes" "$antal" "$INTERVAL_HOURS" "$RETENTION_DAYS" \
+    printf '{"tid":"%s","ok":%s,"fejl":%s,"uploadsOk":%s,"senesteGode":%s,"senesteGodeBytes":%s,"antal":%s,"intervalTimer":%s,"beholdDage":%s,"proeve":%s}\n' \
+        "$(iso)" "$ok" "$fejl" "$up_ok" "$gode_tid" "$gode_bytes" "$antal" "$INTERVAL_HOURS" "$RETENTION_DAYS" "$(cat "$DEST/proeve.json" 2>/dev/null || echo null)" \
         > "$DEST/status.json.part" && chmod 644 "$DEST/status.json.part" && mv "$DEST/status.json.part" "$DEST/status.json"
 }
+
+# En kontrolleret dump af alle databaser i filen $1. Sætter DUMP_FEJL (tom = god).
+dump_til() {
+    local fil="$1" tmp="$1.part"
+    DUMP_FEJL=""
+    if mysqldump --defaults-file=/root/.my.cnf \
+            --all-databases --single-transaction --quick \
+            --routines --triggers --events \
+            2>/tmp/dump.err | gzip > "$tmp"; then
+        if ! gzip -t "$tmp" 2>/dev/null; then
+            DUMP_FEJL="den pakkede dump er beskadiget (gzip -t)"
+        elif [ "$(stoerrelse "$tmp")" -lt "$MIN_BYTES" ]; then
+            DUMP_FEJL="dumpen er kun $(stoerrelse "$tmp") bytes — for lille til at være en rigtig dump"
+        elif [ "$(gzip -dc "$tmp" | tail -n 5 | grep -c 'Dump completed')" -lt 1 ]; then
+            DUMP_FEJL="dumpen slutter ikke med 'Dump completed' — den er afbrudt"
+        fi
+    else
+        DUMP_FEJL="mysqldump fejlede: $(ren < /tmp/dump.err)"
+    fi
+    if [ -z "$DUMP_FEJL" ]; then mv "$tmp" "$fil"; else rm -f "$tmp"; fi
+}
+
+# Databaser med antal tabeller: "navn antal" pr. linje, sorteret. $@ = mysql-kommandoen
+tabeltal() {
+    "$@" -N -B -e "SELECT table_schema, COUNT(*) FROM information_schema.tables WHERE table_type = 'BASE TABLE'
+        AND table_schema NOT IN ('mysql','sys','information_schema','performance_schema') GROUP BY table_schema ORDER BY table_schema" 2>/dev/null
+}
+
+# Prøv den nyeste dump gendannet i en midlertidig MySQL. Udfaldet i proeve.json.
+proev_gendannelse() {
+    local dump mappe pid="" fejl="" rigtig proevet sok antal_db=0 antal_tab=0
+    dump="$(ls -1t "$DEST"/db-*.sql.gz 2>/dev/null | head -n 1 || true)"
+    [ -n "$dump" ] || { log "Ingen backup at prøve endnu"; return 1; }
+    mappe="$(mktemp -d /tmp/proeve.XXXXXX)"
+    sok="$mappe/s.sock"
+    log "Prøver at gendanne $(basename "$dump") i en midlertidig database ..."
+    # Databasen kan være ændret, siden dumpen blev taget (en ny klub) — derfor læses den lige nu,
+    # og prøven køres lige efter en frisk dump
+    rigtig="$(tabeltal mysql --defaults-file=/root/.my.cnf)"
+    # Den udpakkede kopi skal kunne være der — hellere springe over end fylde serverens disk
+    if [ "$(df -Pk /tmp | awk 'NR==2 { print $4 }')" -lt "$(( $(stoerrelse "$dump") / 1024 * 20 + 1048576 ))" ]; then
+        fejl="der er for lidt ledig disk til prøven"
+    elif ! mysqld --no-defaults --user=root --initialize-insecure --datadir="$mappe/data" >"$mappe/log" 2>&1; then
+        fejl="den midlertidige database kunne ikke oprettes"
+    else
+        mysqld --no-defaults --user=root --datadir="$mappe/data" --socket="$sok" --skip-networking --mysqlx=OFF \
+            --performance-schema=OFF --innodb-buffer-pool-size=64M --skip-log-bin --pid-file="$mappe/pid" >>"$mappe/log" 2>&1 &
+        pid=$!
+        for _ in $(seq 1 60); do mysqladmin --no-defaults -uroot --socket="$sok" ping >/dev/null 2>&1 && break; sleep 1; done
+        if ! gzip -dc "$dump" | mysql --no-defaults -uroot --socket="$sok" 2>"$mappe/fejl"; then
+            fejl="dumpen kunne ikke læses ind: $(ren < "$mappe/fejl")"
+        else
+            proevet="$(tabeltal mysql --no-defaults -uroot --socket="$sok")"
+            antal_db="$(printf '%s\n' "$proevet" | grep -c .)"
+            antal_tab="$(printf '%s\n' "$proevet" | awk '{ n += $2 } END { print n + 0 }')"
+            if [ "$antal_db" -eq 0 ]; then fejl="der var ingen databaser i dumpen"
+            elif [ -n "$rigtig" ] && [ "$rigtig" != "$proevet" ]; then fejl="den gendannede kopi har ikke de samme databaser og tabeller som den rigtige"; fi
+        fi
+        kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+    fi
+    rm -rf "$mappe"
+    if [ -n "$fejl" ]; then fejl="$(printf '%s' "$fejl" | ren)"; log "FEJL: prøven af backuppen mislykkedes: $fejl"; else log "Backuppen kan gendannes: $antal_db databaser, $antal_tab tabeller"; fi
+    printf '{"tid":"%s","ok":%s,"fejl":%s,"databaser":%s,"tabeller":%s}' "$(iso)" \
+        "$([ -z "$fejl" ] && echo true || echo false)" "$([ -z "$fejl" ] && echo null || echo "\"$fejl\"")" "$antal_db" "$antal_tab" > "$DEST/proeve.json.part" \
+        && mv "$DEST/proeve.json.part" "$DEST/proeve.json"
+    [ -z "$fejl" ]
+}
+
+# Er det en uge siden, backuppen sidst blev prøvet?
+proeve_tid() { [ -z "$(find "$DEST/proeve.json" -mtime -"$PROEVE_DAGE" 2>/dev/null)" ]; }
 
 lav_backup() {
     mkdir -p "$DEST"
@@ -68,30 +146,14 @@ lav_backup() {
     ts="$(date -u '+%Y%m%d-%H%M%S')"
     db_fil="$DEST/db-$ts.sql.gz"
     up_fil="$DEST/uploads-$ts.tar.gz"
-    tmp="$db_fil.part"
     local fejl="" up_ok="null"
 
     log "Starter dump af alle databaser → $db_fil"
-    if mysqldump --defaults-file=/root/.my.cnf \
-            --all-databases --single-transaction --quick \
-            --routines --triggers --events \
-            2>/tmp/dump.err | gzip > "$tmp"; then
-        if ! gzip -t "$tmp" 2>/dev/null; then
-            fejl="den pakkede dump er beskadiget (gzip -t)"
-        elif [ "$(stoerrelse "$tmp")" -lt "$MIN_BYTES" ]; then
-            fejl="dumpen er kun $(stoerrelse "$tmp") bytes — for lille til at være en rigtig dump"
-        elif [ "$(gzip -dc "$tmp" | tail -n 5 | grep -c 'Dump completed')" -lt 1 ]; then
-            fejl="dumpen slutter ikke med 'Dump completed' — den er afbrudt"
-        fi
-    else
-        fejl="mysqldump fejlede: $(ren < /tmp/dump.err)"
-    fi
-
+    dump_til "$db_fil"
+    fejl="$DUMP_FEJL"
     if [ -z "$fejl" ]; then
-        mv "$tmp" "$db_fil"
         log "Database-dump færdig og kontrolleret ($(du -h "$db_fil" | cut -f1))"
     else
-        rm -f "$tmp"
         log "FEJL under database-dump: $fejl — de gamle backups beholdes"
     fi
 
@@ -111,17 +173,38 @@ lav_backup() {
 
     # Ryd kun op i gamle backups efter en god dump — ellers ville 14 dages
     # fejlede kørsler stille og roligt slette alle de gode
-    if [ -z "$fejl" ]; then
-        find "$DEST" -maxdepth 1 -type f \( -name 'db-*.sql.gz' -o -name 'uploads-*.tar.gz' \) \
-            -mtime +"$RETENTION_DAYS" -print -delete | while read -r f; do
+    ryd() {
+        find "$DEST" -maxdepth 1 -type f -name "$1" -mtime +"$RETENTION_DAYS" -print -delete | while read -r f; do
             log "Slettet gammel backup: $(basename "$f")"
         done
+    }
+    # Billederne for sig: fejler deres arkiv i 14 dage, må de gamle gode arkiver ikke forsvinde
+    [ "$up_ok" = "true" ] && ryd 'uploads-*.tar.gz'
+    if [ -z "$fejl" ]; then
+        ryd 'db-*.sql.gz'
+        skriv_status true "" "$up_ok"
+        proeve_tid && { proev_gendannelse || true; }
         skriv_status true "" "$up_ok"
         return 0
     fi
     skriv_status false "$fejl" "$up_ok"
     return 1
 }
+
+if [ "${BACKUP_FOER_DEPLOY:-}" = "1" ]; then
+    mkdir -p "$DEST"
+    fil="$DEST/foerdeploy-$(date -u '+%Y%m%d-%H%M%S').sql.gz"
+    dump_til "$fil"
+    if [ -n "$DUMP_FEJL" ]; then echo "$DUMP_FEJL" >&2; exit 1; fi
+    ls -1t "$DEST"/foerdeploy-*.sql.gz | tail -n +6 | while read -r f; do rm -f "$f"; done
+    echo "$(basename "$fil") ($(du -h "$fil" | cut -f1))"
+    exit 0
+fi
+
+if [ "${BACKUP_PROEV_NU:-}" = "1" ]; then
+    proev_gendannelse
+    exit $?
+fi
 
 if [ "${BACKUP_EEN_GANG:-}" = "1" ]; then
     lav_backup
@@ -143,6 +226,8 @@ stop() {
 trap stop TERM INT
 
 while true; do
-    lav_backup & wait $! || true
-    sleep "$(( INTERVAL_HOURS * 3600 ))" & wait $!
+    # Fejler den (fx fordi en migration ændrer tabellerne lige nu), prøves igen om et
+    # kvarter i stedet for at vente et helt døgn
+    lav_backup & if wait $!; then pause=$(( INTERVAL_HOURS * 3600 )); else pause=900; fi
+    sleep "$pause" & wait $!
 done

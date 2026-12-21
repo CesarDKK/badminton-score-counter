@@ -35,3 +35,12 @@ test('et almindeligt svar læses som før', async () => {
     global.fetch = async () => ({ status: 200, ok: true, text: async () => JSON.stringify({ d: { html: '<table></table>' } }) });
     assert.equal(await bp.standing({ subPage: 6, seasonID: 2026, clubID: 1 }), '<table></table>');
 });
+
+test('kald, der allerede står i kø, sendes ikke, når et kald foran bliver afvist', async () => {
+    bp.nulstilPause();
+    let kald = 0;
+    global.fetch = async () => { kald++; return { status: 429, ok: false, text: async () => '' }; };
+    const svar = await Promise.allSettled([1, 2, 3, 4].map((id) => bp.standing({ subPage: 6, seasonID: 2026, clubID: id })));
+    assert.ok(svar.every((r) => r.status === 'rejected' && r.reason.afvist));
+    assert.ok(kald < 4, `${kald} kald blev sendt`);
+});

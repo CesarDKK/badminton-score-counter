@@ -361,6 +361,35 @@ docker run --rm -v badminton-score-counter_backups:/b -v "$PWD":/ud alpine sh -c
 > `BACKUP_RETENTION_DAYS` (standard 24 og 14). Status for den seneste kørsel
 > står i super-admin → Serverens helbred.
 
+**Virker backuppen?** Én gang om ugen læses den nyeste dump ind i en midlertidig
+database inde i backup-containeren, og antallet af databaser og tabeller
+sammenlignes med de rigtige. Udfaldet står i super-admin → Serverens helbred →
+Fuld backup. Prøv den med det samme:
+
+```bash
+docker exec -e BACKUP_PROEV_NU=1 badminton-backup bash /backup-loop.sh
+```
+
+### Gik et deploy galt?
+
+`./deploy.sh` gemmer først en kopi af databaserne (`foerdeploy-<tidsstempel>.sql.gz`,
+de 5 seneste beholdes) og husker de containere, der kørte. Til sidst tjekker det
+alle tjenester og sites. Svarer noget ikke, så kør den forrige version igen:
+
+```bash
+./tilbage.sh
+```
+
+Det tager under et minut og rører ikke databasen. Kør det igen for at skifte
+frem. Er selve data gået i stykker, gendannes kopien fra før deployet som
+beskrevet under [Gendannelse](#gendannelse) — det, der er tastet siden, går tabt.
+
+Se, om alt svarer lige nu (ændrer intet):
+
+```bash
+sh scripts/tjek-tjenester.sh
+```
+
 ### Klubbernes egne backups
 
 Backenden tager desuden en backup af hver klub hver mandag kl. 02:00 og før
@@ -507,6 +536,7 @@ Containerne genstarter automatisk fordi `docker-compose.yml` har `restart: unles
 
 | Kommando | Beskrivelse |
 |----------|-------------|
+| `./tilbage.sh` | Gik deployet galt: kør den forrige version igen |
 | `git pull && ./deploy.sh` | Opdatér: hent seneste kode, byg, start og tjek helbredet |
 | `docker compose up -d` | Start appen |
 | `docker compose down` | Stop appen |

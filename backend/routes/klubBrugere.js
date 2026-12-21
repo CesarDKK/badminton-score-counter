@@ -170,6 +170,8 @@ router.delete('/:id', async (req, res, next) => {
                 return { status: 409, body: { error: SIDSTE_BRUGER } };
             }
             await t.query('DELETE FROM club_admins WHERE id = ?', [brugerId]);
+            // Telefon og mail (Holdleder) slettes sammen med brugeren
+            await t.query('DELETE FROM hold_kontakter WHERE brugernavn = ?', [bruger.username]);
             return { status: 200, body: { success: true }, navn: bruger.username };
         });
         if (svar.navn) await logAf(req, 'slettet', svar.navn);

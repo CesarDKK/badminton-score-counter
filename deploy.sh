@@ -3,11 +3,13 @@
 # deploy.sh — det ENESTE du behøver køre for at deploye.
 #
 #   1. Sikrer at .env har alle hemmeligheder (genskaber/genererer efter behov).
-#   2. Bygger og starter alle containere og skriver commit og tidspunkt i
+#   2. Gemmer en kopi af databaserne og husker de containere, der kører nu, så
+#      ./tilbage.sh kan køre den forrige version igen.
+#      Bygger og starter alle containere og skriver commit og tidspunkt i
 #      deploy-info/, som super-admin viser under Serverens helbred. Backenden
 #      genstartes kun, når dens image er ændret (nr. 110).
-#   3. Venter på, at backenden svarer sundt (højst 120 s), og siger tydeligt
-#      fra, hvis den ikke gør.
+#   3. Venter på, at backenden svarer sundt (højst 120 s), og tjekker så alle
+#      tjenester og sites gennem nginx. Siger tydeligt fra, hvis noget ikke svarer.
 #   4. Rydder gamle, ubrugte images (kun "dangling" — aldrig volumes eller data)
 #      og holder byggecachen under 2 GB.
 #   5. Måler, hvad der fylder disken (scripts/diskforbrug.sh) — super-admin viser
@@ -28,7 +30,7 @@ JA=0
 for arg in "$@"; do
     case "$arg" in
         -j|--ja) JA=1 ;;
-        -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Ukendt valg: $arg (brug -j for at fortsætte uden at spørge)"; exit 1 ;;
     esac
 done
@@ -85,9 +87,59 @@ mkdir -p deploy-info 2>/dev/null || true
 backend_id() { docker inspect -f '{{.Id}} {{.State.StartedAt}}' badminton-backend 2>/dev/null || true; }
 BACKEND_FOER="$(backend_id)"
 
+# Kopi af databaserne lige før (de 5 seneste beholdes). Kun når MySQL kører — ved
+# den første installation er der intet at gemme. Scriptet sendes ind, så det er
+# udgaven herfra, der bruges, også når containeren er ældre.
+if docker exec badminton-mysql true >/dev/null 2>&1 && docker exec badminton-backup true >/dev/null 2>&1; then
+    echo ""
+    echo "Gemmer en kopi af databaserne ..."
+    if KOPI="$(docker exec -i -e BACKUP_FOER_DEPLOY=1 badminton-backup bash -s < scripts/backup-loop.sh 2>&1)"; then
+        echo "  $KOPI"
+    else
+        echo "!!! Kopien kunne ikke laves: $KOPI"
+        if [ "$JA" -eq 1 ]; then
+            echo "Fortsætter alligevel (-j)."
+        else
+            printf 'Vil du deploye uden en frisk kopi? [j/N] '
+            read -r svar || svar=""
+            case "$svar" in j|J|ja|Ja|JA|y|Y) ;; *) echo "Deploy stoppet — intet er ændret."; exit 1 ;; esac
+        fi
+    fi
+fi
+
+# De containere, der kører nu, huskes til ./tilbage.sh. De får først pladsen som
+# "forrige", når der er skiftet noget ud — ellers ville to deploys af samme
+# version efter hinanden glemme den rigtige forrige.
+EGNE="badminton-backend badminton-frontend badminton-stats football-backend football-frontend planner-solver"
+SHA_FOER="$(sed -n 's/.*"sha":"\([^"]*\)".*/\1/p' deploy-info/version.json 2>/dev/null || true)"
+billed_id() { docker inspect -f '{{.Image}}' "$1" 2>/dev/null || true; }
+ID_FOER=""
+for c in $EGNE; do
+    id="$(billed_id "$c")"
+    ID_FOER="$ID_FOER$id "
+    if [ -n "$id" ]; then docker tag "$id" "badminton-tilbage:ny-$c" 2>/dev/null || true; fi
+done
+husk_forrige() {
+    ID_EFTER=""
+    for c in $EGNE; do ID_EFTER="$ID_EFTER$(billed_id "$c") "; done
+    for c in $EGNE; do
+        if [ "$ID_FOER" != "$ID_EFTER" ] && docker image inspect "badminton-tilbage:ny-$c" >/dev/null 2>&1; then
+            docker tag "badminton-tilbage:ny-$c" "badminton-tilbage:$c" || true
+        fi
+    done
+    if [ "$ID_FOER" != "$ID_EFTER" ]; then printf '%s\n' "${SHA_FOER:-ukendt}" > deploy-info/forrige.txt 2>/dev/null || true; fi
+}
+
 echo ""
 echo "Starter containere (version $GIT_SHA) ..."
-docker compose up -d --build
+if ! docker compose up -d --build; then
+    husk_forrige
+    echo ""
+    echo "!!! FEJL: containerne kunne ikke bygges eller startes — se fejlen ovenfor."
+    echo "!!! Virker appen ikke, så kør ./tilbage.sh for at starte den forrige version."
+    exit 1
+fi
+husk_forrige
 BACKEND_EFTER="$(backend_id)"
 
 # Versionen til super-admin. Skrives til en ny fil, der så erstatter den gamle
@@ -131,6 +183,7 @@ if [ "$SUND" -ne 1 ]; then
     echo ""
     docker compose logs --tail 40 backend || true
     echo ""
+    echo "!!! Den forrige version kan startes igen med det samme:  ./tilbage.sh"
     echo "!!! Send loggen ovenfor videre. Mere af loggen:  docker compose logs --tail 200 backend"
     exit 1
 fi
@@ -143,13 +196,12 @@ else
     echo "Backenden blev genstartet (dens image eller opsætning var ændret)."
 fi
 
-# Den offentlige helbredsadresse gennem nginx (den, overvågningen udefra kalder)
-# — kun en advarsel
-if docker exec badminton-frontend wget -q -O /dev/null http://127.0.0.1/api/health >/dev/null 2>&1; then
-    echo "Helbredsadressen /api/health svarer gennem nginx."
-else
-    echo "Advarsel: /api/health svarer ikke gennem nginx. Appen kan stadig virke — tjek den i browseren."
-fi
+# Alle tjenester og alle sites, gennem nginx som en besøgende. Først til sidst
+# afgøres det, om deployet lykkedes — oprydningen kører uanset.
+echo ""
+echo "Tjekker, at alle tjenester og sites svarer ..."
+ALT_SVARER=1
+sh scripts/tjek-tjenester.sh || ALT_SVARER=0
 
 # Gamle images, som ingen container bruger mere (hvert build efterlader det
 # forrige uden navn). Kun dangling images: ingen volumes, ingen data.
@@ -184,4 +236,10 @@ if [ -n "$NYHED" ]; then
 fi
 
 echo ""
-echo "Deploy færdig: version $GIT_SHA."
+if [ "$ALT_SVARER" -ne 1 ]; then
+    echo "!!! Version $GIT_SHA er startet, men IKKE alt svarer — se linjerne med FEJL ovenfor."
+    echo "!!! Prøv scripts/tjek-tjenester.sh igen om et minut. Virker det stadig ikke:"
+    echo "!!!   ./tilbage.sh      kører den forrige version igen (under et minut)"
+    exit 1
+fi
+echo "Deploy færdig: version $GIT_SHA. Alt svarer. (Gik noget alligevel galt: ./tilbage.sh)"

@@ -409,6 +409,8 @@ router.delete('/clubs/:id/admins/:adminId', superAdminAuth, async (req, res, nex
             const navn = await brugerNavn(q, req.params.adminId);
             const result = await q('DELETE FROM club_admins WHERE id = ?', [req.params.adminId]);
             if (result.affectedRows === 0) return res.status(404).json({ error: 'Admin ikke fundet' });
+            // Telefon og mail (Holdleder) slettes sammen med brugeren
+            await q('DELETE FROM hold_kontakter WHERE brugernavn = ?', [navn]);
             await superLog(q, req, 'slettet', navn);
             res.json({ success: true });
         });

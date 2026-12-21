@@ -58,7 +58,22 @@ function findJob(clubId, season) {
     return null;
 }
 
-function opretJob({ clubId, clubName, season }) {
+/**
+ * Klubbens navn, som badmintonplayer skriver det. Navnet afgør, hvilke hold der er klubbens,
+ * og det kommer fra adresselinjen — uden tjekket kunne et forkert navn sætte sig fast i cachen.
+ */
+async function rigtigtNavn(clubId, navne) {
+    for (const n of [...new Set(navne.filter(Boolean))]) {
+        const svar = await bp.searchClub(n);
+        const k = svar.klubber.find((x) => String(x.id) === String(clubId));
+        if (k) return k.navn;
+        // Listen var for lang til at vise alle — så kan navnet ikke afvises
+        if (svar.afkortet) return n;
+    }
+    return null;
+}
+
+function opretJob({ clubId, clubName, season, spurgt }) {
     const eksisterende = findJob(clubId, season);
     if (eksisterende) return eksisterende;
 
@@ -70,7 +85,7 @@ function opretJob({ clubId, clubName, season }) {
     const job = {
         id: `j${++jobTaeller}`,
         noegle: jobNoegle(clubId, season),
-        clubId, clubName, season,
+        clubId, clubName, season, spurgt,
         status: 'venter',
         fase: 'i kø',
         faerdig: 0,
@@ -105,9 +120,11 @@ async function behandlKoe() {
             // Sidste hentning i samme dataformat: spillede kampes holdsedler
             // genbruges derfra, så de ikke hentes hos badmintonplayer igen.
             const sidst = cache.laes(job.clubId, job.season);
+            const navn = await rigtigtNavn(job.clubId, [job.clubName, job.spurgt]);
+            if (!navn && !(sidst && sidst.data.hold && sidst.data.hold.length)) throw new Error('Klubben blev ikke fundet hos badmintonplayer.dk. Søg efter den igen, og vælg den på listen.');
             const raw = await harvestClub({
                 clubId: job.clubId,
-                clubName: job.clubName,
+                clubName: navn || job.clubName,
                 season: job.season,
                 forrige: sidst && (sidst.data.version || 1) >= cache.GENBRUG_FRA_VERSION ? sidst.data : null,
                 onProgress: ({ fase, faerdig, total }) => {
@@ -160,6 +177,29 @@ setInterval(() => {
     }
 }, 600 * 1000).unref();
 
+// ── Bremse på klubsøgning: ét kald opstrøms pr. ny søgning ──────────────────
+// Svarene huskes en time, så kun nye søgninger tæller.
+const SOEG_MAKS = Number(process.env.SOEG_MAKS) || 40;
+const SOEG_VINDUE_MS = 10 * 60 * 1000;
+const soegTider = new Map(), soegSvar = new Map();
+function maaSoege(ip, nu = Date.now()) {
+    const liste = (soegTider.get(ip) || []).filter((t) => nu - t < SOEG_VINDUE_MS);
+    soegTider.set(ip, liste);
+    if (liste.length >= SOEG_MAKS) return false;
+    liste.push(nu);
+    return true;
+}
+setInterval(() => {
+    const nu = Date.now();
+    for (const [ip, l] of soegTider) if (!l.some((t) => nu - t < SOEG_VINDUE_MS)) soegTider.delete(ip);
+    for (const [q, s] of soegSvar) if (nu - s.tid > 3600 * 1000) soegSvar.delete(q);
+}, 600 * 1000).unref();
+
+// Gamle filer med spillernavne slettes: ved start og en gang i døgnet
+const rydCache = () => { const n = cache.ryd(); if (n) console.log(`Slettede ${n} gamle filer i cachen`); };
+setTimeout(rydCache, 60 * 1000).unref();
+setInterval(rydCache, 24 * 3600 * 1000).unref();
+
 // ── Ruter ───────────────────────────────────────────────────────────────────
 
 app.get('/health', (req, res) => res.json({ ok: true, koerer, iKoe: koe.length }));
@@ -178,7 +218,12 @@ app.get('/api/clubs', async (req, res) => {
     const q = String(req.query.q || '').trim();
     if (q.length < 2) return res.status(400).json({ fejl: 'Skriv mindst to bogstaver af klubnavnet.' });
     try {
+        const n = q.toLocaleLowerCase('da').slice(0, 60);
+        const husket = soegSvar.get(n);
+        if (husket && Date.now() - husket.tid < 3600 * 1000) return res.json(husket.svar);
+        if (!maaSoege(klientIp(req))) return res.status(429).json({ fejl: 'Der er søgt mange gange fra denne forbindelse. Vent et par minutter, og prøv igen.' });
         const r = await bp.searchClub(q);
+        soegSvar.set(n, { tid: Date.now(), svar: r });
         res.json(r);
     } catch (e) {
         res.status(502).json({ fejl: 'Kunne ikke søge hos badmintonplayer.dk lige nu.', detalje: String(e.message || e) });
@@ -221,7 +266,7 @@ app.get('/api/stats', (req, res) => {
         // og overskriver gode data. Baggrunds-genindsamlingen tæller også med i
         // rate-limitet, så den ikke kan misbruges til at hamre badmintonplayer.
         if (!cached.frisk && !findJob(clubId, season) && maaStarte(klientIp(req))) {
-            opretJob({ clubId, clubName: cached.data.klub || clubName, season });
+            opretJob({ clubId, clubName: cached.data.klub || clubName, season, spurgt: clubName });
         }
         const aargang = aargangFra(req, cached.data);
         // faelles=0: kun klubbens egne hold — holdfællesskaber med andre klubber tages ud
@@ -371,7 +416,7 @@ app.get('/api/opstilling/klub', (req, res) => {
         const aeldre = /^\d{1,2}$/.test(String(req.query.aeldre || '')) ? Math.max(1, Number(req.query.aeldre)) : null;
         const frisk = cached.frisk && !(aeldre && cached.alderMs > aeldre * 3600000);
         if (!passiv && !frisk && !findJob(clubId, season) && maaStarte(klientIp(req))) {
-            opretJob({ clubId, clubName: cached.data.klub || clubName, season });
+            opretJob({ clubId, clubName: cached.data.klub || clubName, season, spurgt: clubName });
         }
         return res.json({
             status: 'klar',

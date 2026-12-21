@@ -2399,6 +2399,11 @@ function renderHelbredFliser(d) {
         if (fb.senesteGode) info.push(`${escapeHtml(formatDate(fb.senesteGode))} · ${shBytes(fb.senesteGodeBytes)}`);
         info.push(`${shTal(fb.antal)} gemt (${shTal(fb.beholdDage)} dage) · alle databaser og billeder`);
         if (!fb.ok && fb.fejl) info.push(`Seneste kørsel (${escapeHtml(formatDate(fb.tid))}): ${escapeHtml(fb.fejl)}`);
+        if (fb.proeve) {
+            info.push(fb.proeve.ok
+                ? `Prøvet gendannet ${escapeHtml(formatDate(fb.proeve.tid))}: ${shTal(fb.proeve.databaser)} databaser, ${shTal(fb.proeve.tabeller)} tabeller`
+                : `Prøven ${escapeHtml(formatDate(fb.proeve.tid))} mislykkedes: ${escapeHtml(fb.proeve.fejl)}`);
+        }
         fliser.push(shFlise('Fuld backup', alderSek === null ? 'Ingen' : `${shVarighed(alderSek)} siden`,
             info.join('<br>'), null, fb.niveau || '', escapeHtml(fb.besked || '')));
     } else if (fb) {

@@ -154,6 +154,7 @@ test('deploy.sh kører helt igennem med oprydning og måling (falsk docker)', ()
     const d = tmp();
     fs.copyFileSync(path.join(ROD, 'deploy.sh'), path.join(d, 'deploy.sh'));
     fs.mkdirSync(path.join(d, 'scripts'));
+    for (const f of ['backup-loop.sh', 'tjek-tjenester.sh']) fs.copyFileSync(path.join(ROD, 'scripts', f), path.join(d, 'scripts', f));
     fs.writeFileSync(path.join(d, 'scripts', 'ensure-env.sh'), 'exit 0\n');
     fs.copyFileSync(path.join(ROD, 'scripts', 'diskforbrug.sh'), path.join(d, 'scripts', 'diskforbrug.sh'));
     const bin = path.join(d, 'bin');
