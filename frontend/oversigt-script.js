@@ -783,6 +783,32 @@ async function loadAllCourts() {
     }
 }
 
+// En ledig bane (ingen kamp og ingen navne) fylder ikke et helt kort: de ledige baner
+// samles i én linje. En halvbane bliver stående, når den anden halvdel er i brug.
+function erLedig(court) {
+    if (!venterPaaKamp(court) || court.planner) return false;
+    const n = [court.player1?.name, court.player2?.name, court.player1?.name2, court.player2?.name2];
+    return n.every(x => !x || /^(Spiller|Makker) [12]$/.test(String(x).trim()));
+}
+
+function visteBaner() {
+    const fysisk = (c) => (window.Halvbaner ? Halvbaner.fysiskNr(c.courtId) : c.courtId);
+    const optaget = new Set(activeCourts.filter(c => !erLedig(c)).map(fysisk));
+    return activeCourts.filter(c => optaget.has(fysisk(c)));
+}
+
+function tegnLedige() {
+    const linje = document.getElementById('ledigeBaner');
+    if (!linje) return;
+    const viste = new Set(visteBaner().map(c => c.courtId));
+    const ledige = activeTeamMatches.length ? [] : activeCourts.filter(c => !viste.has(c.courtId));
+    linje.hidden = !ledige.length;
+    linje.classList.toggle('ledige-baner--alene', !viste.size);
+    const html = ledige.length
+        ? `<span>${ledige.length === 1 ? 'Ledig bane' : 'Ledige baner'}</span>${ledige.map(c => `<b>${escapeHtml(String(baneNavn(c.courtId)))}</b>`).join('')}` : '';
+    if (linje.innerHTML !== html) linje.innerHTML = html;
+}
+
 function displayCurrentPage() {
     const grid = document.getElementById('courtsGrid');
     const pageIndicator = document.getElementById('pageIndicator');
@@ -797,8 +823,10 @@ function displayCurrentPage() {
         return;
     }
 
-    if (activeCourts.length === 0) {
+    tegnLedige();
+    if (visteBaner().length === 0) {
         grid.style.display = 'none';
+        grid.innerHTML = '';
         pageIndicator.style.display = 'none';
         return;
     }
@@ -806,7 +834,7 @@ function displayCurrentPage() {
     grid.style.display = 'grid';
 
     // En delt U9-bane (3A/3B) er ét kort (et "slot") med begge halvdele
-    const slots = grupperHalvbaner(activeCourts);
+    const slots = grupperHalvbaner(visteBaner());
 
     // Calculate total pages
     const totalPages = Math.ceil(slots.length / banerPrSide());
@@ -829,6 +857,9 @@ function displayCurrentPage() {
 
     // Højst 4 baner: 2 × 2 med ca. 40 % større kort (ellers 3 × 2)
     grid.classList.toggle('courts-grid--fire', courtsToShow.length <= 4);
+    // Kun når alt er på én side — ellers skiftede størrelsen mellem siderne
+    grid.classList.toggle('courts-grid--en', totalPages === 1 && courtsToShow.length === 1);
+    grid.classList.toggle('courts-grid--to', totalPages === 1 && courtsToShow.length === 2);
 
     // Check if same courts are already rendered — if so, update in-place to avoid layout jump
     // Include _isFinished in the key so a transition active→finished triggers a full re-render
@@ -1492,7 +1523,7 @@ async function scheduleRefresh() {
 function startAutoScroll() {
     // Auto-scroll to next page every 10 seconds if there are more than 6 active courts
     scrollTimer = setInterval(() => {
-        if (activeCourts.length > banerPrSide()) {
+        if (visteBaner().length > banerPrSide()) {
             nextPage();
         }
     }, SCROLL_INTERVAL);
@@ -1523,7 +1554,7 @@ function updateTimerDisplays() {
 }
 
 function nextPage() {
-    const totalPages = Math.ceil(activeCourts.length / banerPrSide());
+    const totalPages = Math.ceil(visteBaner().length / banerPrSide());
 
     // Move to next page, wrap around to 0 if at end
     currentPage = (currentPage + 1) % totalPages;

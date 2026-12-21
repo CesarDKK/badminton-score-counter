@@ -78,3 +78,7 @@ test('visningsnavne uforkortet: navne fra badmintonplanner.dk vises, som de er',
 test('visningsnavne uden option: uændret forkortelse (almindelige kampe)', () => {
     assert.deepEqual(visningsnavne(['Jesper Hansen', 'Anna Jensen']), ['Jesper', 'Anna']);
 });
+
+test('visningsnavne: "Spiller 1" og "Spiller 2" (ingen navne tastet) vises uden punktum', () => {
+    assert.deepEqual(visningsnavne(['Spiller 1', '', 'Spiller 2', '']), ['Spiller 1', '', 'Spiller 2', '']);
+});

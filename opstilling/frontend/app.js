@@ -4270,7 +4270,7 @@
             vaelgKlub(mig.bpKlub);
         } else {
             el.besked.innerHTML = mig.kanIndstille
-                ? 'Klubben hos badmintonplayer.dk er ikke valgt endnu. Vælg den under <a href="../settings.html#holdleder">Indstillinger</a> — det gøres kun én gang.'
+                ? '<span class="vaelg-klub"><strong>Vælg jeres klub hos badmintonplayer.dk</strong><span>Så henter siden selv hold, kampe og spillere. Det gøres kun én gang.</span><a class="knap" href="../settings.html#holdleder">Vælg klub</a></span>'
                 : 'Klubben hos badmintonplayer.dk er ikke valgt endnu. En bruger med adgang til Indstillinger skal vælge den én gang.';
         }
     })();

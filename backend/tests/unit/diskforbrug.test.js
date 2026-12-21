@@ -236,7 +236,7 @@ test('super-admin: afsnittet findes, knappen er bundet, og versionerne er bumpet
     const html = laes('frontend/super-admin.html');
     assert.match(html, /id="helbredDisk"[^>]*style="display:none;"/);
     assert.match(html, /id="helbredDiskKopierBtn"/);
-    assert.match(html, /super-admin-script\.js\?v=56/);
+    assert.ok(Number(html.match(/super-admin-script\.js\?v=(\d+)/)[1]) >= 56);
     const js = laes('frontend/super-admin-script.js');
     assert.match(js, /getElementById\('helbredDiskKopierBtn'\)\.addEventListener\('click', kopierDiskforbrug\)/);
     assert.match(js, /renderHelbredDisk\(d\.lokal && d\.lokal\.diskforbrug\)/);

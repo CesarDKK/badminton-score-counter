@@ -12,6 +12,12 @@
    også salgssiderne badmintonapp.dk og footballapp.dk (G3).
    ═══════════════════════════════════════════════════════════════════ */
 
+/* iPhone zoomer selv ind på et felt med tekst under 16 px, når man trykker i det. Siderne må
+   gerne zoomes med to fingre, så feltet skal være stort nok i stedet. (Kun Safari på iOS.) */
+@supports (-webkit-touch-callout: none) {
+    input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px !important; }
+}
+
 :root {
     /* ── Skrift ── */
     --font-display: 'Bebas Neue', 'Arial Narrow', sans-serif;

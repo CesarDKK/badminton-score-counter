@@ -572,12 +572,12 @@
       <div class="bracket-match ${m.played ? 'played' : ''}">
         <div class="bracket-team ${homeCls}">
           ${teamLogoHtml(home)}
-          <span class="name">${home ? escapeHtml(home.name) : '<span class="dim">' + tr('common.tbd') + '</span>'}</span>
+          <span class="name">${home ? escapeHtml(home.name) : '<span class="dim">' + tr(m.bye && m.bye.home ? 'common.bye' : 'common.tbd') + '</span>'}</span>
           <input type="number" min="0" inputmode="numeric" class="score-input" style="width: 44px; height: 36px; font-size: 16px;" data-input-home="cup-${m.id}" value="${m.home_score == null ? '' : m.home_score}" ${enabled ? '' : 'disabled'} />
         </div>
         <div class="bracket-team ${awayCls}">
           ${teamLogoHtml(away)}
-          <span class="name">${away ? escapeHtml(away.name) : '<span class="dim">' + tr('common.tbd') + '</span>'}</span>
+          <span class="name">${away ? escapeHtml(away.name) : '<span class="dim">' + tr(m.bye && m.bye.away ? 'common.bye' : 'common.tbd') + '</span>'}</span>
           <input type="number" min="0" inputmode="numeric" class="score-input" style="width: 44px; height: 36px; font-size: 16px;" data-input-away="cup-${m.id}" value="${m.away_score == null ? '' : m.away_score}" ${enabled ? '' : 'disabled'} />
         </div>
         <div class="bracket-actions">

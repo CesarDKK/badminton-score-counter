@@ -58,7 +58,12 @@
 }
 
 .nyheder-kort a {
-    color: var(--color-accent);
+    /* Klubbens farve er tit for mørk til tekst på den mørke baggrund: hvid tekst, farvet streg */
+    color: #ffffff;
+    text-decoration-line: underline;
+    text-decoration-color: var(--color-accent);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
 }
 
 .nyheder-alle {

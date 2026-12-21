@@ -65,7 +65,9 @@
             if (!f) return '';
             if ((antal.get(f.toLocaleLowerCase('da')) || 0) < 2) return f;
             const e = efternavn(n);
-            return e ? `${f} ${e[0].toLocaleUpperCase('da')}.` : f;
+            if (!e) return f;
+            // "Spiller 1" (ingen navne tastet) er et nummer, ikke et forbogstav: intet punktum
+            return /^\d+$/.test(e) ? `${f} ${e}` : `${f} ${e[0].toLocaleUpperCase('da')}.`;
         });
 
         // Andet pas: er "Anna J." stadig ens for to spillere, vis hele efternavnet

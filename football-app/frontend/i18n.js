@@ -24,6 +24,7 @@
     'common.loading': { da: 'Indlæser...', en: 'Loading...' },
     'common.vs': { da: 'vs', en: 'vs' },
     'common.tbd': { da: 'Afventer', en: 'TBD' },
+    'common.bye': { da: 'Frigang', en: 'Bye' },
 
     /* ── Status-pills ── */
     'status.setup': { da: 'Opsætning', en: 'Setup' },

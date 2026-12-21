@@ -773,3 +773,8 @@ body:has(.opdatering:not([hidden])) footer { padding-bottom: 120px; }
     #hdPrint .hdp-hold { break-inside: avoid; }
     #hdPrint .hdp-ny { break-before: page; }
 }
+
+/* Klubben er ikke valgt endnu */
+.vaelg-klub { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 18px 20px; border: 1px solid var(--color-accent); border-radius: 14px; background: rgba(255, 255, 255, 0.05); font-size: 1.05rem; }
+.vaelg-klub strong { font-size: 1.2rem; color: #fff; }
+.vaelg-klub .knap { margin-top: 6px; text-decoration: none; }

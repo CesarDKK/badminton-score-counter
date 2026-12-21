@@ -1982,8 +1982,49 @@ function positionScoreLogos() {
     });
 }
 
-window.addEventListener('resize', () => { fitPlayerNames(); positionScoreLogos(); });
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { fitPlayerNames(); positionScoreLogos(); });
+// Stillingen er det vigtigste på skærmen: pointtallene får den højde, der ellers ville
+// stå tom under knapperne. Banens størrelse er givet af bredden, så tallene fylder kun
+// det, der er tilovers — er der ingen plads (telefon), står stylesheetets størrelse.
+// clientHeight/offsetHeight er layout-mål og virker også, når siden er drejet på højkant.
+const POINT_MAKS = 3;            // højst så mange gange stylesheetets størrelse
+function fitPointScore() {
+    const rod = document.documentElement;
+    const point = document.getElementById('player1PointScore');
+    const top = document.querySelector('.score-display-top');
+    const ramme = document.querySelector('.container');
+    if (!point || !top || !ramme) return;
+    rod.style.removeProperty('--cv-point-fs');
+    rod.style.removeProperty('--cv-setscore-fs');
+    rod.classList.remove('cv-store-point');
+    if (rod.classList.contains('cv-standing') || !point.offsetHeight) return;
+    const krop = getComputedStyle(document.body);
+    const hoejde = matchMedia('(orientation: portrait)').matches ? window.innerWidth : window.innerHeight;
+    let brugt = parseFloat(krop.paddingTop) + parseFloat(krop.paddingBottom);
+    for (const e of ramme.children) {
+        const s = getComputedStyle(e);
+        if (s.position === 'fixed' || s.position === 'absolute' || !e.offsetHeight) continue;
+        brugt += e.offsetHeight + parseFloat(s.marginTop) + parseFloat(s.marginBottom);
+    }
+    const basis = parseFloat(getComputedStyle(point).fontSize);
+    const linje = point.offsetHeight / basis;
+    const plads = basis + (hoejde - brugt - 8) / linje;
+    const px = Math.floor(Math.min(plads, basis * POINT_MAKS, point.parentElement.offsetWidth * 0.62));
+    if (!(px > basis * 1.1)) return;
+    const saet = document.getElementById('player1SetScore');
+    const saetBasis = saet ? parseFloat(getComputedStyle(saet).fontSize) : 0;
+    rod.style.setProperty('--cv-point-fs', px + 'px');
+    if (saetBasis) rod.style.setProperty('--cv-setscore-fs', Math.round(Math.max(saetBasis, px * 0.42)) + 'px');
+    rod.classList.add('cv-store-point');
+}
+function tilpasStoerrelser() { fitPlayerNames(); fitPointScore(); positionScoreLogos(); }
+
+window.addEventListener('resize', tilpasStoerrelser);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(tilpasStoerrelser);
+// Holdkamp-panelet under knapperne kommer og går — så er der mindre plads til tallene
+if (window.ResizeObserver) {
+    const se = new ResizeObserver(() => { fitPointScore(); positionScoreLogos(); });
+    document.querySelectorAll('#holdkampPanel, .control-buttons-bottom, .court-middle-row').forEach((e) => se.observe(e));
+}
 
 // Select which team serves first
 async function selectServer(team) {

@@ -72,7 +72,6 @@
     const nav = document.getElementById('adminMenu');
     const ramme = nav && nav.closest('.am');
     const SMAL = 'adminMenuSmal';                     // brugerens valg, huskes i browseren
-    const SMAL_TURNERING = 'adminMenuSmalTurnering';  // kontrolcenteret har brug for bredden: smal, til man selv folder ud
     const KLUB = 'adminKlub';                         // klubbens navn og logo, så toppen ikke blinker ved sideskift
 
     const rettigheder = () => (api ? api.getPagePermissions() : null);
@@ -142,7 +141,7 @@
         ud.id = 'logoutBtn';
         const fold = knap('fold', 'Fold menuen sammen', 'am-fold');
         fold.addEventListener('click', () => {
-            gem(aktiv === 'tournament' ? SMAL_TURNERING : SMAL, ramme.classList.contains('am--smal') ? '0' : '1');
+            gem(SMAL, ramme.classList.contains('am--smal') ? '0' : '1');
             saetBredde();
         });
         bund.append(baner, ud, fold);
@@ -166,8 +165,8 @@
     }
 
     function saetBredde() {
-        const valg = laes(aktiv === 'tournament' ? SMAL_TURNERING : SMAL);
-        const smal = valg == null ? aktiv === 'tournament' : valg === '1';
+        // Samme bredde på alle sider: menuen flytter sig kun, når man selv folder den
+        const smal = laes(SMAL) === '1';
         ramme.classList.toggle('am--smal', smal);
         const fold = nav.querySelector('.am-fold');
         fold.title = smal ? 'Fold menuen ud' : 'Fold menuen sammen';

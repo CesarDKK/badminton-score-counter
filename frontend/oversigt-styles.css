@@ -528,6 +528,13 @@ body.ov-uden-data #ovForbindelse {
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+/* Linjen med ledige baner tager lidt af højden */
+.courts-grid.courts-grid--fire:not(.courts-grid--en):not(:has(~ .ledige-baner[hidden])) { --k: 1.25; }
+
+/* Én eller to baner i gang: kortene fylder skærmen */
+.courts-grid.courts-grid--en { --k: 2.5; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.courts-grid.courts-grid--to { grid-template-columns: minmax(0, 1fr); }
+
 .court-card {
     position: relative;
     min-height: 0;
@@ -802,6 +809,38 @@ body.ov-uden-data #ovForbindelse {
     letter-spacing: 0.5px;
 }
 
+/* Baner uden kamp: én linje under kortene — stor midt på skærmen, når alle er ledige */
+.ledige-baner {
+    --u: min(1vh, 0.5625vw);
+    flex-shrink: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px 12px;
+    padding: 8px 16px 14px;
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: max(18px, calc(var(--u) * 2.8));
+    letter-spacing: 0.05em;
+    color: var(--text-secondary, rgba(255, 255, 255, 0.78));
+}
+.ledige-baner[hidden] { display: none; }
+.ledige-baner b {
+    min-width: 1.9em;
+    padding: 0.1em 0.45em;
+    text-align: center;
+    font-weight: 400;
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 0.35em;
+}
+.ledige-baner--alene {
+    flex: 1;
+    align-content: center;
+    font-size: max(30px, calc(var(--u) * 7));
+}
+.ledige-baner--alene span { flex-basis: 100%; text-align: center; }
+
 /* =================== COMPACT MODE (holdkamp aktiv) =================== */
 /* Reducerer vertikal plads på banekortene uden at ændre skriftstørrelser */
 .has-holdkamp .overview-header {
@@ -817,6 +856,17 @@ body.ov-uden-data #ovForbindelse {
 
     .overview-header h1 {
         font-size: 1.7em;
+    }
+}
+
+/* Telefon på højkant: ét kort pr. linje, og ét kort strækkes ikke til hele skærmen */
+@media (max-width: 600px) and (orientation: portrait) {
+    body:not(.ov-faner) .courts-grid {
+        --k: 1.65;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: none;
+        grid-auto-rows: minmax(0, 190px);
+        align-content: start;
     }
 }
 

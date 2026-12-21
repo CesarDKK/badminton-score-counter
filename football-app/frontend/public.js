@@ -306,12 +306,12 @@
       <div class="bracket-match ${m.played ? 'played' : ''}">
         <div class="bracket-team ${homeCls}">
           ${teamLogoHtml(home)}
-          <span class="name">${home ? escapeHtml(home.name) : '<span class="dim">' + tr('common.tbd') + '</span>'}</span>
+          <span class="name">${home ? escapeHtml(home.name) : '<span class="dim">' + tr(m.bye && m.bye.home ? 'common.bye' : 'common.tbd') + '</span>'}</span>
           <span class="score">${m.home_score == null ? '' : m.home_score}</span>
         </div>
         <div class="bracket-team ${awayCls}">
           ${teamLogoHtml(away)}
-          <span class="name">${away ? escapeHtml(away.name) : '<span class="dim">' + tr('common.tbd') + '</span>'}</span>
+          <span class="name">${away ? escapeHtml(away.name) : '<span class="dim">' + tr(m.bye && m.bye.away ? 'common.bye' : 'common.tbd') + '</span>'}</span>
           <span class="score">${m.away_score == null ? '' : m.away_score}</span>
         </div>
       </div>

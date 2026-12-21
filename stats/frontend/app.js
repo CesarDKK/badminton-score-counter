@@ -76,8 +76,11 @@
         const seasons = json.seasons || [];
         el.saeson.innerHTML = seasons.map((s) => `<option value="${esc(s.id)}">${esc(s.navn)}</option>`).join('');
 
-        // Den nyeste sæson har sjældent data endnu i sommerpausen — vælg den forrige.
-        if (seasons.length > 1) el.saeson.value = seasons[1].id;
+        // Den nyeste sæson har ingen kampe endnu i sommerpausen (juli til midt i september)
+        // — vælg den forrige der, ellers den, vi er i.
+        const nu = new Date();
+        const pause = nu.getMonth() === 6 || nu.getMonth() === 7 || (nu.getMonth() === 8 && nu.getDate() < 15);
+        if (pause && seasons.length > 1) el.saeson.value = seasons[1].id;
 
         const p = new URLSearchParams(location.search);
         if (p.get('saeson') && seasons.some((s) => s.id === p.get('saeson'))) el.saeson.value = p.get('saeson');

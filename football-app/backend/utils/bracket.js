@@ -58,4 +58,40 @@ function buildSeedsFromConfig(cupConfig, numPools) {
   return seeds;
 }
 
-module.exports = { buildBracketStructure, buildSeedsFromConfig, nextPowerOfTwo, seedingOrder };
+/**
+ * Frigange: er der ikke 2, 4, 8 eller 16 hold i en cup, mangler nogle kampe en modstander.
+ * Holdet går da direkte videre — kampen skal aldrig spilles.
+ *
+ * matches: cuppens rækker fra cup_matches. startet: puljerne er spillet, så en tom plads i
+ * første runde også er tom for altid (en pulje havde færre hold end ventet).
+ * Returnerer { tomme: Map(id → { home, away }), flyt: [{ match_id, slot, team_id }] }, hvor
+ * tomme er kampe med mindst én plads, der aldrig fyldes.
+ */
+function findByes(matches, startet) {
+  const kampe = matches.map((m) => ({ ...m })).sort((a, b) => a.round - b.round);
+  const efterId = new Map(kampe.map((m) => [m.id, m]));
+  const doed = new Map();   // "id:slot" → pladsen fyldes aldrig
+  const tomme = new Map();
+  const flyt = [];
+  for (const m of kampe) {
+    const tom = {};
+    for (const slot of ['home', 'away']) {
+      tom[slot] = m.round === 1
+        ? !m[`${slot}_seed`] || (!!startet && !m[`${slot}_team_id`])
+        : doed.get(`${m.id}:${slot}`) === true;
+    }
+    if (!tom.home && !tom.away) continue;
+    tomme.set(m.id, tom);
+    const naeste = m.next_match_id && efterId.get(m.next_match_id);
+    if (!naeste) continue;
+    if (tom.home && tom.away) { doed.set(`${naeste.id}:${m.next_match_slot}`, true); continue; }
+    const hold = tom.home ? m.away_team_id : m.home_team_id;
+    if (startet && hold) {
+      naeste[`${m.next_match_slot}_team_id`] = hold;
+      flyt.push({ match_id: naeste.id, slot: m.next_match_slot, team_id: hold });
+    }
+  }
+  return { tomme, flyt };
+}
+
+module.exports = { findByes, buildBracketStructure, buildSeedsFromConfig, nextPowerOfTwo, seedingOrder };

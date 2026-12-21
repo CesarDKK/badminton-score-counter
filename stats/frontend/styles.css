@@ -585,3 +585,8 @@ footer p { color: var(--muted); font-size: 0.88em; text-align: center; }
     letter-spacing: 0.02em; white-space: nowrap; vertical-align: middle;
 }
 .faelles-knap { margin-left: 10px; }
+
+@media (max-width: 400px) {
+    nav { padding-left: 16px; padding-right: 16px; }
+    .nav-cta { padding: 8px 12px; font-size: 0.85em; }
+}

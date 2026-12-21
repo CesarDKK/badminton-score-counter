@@ -6,7 +6,7 @@ const { pool, withTransaction } = require('../db');
 const { requireAdmin } = require('../middleware/auth');
 const { requireClub } = require('../middleware/tenant');
 const { generateRoundRobin, computeStandings } = require('../utils/standings');
-const { buildBracketStructure, buildSeedsFromConfig } = require('../utils/bracket');
+const { buildBracketStructure, buildSeedsFromConfig, findByes } = require('../utils/bracket');
 const { tryAdvanceToCups } = require('../utils/advancement');
 const { billedFilter, tjekUploadetBillede, endelseFraType, erGyldigtBillede } = require('../utils/billedUpload');
 
@@ -286,6 +286,9 @@ router.get('/:id/cups', requireClub, async (req, res) => {
         ))[0]
       : [];
     const teamMap = new Map(teams.map((t) => [t.id, t]));
+    // Pladser, der aldrig fyldes (holdet over for går direkte videre), vises som frigang
+    const [[turnering]] = await pool.query('SELECT status FROM tournaments WHERE id = ? AND club_id = ?', [id, req.clubId]);
+    const { tomme } = findByes(matches, !!turnering && ['cup_stage', 'finished'].includes(turnering.status));
 
     const result = cups.map((c) => {
       const cupMatches = matches
@@ -294,6 +297,7 @@ router.get('/:id/cups', requireClub, async (req, res) => {
           ...m,
           home_team: m.home_team_id ? teamMap.get(m.home_team_id) : null,
           away_team: m.away_team_id ? teamMap.get(m.away_team_id) : null,
+          bye: tomme.get(m.id) || null,
         }));
       return { cup: c, matches: cupMatches };
     });

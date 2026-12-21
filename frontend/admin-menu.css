@@ -384,3 +384,6 @@ body.am-side [hidden] { display: none !important; }
     .am { display: block; padding: 0; }
     .am-menu { display: none; }
 }
+
+/* Kamphistorik: sletning står for sig selv nederst */
+.historik-slet { margin: 28px 0 0; text-align: right; }

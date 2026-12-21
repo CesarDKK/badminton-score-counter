@@ -244,7 +244,7 @@ html, body {
 
 @keyframes scorePulse {
     0%   { transform: scale(1);    color: #ffffff; }
-    28%  { transform: scale(1.32); color: var(--color-accent); }
+    28%  { transform: scale(var(--cv-puls, 1.32)); color: var(--color-accent); }
     100% { transform: scale(1);    color: #ffffff; }
 }
 
@@ -266,6 +266,10 @@ html, body {
     0%   { opacity: 0.65; }
     100% { opacity: 0; }
 }
+
+/* Store pointtal (fitPointScore): mindre puls, så tallet ikke rammer banen, og læselig sæt-tekst */
+.cv-store-point { --cv-puls: 1.12; --cv-setlabel-fs: 1em; }
+.cv-store-point .point-score { line-height: 1.2; }
 
 @media (prefers-reduced-motion: reduce) {
     .point-score.score-pulse { animation: none; }

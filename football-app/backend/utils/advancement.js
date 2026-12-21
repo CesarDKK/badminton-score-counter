@@ -1,4 +1,5 @@
 const { computeStandings } = require('./standings');
+const { findByes } = require('./bracket');
 
 // Multi-tenant: alle queries scoped via clubId. Kald: tryAdvanceToCups(conn, tournamentId, clubId)
 async function tryAdvanceToCups(conn, tournamentId, clubId) {
@@ -54,6 +55,7 @@ async function tryAdvanceToCups(conn, tournamentId, clubId) {
         [homeTeamId, awayTeamId, cm.id, clubId]
       );
     }
+    await moveByes(conn, cup.id, clubId);
   }
 
   if (tournament.status === 'pool_stage' || tournament.status === 'setup') {
@@ -79,12 +81,23 @@ function resolveSeed(seed, placementByPoolIndex) {
   return row ? row.team_id : null;
 }
 
+// Hold uden modstander går videre af sig selv. Køres også efter hver cupkamp, så en
+// turnering, der sad fast før, kommer videre ved næste resultat.
+async function moveByes(conn, cupId, clubId) {
+  const [matches] = await conn.query('SELECT * FROM cup_matches WHERE cup_id = ? AND club_id = ?', [cupId, clubId]);
+  for (const f of findByes(matches, true).flyt) {
+    const kolonne = f.slot === 'home' ? 'home_team_id' : 'away_team_id';
+    await conn.query(`UPDATE cup_matches SET ${kolonne} = ? WHERE id = ? AND club_id = ?`, [f.team_id, f.match_id, clubId]);
+  }
+}
+
 async function advanceCupWinner(conn, matchId, clubId) {
   const [[match]] = await conn.query(
     'SELECT * FROM cup_matches WHERE id = ? AND club_id = ?',
     [matchId, clubId]
   );
   if (!match || !match.played) return;
+  await moveByes(conn, match.cup_id, clubId);
   if (!match.next_match_id) {
     const [[cup]] = await conn.query(
       'SELECT tournament_id FROM cups WHERE id = ? AND club_id = ?',
@@ -109,10 +122,11 @@ async function maybeFinishTournament(conn, tournamentId, clubId) {
   if (cups.length === 0) return;
   const cupIds = cups.map((c) => c.id);
   const [matches] = await conn.query(
-    'SELECT id, played FROM cup_matches WHERE cup_id IN (?) AND club_id = ?',
+    'SELECT * FROM cup_matches WHERE cup_id IN (?) AND club_id = ?',
     [cupIds, clubId]
   );
-  if (matches.length > 0 && matches.every((m) => m.played)) {
+  const { tomme } = findByes(matches, true);
+  if (matches.length > 0 && matches.every((m) => m.played || tomme.has(m.id))) {
     await conn.query(
       "UPDATE tournaments SET status = 'finished' WHERE id = ? AND club_id = ?",
       [tournamentId, clubId]
