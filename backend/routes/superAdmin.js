@@ -4,7 +4,7 @@ const bcrypt = require('bcrypt');
 const mysql = require('mysql2/promise');
 const masterDb = require('../config/masterDatabase');
 const { superAdminAuth, generateSuperAdminToken } = require('../middleware/superAdminAuth');
-const { forkertLogin } = require('../middleware/rateLimiter');
+const { forkertLogin, graenseIp } = require('../middleware/rateLimiter');
 const { normaliserMail } = require('../config/adminMail');
 const skaermHaendelser = require('../screens/haendelseslog');
 const youtube = require('../config/youtube');
@@ -26,6 +26,8 @@ const { validateImageMagic } = require('../config/imageUpload');
 const klubBrugere = require('../config/klubBrugere');
 const superAdgang = require('../config/superAdgang');
 const { tolkRettigheder } = require('../middleware/klubAdminSession');
+const { lavLoginVagt, spaerretTekst } = require('../middleware/loginVagt');
+const loginVagt = lavLoginVagt({ maks: 10 });
 
 // POST /api/super-admin/login
 router.post('/login', async (req, res, next) => {
@@ -35,6 +37,9 @@ router.post('/login', async (req, res, next) => {
         if (!username || !password) {
             return res.status(400).json({ error: 'Brugernavn og adgangskode er påkrævet' });
         }
+
+        const vent = loginVagt.proev(username, graenseIp(req));
+        if (vent) return res.status(429).json({ error: spaerretTekst(vent) });
 
         const admin = await masterDb.queryOne(
             'SELECT id, username, password_hash, must_change_password FROM super_admins WHERE username = ?',
@@ -50,6 +55,7 @@ router.post('/login', async (req, res, next) => {
             return res.status(401).json({ error: forkertLogin(req, 'Forkert brugernavn eller adgangskode') });
         }
 
+        loginVagt.lykkedes(username, graenseIp(req));
         const mustChange = !!admin.must_change_password;
         const token = generateSuperAdminToken(admin.id, admin.username, mustChange, admin.password_hash);
         res.json({ success: true, token, mustChangePassword: mustChange });

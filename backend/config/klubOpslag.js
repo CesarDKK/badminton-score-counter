@@ -17,10 +17,10 @@ async function slaaOp(subdomain, nu = Date.now()) {
     const c = cache.get(subdomain);
     if (c && nu - c.tid < CACHE_MS) return c.klub;
     const r = await require('./masterDatabase').queryOne(
-        'SELECT name, db_name, is_active FROM clubs WHERE subdomain = ?',
+        'SELECT name, db_name, is_active, UNIX_TIMESTAMP(created_at) AS oprettet FROM clubs WHERE subdomain = ?',
         [subdomain]
     );
-    const klub = r ? { navn: r.name, db_name: r.db_name, is_active: r.is_active } : null;
+    const klub = r ? { navn: r.name, db_name: r.db_name, is_active: r.is_active, oprettet: r.oprettet } : null;
     if (cache.size >= MAKS) cache.clear();
     cache.set(subdomain, { klub, tid: nu });
     return klub;

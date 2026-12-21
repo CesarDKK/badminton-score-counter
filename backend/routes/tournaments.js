@@ -1,6 +1,7 @@
 const express = require('express');
 const { doubleHalvbaneAfvist } = require('../config/halvbaner');
 const router = express.Router();
+const { brugerTekst } = require('../config/brugerTekst');
 const { query, queryOne, transaktion } = require('../config/database');
 const { authMiddleware, requireWriteAuthInClubMode } = require('../middleware/auth');
 const { requirePage } = require('../middleware/pagePermission');
@@ -1092,7 +1093,7 @@ router.post('/:id/sync-import', authMiddleware, requirePage('tournament'), async
             return res.status(504).json({ error: 'Forbindelsen til tournamentsoftware.com timed out — prøv igen' });
         }
         console.error('Tournament sync-import failed:', error);
-        res.status(502).json({ error: error.message || 'Opdatering fejlede' });
+        res.status(502).json({ error: brugerTekst(error, 'Opdateringen fejlede. Prøv igen om lidt.') });
     } finally {
         _syncingTournaments.delete(key);
     }

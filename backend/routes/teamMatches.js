@@ -492,7 +492,10 @@ router.put('/:id/games/:gameId', requireWriteAuthInClubMode, requirePage('holdka
             // admin-baneoversigtens "Seneste kamp" kan sortere paa tvaers af
             // match_history, team_match_games og tournament_matches — og saa
             // Kamphistorik kan vise varighed (finished_at - started_at).
-            if (status === 'finished') {
+            // En rettelse af en kamp, der allerede er færdig, flytter ikke dens tider
+            // (som turneringskampe, nr. 106) — varighed, rækkefølge og baneforbrug
+            // blev ellers forkerte
+            if (status === 'finished' && game.status !== 'finished') {
                 fields.push('finished_at = CURRENT_TIMESTAMP');
                 const start = await banensStartTid(game.court_number, game.started_at);
                 if (start) { fields.push('started_at = ?'); values.push(start); }

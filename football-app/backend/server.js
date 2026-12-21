@@ -45,7 +45,7 @@ app.use('/api/uploads', kunBilleder, express.static(UPLOAD_DIR, {
 
 app.use((err, req, res, next) => {
   console.error('unhandled error', err);
-  res.status(err.status || 500).json({ error: err.message || 'Internal error' });
+  res.status(err.status || 500).json({ error: err.status >= 400 && err.status < 500 ? err.message : 'Internal error' });
 });
 
 const server = app.listen(PORT, '0.0.0.0', async () => {

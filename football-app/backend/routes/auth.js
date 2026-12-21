@@ -6,6 +6,12 @@ const { requireClub } = require('../middleware/tenant');
 
 const router = express.Router();
 
+const { lavLoginVagt, spaerretTekst } = require('../utils/loginVagt');
+const loginVagt = lavLoginVagt();
+const ipVagt = lavLoginVagt({ maks: 20, vindueMs: 5 * 60 * 1000 });
+// Som backend/middleware/rateLimiter.js: Cloudflares header, ellers den nginx sætter
+const klientIp = (req) => String(req.headers['cf-connecting-ip'] || req.headers['x-real-ip'] || req.socket.remoteAddress || '').trim();
+
 // POST /api/auth/login — body: { username, password }
 // Kræver at request kommer fra et klub-subdomain (req.clubId sat af tenant middleware).
 router.post('/login', requireClub, async (req, res) => {
@@ -13,6 +19,12 @@ router.post('/login', requireClub, async (req, res) => {
   if (!username || !password) {
     return res.status(400).json({ error: 'Username og password er påkrævet' });
   }
+
+  // Gætning af kodeord bremses pr. adresse og pr. bruger (utils/loginVagt.js)
+  const ip = klientIp(req);
+  const vagtNavn = `${req.clubId}|${username}`;
+  const vent = ipVagt.proev(ip, 'alle') || loginVagt.proev(vagtNavn, ip);
+  if (vent) return res.status(429).json({ error: spaerretTekst(vent) });
 
   try {
     const [rows] = await pool.query(
@@ -29,6 +41,8 @@ router.post('/login', requireClub, async (req, res) => {
     if (!ok) {
       return res.status(401).json({ error: 'Forkert brugernavn eller adgangskode' });
     }
+
+    loginVagt.lykkedes(vagtNavn, ip);
 
     const token = signClubAdminToken({
       adminId: admin.id,

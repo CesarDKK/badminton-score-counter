@@ -1,6 +1,7 @@
 'use strict';
 const express = require('express');
 const router = express.Router();
+const { brugerTekst } = require('../config/brugerTekst');
 const { authMiddleware } = require('../middleware/auth');
 const { requirePage } = require('../middleware/pagePermission');
 const { query, queryOne } = require('../config/database');
@@ -467,7 +468,7 @@ router.post('/holdkamp-url', authMiddleware, requirePage('holdkamp'), async (req
         if (err.name === 'TimeoutError' || (err.cause && err.cause.code === 'UND_ERR_CONNECT_TIMEOUT')) {
             return res.status(504).json({ error: 'Timeout — badmintonplayer.dk svarer ikke' });
         }
-        next(err);
+        res.status(502).json({ error: brugerTekst(err, 'Holdkampen kunne ikke hentes fra badmintonplayer.dk. Prøv igen om lidt.') });
     }
 });
 

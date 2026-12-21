@@ -58,6 +58,7 @@ async function tenantMiddleware(req, res, next) {
     req.clubSubdomain = subdomain;
     req.clubDbName = club.db_name;
     req.klubNavn = club.navn;
+    req.klubOprettet = club.oprettet;   // sessioner fra før gælder ikke (klubAlder.js)
 
     runWithTenant(club.db_name, next);
 }

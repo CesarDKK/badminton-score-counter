@@ -791,7 +791,7 @@ function svarTilAnden(pc, bane) {
 // vinder altid, også "Intet kamera". Om banen allerede har et kamera, tjekker
 // ruten. Livestream slås IKKE til: det gør admin (holdkampe sendes offentligt).
 function autoKameraBane(link, harKamera) {
-    if (!harKamera || !link || link.camera_court || link.camera_manual || link.token_type !== 'permanent') return null;
+    if (!harKamera || !link || link.camera_court || link.camera_manual || link.kamera_spaerret || link.token_type !== 'permanent') return null;
     const m = /^tv\/(\d{1,2})$/.exec(String(link.destination || ''));
     return m ? Number(m[1]) : null;
 }

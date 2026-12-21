@@ -203,7 +203,7 @@ router.post('/', requireClub, requireAdmin, async (req, res) => {
     res.status(201).json(result);
   } catch (err) {
     console.error('create tournament', err);
-    res.status(500).json({ error: 'Internal error', detail: err.message });
+    res.status(500).json({ error: 'Internal error' });
   }
 });
 

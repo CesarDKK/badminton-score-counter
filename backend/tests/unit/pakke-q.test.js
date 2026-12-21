@@ -755,7 +755,7 @@ test('55: klub-opslaget huskes 30 s — og en deaktivering lukker klubben med de
     let aktiv = 1;
     let opslag = 0;
     masterSvar = async (sql) => {
-        if (/SELECT name, db_name, is_active FROM clubs WHERE subdomain/.test(sql)) { opslag++; return [{ db_name: 'holte', is_active: aktiv }]; }
+        if (/SELECT name, db_name, is_active, UNIX_TIMESTAMP\(created_at\) AS oprettet FROM clubs WHERE subdomain/.test(sql)) { opslag++; return [{ db_name: 'holte', is_active: aktiv }]; }
         if (/SELECT id, is_active FROM clubs WHERE id/.test(sql)) return [{ id: 4, is_active: aktiv }];
         if (/^UPDATE clubs SET is_active/.test(sql)) { aktiv = 0; return { affectedRows: 1 }; }
         return [];

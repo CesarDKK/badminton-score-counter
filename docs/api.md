@@ -98,7 +98,7 @@ Slideshow-billeder skaleres ned til højst 1920×1080. Bane-bannere beskæres ti
 | `/api/import` | `importHoldkamp.js`, `importTournament.js` | Hent holdkampe fra badmintonplayer.dk og turneringer fra Tournament Software |
 | `/api/bp-livescore` | `bpLivescore.js` | Send livescore og resultater til badmintonplayer.dk |
 | `/api/hold` | `hold.js` | Holdleder: opstillinger, kalender, afbud og holddannelse |
-| `/api/player-clubs`, `/api/player-logos` | `playerClubs.js`, `playerLogos.js` | Turneringsspillernes klubber og logoer |
+| `/api/player-clubs`, `/api/player-logos` | `playerClubs.js`, `playerLogos.js` | Turneringsspillernes klubber og logoer (klubber uden login: kun dem, der spiller nu) |
 | `/api/logos` | `logos.js` | Det fælles klub-logo-bibliotek |
 | `/api/club-admin/users` | `klubBrugere.js` | Klubbens egne brugere |
 | `/api/backup` | `backup.js` | Hent og gendan klubbens data (kræver adgang til alle sider) |

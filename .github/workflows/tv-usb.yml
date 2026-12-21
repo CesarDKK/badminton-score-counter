@@ -165,6 +165,9 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/tv-usb-v')
     needs: [byg, byg-pi]
     runs-on: ubuntu-24.04
+    # Signeringsnøglen ligger i dette environment og kræver en godkendelse, før
+    # jobbet kører (kiosk/README.md, "Signeringsnøglen")
+    environment: tv-udgivelse
     permissions:
       contents: write
     steps:
@@ -183,7 +186,7 @@ jobs:
       # og tjekker signaturen med opdatering.pub fra billedet. vent_timer: så
       # længe venter PC'er med OPDATERING=auto efter udgivelsen — PC'er med
       # OPDATERING=foerst henter med det samme. Den private nøgle ligger som
-      # secret TV_OPDATERING_NOEGLE (PEM, ed25519); uden den udgives intet.
+      # secret TV_OPDATERING_NOEGLE i environmentet tv-udgivelse (PEM, ed25519); uden den udgives intet.
       - name: Opdateringsmanifester (signerede)
         env:
           NOEGLE: ${{ secrets.TV_OPDATERING_NOEGLE }}

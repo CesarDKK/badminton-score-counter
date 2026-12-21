@@ -4,15 +4,34 @@ const { synligBane } = require('./config/baner');
 const { runWithTenant, currentTenant } = require('./config/tenantPools');
 const { publishGameStateChange } = require('./events/gameStateEvents');
 
+// Baner, hvor der spilles lige nu: en kamp i gang, hvis stilling er ændret for nylig.
+// Tablettens livstegn tæller ikke — en glemt kamp på en tændt tablet skal ryddes.
+const I_GANG_MINUTTER = 30;
+async function banerIGang() {
+    const r = await query(
+        `SELECT c.id, c.court_number FROM courts c JOIN game_states gs ON gs.court_id = c.id
+          WHERE gs.match_start_time IS NOT NULL AND gs.match_completed = FALSE
+            AND gs.updated_at >= NOW() - INTERVAL ${I_GANG_MINUTTER} MINUTE`);
+    return { ids: r.map(x => x.id), numre: r.map(x => x.court_number) };
+}
+
+// Nattens oprydning. En kamp, der spilles hen over midnat, røres ikke — heller ikke
+// dens QR-tæller, planner-runde eller halvbane. Den tages kl. 04, hvis den så er glemt.
 async function resetDatabase(dbLabel) {
-    const deleteResult = await query('DELETE FROM game_states');
-    const updateResult = await query('UPDATE courts SET is_active = FALSE');
+    const igang = await banerIGang();
+    const undtag = (felt, v) => (v.length ? ` AND ${felt} NOT IN (${v.map(() => '?').join(',')})` : '');
+    const deleteResult = await query(`DELETE FROM game_states WHERE 1 = 1${undtag('court_id', igang.ids)}`, igang.ids);
+    const updateResult = await query(`UPDATE courts SET is_active = FALSE WHERE 1 = 1${undtag('id', igang.ids)}`, igang.ids);
     // badmintonplanner-runden hører til aftenen — væk ved midnat (tildelinger følger med via FK)
-    try { await query('DELETE FROM planner_rounds'); } catch (e) { /* før migration 027 */ }
+    try {
+        await query(`DELETE FROM planner_rounds WHERE 1 = 1${igang.numre.length
+            ? ` AND id NOT IN (SELECT round_id FROM planner_court_assignments WHERE court_number IN (${igang.numre.map(() => '?').join(',')}))` : ''}`, igang.numre);
+    } catch (e) { /* før migration 027 */ }
     // QR- og ur-sessionerne hører til dagen (nr. 16): før kunne gårsdagens
     // QR-link åbnes fra telefonens historik, når ingen havde ryddet banen.
     // TV'erne henter selv en ny QR-kode (i baggrunden, hvert 5. minut).
-    const qr = await query("DELETE FROM device_tokens WHERE token_type = 'match_session'");
+    const qr = await query(`DELETE FROM device_tokens WHERE token_type = 'match_session'${igang.numre.length
+        ? ` AND (court_number IS NULL OR court_number NOT IN (${igang.numre.map(() => '?').join(',')}))` : ''}`, igang.numre);
     // Frigivne kampe (migration 051) gemmes højst til midnat
     try { await query('DELETE FROM frigivne_kampe'); } catch (e) { /* før migration 051 */ }
     // U9-halvbaner (migration 061) hører til dagen: alle baner gøres hele igen —
@@ -23,6 +42,7 @@ async function resetDatabase(dbLabel) {
         const halvbaner = require('./config/halvbaner');
         const req = { clubDbName: currentTenant() };
         for (const nr of await halvbaner.delteBaner()) {
+            if (igang.numre.includes(nr) || igang.numre.includes(nr + 100)) continue;
             try { await halvbaner.gorHel(nr, req); } catch (e) { console.error(`  U9-halvbane ${nr}:`, e.message); }
         }
     } catch (e) { /* før migration 061 */ }
@@ -35,9 +55,10 @@ async function resetDatabase(dbLabel) {
  * (multi-tenant mode) — because query() has no tenant context in a cron job.
  */
 function startMidnightReset() {
-    cron.schedule('0 0 * * *', async () => {
+    // Kl. 04 igen: kampe, der blev spillet hen over midnat
+    cron.schedule('0 0,4 * * *', async () => {
         console.log('===========================================');
-        console.log('🌙 Running midnight court reset...');
+        console.log('🌙 Running nightly court reset...');
         console.log(`⏰ Time: ${new Date().toISOString()}`);
 
         // 1. Reset default/direct-mode database
@@ -69,7 +90,7 @@ function startMidnightReset() {
         timezone: "Europe/Copenhagen"
     });
 
-    console.log('⏰ Scheduled midnight court reset at 00:00 (Europe/Copenhagen timezone)');
+    console.log('⏰ Scheduled court reset at 00:00 and 04:00 (Europe/Copenhagen timezone)');
 }
 
 /**

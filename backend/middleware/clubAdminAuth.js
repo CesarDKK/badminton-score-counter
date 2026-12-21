@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const { klubAdminAfvist, kodeAftryk } = require('./klubAdminSession');
+const { fraFoerKlubben, GAMMEL_KLUB } = require('./klubAlder');
 
 // Klub-admin-endpoints (adgangslinks, brugere, eget kodeord). Tokenet skal være
 // et club_admin-token udstedt til DENNE klub: klubben afgøres af subdomænet, og
@@ -24,6 +25,8 @@ function lavClubAdminAuth(sessionValg = {}) {
             if (req.accessMode !== 'club' || decoded.clubSubdomain !== req.clubSubdomain) {
                 return res.status(403).json({ error: 'Token giver ikke adgang til denne klub' });
             }
+
+            if (fraFoerKlubben(req, decoded)) return res.status(401).json(GAMMEL_KLUB);
 
             // Slettet admin, skiftet adgangskode eller midlertidig kode (se klubAdminSession.js)
             const afvist = await klubAdminAfvist(decoded, sessionValg);

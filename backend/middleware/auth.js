@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const { klubAdminAfvist } = require('./klubAdminSession');
 const { superAdminAfvist, MAA_SKIFTE } = require('./superAdminAuth');
+const { fraFoerKlubben, GAMMEL_KLUB } = require('./klubAlder');
 
 // Admin-auth til beskyttede endpoints (backup, indstillinger, sponsorer, sletning m.m.).
 //
@@ -47,6 +48,8 @@ async function authMiddleware(req, res, next) {
             // at være klub-admin for — et klub-admin-token giver ikke adgang her
             return res.status(403).json({ error: 'Token giver ikke admin-adgang' });
         }
+
+        if (fraFoerKlubben(req, decoded)) return res.status(401).json(GAMMEL_KLUB);
 
         // Slettet admin eller skiftet adgangskode: sessionen gælder ikke længere
         if (decoded.role === 'club_admin') {
@@ -188,6 +191,7 @@ async function requireWriteAuthInClubMode(req, res, next) {
     if (decoded.role !== 'super_admin' && decoded.clubSubdomain !== req.clubSubdomain) {
         return res.status(403).json({ error: 'Adgangslink hører til en anden klub', authRequired: true });
     }
+    if (fraFoerKlubben(req, decoded)) return res.status(401).json({ ...GAMMEL_KLUB, tokenRevoked: true });
     if (decoded.via === 'ur' && !urKaldTilladt(req)) {
         return res.status(403).json({ error: 'Urets adgang gælder kun tælling fra uret' });
     }

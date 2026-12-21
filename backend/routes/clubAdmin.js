@@ -4,7 +4,10 @@ const bcrypt = require('bcrypt');
 const { query, queryOne } = require('../config/database');
 const { clubAdminAuthTilKodeskift, generateClubAdminToken } = require('../middleware/clubAdminAuth');
 const klubBrugere = require('../config/klubBrugere');
-const { forkertLogin } = require('../middleware/rateLimiter');
+const { forkertLogin, graenseIp } = require('../middleware/rateLimiter');
+const { lavLoginVagt, spaerretTekst } = require('../middleware/loginVagt');
+
+const loginVagt = lavLoginVagt();
 const masterDb = require('../config/masterDatabase');
 const { lignerMail } = require('../config/adminMail');
 const superAdgang = require('../config/superAdgang');
@@ -38,6 +41,12 @@ router.post('/login', async (req, res, next) => {
             return res.status(400).json({ error: 'Brugernavn og adgangskode er påkrævet' });
         }
 
+        // Gætning på samme bruger fra mange adresser (loginVagt.js). Tælles på det,
+        // der er tastet, så svaret ikke røber, om brugeren findes
+        const vagtNavn = `${req.clubSubdomain || req.clubDbName || 'direkte'}|${username}`;
+        const vent = loginVagt.proev(vagtNavn, graenseIp(req));
+        if (vent) return res.status(429).json({ error: spaerretTekst(vent) });
+
         // Man kan logge ind med sit brugernavn ELLER sin mailadresse (hvis den er
         // sat på brugeren). Brugernavnet prøves først. Super-admin sikrer, at en
         // mail kun står på én bruger i klubben; skulle to alligevel dele den,
@@ -58,6 +67,8 @@ router.post('/login', async (req, res, next) => {
         if (!admin) {
             return res.status(401).json({ error: forkertLogin(req, 'Forkert brugernavn eller adgangskode') });
         }
+
+        loginVagt.lykkedes(vagtNavn, graenseIp(req));
 
         // page_permissions: NULL = fuld adgang. Ellers JSON-array af side-noegler.
         let permissions = null;

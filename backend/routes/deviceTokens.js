@@ -12,6 +12,24 @@ const { matchSessionFrisk } = require('./matchSessionTokens');
 // Klub-admin med adgang til siden "Tablets og TV" (side-rettigheden devicetokens)
 const adgangslinkAdmin = [clubAdminAuth, requirePage('devicetokens')];
 
+// Med linkets token henter TV-PC'en livestream-nøglen og netværkskameraets kode
+// (POST /api/livestream/pc). En bruger uden siden Livestream må derfor ikke få
+// adressen på et link med et kamera — ellers gav "Tablets og TV" adgang til begge.
+// Links uden kamera kan de stadig kopiere, men et link, de har set, får ikke et
+// kamera af sig selv (kamera_spaerret): så vælger en bruger med Livestream banen.
+const udenLivestream = (req) => !!req.user && Array.isArray(req.user.permissions) && !req.user.permissions.includes('livestream');
+const HAR_KAMERA = '(camera_court IS NOT NULL OR camera_net_host IS NOT NULL)';
+const LINK_FELTER = `id, token, name, destination, locked, show_qr_on_tv, is_active, created_at, last_used_at, ${HAR_KAMERA} AS har_kamera`;
+
+async function tilBruger(req, links) {
+    if (!udenLivestream(req)) return links.map(({ har_kamera, ...l }) => l);
+    const set = links.filter(l => !l.har_kamera).map(l => l.id);
+    if (set.length) {
+        await query(`UPDATE device_tokens SET kamera_spaerret = 1 WHERE kamera_spaerret = 0 AND id IN (${set.map(() => '?').join(',')})`, set);
+    }
+    return links.map(({ har_kamera, ...l }) => (har_kamera ? { ...l, token: null, adresseSkjult: true } : l));
+}
+
 // Gyldige destinations — frontend sider en device token kan pege på.
 // 'tv' og 'tv-v3' er legacy uden bane-nummer; 'tv/N' og 'court/N' bruges af
 // det nuværende admin-UI og understøtter baner 1–20.
@@ -121,12 +139,12 @@ router.post('/mit/skift', requireWriteAuthInClubMode, async (req, res, next) => 
 router.get('/', adgangslinkAdmin, async (req, res, next) => {
     try {
         const tokens = await query(
-            `SELECT id, token, name, destination, locked, show_qr_on_tv, is_active, created_at, last_used_at
+            `SELECT ${LINK_FELTER}
              FROM device_tokens
              WHERE COALESCE(token_type, 'permanent') <> 'match_session'
              ORDER BY created_at DESC`
         );
-        res.json(tokens);
+        res.json(await tilBruger(req, tokens));
     } catch (error) {
         next(error);
     }
@@ -158,11 +176,11 @@ router.post('/', adgangslinkAdmin, async (req, res, next) => {
         );
 
         const created = await queryOne(
-            'SELECT id, token, name, destination, locked, show_qr_on_tv, is_active, created_at FROM device_tokens WHERE id = ?',
+            `SELECT ${LINK_FELTER} FROM device_tokens WHERE id = ?`,
             [result.insertId]
         );
 
-        res.status(201).json(created);
+        res.status(201).json((await tilBruger(req, [created]))[0]);
     } catch (error) {
         next(error);
     }
@@ -199,11 +217,11 @@ router.put('/:id', adgangslinkAdmin, async (req, res, next) => {
         );
 
         const updated = await queryOne(
-            'SELECT id, token, name, destination, locked, show_qr_on_tv, is_active, created_at, last_used_at FROM device_tokens WHERE id = ?',
+            `SELECT ${LINK_FELTER} FROM device_tokens WHERE id = ?`,
             [req.params.id]
         );
 
-        res.json(updated);
+        res.json((await tilBruger(req, [updated]))[0]);
     } catch (error) {
         next(error);
     }
@@ -247,10 +265,10 @@ router.put('/:id/genaktiver', adgangslinkAdmin, async (req, res, next) => {
             [token, req.params.id]
         );
         const updated = await queryOne(
-            'SELECT id, token, name, destination, locked, show_qr_on_tv, is_active, created_at, last_used_at FROM device_tokens WHERE id = ?',
+            `SELECT ${LINK_FELTER} FROM device_tokens WHERE id = ?`,
             [req.params.id]
         );
-        res.json(updated);
+        res.json((await tilBruger(req, [updated]))[0]);
     } catch (error) {
         next(error);
     }

@@ -40,10 +40,16 @@ function errorHandler(err, req, res, next) {
         return res.status(401).json({ error: 'Ugyldig autorisation' });
     }
 
-    // Default error
-    res.status(err.status || 500).json({
-        error: err.message || 'Intern serverfejl'
-    });
+    // Kroppen kunne ikke læses (body-parser: ugyldig JSON, for stor)
+    if (err.type && err.status >= 400 && err.status < 500) {
+        return res.status(err.status).json({ error: err.status === 413 ? 'Der blev sendt for meget data' : 'Forespørgslen kunne ikke læses' });
+    }
+
+    // Fejl med en status under 500 er vores egne og skrevet til brugeren. Resten
+    // er uventede: teksten står i loggen herover og sendes ikke ud — den kan
+    // røbe tabeller, stier og adresser
+    if (err.status >= 400 && err.status < 500) return res.status(err.status).json({ error: err.message });
+    res.status(err.status || 500).json({ error: 'Der skete en fejl på serveren. Prøv igen om lidt.' });
 }
 
 // 404 handler

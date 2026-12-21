@@ -1,6 +1,7 @@
 'use strict';
 const express = require('express');
 const router = express.Router();
+const { brugerTekst } = require('../config/brugerTekst');
 const { authMiddleware } = require('../middleware/auth');
 const { requirePage } = require('../middleware/pagePermission');
 const testTurnering = require('../config/testTurnering');
@@ -656,7 +657,7 @@ router.post('/preview', authMiddleware, requirePage('tournament'), async (req, r
             return res.status(504).json({ error: 'Forbindelsen til tournamentsoftware.com timed out — prøv igen' });
         }
         console.error('Tournament import preview failed:', error);
-        res.status(502).json({ error: error.message || 'Import-preview fejlede' });
+        res.status(502).json({ error: brugerTekst(error, 'Turneringen kunne ikke hentes. Prøv igen om lidt.') });
     }
 });
 

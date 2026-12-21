@@ -530,7 +530,10 @@ udgivelse, der ikke er pre-release, er den, PC'erne opdaterer til**. Andre
 slags udgivelser i dette repo ville forstyrre det.
 
 **Signeringsnøglen:** Release-jobbet signerer manifestet med secret
-`TV_OPDATERING_NOEGLE` (*Settings → Secrets and variables → Actions*): hele
+`TV_OPDATERING_NOEGLE` i environmentet `tv-udgivelse` (*Settings →
+Environments → tv-udgivelse*), som kræver en godkendelse, før jobbet får
+nøglen (*Required reviewers*). Ligger den som almindelig repository-secret,
+kan enhver ændring af et workflow læse den. Værdien er hele
 indholdet af en PEM-fil med en ed25519-nøgle. Mangler den, fejler jobbet, og
 der udgives intet. Den offentlige halvdel ligger i
 `usr/share/badminton-tv/opdatering.pub`. Mistes nøglen, kan der laves en ny,

@@ -244,11 +244,14 @@ function aabnLink(id) {
 
     // Adressen og kiosk.conf (kun TV og oversigt)
     dtEl('dtLinkAfsnit').hidden = !t || !t.is_active;
-    dtEl('dtKiosk').hidden = !t || erTablet(t);
+    const skjult = !!t && !t.token;     // kamera på linket og en bruger uden Livestream
+    dtEl('dtSkjult').hidden = !skjult;
+    dtEl('dtLinkLinje').hidden = skjult;
+    dtEl('dtKiosk').hidden = !t || erTablet(t) || skjult;
     dtEl('dtKiosk').open = false;
     dtEl('dtTabletHjaelp').hidden = !t || !erTablet(t);
     if (t) {
-        dtEl('dtLink').value = dtLinkAdresse(t);
+        dtEl('dtLink').value = skjult ? '' : dtLinkAdresse(t);
         dtEl('kc-navn').value = kioskNavn(t.name);
         dtEl('kc-navnvis').textContent = kioskNavn(t.name);
     }

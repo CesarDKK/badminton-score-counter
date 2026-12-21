@@ -596,6 +596,17 @@ function toemLager() {
 }
 window.addEventListener('online', () => toemLager());
 
+// Må en ny version hentes nu? Kun på en ledig bane, hvor intet venter på at blive
+// sendt, og ingen er i gang med en dialog. Fuld skærm slås fra af en genindlæsning,
+// så dér venter den, til siden åbnes næste gang.
+function maaGenindlaese() {
+    const i = [gameState.player1, gameState.player2];
+    return !gameState.matchStartTime && !gameState.matchCompleted && !i.some(p => p.score || p.games)
+        && !_usendt && !isSaving && !saveTimeout && !lager.koe().length && !lager.hentRydning()
+        && !holdkampSelectFocused && !_fortsaetSpoerges && !document.fullscreenElement
+        && ![...document.querySelectorAll('.settings-menu, .court-overlay, [role="dialog"], dialog[open]')].some(e => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
+}
+
 // Debouncing variables
 let saveTimeout = null;
 let _gemIgenTimer = null;   // højst ét planlagt genforsøg ad gangen
@@ -783,6 +794,8 @@ document.addEventListener('DOMContentLoaded', async function() {
     console.log('Court V3 initialized for court', courtId);
 
     // Service worker registreres nu centralt i js/theme-loader.js (alle sider).
+
+    if (window.AutoOpdatering) AutoOpdatering.start({ side: '/court-v3.html', ledig: maaGenindlaese });
 
     // Install button — vises kun hvis browser tilbyder installation og appen ikke allerede er installeret
     const installBtn = document.getElementById('installAppBtn');

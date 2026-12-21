@@ -50,6 +50,8 @@ document.addEventListener('DOMContentLoaded', async function() {
     startAutoScroll();
     startLocalTimers();
     startSkaermStatus();
+    // Ny version: siden henter den selv, når ingen har rørt den i et minut
+    if (window.AutoOpdatering) AutoOpdatering.start({ side: '/oversigt.html', ledig: () => !_ovFejlITraek });
 });
 
 // ==================== SKÆRM-STATUS ====================
@@ -503,7 +505,20 @@ function patchHoldkampCards(matches) {
 async function initialize() {
     try {
         // Get court count from settings
-        const settings = await api.getSettings();
+        // Er serveren væk (strømmen er lige kommet igen, eller der deployes), ventes
+        // der på den. Før startede siden videre uden indstillinger, logoer og
+        // sikkerhedsnettet herunder — og blev ved med det, til nogen genindlæste.
+        let settings = null;
+        while (!settings) {
+            try {
+                settings = await api.getSettings();
+            } catch (e) {
+                hideLoading();
+                setOversigtForbindelseMistet(true);
+                await new Promise(r => setTimeout(r, 5000));
+            }
+        }
+        setOversigtForbindelseMistet(false);
         courtCount = settings.courtCount || 5;
         ovSettings = settings;
 

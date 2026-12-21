@@ -279,7 +279,7 @@ test('4: kan kampen ikke gemmes, eller kom et point imellem, bliver banen ståen
 });
 
 test('4: midnats-nulstillingen og "Ryd banen" rydder de frigivne kampe', async () => {
-    nulstil(async () => ({ affectedRows: 0 }));
+    nulstil(async (sql) => (/^\s*SELECT/.test(sql) ? [] : { affectedRows: 0 }));
     await scheduler.resetDatabase('test');
     assert.ok(sqlIndeks(/^DELETE FROM frigivne_kampe$/) >= 0);
 

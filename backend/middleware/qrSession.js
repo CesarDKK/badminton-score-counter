@@ -69,6 +69,7 @@ async function afvisQrKode(req, courtNumber) {
 
     if (decoded.role === 'super_admin') return (decoded.mustChange || await superAdminAfvist(decoded)) ? 401 : null;
     if (decoded.clubSubdomain !== req.clubSubdomain) return 403;
+    if (require('./klubAlder').fraFoerKlubben(req, decoded)) return 401;
     if (decoded.role === 'club_admin') return (await klubAdminAfvist(decoded)) ? 401 : null;
 
     if (decoded.role === 'device' && decoded.tokenType !== 'match_session') {

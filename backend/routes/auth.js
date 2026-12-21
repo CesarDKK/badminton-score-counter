@@ -3,7 +3,10 @@ const router = express.Router();
 const bcrypt = require('bcrypt');
 const { query, queryOne } = require('../config/database');
 const { generateToken } = require('../middleware/auth');
-const { forkertLogin } = require('../middleware/rateLimiter');
+const { forkertLogin, graenseIp, erLokaltNet } = require('../middleware/rateLimiter');
+const { lavLoginVagt, spaerretTekst } = require('../middleware/loginVagt');
+
+const loginVagt = lavLoginVagt();
 
 // POST /api/auth/login - Verify password and return JWT token
 router.post('/login', async (req, res, next) => {
@@ -23,6 +26,10 @@ router.post('/login', async (req, res, next) => {
             return res.status(400).json({ error: 'Adgangskode er påkrævet' });
         }
 
+        // Ét fælles kodeord: grænsen gælder alle adresser under ét, undtagen det lokale net
+        const vent = erLokaltNet(req) ? 0 : loginVagt.proev('faelles', graenseIp(req));
+        if (vent) return res.status(429).json({ error: spaerretTekst(vent) });
+
         // Get password hash from database
         const setting = await queryOne(
             'SELECT setting_value FROM settings WHERE setting_key = ?',
@@ -39,6 +46,8 @@ router.post('/login', async (req, res, next) => {
         if (!isValid) {
             return res.status(401).json({ error: forkertLogin(req, 'Forkert adgangskode') });
         }
+
+        loginVagt.lykkedes('faelles', graenseIp(req));
 
         // Generate JWT token
         const token = generateToken({ admin: true });

@@ -199,7 +199,7 @@ const mst = require('../../routes/matchSessionTokens');
 
 test('16: midnat sletter alle QR-/ur-sessioner sammen med stillingerne', async () => {
     const { resetDatabase } = require('../../scheduler');
-    nulstil(async () => ({ affectedRows: 2 }));
+    nulstil(async (sql) => (/^\s*SELECT/.test(sql) ? [] : { affectedRows: 2 }));
     const log = console.log;
     console.log = () => {};
     try { await resetDatabase('test'); } finally { console.log = log; }

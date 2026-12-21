@@ -650,8 +650,9 @@ class BadmintonAPI {
         return this.request('/player-logos', { requiresAuth: false });
     }
 
+    // Med login eller adgangslink: alle. Uden: kun dem, der spiller nu
     async getPlayerClubs() {
-        return this.request('/player-clubs', { requiresAuth: false });
+        return this.request('/player-clubs');
     }
 
     async setPlayerLogo(playerName, logoId) {

@@ -226,7 +226,8 @@ app.get('/api/clubs', async (req, res) => {
         soegSvar.set(n, { tid: Date.now(), svar: r });
         res.json(r);
     } catch (e) {
-        res.status(502).json({ fejl: 'Kunne ikke søge hos badmintonplayer.dk lige nu.', detalje: String(e.message || e) });
+        console.error('[søg]', e.message);
+        res.status(502).json({ fejl: 'Kunne ikke søge hos badmintonplayer.dk lige nu.' });
     }
 });
 
@@ -633,7 +634,8 @@ app.get('/api/intern/placeringer/fil/:id', async (req, res) => {
         });
         res.send(buf);
     } catch (e) {
-        res.status(500).json({ fejl: 'Excel-arket kunne ikke laves.', detalje: String(e.message || e) });
+        console.error('[excel]', e);
+        res.status(500).json({ fejl: 'Excel-arket kunne ikke laves.' });
     }
 });
 

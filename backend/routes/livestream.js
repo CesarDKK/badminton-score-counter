@@ -1197,7 +1197,7 @@ router.post('/pc', async (req, res, next) => {
         if (!gyldigtToken(token)) return res.status(401).json({ error: 'Mangler adgangslink' });
         // Ikke QR-kodens link (match_session, nr. 21d): dets token står i QR-koden
         const link = await queryOne(
-            `SELECT id, camera_court, camera_manual, camera_device, destination, token_type,
+            `SELECT id, camera_court, camera_manual, kamera_spaerret, camera_device, destination, token_type,
                     camera_net_host, camera_net_user, camera_net_pass
                FROM device_tokens WHERE token = ? AND is_active = 1
                 AND COALESCE(token_type, 'permanent') <> 'match_session'`, [token]);

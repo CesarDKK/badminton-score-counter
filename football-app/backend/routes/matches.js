@@ -67,7 +67,7 @@ router.put('/pool-matches/:id', requireClub, requireAdmin, async (req, res) => {
     res.json({ ok: true });
   } catch (err) {
     console.error('update pool match', err);
-    res.status(err.status || 500).json({ error: err.message || 'Internal error' });
+    res.status(err.status || 500).json({ error: err.status ? err.message : 'Internal error' });
   }
 });
 
@@ -120,7 +120,7 @@ router.put('/cup-matches/:id', requireClub, requireAdmin, async (req, res) => {
     res.json({ ok: true });
   } catch (err) {
     console.error('update cup match', err);
-    res.status(err.status || 500).json({ error: err.message || 'Internal error' });
+    res.status(err.status || 500).json({ error: err.status ? err.message : 'Internal error' });
   }
 });
 
