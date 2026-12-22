@@ -116,6 +116,7 @@ function tilstandFra(row, court) {
     st.player1 = { ...f.player1 };
     st.player2 = { ...f.player2 };
     st.setScoresHistory = Array.isArray(f.setScoresHistory) ? f.setScoresHistory : [];
+    st.pointLog = regler.nyPointLog(st);   // de tidligere point har serveren (point_log)
     try {
         const h = row.fortryd_historik ? JSON.parse(row.fortryd_historik) : null;
         if (h && h.version === row.version && Array.isArray(h.historik)) st.history = h.historik;
@@ -141,6 +142,7 @@ function kropFra(st, haendelser, version, taellerId) {
         restBreakTitle: st.restBreakTitle, restBreakStartedAt: st.restBreakStartedAt,
         restBreakDuration: st.restBreakDuration,
         matchCompleted: st.matchCompleted,
+        pointLog: st.pointLog,
         expectedVersion: version,
         taellerId, taellerNavn: 'Ur'
     };
@@ -185,11 +187,13 @@ function visning(row, court, extra = {}) {
 function tilstandUdenHistorik(row, court) {
     const st = tilstandFra(row, court);
     delete st.history;
+    delete st.pointLog;
     return st;
 }
 
 // En U9-halvbane tælles ikke med ur (docs/u9-halvbaner.md): den findes ikke for uret
 const { erHalvbane } = require('../config/halvbaner');
+const { seddelFraBane, gemSeddel } = require('../config/dommerseddel');
 const hentBane = async (bane) => (await erHalvbane(bane)) ? null
     : queryOne(`SELECT id, court_number, is_active, is_doubles, game_mode FROM courts WHERE court_number = ? AND ${synligBane()}`, [bane]);
 const HALVBANE_UR = { error: 'Der tælles ikke med ur på en U9-halvbane' };
@@ -250,6 +254,7 @@ async function gemKampresultat(court, st) {
         [court.id, navn(vinder), navn(taber), `${vinder.games}-${taber.games}`,
             varighedTekst(row && row.match_start_time, row && row.match_end_time) || '00:00', saet || null]);
     await query('UPDATE game_states SET result_history_id = ? WHERE court_id = ?', [r.insertId, court.id]);
+    await gemSeddel('enkelt', r.insertId, seddelFraBane(row, { erDouble: st.isDoubles, gameMode: st.gameMode }));
 }
 
 // "Ny kamp" efter en afsluttet kamp: banen står ledig med et rent scoreboard,

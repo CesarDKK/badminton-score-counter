@@ -9,6 +9,7 @@ const { varighedTekst } = require('../config/matchTiming');
 const { historikFelterFejl, klientId, alderSek } = require('../config/historikFelter');
 const { rettetRaekke } = require('../config/historikRettelse');
 const eksport = require('../config/historikEksport');
+const { KILDER, seddelFraBane, rensSeddel, gemSeddel } = require('../config/dommerseddel');
 const { beregnBaneforbrug, tolkPeriode, varighedMin } = require('../config/baneforbrug');
 
 // Én kamps id i URL'en (ikke "all")
@@ -84,6 +85,45 @@ router.get('/baneforbrug', authMiddleware, requirePage('history'), async (req, r
             ...historik.map((h) => ({ bane: h.bane, til: ms(h.til), fra: ms(h.til) - varighedMin(h.duration) * 60000 })),
             ...turnering.map((t) => ({ bane: t.bane, fra: ms(t.fra), til: ms(t.til) }))
         ], p.fra, p.til));
+    } catch (error) {
+        next(error);
+    }
+});
+
+// GET /api/match-history/sedler — hvilke kampe har en dommerseddel:
+// { enkelt: [id, ...], holdkamp: [...], turnering: [...] }. Kun klubbens admin med
+// adgang til Kamphistorik; sedlerne kommer aldrig med i de åbne lister. Før /:courtId.
+router.get('/sedler', authMiddleware, requirePage('history'), async (req, res, next) => {
+    try {
+        const ud = { enkelt: [], holdkamp: [], turnering: [] };
+        for (const r of await query('SELECT history_id, holdkamp_id, turnering_id FROM dommersedler')) {
+            for (const [kilde, kol] of Object.entries(KILDER)) if (r[kol] != null) ud[kilde].push(r[kol]);
+        }
+        res.json(ud);
+    } catch (error) {
+        next(error);
+    }
+});
+
+// GET /api/match-history/seddel/:kilde/:id — én kamps dommerseddel
+const SEDDEL_HOVED = {
+    enkelt: `SELECT c.court_number AS bane, k.match_date AS slut, k.duration AS varighed, k.set_scores, NULL AS kamp, NULL AS staevne
+               FROM match_history k JOIN courts c ON c.id = k.court_id WHERE k.id = ?`,
+    holdkamp: `SELECT k.court_number AS bane, k.started_at AS start, k.finished_at AS slut, k.set_scores, k.category AS kamp,
+                      CONCAT(t.team1_name, ' – ', t.team2_name) AS staevne
+                 FROM team_match_games k JOIN team_matches t ON t.id = k.team_match_id WHERE k.id = ? AND k.status = 'finished'`,
+    turnering: `SELECT k.court_number AS bane, k.started_at AS start, k.finished_at AS slut, k.set_scores, k.label AS kamp, t.name AS staevne
+                  FROM tournament_matches k JOIN tournaments t ON t.id = k.tournament_id WHERE k.id = ? AND k.status = 'finished'`
+};
+router.get('/seddel/:kilde/:id', authMiddleware, requirePage('history'), async (req, res, next) => {
+    try {
+        const { kilde } = req.params;
+        const id = kampId(req.params.id);
+        if (!Object.prototype.hasOwnProperty.call(KILDER, kilde) || id === null) return res.status(400).json({ error: 'Ugyldig kamp' });
+        const kamp = await queryOne(SEDDEL_HOVED[kilde], [id]);
+        const r = kamp && await queryOne(`SELECT data FROM dommersedler WHERE ${KILDER[kilde]} = ?`, [id]);
+        if (!r) return res.status(404).json({ error: 'Der er ingen dommerseddel for kampen' });
+        res.json({ ...kamp, varighed: kamp.varighed || varighedTekst(kamp.start, kamp.slut), seddel: JSON.parse(r.data) });
     } catch (error) {
         next(error);
     }
@@ -370,6 +410,13 @@ router.post('/', requireWriteAuthInClubMode, kunEgenBane((req) => req.body && re
                 alder > 30 ? [result.insertId, court.id, winnerName, winnerName] : [result.insertId, court.id]
             );
         } catch (e) { /* kolonnen findes først efter migration 029 */ }
+
+        // Dommersedlen: banens log, når rækken er dens kamp — ellers tablettens egen
+        // (banen er ryddet, mens resultatet ventede på nettet)
+        const gs = await queryOne('SELECT * FROM game_states WHERE court_id = ? AND result_history_id = ? AND match_completed', [court.id, result.insertId]);
+        const b = gs && await queryOne('SELECT is_doubles, game_mode FROM courts WHERE id = ?', [court.id]);
+        await gemSeddel('enkelt', result.insertId,
+            (gs && seddelFraBane(gs, { erDouble: !!b.is_doubles, gameMode: b.game_mode })) || rensSeddel(req.body.seddel));
 
         res.json({
             success: true,

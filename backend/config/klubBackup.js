@@ -40,6 +40,7 @@ const BACKUP_TABLES = [
     'tournament_matches',
     'tournament_player_clubs',
     'player_logos',
+    'dommersedler',   // efter de tre tabeller med kampe, den peger på
 ];
 
 const SIKKERT_KOLONNENAVN = /^[A-Za-z0-9_]+$/;

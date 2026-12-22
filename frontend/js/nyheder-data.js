@@ -20,6 +20,13 @@
     else rod.NYHEDER = nyheder;
 })(typeof self !== 'undefined' ? self : this, [
     {
+        id: 'dommerseddel',
+        dato: '2026-12-23',
+        titel: 'Se kampen point for point på en dommerseddel',
+        tekst: 'Kampe, der tælles på tablet, telefon eller ur, får nu en dommerseddel, der viser hvem der vandt hvert point, og hvem der servede. Den kan udskrives og ses kun af klubben. Kampe fra før i dag og indtastede resultater har ingen.',
+        hvor: { tekst: 'Kamphistorik i menuen', href: 'admin.html#history' }
+    },
+    {
         id: 'livestream-samtykke',
         dato: '2026-12-23',
         titel: 'Livestream: bedre styr på, hvilke kampe der sendes',

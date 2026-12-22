@@ -16,6 +16,7 @@ const { validerIndtastning, vundneSaet } = require('../config/kampResultat');
 const { varighedTekst } = require('../config/matchTiming');
 const { gemSidsteAfsluttedeKamp } = require('../config/banerydning');
 const { glemFrigivetKamp } = require('../config/frigivneKampe');
+const { fletLog, seddelFraBane, gemSeddel } = require('../config/dommerseddel');
 const { saetNaesteKampPaa } = require('../config/turneringKoe');
 // Kun én tæller ad gangen pr. bane (se taeller/ejerskab.js og migration 031)
 const ejerskab = require('../taeller/ejerskab');
@@ -593,6 +594,9 @@ async function gemTilstand(req, courtId, body, { skipAutoActive = false, tryk = 
                 : JSON.stringify(existing.set_scores_history))
             : '[]');
 
+    // Hvert point til dommersedlen — svares aldrig ud igen (config/dommerseddel.js)
+    const nyPointLog = has('pointLog') ? fletLog(existing && existing.point_log, body.pointLog) : undefined;
+
     // Check if frontend explicitly provided matchStartTime
     const hasExplicitStartTime = has('matchStartTime') && !!body.matchStartTime;
 
@@ -656,6 +660,7 @@ async function gemTilstand(req, courtId, body, { skipAutoActive = false, tryk = 
     // Urets løbenummer i samme skrivning (se tryk ovenfor)
     const nyVersion = (existing ? (existing.version || 0) : 0) + 1;
     const trykHistorik = tryk && tryk.historik ? JSON.stringify({ version: nyVersion, historik: tryk.historik }) : null;
+    const pointLog = nyPointLog !== undefined ? nyPointLog : (isReset || !existing ? null : existing.point_log ?? null);
     const trykSet = tryk ? ', tryk_taeller = ?, tryk_nr = ?, tryk_at = NOW(), fortryd_historik = ?' : '';
     const trykKolonner = tryk ? ', tryk_taeller, tryk_nr, tryk_at, fortryd_historik' : '';
     const trykVaerdier = tryk ? ', ?, ?, NOW(), ?' : '';
@@ -672,7 +677,7 @@ async function gemTilstand(req, courtId, body, { skipAutoActive = false, tryk = 
         restBreakTaken, restBreakStartedAt, restBreakDuration, sidesManuallySwitched, sidesSwapped, setsToWin,
         setScoresHistoryJson, matchCompleted,
         servingPlayer, initialServer, servingTeam, servingPlayerOnTeam,
-        team1RightCourt, team2RightCourt, betweenSets
+        team1RightCourt, team2RightCourt, betweenSets, pointLog
     ];
 
     if (existing) {
@@ -718,7 +723,7 @@ async function gemTilstand(req, courtId, body, { skipAutoActive = false, tryk = 
                 rest_break_taken = ?, rest_break_started_at = ?, rest_break_duration = ?, sides_manually_switched = ?, sides_swapped = ?, sets_to_win = ?,
                 set_scores_history = ?, match_completed = ?,
                 serving_player = ?, initial_server = ?, serving_team = ?, serving_player_on_team = ?,
-                team1_right_court = ?, team2_right_court = ?, between_sets = ?,
+                team1_right_court = ?, team2_right_court = ?, between_sets = ?, point_log = ?,
                 match_start_time = ${startExpr},
                 match_end_time = ${endExpr},
                 version = version + 1${trykSet}
@@ -746,9 +751,9 @@ async function gemTilstand(req, courtId, body, { skipAutoActive = false, tryk = 
                     rest_break_taken, rest_break_started_at, rest_break_duration, sides_manually_switched, sides_swapped, sets_to_win,
                     set_scores_history, match_completed,
                     serving_player, initial_server, serving_team, serving_player_on_team,
-                    team1_right_court, team2_right_court, between_sets,
+                    team1_right_court, team2_right_court, between_sets, point_log,
                     match_start_time, match_end_time, version${trykKolonner}
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${startExprInsert}, NULL, 1${trykVaerdier})`,
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${startExprInsert}, NULL, 1${trykVaerdier})`,
                 [court.id, ...columnValues, ...startParamsInsert, ...trykParams]
             );
         } catch (error) {
@@ -1089,6 +1094,8 @@ router.post('/:courtId/result', requireWriteAuthInClubMode, kunEgenBane('courtId
                 [court.id, ...felter]
             );
             historyId = r.insertId;
+            // Talt undervejs og stoppet før tid: sedlen viser de point, der blev talt
+            await gemSeddel('enkelt', historyId, seddelFraBane(frisk, { erDouble, gameMode: court.game_mode }));
         }
         await query('UPDATE game_states SET result_history_id = ? WHERE court_id = ?', [historyId, court.id]);
 

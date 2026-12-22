@@ -61,6 +61,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!knap) return;
         const id = Number(knap.dataset.id);
         if (knap.dataset.hi === 'ret') toggleHistorikRet(id);
+        else if (knap.dataset.hi === 'seddel') visDommerseddel(knap.dataset.kilde, id, knap);
         else if (knap.dataset.hi === 'slet') sletHistorikKamp(id);
         else if (knap.dataset.hi === 'gem') gemHistorikRet(id);
         else if (knap.dataset.hi === 'wo') toggleHistorikWO();
@@ -88,13 +89,69 @@ async function showMatchHistory() {
 
 async function hentHistorikFane(fane) {
     try {
-        await HISTORIK[fane].hent();
+        await Promise.all([HISTORIK[fane].hent(), fane === 'baner' ? null : hentSedler()]);
         const antal = document.querySelector(`#historikFaner [data-fane="${fane}"] .am-antal`);
         if (antal) antal.textContent = HISTORIK[fane].antal().toLocaleString('da-DK');
         if (fane === activeHistoryTab) HISTORIK[fane].tegn();
     } catch (error) {
         console.error('Kamphistorikken kunne ikke hentes:', error);
         if (fane === activeHistoryTab) historikBesked('Kamphistorikken kunne ikke hentes. Tjek forbindelsen, og prøv igen.', true);
+    }
+}
+
+// ==================== Dommersedler (js/dommerseddel.js) ====================
+
+let historikSedler = { enkelt: new Set(), holdkamp: new Set(), turnering: new Set() };
+let sedlerHentes = null;
+
+// De tre faner hentes samtidig: én forespørgsel til dem alle. Uden svar vises
+// historikken bare uden knapperne
+function hentSedler() {
+    if (!sedlerHentes) {
+        sedlerHentes = api.request('/match-history/sedler')
+            .then((r) => { for (const k of Object.keys(historikSedler)) historikSedler[k] = new Set(r[k]); })
+            .catch((e) => console.error('Dommersedlerne kunne ikke hentes:', e))
+            .finally(() => { sedlerHentes = null; });
+    }
+    return sedlerHentes;
+}
+
+const seddelKnap = (kilde, id) => (historikSedler[kilde].has(id)
+    ? `<button type="button" class="btn-secondary btn-sm" data-hi="seddel" data-kilde="${kilde}" data-id="${id}">Dommerseddel</button>` : '');
+
+async function visDommerseddel(kilde, id, knap) {
+    knap.disabled = true;
+    try {
+        const k = await api.request(`/match-history/seddel/${kilde}/${id}`);
+        const slut = k.slut ? new Date(k.slut) : null;
+        const kategori = kilde === 'holdkamp' ? HoldkampFormater.kategoriNavn(k.kamp) : k.kamp;
+        const fakta = [k.staevne, kategori, k.bane != null && `Bane ${Halvbaner.banenavn(k.bane, null)}`,
+            slut && slut.toLocaleString('da-DK', { dateStyle: 'long', timeStyle: 'short' }), k.varighed && `Varighed ${k.varighed}`].filter(Boolean);
+        const hold = (n) => k.seddel.navne[n].filter(Boolean).join(' & ');
+        const v = document.createElement('dialog');
+        v.className = 'ds-vindue';
+        v.setAttribute('aria-labelledby', 'dsTitel');
+        v.innerHTML = `<div class="ds-top"><div><h2 id="dsTitel">${escapeHtml(hold(0))} – ${escapeHtml(hold(1))}</h2>
+                <p class="am-lille">${fakta.map((f) => escapeHtml(String(f))).join(' · ')}</p></div>
+                <div class="ds-knapper"><button type="button" class="btn-secondary btn-sm" data-ds="udskriv">Udskriv</button>
+                <button type="button" class="btn-secondary btn-sm" data-ds="luk">Luk</button></div></div>
+            ${Dommerseddel.rettet(k.seddel, k.set_scores) ? '<p class="tekst-fare">Resultatet i historikken er rettet bagefter. Sedlen viser de point, der blev talt på banen.</p>' : ''}
+            ${Dommerseddel.html(k.seddel)}
+            <p class="am-lille ds-forklaring">Hver kolonne er en duel. Tallet er vinderens nye point og står ud for den spiller, der server næste gang. S = server først${k.seddel.double ? ', R = modtager først' : ''}.</p>`;
+        v.addEventListener('click', (e) => {
+            const h = e.target.dataset.ds;
+            if (h === 'luk' || e.target === v) v.close();
+            if (h === 'udskriv') window.print();
+        });
+        v.addEventListener('close', () => { document.body.classList.remove('ds-udskriv'); v.remove(); knap.focus(); });
+        document.body.append(v);
+        document.body.classList.add('ds-udskriv');
+        v.showModal();
+    } catch (error) {
+        console.error('Dommersedlen kunne ikke vises:', error);
+        showMessage('Dommerseddel', error.status === 404 ? 'Der er ingen dommerseddel for kampen.' : 'Dommersedlen kunne ikke hentes. Tjek forbindelsen, og prøv igen.');
+    } finally {
+        knap.disabled = false;
     }
 }
 
@@ -168,7 +225,7 @@ function visEnkelteKampe() {
             <td data-navn="Taber">${escapeHtml(m.loser_name)}</td>
             <td data-navn="Sæt">${wo ? 'W.O.' : historikSaet(orientHistorySetScoreNumbers(m.set_scores, m.winner_name))}${foerTid ? ' <span class="am-antal">før tid</span>' : ''}</td>
             <td data-navn="Varighed" class="am-tal">${escapeHtml(m.duration || '')}</td>
-            <td class="am-knapper">${m.id == null ? '' : `<button type="button" class="btn-secondary btn-sm" data-hi="ret" data-id="${m.id}" aria-expanded="${aaben}">${aaben ? 'Luk' : 'Ret'}</button>`}</td>
+            <td class="am-knapper">${m.id == null ? '' : `${seddelKnap('enkelt', m.id)} <button type="button" class="btn-secondary btn-sm" data-hi="ret" data-id="${m.id}" aria-expanded="${aaben}">${aaben ? 'Luk' : 'Ret'}</button>`}</td>
         </tr>${aaben ? `<tr><td colspan="7">${renderHistorikRetForm(m)}</td></tr>` : ''}`;
     }).join('');
     const flere = kampe.length - historikVis;
@@ -420,6 +477,7 @@ function visHoldkampHistorik() {
                 <td data-navn="Ude">${historikSide(side(2).join(' & '), g.winner_team === 2)}</td>
                 <td data-navn="Sæt">${saet}</td>
                 <td data-navn="Varighed" class="am-tal">${faerdig ? varighedFra(g.started_at, g.finished_at) : ''}</td>
+                <td class="am-knapper">${faerdig ? seddelKnap('holdkamp', g.id) : ''}</td>
             </tr>`;
         }).join('');
         // Kladden til badmintonplayer.dk kræver adgang til Holdkamp
@@ -430,7 +488,7 @@ function visHoldkampHistorik() {
             `<strong>${escapeHtml(tm.team1_name)} <span class="am-tal">${sejre(1)}–${sejre(2)}</span> ${escapeHtml(tm.team2_name)}</strong>
              <span class="am-antal">${escapeHtml(format || '')}</span><span class="am-antal hi-dato">${historikDato(tm.created_at)}</span>`,
             `${overfoer}<table class="am-tabel am-tabel--taet am-tabel--kort hi-tabel">
-                <thead><tr><th>Kamp</th><th>Hjemme</th><th>Ude</th><th>Sæt</th><th>Varighed</th></tr></thead>
+                <thead><tr><th>Kamp</th><th>Hjemme</th><th>Ude</th><th>Sæt</th><th>Varighed</th><th><span class="am-kun-laeser">Dommerseddel</span></th></tr></thead>
                 <tbody>${raekker}</tbody></table>`);
     }).join('');
 }
@@ -477,7 +535,7 @@ function visTurneringHistorik() {
                 <td data-navn="Side 2">${historikSide(side(2).join(' & '), m.winner_team === 2)}</td>
                 <td data-navn="Sæt">${saet}</td>
                 <td data-navn="Varighed" class="am-tal">${varighedFra(m.started_at, m.finished_at)}</td>
-                <td class="am-knapper">${maaRette ? `<button type="button" class="btn-secondary btn-sm" data-klik="toggleTurneringResultat(${m.id}, 'historik')" aria-expanded="${aaben}">${aaben ? 'Luk' : 'Ret'}</button>` : ''}</td>
+                <td class="am-knapper">${seddelKnap('turnering', m.id)} ${maaRette ? `<button type="button" class="btn-secondary btn-sm" data-klik="toggleTurneringResultat(${m.id}, 'historik')" aria-expanded="${aaben}">${aaben ? 'Luk' : 'Ret'}</button>` : ''}</td>
             </tr>${aaben ? `<tr><td colspan="7">${renderTurneringResultatForm(t.id, m, 'historik')}</td></tr>` : ''}`;
         }).join('');
         return historikGruppe(`t${t.id}`, t.status === 'active' || (historikSoeg !== '' && !heleTurneringen),

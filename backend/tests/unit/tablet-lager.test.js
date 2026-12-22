@@ -96,7 +96,7 @@ test('serveren: kamp-id og alder', () => {
 
 function tablet({ net = true, bane = {} } = {}) {
     const sb = {
-        TabletLager: L, courtId: 5, console: { ...console, error() {}, warn() {}, log() {} }, sendt: [], net, advarsler: [],
+        TabletLager: L, TaellerRegler: require('../../taeller/regler'), courtId: 5, console: { ...console, error() {}, warn() {}, log() {} }, sendt: [], net, advarsler: [],
         lager: L.opret(5, falskLager()), gameState: {
             player1: sp('Ida', 0, 2), player2: sp('Bo'), matchCompleted: true, setsToWin: 2,
             matchStartTime: T, matchEndTime: T + 65000,

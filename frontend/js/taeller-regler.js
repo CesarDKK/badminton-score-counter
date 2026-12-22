@@ -75,8 +75,66 @@
             team2RightCourt: 1,
             betweenSets: false,
             timerSeconds: 0,
-            history: []
+            history: [],
+            pointLog: { fra: 0, p: [] }
         };
+    }
+
+    // ---- Pointloggen (dommersedlen) ----
+    //
+    // Hver duel, som den blev talt, uanset hvor siderne står: side 0 = den side, der
+    // var player1 ved kampens start (sidesSwapped falsk), 1 = den anden.
+    //   [tid (sek.), vindende side, server i næste duel (1/2 på holdet)]
+    // og i sættets første duel desuden [.., servende side, første server, første modtager].
+    // fra: antal dueller før dem i p. En enhed, der overtager kampen eller genindlæser,
+    // kender kun sine egne; serveren sætter dem sammen (config/dommerseddel.js).
+    const sideNr = (st, n) => ((n === 2) !== !!st.sidesSwapped ? 1 : 0);
+    const saetTal = (s) => {
+        const m = /(\d+)\s*-\s*(\d+)/.exec(typeof s === 'string' ? s : (s && s.score) || '');
+        return m ? [Number(m[1]), Number(m[2])] : [0, 0];
+    };
+    // Pointene i det sæt, der er i gang ([0, 0], når det netop er vundet: så står det i setScoresHistory)
+    const iGang = (st) => (erSaetAfgjort(st) ? [0, 0] : [st.player1.score || 0, st.player2.score || 0]);
+    const antalDueller = (st) => [...(st.setScoresHistory || []).map(saetTal), iGang(st)]
+        .reduce((n, [a, b]) => n + a + b, 0);
+
+    // Loggen for en kamp, der hentes undervejs
+    const nyPointLog = (st) => ({ fra: antalDueller(st), p: [] });
+
+    // Efter Fortryd: loggen passer til stillingen igen
+    function afkortLog(st) {
+        if (!st.pointLog) return;
+        const n = antalDueller(st);
+        const fra = Math.min(st.pointLog.fra, n);
+        st.pointLog = { fra, p: st.pointLog.p.slice(0, n - fra) };
+    }
+
+    /**
+     * Sedlen for kampen, som st står: { v, double, type, navne: [[navn, makker], [..]],
+     * saet: [{ s: servende side, server, modtager, p: [[tid, side, server], ...] }] }.
+     * null, når loggen ikke er hel eller ikke passer til stillingen.
+     */
+    function bygSeddel(st) {
+        const log = st.pointLog;
+        if (!log || log.fra !== 0 || !log.p.length) return null;
+        const saet = [];
+        for (const [tid, side, server, s, server1, modtager] of log.p) {
+            if (s !== undefined) saet.push({ s, server: server1, modtager, p: [] });
+            if (!saet.length) return null;
+            saet[saet.length - 1].p.push([tid, side, server]);
+        }
+        const facit = (st.setScoresHistory || []).map(saetTal);
+        const nu = iGang(st);
+        if (nu[0] + nu[1] > 0) facit.push(nu);
+        const ens = (x, [a, b]) => {
+            const n1 = x.p.filter(d => d[1] === 1).length, n0 = x.p.length - n1;
+            return Math.max(n0, n1) === Math.max(a, b) && Math.min(n0, n1) === Math.min(a, b);
+        };
+        if (saet.length !== facit.length || !saet.every((x, i) => ens(x, facit[i]))) return null;
+        const navne = [st.player1, st.player2].map(p => [p.name || '?',
+            st.isDoubles && p.name2 && !/^Makker [12]$/.test(p.name2) ? p.name2 : null]);
+        if (st.sidesSwapped) navne.reverse();
+        return { v: 1, double: !!st.isDoubles, type: st.gameMode === '21' ? '21' : '15', navne, saet };
     }
 
     const vend = (n) => (n === 1 ? 2 : 1);
@@ -261,8 +319,18 @@
         const foerste = st.player1.score === 0 && st.player2.score === 0 &&
             st.player1.games === 0 && st.player2.games === 0 && !st.matchStartTime;
 
+        // Sættets første duel: hvem server, og hvem modtager (i højre servefelt)
+        const saetStart = st.player1.score === 0 && st.player2.score === 0 ? [
+            sideNr(st, st.servingPlayer),
+            (st.isDoubles && st.servingPlayerOnTeam) || 1,
+            st.isDoubles ? (st.servingTeam === 1 ? st.team2RightCourt : st.team1RightCourt) : 1
+        ] : [];
+
         if (side === 1) st.player1.score++; else st.player2.score++;
         opdaterServ(st, side);
+        if (st.pointLog) {
+            st.pointLog.p.push([Math.floor(nu / 1000), sideNr(st, side), st.isDoubles ? st.servingPlayerOnTeam : 1, ...saetStart]);
+        }
 
         if (foerste) {
             st.matchStartTime = nu;
@@ -388,6 +456,7 @@
         st.matchCompleted = f.matchCompleted || false;
         st.matchEndTime = f.matchEndTime || null;
         if (Array.isArray(f.setScoresHistory)) st.setScoresHistory = f.setScoresHistory;
+        afkortLog(st);
         return { ok: true, haendelser: ['fortrudt'] };
     }
 
@@ -487,6 +556,6 @@
         HISTORIK_MAKS, PAUSE_11, PAUSE_SAET,
         saetGraense, midtpunkt, erSaetAfgjort, boldpoint,
         nyKamp, vaelgServer, startKamp, point, afslutPause, nytSaet, skiftSide, skiftSider,
-        bytPladser, fortryd, kanFortryde, signatur
+        bytPladser, fortryd, kanFortryde, signatur, nyPointLog, bygSeddel
     };
 });

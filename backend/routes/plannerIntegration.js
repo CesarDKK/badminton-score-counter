@@ -29,6 +29,7 @@ const { invalidateCourtTokens } = require('./matchSessionTokens');
 const { publishGameStateChange } = require('../events/gameStateEvents');
 const { plannerTokenLimiter, plannerIpLimiter, klientIp, graenseIp } = require('../middleware/rateLimiter');
 const { varighedTekst } = require('../config/matchTiming');
+const { seddelFraBane, gemSeddel } = require('../config/dommerseddel');
 const tid = require('../config/plannerTid');
 const { danskVaeggurTilUtc } = require('./importHoldkamp');
 
@@ -169,7 +170,7 @@ async function gemAfbrudtIKamphistorik(courtPk, gs, court) {
         if (typeof s === 'string') return s;
         return `${s.player1Name}${s.player1Name2 && !erDefaultMakker(s.player1Name2) ? ' / ' + s.player1Name2 : ''} ${s.score} ${s.player2Name}${s.player2Name2 && !erDefaultMakker(s.player2Name2) ? ' / ' + s.player2Name2 : ''}`;
     }).join(', ');
-    await query(
+    const r = await query(
         `INSERT INTO match_history (court_id, winner_name, loser_name, games_won, duration, set_scores)
          VALUES (?, ?, ?, ?, ?, ?)`,
         [
@@ -181,6 +182,7 @@ async function gemAfbrudtIKamphistorik(courtPk, gs, court) {
             saetTekst || null
         ]
     );
+    await gemSeddel('enkelt', r.insertId, seddelFraBane(gs, { erDouble: !!court.is_doubles, gameMode: court.game_mode }));
     return true;
 }
 

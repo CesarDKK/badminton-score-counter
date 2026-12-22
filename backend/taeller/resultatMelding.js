@@ -18,6 +18,7 @@
 const { query, queryOne } = require('../config/database');
 const { publishGameStateChange } = require('../events/gameStateEvents');
 const holdkampFormater = require('../config/holdkampFormater');
+const { seddelFraBane, gemSeddel, sletSeddel } = require('../config/dommerseddel');
 
 const STANDARDNAVNE = new Set(['Spiller 1', 'Spiller 2', 'Makker 1', 'Makker 2']);
 
@@ -124,6 +125,11 @@ async function meldAfgjortKamp(req, courtNumber, gs, opts = {}) {
         const court = await queryOne('SELECT is_doubles FROM courts WHERE court_number = ?', [bane]);
         erDouble = !!(court && court.is_doubles);
     }
+    const seddel = async () => {
+        if (!gs.point_log) return null;
+        const b = await queryOne('SELECT game_mode FROM courts WHERE court_number = ?', [bane]);
+        return seddelFraBane(gs, { erDouble, gameMode: b && b.game_mode });
+    };
 
     const g = await queryOne(
         `SELECT g.id, g.category, g.started_at,
@@ -150,6 +156,7 @@ async function meldAfgjortKamp(req, courtNumber, gs, opts = {}) {
         );
         if (!res.affectedRows) return null;
         publishGameStateChange(req, bane, 'assignment');
+        await gemSeddel('holdkamp', g.id, await seddel());
         console.log(`✓ Bane ${bane}: delkamp #${g.id} meldt ind af serveren (hold ${r.winnerTeam} vandt)`);
         return { type: 'holdkamp', id: g.id, ...r };
     }
@@ -182,6 +189,7 @@ async function meldAfgjortKamp(req, courtNumber, gs, opts = {}) {
         );
         if (!res.affectedRows) return null;
         publishGameStateChange(req, bane, 'assignment');
+        await gemSeddel('turnering', m.id, await seddel());
         console.log(`✓ Bane ${bane}: turneringskamp #${m.id} meldt ind af serveren (side ${r.winnerTeam} vandt)`);
         return { type: 'turnering', id: m.id, ...r };
     }
@@ -221,6 +229,7 @@ async function genaabnAfgjortKamp(req, courtNumber, gs, opts = {}) {
               WHERE id = ? AND status = 'finished'`, [g.id]);
         if (!res.affectedRows) return null;
         publishGameStateChange(req, bane, 'assignment');
+        await sletSeddel('holdkamp', g.id);
         console.log(`↺ Bane ${bane}: matchbolden fortrudt — delkamp #${g.id} er i gang igen`);
         return { type: 'holdkamp', id: g.id };
     }
@@ -243,6 +252,7 @@ async function genaabnAfgjortKamp(req, courtNumber, gs, opts = {}) {
               WHERE id = ? AND status = 'finished'`, [m.id]);
         if (!res.affectedRows) return null;
         publishGameStateChange(req, bane, 'assignment');
+        await sletSeddel('turnering', m.id);
         console.log(`↺ Bane ${bane}: matchbolden fortrudt — turneringskamp #${m.id} er i gang igen`);
         return { type: 'turnering', id: m.id };
     }

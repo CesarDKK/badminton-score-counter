@@ -415,7 +415,8 @@ let gameState = {
     // Optimistic concurrency — serverens version fra seneste GET/PUT
     version: 0,
 
-    history: []
+    history: [],
+    pointLog: { fra: 0, p: [] }   // hvert point til dommersedlen (taeller-regler.js)
 };
 
 // ===== Intet går tabt uden net (js/tablet-lager.js) =====
@@ -455,7 +456,7 @@ const KOPI_FELTER = ['player1', 'player2', 'timerSeconds', 'isActive', 'isDouble
     'matchStartTime', 'matchEndTime', 'setScoresHistory', 'matchCompleted', 'resultOutcome', 'resultWinner', 'planner',
     'restBreakActive', 'restBreakSecondsLeft', 'restBreakTitle', 'restBreakTaken', 'restBreakStartedAt', 'restBreakDuration',
     'sidesManuallySwitched', 'sidesSwapped', 'setsToWin', 'servingPlayer', 'initialServer', 'servingTeam',
-    'servingPlayerOnTeam', 'team1RightCourt', 'team2RightCourt', 'betweenSets', 'version'];
+    'servingPlayerOnTeam', 'team1RightCourt', 'team2RightCourt', 'betweenSets', 'pointLog', 'version'];
 
 // Tæl videre fra kopien. server: banens tilstand, eller null uden forbindelse
 function genskabKamp(kopi, server) {
@@ -1774,6 +1775,8 @@ function applyLoadedState(loaded) {
 
     // Clear history when loading from database (can't undo server-side state)
     gameState.history = [];
+    // Fra tablettens egen kopi, ellers kun antallet: serveren har de tidligere point
+    gameState.pointLog = loaded.pointLog || TaellerRegler.nyPointLog(gameState);
     _usendt = false;
 }
 
@@ -2462,6 +2465,7 @@ function buildSavePayload() {
         team1RightCourt: gameState.team1RightCourt,
         team2RightCourt: gameState.team2RightCourt,
         betweenSets: gameState.betweenSets,
+        pointLog: gameState.pointLog,
         // Optimistic concurrency: serveren afviser med 409 hvis en anden
         // enhed har skrevet siden vores seneste læsning — i stedet for at
         // vi stiltiende overskriver dens ændring
@@ -3853,7 +3857,9 @@ async function saveMatchResult(winner, loser, winnerGames, loserGames, winnerKey
         winner, winnerKey, setScores,
         historik: {
             courtId, winnerName: winner, loserName: loser,
-            gamesWon: `${winnerGames}-${loserGames}`, duration, setScores
+            gamesWon: `${winnerGames}-${loserGames}`, duration, setScores,
+            // Kun i brug, hvis banen er ryddet, før resultatet når frem
+            seddel: TaellerRegler.bygSeddel(gameState)
         },
         holdkamp: null, turnering: null,
         // Bindingen sættes af synken. Blev kampen tildelt og afgjort, før den
