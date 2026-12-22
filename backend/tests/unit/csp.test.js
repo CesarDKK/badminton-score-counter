@@ -96,7 +96,10 @@ test('en melding renses for nøgler, klub og spørgsmålsdel', () => {
 test('støj og ugyldige meldinger gemmes ikke', () => {
     for (const k of [null, {}, [], 'x', { 'csp-report': 3 }, meld({ 'document-uri': 'about' }), meld({ 'effective-directive': '<b>' }),
         meld({ 'blocked-uri': 'chrome-extension://abc/x.js' }), meld({ 'source-file': 'moz-extension' + '://x' }),
-        meld({ 'script-sample': '(function(){function c(){var b=a.contentDocument||(a.' })]) assert.equal(csp.tolk(k), null, JSON.stringify(k));
+        meld({ 'script-sample': '(function(){function c(){var b=a.content' }),
+        // Som set i prod 2026-12-22
+        meld({ 'script-sample': "window.__CF$cv$params={r:'a6df41533afdba" }),
+        meld({ 'blocked-uri': 'https://static.cloudflareinsights.com/beacon.min.js/vce701823' }), meld({ 'blocked-uri': 'https://cloudflareinsights.com/cdn-cgi/rum' })]) assert.equal(csp.tolk(k), null, JSON.stringify(k));
 });
 
 test('ens meldinger tælles sammen, og der er et loft', async () => {
