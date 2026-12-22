@@ -12,7 +12,10 @@ RUN npm ci --omit=dev --no-audit --no-fund
 
 COPY backend/ ./
 
-RUN mkdir -p /app/uploads/logos
+RUN mkdir -p /app/uploads/logos && chown -R node:node /app/uploads
+
+# Kør som almindelig bruger (se Dockerfile.backend i repoets rod)
+USER node
 
 ENV PORT=3001
 EXPOSE 3001

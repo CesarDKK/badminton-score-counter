@@ -89,7 +89,7 @@ function kcKortKlub(k) {
     const kort = String(k || '').replace(/\s+(badminton\s*klub|badmintonklub|badminton\s*club|badmintonforening|badminton)\s*$/i, '').trim();
     return kort || String(k || '');
 }
-const kcLogoImg = (logo) => (logo ? `<img class="kc-logo" src="${kcEsc(logo.url)}" alt="" onerror="this.remove()">` : '');
+const kcLogoImg = (logo) => (logo ? `<img class="kc-logo" src="${kcEsc(logo.url)}" alt="" data-billedfejl="fjern">` : '');
 const kcKlubHtml = (klubber) => (klubber.length
     ? `<span class="kc-klub" title="${kcEsc(klubber.join(' / '))}">${kcEsc(klubber.map(kcKortKlub).join(' / '))}</span>` : '');
 
@@ -275,17 +275,17 @@ function kcSkaermeHtml(t) {
     const qr = venter ? s.venterQr : s.qr;
     const qrKontakt = `<label class="am-kontakt"><span>Vis QR-koden på TV'et
             <small>Spillerne kan scanne koden og tælle fra telefonen.</small></span>
-            <input type="checkbox" ${qr ? 'checked' : ''} onchange="kcSaetSkaerme(this, { tilstand: true, visQr: this.checked })"></label>`;
+            <input type="checkbox" ${qr ? 'checked' : ''} data-skift="kcSkaerme(this, true, this.checked, false)"></label>`;
     const indhold = venter ? `
         <p class="kc-skaerme__tekst">Slås til af sig selv den ${skaermDato(s.venter)}, når første kamp skal spilles. Indtil da har alle tablets deres knapper.</p>
         ${qrKontakt}
         <div class="kc-skaerme__knapper">
-            <button class="btn-secondary btn-sm" type="button" onclick="kcSaetSkaerme(this, { tilstand: true, visQr: ${!!qr}, nu: true })">Slå til nu</button>
-            <button class="btn-secondary btn-sm" type="button" onclick="kcSaetSkaerme(this, { tilstand: false, visQr: ${!!qr} })">Slå den ikke til</button>
+            <button class="btn-secondary btn-sm" type="button" data-klik="kcSkaerme(this, true, ${!!qr}, true)">Slå til nu</button>
+            <button class="btn-secondary btn-sm" type="button" data-klik="kcSkaerme(this, false, ${!!qr}, false)">Slå den ikke til</button>
         </div>` : `
         <label class="am-kontakt"><span>Turneringstilstand
             <small>Skjuler ${SKJULTE_KNAPPER} på alle tablets.${s.foelger ? ' Slås fra af sig selv, når turneringen afsluttes eller slettes.' : ''}</small></span>
-            <input type="checkbox" ${s.tilstand ? 'checked' : ''} onchange="kcSaetSkaerme(this, { tilstand: this.checked, visQr: ${!!qr}, nu: true })"></label>
+            <input type="checkbox" ${s.tilstand ? 'checked' : ''} data-skift="kcSkaerme(this, this.checked, ${!!qr}, true)"></label>
         ${s.tilstand ? qrKontakt : ''}`;
     return `<details class="kc-menu kc-skaerme">
         <summary class="kc-skaerme__knap${s.tilstand ? ' kc-skaerme__knap--til' : ''}" title="Tabletternes knapper og QR-koden på TV'et">${Ikon('laas')} ${status}</summary>
@@ -325,16 +325,16 @@ function kcTopHtml(t, baner) {
             <div class="kc-bjaelke" role="progressbar" aria-valuenow="${faerdige}" aria-valuemin="0" aria-valuemax="${synlige.length}"><i style="width:${pct}%"></i></div>
         </div>
         <div class="kc-top__hoejre">
-            ${mangler ? `<button class="kc-mangler" type="button" aria-pressed="${f.mangler}" onclick="kcSkiftFilter(${t.id}, 'mangler')"
+            ${mangler ? `<button class="kc-mangler" type="button" aria-pressed="${f.mangler}" data-klik="kcSkiftFilter(${t.id}, 'mangler')"
                 title="Kampe inden for 30 min, der mangler navne">${Ikon('advarsel')} ${mangler} ${mangler === 1 ? 'kamp mangler' : 'kampe mangler'} navne</button>` : ''}
             ${kcSkaermeHtml(t)}
             <span class="kc-ur kc-tal" data-kc-klok>${kcKl(Date.now())}</span>
             <details class="kc-menu">
                 ${kcPrikker('Flere valg for turneringen')}
                 <div class="kc-menu__liste">
-                    <button class="kc-menu__punkt" type="button" onclick="kcAabnTilfoej(${t.id})">${Ikon('plus')} Tilføj kamp</button>
-                    <button class="kc-menu__punkt" type="button" onclick="kcSkiftOpret()">${kcOpretAaben ? 'Skjul' : 'Vis'} "Opret/importér turnering"</button>
-                    <button class="kc-menu__punkt" type="button" onclick="kcLukMenuer(); window.open('oversigt.html', '_blank')">${Ikon('tv')} Åbn oversigten</button>
+                    <button class="kc-menu__punkt" type="button" data-klik="kcAabnTilfoej(${t.id})">${Ikon('plus')} Tilføj kamp</button>
+                    <button class="kc-menu__punkt" type="button" data-klik="kcSkiftOpret()">${kcOpretAaben ? 'Skjul' : 'Vis'} "Opret/importér turnering"</button>
+                    <button class="kc-menu__punkt" type="button" data-klik="kcAabnOversigt()">${Ikon('tv')} Åbn oversigten</button>
                     <div class="kc-menu__streg"></div>
                     <button id="t${t.id}_finishBtn" class="kc-menu__punkt" type="button">Afslut turneringen</button>
                     <button id="t${t.id}_deleteBtn" class="kc-menu__punkt kc-menu__punkt--fare" type="button">${Ikon('slet')} Slet turneringen …</button>
@@ -367,7 +367,7 @@ function kcBaneHtml(t, b, forslag, iGang) {
         const sat = kcMs(b.aktiv.started_at);
         indhold = kcSiderFraKampHtml(b.aktiv) + `<div class="kc-venter">
             <span>${sat ? `Sat på <b class="kc-tal">${kcKl(sat)}</b> · ` : ''}tabletten er ikke startet endnu</span>
-            <button class="btn-ghost btn-sm" type="button" onclick="kcTagAf(${t.id}, ${b.aktiv.id}, ${n}, false)">Tag af banen</button>
+            <button class="btn-ghost btn-sm" type="button" data-klik="kcTagAf(${t.id}, ${b.aktiv.id}, ${n}, false)">Tag af banen</button>
         </div>`;
     } else {
         const start = kcStabil(kcUrStart, n, Date.now() - (gs.elapsedSeconds || 0) * 1000);
@@ -473,17 +473,17 @@ function kcFaerdigHtml(t, b) {
     if (!b.kamp) {
         // En kamp uden for turneringen
         linje = '<span>Kampen er slut</span>';
-        knapper = `<button class="btn-primary btn-lg kc-frigiv" type="button" onclick="kcFrigiv(${t.id}, ${b.n}, false)">Frigiv banen nu</button>`;
+        knapper = `<button class="btn-primary btn-lg kc-frigiv" type="button" data-klik="kcFrigiv(${t.id}, ${b.n}, false)">Frigiv banen nu</button>`;
     } else if (!b.gemt) {
         linje = `<span class="kc-faerdig__mangler">${Ikon('advarsel')} Resultatet er ikke meldt ind fra tabletten</span>`;
-        knapper = `<button class="btn-primary btn-lg" type="button" onclick="kcAabnResultat(${t.id}, ${b.kamp.id})">Indtast resultatet</button>`;
+        knapper = `<button class="btn-primary btn-lg" type="button" data-klik="kcAabnResultat(${t.id}, ${b.kamp.id})">Indtast resultatet</button>`;
     } else {
         const ned = b.ryddes
             ? `<span>${naeste ? 'Næste kamp kommer på' : 'Banen frigives'} om <b class="kc-tal" data-kc-ned="${b.ryddes}">${kcMmss((b.ryddes - Date.now()) / 1000)}</b></span>` : '';
         linje = `<span class="kc-faerdig__gemt">${Ikon('flueben')} Resultatet er gemt</span>${ned}`;
         knapper = naeste
-            ? `<button class="btn-primary btn-lg" type="button" onclick="kcStartNaeste(${t.id}, ${b.n})">Start næste kamp nu</button>`
-            : `<button class="btn-primary btn-lg kc-frigiv" type="button" onclick="kcFrigiv(${t.id}, ${b.n}, false)">Frigiv banen nu</button>`;
+            ? `<button class="btn-primary btn-lg" type="button" data-klik="kcStartNaeste(${t.id}, ${b.n})">Start næste kamp nu</button>`
+            : `<button class="btn-primary btn-lg kc-frigiv" type="button" data-klik="kcFrigiv(${t.id}, ${b.n}, false)">Frigiv banen nu</button>`;
     }
     return `<div class="kc-faerdig">
         <div class="kc-faerdig__linje">${linje}</div>
@@ -501,7 +501,7 @@ function kcLedigHtml(t, b, forslag, iGang) {
             <b>${kcHold(m, 1, 'klub')}</b> <i>mod</i> <b>${kcHold(m, 2, 'klub')}</b>
         </div>` : '<div class="kc-ledig__tom">Ingen kampe klar i planen</div>';
     const knapper = `<div class="kc-ledig__knapper">
-        ${m ? `<button class="btn-primary btn-lg" type="button" onclick="kcSaetPaa(${t.id}, ${m.id}, ${n})">Sæt på bane ${kcEsc(baneNavnAdmin(n))}</button>` : ''}
+        ${m ? `<button class="btn-primary btn-lg" type="button" data-klik="kcSaetPaa(${t.id}, ${m.id}, ${n})">Sæt på bane ${kcEsc(baneNavnAdmin(n))}</button>` : ''}
         ${kcVaelgerHtml(t, n, 'paa', m ? 'Anden kamp' : 'Vælg kamp', m ? 'btn-secondary btn-lg' : 'btn-primary btn-lg')}
     </div>`;
     return `<article class="kc-bane kc-bane--ledig" aria-label="Bane ${kcEsc(baneNavnAdmin(n))}">
@@ -519,7 +519,7 @@ function kcLedigHtml(t, b, forslag, iGang) {
 
 // Vælgeren: en <details>, hvis liste først bygges, når den åbnes
 function kcVaelgerHtml(t, n, hvad, tekst, klasse) {
-    return `<details class="kc-vaelger" data-tid="${t.id}" data-bane="${n}" data-hvad="${hvad}" ontoggle="kcVaelgerToggle(this)">
+    return `<details class="kc-vaelger" data-tid="${t.id}" data-bane="${n}" data-hvad="${hvad}" data-fold="kcVaelgerToggle(this)">
         <summary class="${klasse}">${tekst} ${Ikon('pilned')}</summary>
         <div class="kc-vaelger__panel"></div>
     </details>`;
@@ -528,7 +528,7 @@ function kcVaelgerHtml(t, n, hvad, tekst, klasse) {
 function kcNaesteHtml(t, b) {
     const m = b.naeste;
     if (!m) {
-        return `<details class="kc-vaelger" data-tid="${t.id}" data-bane="${b.n}" data-hvad="koe" ontoggle="kcVaelgerToggle(this)">
+        return `<details class="kc-vaelger" data-tid="${t.id}" data-bane="${b.n}" data-hvad="koe" data-fold="kcVaelgerToggle(this)">
             <summary class="kc-naeste--tom">${Ikon('plus')} Sæt næste kamp i kø</summary>
             <div class="kc-vaelger__panel"></div>
         </details>`;
@@ -538,7 +538,7 @@ function kcNaesteHtml(t, b) {
     return `<div class="kc-naeste">
         <span class="kc-naeste__maerke">Næste</span>
         <div class="kc-naeste__tekst"><b>${kcHold(m, 1, 'logo')} <i>mod</i> ${kcHold(m, 2, 'logo')}</b>${under ? `<small>${under}</small>` : ''}</div>
-        <button class="kc-ikonknap" type="button" onclick="kcFjernKoe(${t.id}, ${m.id})" aria-label="Fjern næste kamp fra bane ${kcEsc(baneNavnAdmin(b.n))}" title="Fjern fra køen">${Ikon('kryds')}</button>
+        <button class="kc-ikonknap" type="button" data-klik="kcFjernKoe(${t.id}, ${m.id})" aria-label="Fjern næste kamp fra bane ${kcEsc(baneNavnAdmin(b.n))}" title="Fjern fra køen">${Ikon('kryds')}</button>
     </div>`;
 }
 
@@ -546,19 +546,19 @@ function kcBaneMenuHtml(t, b) {
     const punkter = [];
     const m = b.aktiv;
     if (b.tilstand === 'faerdig') {
-        if (b.naeste && b.gemt) punkter.push(`<button class="kc-menu__punkt" type="button" onclick="kcFrigiv(${t.id}, ${b.n}, true)">Frigiv banen uden næste kamp</button>`);
+        if (b.naeste && b.gemt) punkter.push(`<button class="kc-menu__punkt" type="button" data-klik="kcFrigiv(${t.id}, ${b.n}, true)">Frigiv banen uden næste kamp</button>`);
         if (!b.kamp) return '';
-        if (!b.gemt) punkter.push(`<button class="kc-menu__punkt" type="button" onclick="kcTagAf(${t.id}, ${b.kamp.id}, ${b.n}, true)">Frigiv banen — kampen tilbage på listen</button>`);
-        else punkter.push(`<button class="kc-menu__punkt" type="button" onclick="kcAabnResultat(${t.id}, ${b.kamp.id})">Ret resultat</button>`);
+        if (!b.gemt) punkter.push(`<button class="kc-menu__punkt" type="button" data-klik="kcTagAf(${t.id}, ${b.kamp.id}, ${b.n}, true)">Frigiv banen — kampen tilbage på listen</button>`);
+        else punkter.push(`<button class="kc-menu__punkt" type="button" data-klik="kcAabnResultat(${t.id}, ${b.kamp.id})">Ret resultat</button>`);
     } else if (m) {
-        punkter.push(`<button class="kc-menu__punkt" type="button" onclick="kcAabnRet(${t.id}, ${m.id})">Ret navne</button>`);
-        punkter.push(`<button class="kc-menu__punkt" type="button" onclick="kcAabnResultat(${t.id}, ${m.id})">Indtast resultat / W.O.</button>`);
+        punkter.push(`<button class="kc-menu__punkt" type="button" data-klik="kcAabnRet(${t.id}, ${m.id})">Ret navne</button>`);
+        punkter.push(`<button class="kc-menu__punkt" type="button" data-klik="kcAabnResultat(${t.id}, ${m.id})">Indtast resultat / W.O.</button>`);
         if (kcKameraBaner && kcKameraBaner.size) {
-            punkter.push(`<button class="kc-menu__punkt" type="button" onclick="kcStream(${t.id}, ${m.id}, ${!m.stream})">${Ikon('kamera')} ${m.stream ? 'Stop streamen af kampen' : 'Stream kampen'}${!kcKameraBaner.has(b.n) ? '<small>intet kamera</small>' : ''}</button>`);
+            punkter.push(`<button class="kc-menu__punkt" type="button" data-klik="kcStream(${t.id}, ${m.id}, ${!m.stream})">${Ikon('kamera')} ${m.stream ? 'Stop streamen af kampen' : 'Stream kampen'}${!kcKameraBaner.has(b.n) ? '<small>intet kamera</small>' : ''}</button>`);
         }
         if (b.tilstand !== 'venter') {
             punkter.push('<div class="kc-menu__streg"></div>');
-            punkter.push(`<button class="kc-menu__punkt kc-menu__punkt--fare" type="button" onclick="kcTagAf(${t.id}, ${m.id}, ${b.n}, true)">Tag kampen af banen …</button>`);
+            punkter.push(`<button class="kc-menu__punkt kc-menu__punkt--fare" type="button" data-klik="kcTagAf(${t.id}, ${m.id}, ${b.n}, true)">Tag kampen af banen …</button>`);
         }
     } else {
         return '';
@@ -589,17 +589,17 @@ function kcKlarHtml(t, iGang, baner) {
         <div class="kc-panel__top">
             <h3>Klar til bane</h3>
             <span class="kc-panel__antal">${ventende.length} venter · i planens rækkefølge</span>
-            <button class="btn-ghost btn-sm kc-skub" type="button" onclick="kcAabnTilfoej(${t.id})">${Ikon('plus')} Tilføj kamp</button>
+            <button class="btn-ghost btn-sm kc-skub" type="button" data-klik="kcAabnTilfoej(${t.id})">${Ikon('plus')} Tilføj kamp</button>
         </div>
         <div class="kc-filter">
-            ${raekker.length > 1 ? `<select class="kc-felt" aria-label="Række" onchange="kcSaetFilter(${t.id}, 'raekke', this.value); this.blur()">
+            ${raekker.length > 1 ? `<select class="kc-felt" aria-label="Række" data-skift="kcSaetFilter(${t.id}, 'raekke', this.value); slipFokus(this)">
                 <option value="">Alle rækker</option>
                 ${raekker.map(r => `<option value="${kcEsc(r)}" ${r === f.raekke ? 'selected' : ''}>${kcEsc(r)}</option>`).join('')}
             </select>` : ''}
             <input type="search" id="t${t.id}_kcSoeg" class="kc-felt kc-soeg turnering-filter__soeg" placeholder="Søg spiller eller række"
-                aria-label="Søg" value="${kcEsc(f.soeg)}" autocomplete="off" oninput="kcSoeg(${t.id}, this.value)">
-            ${mangler || f.mangler ? `<button class="kc-chip kc-chip--advarsel" type="button" aria-pressed="${f.mangler}" onclick="kcSkiftFilter(${t.id}, 'mangler')">${Ikon('advarsel')} Mangler navne · ${mangler}</button>` : ''}
-            ${skjulte ? `<button class="kc-chip" type="button" aria-pressed="${f.skjulte}" onclick="kcSkiftFilter(${t.id}, 'skjulte')">Vis skjulte · ${skjulte}</button>` : ''}
+                aria-label="Søg" value="${kcEsc(f.soeg)}" autocomplete="off" data-tast="kcSoeg(${t.id}, this.value)">
+            ${mangler || f.mangler ? `<button class="kc-chip kc-chip--advarsel" type="button" aria-pressed="${f.mangler}" data-klik="kcSkiftFilter(${t.id}, 'mangler')">${Ikon('advarsel')} Mangler navne · ${mangler}</button>` : ''}
+            ${skjulte ? `<button class="kc-chip" type="button" aria-pressed="${f.skjulte}" data-klik="kcSkiftFilter(${t.id}, 'skjulte')">Vis skjulte · ${skjulte}</button>` : ''}
         </div>
         <div class="kc-liste" data-kc-rul="klar-${t.id}">
             ${viste.length ? viste.map(m => kcKampHtml(t, m, iGang, ledig)).join('')
@@ -616,28 +616,28 @@ function kcKampHtml(t, m, iGang, ledig) {
     for (const s of travleSpillere(m, iGang)) maerker.push(`<span class="maerke maerke--afventer">${Ikon('advarsel')} ${kcEsc(s.replace(/ \(bane (\w+)\)$/, ' spiller nu på bane $1'))}</span>`);
     // Navnene kan rettes hele tiden; advarslen kommer først 30 min før start
     if (kcManglerNavneSnart(m)) maerker.push(`<span class="maerke maerke--afventer">${Ikon('advarsel')} Mangler navn</span>`);
-    if (kcManglerNavne(m)) maerker.push(`<button class="kc-link" type="button" onclick="kcAabnRet(${t.id}, ${m.id})">Ret navne</button>`);
+    if (kcManglerNavne(m)) maerker.push(`<button class="kc-link" type="button" data-klik="kcAabnRet(${t.id}, ${m.id})">Ret navne</button>`);
     if (m.stream) maerker.push(`<span class="maerke maerke--info">${Ikon('kamera')} Streames</span>`);
 
     let valg = '';
     if (m.skjult) {
-        valg = `<button class="btn-secondary btn-sm" type="button" onclick="kcSkjul(${t.id}, [${m.id}], false)">Vis kampen igen</button>`;
+        valg = `<button class="btn-secondary btn-sm" type="button" data-klik="kcSkjul(${t.id}, [${m.id}], false)">Vis kampen igen</button>`;
     } else {
         const kaldt = kcMs(m.kaldt_op);
-        valg = `<label class="kc-kaldt"><input type="checkbox" ${kaldt ? 'checked' : ''} onchange="kcKaldtOp(${t.id}, ${m.id}, this)">${Ikon('raab')}<span class="fra">Kald op</span><span class="til">Kaldt op${kaldt ? ` ${kcKl(kaldt)}` : ''}</span></label>`;
+        valg = `<label class="kc-kaldt"><input type="checkbox" ${kaldt ? 'checked' : ''} data-skift="kcKaldtOp(${t.id}, ${m.id}, this)">${Ikon('raab')}<span class="fra">Kald op</span><span class="til">Kaldt op${kaldt ? ` ${kcKl(kaldt)}` : ''}</span></label>`;
         if (m.naeste_bane != null) {
             valg += `<div class="kc-saetpaa kc-saetpaa--sekundaer">
-                <details class="kc-menu" data-tid="${t.id}" data-kamp="${m.id}" ontoggle="kcBanemenuToggle(this)">
+                <details class="kc-menu" data-tid="${t.id}" data-kamp="${m.id}" data-fold="kcBanemenuToggle(this)">
                     <summary class="btn-secondary btn-sm kc-saetpaa__alene">Flyt ${Ikon('pilned')}</summary>
                     <div class="kc-menu__liste"></div>
                 </details>
             </div>`;
         } else {
             const hoved = ledig
-                ? `<button class="btn-primary btn-sm kc-saetpaa__hoved" type="button" onclick="kcSaetPaa(${t.id}, ${m.id}, ${ledig.n})">Sæt på bane ${kcEsc(baneNavnAdmin(ledig.n))}</button>`
+                ? `<button class="btn-primary btn-sm kc-saetpaa__hoved" type="button" data-klik="kcSaetPaa(${t.id}, ${m.id}, ${ledig.n})">Sæt på bane ${kcEsc(baneNavnAdmin(ledig.n))}</button>`
                 : '';
             valg += `<div class="kc-saetpaa ${ledig ? 'kc-saetpaa--primaer' : 'kc-saetpaa--sekundaer'}">${hoved}
-                <details class="kc-menu" data-tid="${t.id}" data-kamp="${m.id}" ontoggle="kcBanemenuToggle(this)">
+                <details class="kc-menu" data-tid="${t.id}" data-kamp="${m.id}" data-fold="kcBanemenuToggle(this)">
                     <summary ${ledig ? 'aria-label="Vælg en anden bane"' : 'class="btn-secondary btn-sm kc-saetpaa__alene"'}>${ledig ? '' : 'Sæt i kø '}${Ikon('pilned')}</summary>
                     <div class="kc-menu__liste"></div>
                 </details>
@@ -662,20 +662,20 @@ function kcKampHtml(t, m, iGang, ledig) {
 function kcKampMenuHtml(t, m) {
     const raekke = turneringRaekke(m.label);
     const p = [];
-    p.push(`<button class="kc-menu__punkt" type="button" onclick="kcAabnRet(${t.id}, ${m.id})">Ret kampen (navne, række)</button>`);
-    p.push(`<button class="kc-menu__punkt" type="button" onclick="kcAabnResultat(${t.id}, ${m.id})">Indtast resultat / W.O.</button>`);
+    p.push(`<button class="kc-menu__punkt" type="button" data-klik="kcAabnRet(${t.id}, ${m.id})">Ret kampen (navne, række)</button>`);
+    p.push(`<button class="kc-menu__punkt" type="button" data-klik="kcAabnResultat(${t.id}, ${m.id})">Indtast resultat / W.O.</button>`);
     if (!m.skjult && kcKameraBaner && kcKameraBaner.size) {
-        p.push(`<button class="kc-menu__punkt" type="button" onclick="kcStream(${t.id}, ${m.id}, ${!m.stream})">${Ikon('kamera')} ${m.stream ? 'Stream ikke kampen' : 'Stream kampen …'}</button>`);
+        p.push(`<button class="kc-menu__punkt" type="button" data-klik="kcStream(${t.id}, ${m.id}, ${!m.stream})">${Ikon('kamera')} ${m.stream ? 'Stream ikke kampen' : 'Stream kampen …'}</button>`);
     }
     p.push('<div class="kc-menu__streg"></div>');
     if (m.skjult) {
-        p.push(`<button class="kc-menu__punkt" type="button" onclick="kcSkjul(${t.id}, [${m.id}], false)">Vis kampen igen</button>`);
-        if (raekke) p.push(`<button class="kc-menu__punkt" type="button" onclick="kcSkjulRaekke(${t.id}, ${m.id}, false)">Vis hele rækken igen<small>${kcEsc(raekke)}</small></button>`);
+        p.push(`<button class="kc-menu__punkt" type="button" data-klik="kcSkjul(${t.id}, [${m.id}], false)">Vis kampen igen</button>`);
+        if (raekke) p.push(`<button class="kc-menu__punkt" type="button" data-klik="kcSkjulRaekke(${t.id}, ${m.id}, false)">Vis hele rækken igen<small>${kcEsc(raekke)}</small></button>`);
     } else {
-        p.push(`<button class="kc-menu__punkt" type="button" onclick="kcSkjul(${t.id}, [${m.id}], true)">Skjul kampen<small>spilles ikke med appen</small></button>`);
-        if (raekke) p.push(`<button class="kc-menu__punkt" type="button" onclick="kcSkjulRaekke(${t.id}, ${m.id}, true)">Skjul hele rækken …<small>${kcEsc(raekke)}</small></button>`);
+        p.push(`<button class="kc-menu__punkt" type="button" data-klik="kcSkjul(${t.id}, [${m.id}], true)">Skjul kampen<small>spilles ikke med appen</small></button>`);
+        if (raekke) p.push(`<button class="kc-menu__punkt" type="button" data-klik="kcSkjulRaekke(${t.id}, ${m.id}, true)">Skjul hele rækken …<small>${kcEsc(raekke)}</small></button>`);
     }
-    p.push(`<button class="kc-menu__punkt kc-menu__punkt--fare" type="button" onclick="kcLukMenuer(); confirmDeleteTournamentMatch(${t.id}, ${m.id})">${Ikon('slet')} Slet kampen …</button>`);
+    p.push(`<button class="kc-menu__punkt kc-menu__punkt--fare" type="button" data-klik="kcLukMenuer(); confirmDeleteTournamentMatch(${t.id}, ${m.id})">${Ikon('slet')} Slet kampen …</button>`);
     return `<details class="kc-menu">${kcPrikker('Flere valg for kampen')}<div class="kc-menu__liste">${p.join('')}</div></details>`;
 }
 
@@ -708,11 +708,11 @@ function kcTsHtml(t) {
                 <div class="kc-ts__raekke">${hvor}</div>
                 <div class="kc-ts__navne">${kcNavne(m, m.winner_team)}</div>
                 ${r.wo ? `<div class="kc-ts__wo">${kcEsc(r.wo)}</div>` : ''}
-                <div class="kc-ts__under">${r.maerke ? `<span class="maerke maerke--afventer">${kcEsc(r.maerke)}</span>` : ''}<button class="kc-link" type="button" onclick="kcAabnResultat(${t.id}, ${m.id})">Ret resultat</button></div>
+                <div class="kc-ts__under">${r.maerke ? `<span class="maerke maerke--afventer">${kcEsc(r.maerke)}</span>` : ''}<button class="kc-link" type="button" data-klik="kcAabnResultat(${t.id}, ${m.id})">Ret resultat</button></div>
             </div>
             <div class="kc-ts__resultat">${kcEsc(r.tal)}${r.note ? `<small>${kcEsc(r.note)}</small>` : ''}</div>
             <label class="kc-tastet" title="Tastet i Tournament Software"><input type="checkbox" aria-label="Tastet i Tournament Software" ${m.ts_tastet ? 'checked' : ''}
-                onchange="kcTastet(${t.id}, ${m.id}, this)"><span>${Ikon('flueben')}</span></label>
+                data-skift="kcTastet(${t.id}, ${m.id}, this)"><span>${Ikon('flueben')}</span></label>
         </div>`;
     }).join('');
 
@@ -729,7 +729,7 @@ function kcTsHtml(t) {
         </div>
         <div class="kc-panel__fod">
             <b>${Ikon('flueben')} ${tastede} tastet</b>
-            ${tastede ? `<button class="btn-ghost btn-sm" type="button" onclick="kcSkiftFilter(${t.id}, 'tastede')">${f.tastede ? 'Skjul de tastede' : 'Vis de tastede'}</button>` : ''}
+            ${tastede ? `<button class="btn-ghost btn-sm" type="button" data-klik="kcSkiftFilter(${t.id}, 'tastede')">${f.tastede ? 'Skjul de tastede' : 'Vis de tastede'}</button>` : ''}
         </div>
     </section>`;
 }
@@ -740,7 +740,7 @@ function kcDialogHtml(t) {
     const kamp = (id) => kampe.find(m => m.id === id);
     const ramme = (titel, under, indhold, luk) => `<div class="kc-dialog" role="dialog" aria-modal="true" aria-label="${kcEsc(titel)}">
         <div class="kc-dialog__boks">
-            <div class="kc-dialog__titel"><h3>${kcEsc(titel)}</h3><button class="kc-ikonknap" type="button" onclick="${luk}" aria-label="Luk">${Ikon('kryds')}</button></div>
+            <div class="kc-dialog__titel"><h3>${kcEsc(titel)}</h3><button class="kc-ikonknap" type="button" data-klik="${luk}" aria-label="Luk">${Ikon('kryds')}</button></div>
             ${under ? `<p class="kc-dialog__under">${under}</p>` : ''}
             ${indhold}
         </div>
@@ -771,7 +771,7 @@ function kcDialogHtml(t) {
                 </div>
                 <div class="raekke">
                     <button id="t${t.id}_addBtn" class="btn-primary" type="button">Tilføj kamp</button>
-                    <button class="btn-secondary" type="button" onclick="kcLukTilfoej(${t.id})">Annuller</button>
+                    <button class="btn-secondary" type="button" data-klik="kcLukTilfoej(${t.id})">Annuller</button>
                 </div>
             </div>`, `kcLukTilfoej(${t.id})`);
     }
@@ -951,6 +951,11 @@ async function kcHentKamera() {
 
 // ==================== Handlinger ====================
 // Skærmene skifter med det samme (config-event); går det galt, hopper kontakten tilbage
+// Fra knapperne (data-klik/data-skift): "nu" kun, når den skal slås til med det samme
+const kcSkaermeValg = (tilstand, visQr, nu) => (nu ? { tilstand, visQr, nu: true } : { tilstand, visQr });
+function kcSkaerme(felt, tilstand, visQr, nu) { return kcSaetSkaerme(felt, kcSkaermeValg(tilstand, visQr, nu)); }
+function kcAabnOversigt() { kcLukMenuer(); window.open('oversigt.html', '_blank'); }
+
 async function kcSaetSkaerme(felt, valg) {
     felt.disabled = true;
     try {
@@ -1136,8 +1141,8 @@ function kcVaelgerToggle(el) {
     const panel = el.querySelector('.kc-vaelger__panel');
     panel.innerHTML = `
         <div class="kc-vaelger__titel"><span>${hvad === 'koe' ? `Næste kamp på bane ${kcEsc(baneNavnAdmin(bane))}` : `Kamp til bane ${kcEsc(baneNavnAdmin(bane))}`}</span>
-            <button class="kc-ikonknap" type="button" onclick="this.closest('details').open = false" aria-label="Luk">${Ikon('kryds')}</button></div>
-        <input type="search" class="kc-felt" placeholder="Søg spiller eller række" aria-label="Søg" oninput="kcVaelgerSoeg(this)">
+            <button class="kc-ikonknap" type="button" data-klik="lukDetails(this)" aria-label="Luk">${Ikon('kryds')}</button></div>
+        <input type="search" class="kc-felt" placeholder="Søg spiller eller række" aria-label="Søg" data-tast="kcVaelgerSoeg(this)">
         <div class="kc-vaelger__liste">
             ${kandidater.map(m => {
                 const travle = travleSpillere(m, iGang);
@@ -1145,7 +1150,7 @@ function kcVaelgerToggle(el) {
                     : kcManglerNavne(m) ? '<span class="maerke maerke--afventer">Mangler navn</span>'
                     : m === forslag ? '<span class="maerke maerke--vundet">Forslag</span>' : '<span></span>';
                 return `<button class="kc-vaelger__kamp" type="button" data-soeg="${kcEsc(kcSoegetekst(m).toLowerCase())}"
-                    onclick="kcVaelg(${tid}, ${m.id}, ${bane}, '${hvad}')">
+                    data-klik="kcVaelg(${tid}, ${m.id}, ${bane}, '${hvad}')">
                     <span class="kc-vaelger__tid">${kcEsc(kcPlanTid(m)[0] || '–')}</span>
                     <span><b>${kcHold(m, 1, 'klub')} <i>mod</i> ${kcHold(m, 2, 'klub')}</b><small>${kcEsc(m.label || '')}</small></span>
                     ${note}
@@ -1174,7 +1179,7 @@ function kcBanemenuToggle(el) {
     if (!m) return;
     const kamera = (n) => (m.stream && kcKameraBaner && !kcKameraBaner.has(n) ? ' · intet kamera' : '');
     const punkt = (n, tekst, lille, fn, forslag = false) => `<button class="kc-menu__punkt${forslag ? ' kc-menu__punkt--forslag' : ''}" type="button"
-        onclick="${fn}"><span class="kc-bane-nr">BANE ${kcEsc(baneNavnAdmin(n))}</span>${tekst}${kamera(n)}<small>${lille}</small></button>`;
+        data-klik="${fn}"><span class="kc-bane-nr">BANE ${kcEsc(baneNavnAdmin(n))}</span>${tekst}${kamera(n)}<small>${lille}</small></button>`;
 
     const nu = baner.filter(b => (b.tilstand === 'ledig' && !b.naeste) || (b.tilstand === 'faerdig' && b.gemt && !b.naeste));
     const koe = baner.filter(b => !nu.includes(b) && !b.naeste && b.tilstand !== 'ledig')
@@ -1199,7 +1204,7 @@ function kcBanemenuToggle(el) {
     }
     if (m.naeste_bane != null) {
         ud.push('<div class="kc-menu__streg"></div>');
-        ud.push(`<button class="kc-menu__punkt" type="button" onclick="kcFjernKoe(${tid}, ${mid})">${Ikon('kryds')} Fjern fra køen på bane ${kcEsc(baneNavnAdmin(m.naeste_bane))}</button>`);
+        ud.push(`<button class="kc-menu__punkt" type="button" data-klik="kcFjernKoe(${tid}, ${mid})">${Ikon('kryds')} Fjern fra køen på bane ${kcEsc(baneNavnAdmin(m.naeste_bane))}</button>`);
     }
     if (optaget.length) {
         ud.push('<div class="kc-menu__streg"></div>');

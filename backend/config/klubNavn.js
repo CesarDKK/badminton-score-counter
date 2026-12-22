@@ -1,7 +1,10 @@
 // Hvilke subdomæner en klub må få, og hvilke databaser "Slet klub" aldrig må røre.
 //
-// En klubs database hedder som subdomænet med _ for - (aarhus-badminton →
-// aarhus_badminton). Før blev navnet ikke tjekket: en klub oprettet som
+// En ny klubs database hedder klub_ + subdomænet med _ for - (aarhus-badminton →
+// klub_aarhus_badminton). Præfikset er det, databasebrugeren har lov til at oprette
+// (scripts/klargoer.sh) — så backenden behøver ikke MySQL's rod-kode. Klubber fra før
+// 2026-12 har databaser uden præfiks; navnet slås altid op i clubs.db_name.
+// Før blev navnet ikke tjekket: en klub oprettet som
 // "badminton-master" fik master-databasen som sin egen (CREATE DATABASE IF NOT
 // EXISTS, og klubbens skema kørt oven i den), og "Slet klub" droppede den
 // bagefter — med alle klubber, admins og indstillinger.
@@ -27,19 +30,21 @@ const RESERVEREDE = new Set([
     'error', 'newlistener', 'removelistener'
 ]);
 
-// Et DNS-navn: små bogstaver, tal og bindestreg, ikke bindestreg først eller sidst
-const GYLDIGT = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+// Et DNS-navn: små bogstaver, tal og bindestreg, ikke bindestreg først eller sidst.
+// Højst 59 tegn: med præfikset må et databasenavn fylde 64
+const GYLDIGT = /^[a-z0-9]([a-z0-9-]{0,57}[a-z0-9])?$/;
 
-const dbNavn = (subdomain) => String(subdomain).replace(/-/g, '_');
+const KLUB_PRAEFIKS = 'klub_';
+const dbNavn = (subdomain) => KLUB_PRAEFIKS + String(subdomain).replace(/-/g, '_');
 
 const erBeskyttetDatabase = (db) => !db || systemDatabaser().has(String(db).toLowerCase());
 
 // Fejltekst, hvis subdomænet ikke kan bruges til en ny klub; ellers null
 function validerSubdomain(subdomain) {
     if (typeof subdomain !== 'string' || !GYLDIGT.test(subdomain)) {
-        return 'Subdomain må kun indeholde små bogstaver, tal og bindestreger (højst 63 tegn, ikke bindestreg først eller sidst)';
+        return 'Subdomain må kun indeholde små bogstaver, tal og bindestreger (højst 59 tegn, ikke bindestreg først eller sidst)';
     }
-    if (RESERVEREDE.has(subdomain) || erBeskyttetDatabase(dbNavn(subdomain))) {
+    if (RESERVEREDE.has(subdomain) || erBeskyttetDatabase(String(subdomain).replace(/-/g, '_'))) {
         return `Subdomain '${subdomain}' er reserveret — vælg et andet`;
     }
     return null;

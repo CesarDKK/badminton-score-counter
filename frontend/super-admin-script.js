@@ -27,12 +27,12 @@ function permissionCheckboxesHtml(idPrefix, permissions) {
     const allowed = new Set(all ? PAGE_OPTIONS.map(p => p.key) : permissions);
     const rows = PAGE_OPTIONS.map(p => `
         <label style="display:flex;align-items:center;gap:8px;font-size:0.9em;color:var(--text-primary, #eaeaea);cursor:pointer;">
-            <input type="checkbox" class="${idPrefix}-page" value="${p.key}" ${allowed.has(p.key) ? 'checked' : ''} onchange="syncPermAll('${idPrefix}')">
+            <input type="checkbox" class="${idPrefix}-page" value="${p.key}" ${allowed.has(p.key) ? 'checked' : ''} data-skift="syncPermAll('${idPrefix}')">
             ${p.label}
         </label>`).join('');
     return `
         <label style="display:flex;align-items:center;gap:8px;font-size:0.9em;color:var(--text-primary, #eaeaea);cursor:pointer;margin-bottom:8px;font-weight:600;border-bottom:1px solid rgba(255,255,255,0.08);padding-bottom:8px;">
-            <input type="checkbox" id="${idPrefix}-all" ${all ? 'checked' : ''} onchange="togglePermAll('${idPrefix}')">
+            <input type="checkbox" id="${idPrefix}-all" ${all ? 'checked' : ''} data-skift="togglePermAll('${idPrefix}')">
             Alle sider
         </label>
         <div id="${idPrefix}-list" style="display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;padding-left:6px;">
@@ -317,11 +317,11 @@ function begraens(liste, raekker) {
     const resten = raekker.length - n;
     if (resten <= 0) return { viste: raekker, flere: '' };
     const mere = resten > LISTE_TRIN
-        ? `<button type="button" class="btn-secondary btn-sm" onclick="visFlere('${liste}', ${LISTE_TRIN})">Vis ${LISTE_TRIN} mere</button>`
+        ? `<button type="button" class="btn-secondary btn-sm" data-klik="visFlere('${liste}', ${LISTE_TRIN})">Vis ${LISTE_TRIN} mere</button>`
         : '';
     return {
         viste: raekker.slice(0, n),
-        flere: `<div class="vis-flere">${mere}<button type="button" class="btn-secondary btn-sm" onclick="visFlere('${liste}', Infinity)">Vis ${resten > LISTE_TRIN ? `alle (${resten} mere)` : `de sidste ${resten}`}</button></div>`
+        flere: `<div class="vis-flere">${mere}<button type="button" class="btn-secondary btn-sm" data-klik="visFlere('${liste}', Infinity)">Vis ${resten > LISTE_TRIN ? `alle (${resten} mere)` : `de sidste ${resten}`}</button></div>`
     };
 }
 
@@ -487,7 +487,7 @@ function renderOverblik() {
             + punkter.map(p => `<div class="sa-punkt sa-punkt--${p.niveau}">
                 <span class="sa-punkt-ikon">${Ikon('advarsel')}</span>
                 <div class="sa-punkt-tekst"><strong>${escapeHtml(p.titel)}</strong>${p.html || p.tekst ? `<small>${p.html || escapeHtml(p.tekst)}</small>` : ''}</div>
-                <button type="button" class="btn-secondary btn-sm" onclick="${p.filter ? `visKlubber('${p.filter}')` : `gaaTil('${p.side}')`}">Se ${SIDE_KNAP[p.side]}</button>
+                <button type="button" class="btn-secondary btn-sm" data-klik="${p.filter ? `visKlubber('${p.filter}')` : `gaaTil('${p.side}')`}">Se ${SIDE_KNAP[p.side]}</button>
             </div>`).join('') + '</div>';
     } else if (venter) {
         boks.innerHTML = '<div class="empty-state"><div class="spinner"></div></div>';
@@ -546,12 +546,12 @@ function renderOverblikInfo() {
         .sort((a, b) => b.skaerm_haendelser_doegn - a.skaerm_haendelser_doegn).slice(0, 5)
         .map(c => `<div class="sa-punkt"><span class="sa-punkt-ikon">${Ikon('tv')}</span>
             <div class="sa-punkt-tekst"><strong>${escapeHtml(c.name)}</strong><small>${c.skaerm_haendelser_doegn} skærm-${c.skaerm_haendelser_doegn === 1 ? 'hændelse' : 'hændelser'} seneste døgn</small></div>
-            <button type="button" class="btn-secondary btn-sm" onclick="visSkaermLogForKlub('${escapeHtml(c.db_name)}')">Se hændelser</button></div>`);
+            <button type="button" class="btn-secondary btn-sm" data-klik="visSkaermLogForKlub('${escapeHtml(c.db_name)}')">Se hændelser</button></div>`);
     const stille = klubber.filter(KLUB_FILTRE.find(f => f.navn === 'login').passer);
     if (stille.length) {
         raekker.push(`<div class="sa-punkt"><span class="sa-punkt-ikon">${Ikon('ur')}</span>
             <div class="sa-punkt-tekst"><strong>${stille.length} ${stille.length === 1 ? 'klub har' : 'klubber har'} ikke logget ind i en måned</strong><small>${escapeHtml(stille.slice(0, 6).map(c => c.name).join(', '))}${stille.length > 6 ? ' …' : ''}</small></div>
-            <button type="button" class="btn-secondary btn-sm" onclick="visKlubber('login')">Se klubberne</button></div>`);
+            <button type="button" class="btn-secondary btn-sm" data-klik="visKlubber('login')">Se klubberne</button></div>`);
     }
     document.getElementById('overblikInfo').innerHTML = raekker.length
         ? `<div class="card"><div class="card-title">Godt at vide</div>${raekker.join('')}</div>` : '';
@@ -603,7 +603,7 @@ function renderKlubFiltre() {
     if (klubFilter && !antal(KLUB_FILTRE.find(f => f.navn === klubFilter))) klubFilter = '';
     document.getElementById('klubFiltre').innerHTML = clubs.length < 2 ? '' : KLUB_FILTRE
         .filter(f => !f.navn || antal(f))
-        .map(f => `<button type="button" class="sa-chip" aria-pressed="${f.navn === klubFilter}" onclick="vaelgKlubFilter('${f.navn}')">${f.tekst} <span>${antal(f)}</span></button>`)
+        .map(f => `<button type="button" class="sa-chip" aria-pressed="${f.navn === klubFilter}" data-klik="vaelgKlubFilter('${f.navn}')">${f.tekst} <span>${antal(f)}</span></button>`)
         .join('');
 }
 
@@ -614,7 +614,7 @@ const aabneRaekker = new Set();
 function mereKnap(noegle, navn) {
     const aaben = aabneRaekker.has(noegle);
     return `<button type="button" class="btn-secondary club-mere-knap" aria-expanded="${aaben}" aria-controls="mere-${noegle}"
-        aria-label="Mere om ${escapeHtml(navn)}" onclick="visMere('${noegle}', this)">Mere ${Ikon('pilned')}</button>`;
+        aria-label="Mere om ${escapeHtml(navn)}" data-klik="visMere('${noegle}', this)">Mere ${Ikon('pilned')}</button>`;
 }
 
 function visMere(noegle, knap) {
@@ -661,11 +661,11 @@ function renderClubs() {
             </div>
             <div class="club-actions">
                 ${club.is_active ? `
-                <button class="btn-secondary" onclick="aabnKlubAdmin(${club.id})"
+                <button class="btn-secondary" data-klik="aabnKlubAdmin(${club.id})"
                     title="Åbn klubbens admin med fuld adgang i 4 timer (ny fane)">
                     Åbn admin
                 </button>` : ''}
-                <button class="btn-secondary" onclick="openAdminModal(${club.id})">
+                <button class="btn-secondary" data-klik="openAdminModal(${club.id})">
                     Brugere
                 </button>
                 ${mereKnap(`k${club.id}`, club.name)}
@@ -677,12 +677,12 @@ function renderClubs() {
                     ${club.last_auto_backup_error ? '' : autoBackupLinje(club)}
                 </div>
                 <div class="club-mere-knapper">
-                    <button class="btn-secondary btn-sm" onclick="downloadClubBackup(${club.id})">Hent backup</button>
-                    <button class="btn-secondary btn-sm" onclick="triggerClubRestore(${club.id})">Gendan fra fil</button>
+                    <button class="btn-secondary btn-sm" data-klik="downloadClubBackup(${club.id})">Hent backup</button>
+                    <button class="btn-secondary btn-sm" data-klik="triggerClubRestore(${club.id})">Gendan fra fil</button>
                     ${club.is_active
-                        ? `<button class="btn-danger btn-sm" onclick="handleToggleClub(${club.id})">Deaktiver</button>`
-                        : `<button class="btn-secondary btn-sm" onclick="handleToggleClub(${club.id})">Aktiver</button>
-                    <button class="btn-danger btn-sm" onclick="handleDeleteClub(${club.id})">${Ikon('slet')} Slet</button>`}
+                        ? `<button class="btn-danger btn-sm" data-klik="handleToggleClub(${club.id})">Deaktiver</button>`
+                        : `<button class="btn-secondary btn-sm" data-klik="handleToggleClub(${club.id})">Aktiver</button>
+                    <button class="btn-danger btn-sm" data-klik="handleDeleteClub(${club.id})">${Ikon('slet')} Slet</button>`}
                 </div>
             </div>
         </div>
@@ -897,19 +897,19 @@ function renderAdmins(admins) {
             </div>
             <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                 <button class="btn-secondary btn-sm"
-                    onclick="showEditPermissions(${a.id})">
+                    data-klik="showEditPermissions(${a.id})">
                     Adgang
                 </button>
                 <button class="btn-secondary btn-sm"
-                    onclick="showEditEmail(${a.id})">
+                    data-klik="showEditEmail(${a.id})">
                     Mail
                 </button>
                 <button class="btn-secondary btn-sm"
-                    onclick="showChangePassword(${a.id})">
+                    data-klik="showChangePassword(${a.id})">
                     Skift kode
                 </button>
                 <button class="btn-danger btn-sm"
-                    onclick="handleDeleteAdmin(${a.id})">
+                    data-klik="handleDeleteAdmin(${a.id})">
                     Slet
                 </button>
             </div>
@@ -936,9 +936,9 @@ function showEditPermissions(adminId) {
         ${permissionCheckboxesHtml('editPerm', admin.page_permissions)}
         <div style="display:flex;gap:8px;align-items:center;margin-top:12px;">
             <button class="btn-primary btn-sm"
-                onclick="handleSavePermissions(${adminId})">Gem adgang</button>
+                data-klik="handleSavePermissions(${adminId})">Gem adgang</button>
             <button class="btn-secondary btn-sm"
-                onclick="document.getElementById('edit-perm-form').remove()">Annuller</button>
+                data-klik="fjernElement('edit-perm-form')">Annuller</button>
         </div>
         <div id="editPermMsg" class="msg" style="display:none;margin-top:8px;"></div>
     `;
@@ -977,9 +977,9 @@ function showChangePassword(adminId) {
                 style="flex:1;background:var(--color-bg-card);border:1px solid rgba(255,255,255,0.1);
                 border-radius:6px;padding:8px 10px;color:var(--text-primary, #eaeaea);font-family:'DM Sans',sans-serif;font-size:0.9em;">
             <button class="btn-primary btn-sm"
-                onclick="handleChangePassword(${adminId})">Gem</button>
+                data-klik="handleChangePassword(${adminId})">Gem</button>
             <button class="btn-secondary btn-sm"
-                onclick="document.getElementById('change-pw-form').remove()">Annuller</button>
+                data-klik="fjernElement('change-pw-form')">Annuller</button>
         </div>
         <div id="changePwMsg" class="msg" style="display:none;margin-top:8px;"></div>
     `;
@@ -1024,9 +1024,9 @@ function showEditEmail(adminId) {
                 style="flex:1;background:var(--color-bg-card);border:1px solid rgba(255,255,255,0.1);
                 border-radius:6px;padding:8px 10px;color:var(--text-primary, #eaeaea);font-family:'DM Sans',sans-serif;font-size:0.9em;">
             <button class="btn-primary btn-sm"
-                onclick="handleSaveEmail(${adminId})">Gem</button>
+                data-klik="handleSaveEmail(${adminId})">Gem</button>
             <button class="btn-secondary btn-sm"
-                onclick="document.getElementById('edit-mail-form').remove()">Annuller</button>
+                data-klik="fjernElement('edit-mail-form')">Annuller</button>
         </div>
         <div id="editMailMsg" class="msg" style="display:none;margin-top:8px;"></div>
     `;
@@ -1287,7 +1287,7 @@ function renderFootballClubs() {
                 </div>
             </div>
             <div class="club-actions">
-                <button class="btn-secondary" onclick="openFootballAdminModal(${club.id})">
+                <button class="btn-secondary" data-klik="openFootballAdminModal(${club.id})">
                     Brugere
                 </button>
                 ${mereKnap(`f${club.id}`, club.name)}
@@ -1296,9 +1296,9 @@ function renderFootballClubs() {
                 <div class="club-mere-info"><span>${Ikon('kalender')} Oprettet ${formatDate(club.created_at)}</span></div>
                 <div class="club-mere-knapper">
                     ${club.is_active
-                        ? `<button class="btn-danger btn-sm" onclick="handleToggleFootballClub(${club.id})">Deaktiver</button>`
-                        : `<button class="btn-secondary btn-sm" onclick="handleToggleFootballClub(${club.id})">Aktiver</button>
-                    <button class="btn-danger btn-sm" onclick="handleDeleteFootballClub(${club.id})">${Ikon('slet')} Slet</button>`}
+                        ? `<button class="btn-danger btn-sm" data-klik="handleToggleFootballClub(${club.id})">Deaktiver</button>`
+                        : `<button class="btn-secondary btn-sm" data-klik="handleToggleFootballClub(${club.id})">Aktiver</button>
+                    <button class="btn-danger btn-sm" data-klik="handleDeleteFootballClub(${club.id})">${Ikon('slet')} Slet</button>`}
                 </div>
             </div>
         </div>
@@ -1402,11 +1402,11 @@ function renderFootballAdmins(admins) {
             </div>
             <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                 <button class="btn-secondary btn-sm"
-                    onclick="showChangeFootballPassword(${a.id})">
+                    data-klik="showChangeFootballPassword(${a.id})">
                     Skift kode
                 </button>
                 <button class="btn-danger btn-sm"
-                    onclick="handleDeleteFootballAdmin(${a.id})">
+                    data-klik="handleDeleteFootballAdmin(${a.id})">
                     Slet
                 </button>
             </div>
@@ -1433,9 +1433,9 @@ function showChangeFootballPassword(adminId) {
                 style="flex:1;background:var(--color-bg-card);border:1px solid rgba(255,255,255,0.1);
                 border-radius:6px;padding:8px 10px;color:var(--text-primary, #eaeaea);font-family:'DM Sans',sans-serif;font-size:0.9em;">
             <button class="btn-primary btn-sm"
-                onclick="handleChangeFootballPassword(${adminId})">Gem</button>
+                data-klik="handleChangeFootballPassword(${adminId})">Gem</button>
             <button class="btn-secondary btn-sm"
-                onclick="document.getElementById('football-change-pw-form').remove()">Annuller</button>
+                data-klik="fjernElement('football-change-pw-form')">Annuller</button>
         </div>
         <div id="footballChangePwMsg" class="msg" style="display:none;margin-top:8px;"></div>
     `;
@@ -1767,7 +1767,7 @@ function skaermLinje(club) {
     const n = club.skaerm_haendelser_doegn || 0;
     if (!n) return '';
     return `<span title="TV-skærme/oversigter der har stået stille, mistet forbindelsen eller er startet forfra">
-                ${Ikon('advarsel')} <button type="button" class="club-skaerm-link" onclick="visSkaermLogForKlub('${escapeHtml(club.db_name)}')">${n} skærm-${n === 1 ? 'hændelse' : 'hændelser'} seneste døgn</button>
+                ${Ikon('advarsel')} <button type="button" class="club-skaerm-link" data-klik="visSkaermLogForKlub('${escapeHtml(club.db_name)}')">${n} skærm-${n === 1 ? 'hændelse' : 'hændelser'} seneste døgn</button>
             </span>`;
 }
 
@@ -1828,7 +1828,7 @@ async function visHaendelseLog(id) {
 function haendelseLogHtml(h) {
     if (!h.har_log) return '';
     const aaben = aabneLogs.has(h.id);
-    return ` <a href="#" onclick="visHaendelseLog(${Number(h.id)});return false;" class="haendelse-log-link">${aaben ? 'Skjul log' : 'Vis log'}</a>`
+    return ` <a href="#" data-klik="visHaendelseLog(${Number(h.id)});return false;" class="haendelse-log-link">${aaben ? 'Skjul log' : 'Vis log'}</a>`
         + (aaben ? `<pre class="haendelse-log">${escapeHtml(haendelseLogs.get(h.id) || '')}</pre>` : '');
 }
 
@@ -1974,9 +1974,9 @@ function visLogos() {
             </div>
             <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                 <button class="btn-secondary btn-sm"
-                    onclick="showEditLogo(${l.id})">Rediger</button>
+                    data-klik="showEditLogo(${l.id})">Rediger</button>
                 <button class="btn-danger btn-sm"
-                    onclick="handleDeleteLogo(${l.id})">Slet</button>
+                    data-klik="handleDeleteLogo(${l.id})">Slet</button>
             </div>
         </div>
     `).join('') + flere;
@@ -2032,11 +2032,11 @@ function visMissingLogos() {
                 <div class="admin-email">${c.sources.join(', ')} · ${c.count}×</div>
             </div>
             <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-                <button class="btn-primary btn-sm" onclick="prefillUploadLogo(${i})">Upload logo</button>
+                <button class="btn-primary btn-sm" data-klik="prefillUploadLogo(${i})">Upload logo</button>
                 <select class="link-existing-sel" aria-label="Knyt ${safe} til et logo">
                     <option value="">Knyt til…</option>${opts}
                 </select>
-                <button class="btn-secondary btn-sm" onclick="linkClubToLogo(${i}, this.previousElementSibling)">Knyt</button>
+                <button class="btn-secondary btn-sm" data-klik="linkClubToLogo(${i}, this.previousElementSibling)">Knyt</button>
             </div>
         </div>`;
     }).join('') + flere;
@@ -2175,8 +2175,8 @@ function showEditLogo(id) {
             <input type="text" id="editLogoAliases" value="${escapeHtml(logo.aliases || '')}">
         </div>
         <div style="display:flex; gap:8px;">
-            <button class="btn-primary btn-sm" onclick="handleSaveLogo(${id})">Gem</button>
-            <button class="btn-secondary btn-sm" onclick="document.getElementById('edit-logo-form').remove()">Annuller</button>
+            <button class="btn-primary btn-sm" data-klik="handleSaveLogo(${id})">Gem</button>
+            <button class="btn-secondary btn-sm" data-klik="fjernElement('edit-logo-form')">Annuller</button>
         </div>
         <div id="editLogoMsg" class="msg" style="display:none;margin-top:8px;"></div>
     `;
@@ -2269,6 +2269,7 @@ function renderHelbred(d) {
         status.innerHTML = '';
     }
     renderHelbredFirewall(d.firewall);
+    loadCsp();
     renderHelbredGrafer();
     renderHelbredTabel();
     renderHelbredDisk(d.lokal && d.lokal.diskforbrug);
@@ -2310,6 +2311,28 @@ function firewallVisning(f) {
     const andre = (f.andre || []).map(a => `port ${a.port}: ${a.net.join(', ')}${a.antal > a.net.length ? ' m.fl.' : ''}`);
     return { niveau: '', titel: `Firewall: port 443 er åben for alle Cloudflares ${f.cfAntal} net`,
         tekst: andre.length ? `Også åbent for net uden for Cloudflare — ${andre.join('; ')}.` : 'Ingen webporte er åbne for andre.' };
+}
+
+// Værnet mod fremmed kode (CSP) kører i prøvetilstand: her står, hvad browserne ville
+// have stoppet. Er listen tom efter nogle dage med spil, kan det slås rigtigt til.
+async function loadCsp() {
+    const el = document.getElementById('helbredCspIndhold'), resume = document.getElementById('helbredCspResume');
+    let liste;
+    try { liste = await api.getCspMeldinger(); } catch (err) {
+        resume.textContent = 'Værn mod fremmed kode — kunne ikke hentes';
+        el.textContent = err.message || 'Ukendt fejl';
+        return;
+    }
+    resume.textContent = `Værn mod fremmed kode — prøvetilstand, ${liste.length === 1 ? '1 melding' : `${liste.length || 'ingen'} meldinger`}`;
+    const tekst = '<p>Browserne melder, hvad værnet ville stoppe. Intet bliver stoppet endnu.</p>';
+    if (!liste.length) { el.innerHTML = tekst + '<p>Ingen meldinger. Er her stadig tomt efter en dag med turnering eller holdkampe, kan værnet slås til.</p>'; return; }
+    el.innerHTML = `${tekst}<div style="overflow-x:auto"><table class="sh-tabel"><thead><tr><th>Side</th><th>Slags</th><th>Hvad</th><th>Antal</th><th>Senest</th></tr></thead><tbody>${liste.map(m => `
+        <tr><td>${escapeHtml(m.side)}</td><td>${escapeHtml(m.direktiv)}</td><td>${escapeHtml(m.kilde)}${m.proeve ? `<br><code>${escapeHtml(m.proeve)}</code>` : ''}</td><td>${Number(m.antal)}</td><td>${escapeHtml(formatDate(m.senest))}</td></tr>`).join('')}</tbody></table></div>
+        <button type="button" class="btn-secondary btn-sm" data-klik="rydCsp()">Ryd listen</button>`;
+}
+async function rydCsp() {
+    try { await api.rydCspMeldinger(); } catch (err) { console.error('CSP-listen blev ikke ryddet:', err); }
+    loadCsp();
 }
 
 function renderHelbredFirewall(f) {

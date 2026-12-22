@@ -40,6 +40,12 @@ app.use(express.static(path.join(__dirname, '..', 'frontend')));
 // ikke koster et opslag i master-databasen pr. kald.
 app.get('/api/health', require('./config/offentligHelbred').rute);
 
+// Browsernes meldinger om indhold, som CSP'en ville stoppe (nginx-app-csp.conf). Åben
+// og uden klub-opslag: den kaldes fra alle sites. Svaret siger aldrig, om den blev gemt.
+app.post('/api/csp-rapport', require('./middleware/rateLimiter').cspLimiter,
+    express.json({ type: ['application/csp-report', 'application/json'], limit: '16kb' }),
+    (req, res) => { require('./config/cspRapport').cspRapport().modtag(req.body); res.status(204).end(); });
+
 // Tenant middleware kører på alle requests og sætter req.accessMode
 app.use(require('./middleware/tenant'));
 

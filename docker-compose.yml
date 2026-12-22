@@ -6,6 +6,12 @@ x-logging: &default-logging
     max-size: "10m"
     max-file: "3"
 
+# Containere, der kører vores egen kode: ingen af rodbrugerens særrettigheder, og
+# ingen vej til at få dem tilbage.
+x-begraenset: &begraenset
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
 services:
   # MySQL Database
   mysql:
@@ -48,8 +54,35 @@ services:
       timeout: 5s
       retries: 5
 
+  # Klargøring ved hver start: giver backendens databasebruger lov til at oprette klub-
+  # databaser (klub_…) og giver mapperne til den almindelige bruger, containerne kører
+  # som. Stopper bagefter. Kun her og i backup-tjenesten bruges MySQL's rod-kode.
+  klargoer:
+    image: mysql:8.4
+    container_name: badminton-klargoer
+    restart: "no"
+    logging: *default-logging
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?sæt MYSQL_ROOT_PASSWORD i .env}
+    volumes:
+      - ./scripts/klargoer.sh:/klargoer.sh:ro
+      - uploads_data:/mapper/uploads
+      - club_backups:/mapper/club-backups
+      - football_uploads:/mapper/football-uploads
+      - stats_cache:/mapper/stats
+    networks:
+      - badminton-network
+    entrypoint: ["bash", "/klargoer.sh"]
+
   # Node.js Backend API
   backend:
+    <<: *begraenset
+    # Samme bruger som i Dockerfile.backend. Står også her, så ./tilbage.sh til en
+    # version fra før (image med rodbruger) stadig kan skrive i mapperne.
+    user: node
     build:
       context: .
       dockerfile: Dockerfile.backend
@@ -68,7 +101,6 @@ services:
       DB_USER: badminton_user
       DB_PASSWORD: ${MYSQL_PASSWORD:?sæt MYSQL_PASSWORD i .env}
       DB_NAME: badminton_counter
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?sæt MYSQL_ROOT_PASSWORD i .env}
       JWT_SECRET: ${JWT_SECRET:?sæt JWT_SECRET i .env (mindst 32 tegn)}
       # Valgfrit: YouTube-API'et (docs/youtube-api-opsaetning.md)
       YOUTUBE_CLIENT_ID: ${YOUTUBE_CLIENT_ID:-}
@@ -93,9 +125,9 @@ services:
       - uploads_data:/app/uploads
       # Klubbernes automatiske ugentlige backups (de 4 nyeste pr. klub)
       - club_backups:/app/club-backups
-      # Den fulde backup — kun læsning: backenden læser status.json, så
-      # super-admin kan vise, om den natlige dump virker (config/fuldBackup.js)
-      - backups:/app/fuld-backup:ro
+      # Kun status for den fulde backup (status.json), så super-admin kan vise, om den
+      # natlige dump virker (config/fuldBackup.js) — aldrig selve backupperne
+      - backup_status:/app/fuld-backup:ro
       # Den deployede version (nr. 110): deploy.sh skriver deploy-info/version.json,
       # super-admin viser den. En MAPPE, ikke en fil: en enkelt monteret fil følger
       # ikke med, når deploy.sh erstatter den. Mangler den, vises "ukendt".
@@ -103,6 +135,8 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+      klargoer:
+        condition: service_completed_successfully
     networks:
       - badminton-network
     healthcheck:
@@ -181,6 +215,8 @@ services:
 
   # Football Tournament — Backend
   football-backend:
+    <<: *begraenset
+    user: node
     build:
       context: ./football-app
       dockerfile: Dockerfile.backend
@@ -205,6 +241,8 @@ services:
       mysql:
         condition: service_healthy
       football-db-init:
+        condition: service_completed_successfully
+      klargoer:
         condition: service_completed_successfully
     networks:
       - badminton-network
@@ -233,6 +271,8 @@ services:
   # Egen service, adskilt fra pointtællingen, så en langvarig indsamling fra
   # badmintonplayer.dk aldrig kan påvirke en kamp der er i gang.
   stats-backend:
+    <<: *begraenset
+    user: node
     build:
       context: .
       dockerfile: Dockerfile.stats
@@ -253,6 +293,9 @@ services:
       STATS_INTERN_NOEGLE: ${STATS_INTERN_NOEGLE:?sæt STATS_INTERN_NOEGLE i .env (deploy.sh gør det selv)}
     volumes:
       - stats_cache:/data
+    depends_on:
+      klargoer:
+        condition: service_completed_successfully
     networks:
       - badminton-network
     healthcheck:
@@ -266,6 +309,7 @@ services:
   # anonymiserede planlægningsproblemer (kamp-id'er og spillernumre) — ingen
   # database, ingen volumes. nginx proxier /api/solve hertil.
   planner-solver:
+    <<: *begraenset
     build:
       context: .
       dockerfile: Dockerfile.solver
@@ -313,8 +357,11 @@ services:
       BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
       # En dump under så mange bytes er ikke en rigtig dump (se backup-loop.sh)
       BACKUP_MIN_BYTES: ${BACKUP_MIN_BYTES:-20000}
+      BACKUP_STATUS_DIR: /status
     volumes:
       - backups:/backups
+      # Kopien af status.json, som backenden må læse
+      - backup_status:/status
       - uploads_data:/data/uploads:ro
       - football_uploads:/data/football_uploads:ro
       - ./scripts/backup-loop.sh:/backup-loop.sh:ro
@@ -340,4 +387,6 @@ volumes:
   club_backups:
     driver: local
   backups:
+    driver: local
+  backup_status:
     driver: local

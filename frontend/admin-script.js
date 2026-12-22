@@ -815,7 +815,7 @@ function renderTurneringResultatForm(tournamentId, m, hvor = 'turnering') {
     const side = n => escapeHtml(n === 1 ? turneringSide(m, 1) : turneringSide(m, 2));
     const felt = (s, i) => `<input id="trS${s}${i ? 'b' : 'a'}_${m.id}" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2"
         placeholder="–" value="${escapeHtml(k.saet[s - 1][i] || '')}" class="saet-felt saet-felt--${i + 1}"
-        oninput="this.value=this.value.replace(/[^0-9]/g,''); turneringResultatVinder(${m.id})">`;
+        data-tast="kunTal(this); turneringResultatVinder(${m.id})">`;
     const paaBane = m.status === 'active' && m.court_number != null
         ? `<div class="formular-boks__note">Kampen står på bane ${m.court_number}. Når resultatet gemmes, ryddes banen.</div>` : '';
     return `
@@ -837,14 +837,14 @@ function renderTurneringResultatForm(tournamentId, m, hvor = 'turnering') {
                 <div class="formular-boks__knapper">
                     <label class="vinder-valg vinder-valg--1"><input type="radio" name="trVinder_${m.id}" value="1" ${k.vinder === 1 ? 'checked' : ''}> ${side(1)}</label>
                     <label class="vinder-valg vinder-valg--2"><input type="radio" name="trVinder_${m.id}" value="2" ${k.vinder === 2 ? 'checked' : ''}> ${side(2)}</label>
-                    <button id="trWO_${m.id}" onclick="toggleTurneringWO(${m.id})" class="btn-secondary btn-sm${k.wo ? ' er-valgt' : ''}">W.O.</button>
-                    <button id="trFoerTid_${m.id}" onclick="toggleTurneringFoerTid(${m.id})" class="btn-secondary btn-sm${k.foerTid ? ' er-valgt' : ''}">Før tid</button>
+                    <button id="trWO_${m.id}" data-klik="toggleTurneringWO(${m.id})" class="btn-secondary btn-sm${k.wo ? ' er-valgt' : ''}">W.O.</button>
+                    <button id="trFoerTid_${m.id}" data-klik="toggleTurneringFoerTid(${m.id})" class="btn-secondary btn-sm${k.foerTid ? ' er-valgt' : ''}">Før tid</button>
                 </div>
             </div>
             ${paaBane}
             <div class="formular-boks__knapper">
-                <button onclick="gemTurneringResultat(${tournamentId}, ${m.id})" class="btn-primary btn-sm">Gem resultat</button>
-                <button onclick="toggleTurneringResultat(${m.id}, '${hvor}')" class="btn-secondary btn-sm">Annuller</button>
+                <button data-klik="gemTurneringResultat(${tournamentId}, ${m.id})" class="btn-primary btn-sm">Gem resultat</button>
+                <button data-klik="toggleTurneringResultat(${m.id}, '${hvor}')" class="btn-secondary btn-sm">Annuller</button>
             </div>
         </div>`;
 }
@@ -1949,18 +1949,18 @@ function renderBpLivescoreBlok(tm) {
         return `<div class="am-lille luft-under-6">Hjemmeklubben åbner for livescore på badmintonplayer.dk under klubnavn → "Indberet resultat" → "Åben for Live Score" og får en kode. Skriv koden her (står der ingen kode, så lad feltet være tomt).</div>
              <div class="raekke">
                 <input id="bpKode_${tm.id}" type="text" autocomplete="off" maxlength="64" placeholder="Livescore-kode" class="admin-input admin-input--sm" style="width:auto;">
-                <button onclick="gemBpLivescore(${tm.id})" class="btn-primary btn-sm">Send livescore</button>
-                <button onclick="lukBpLivescore()" class="btn-secondary btn-sm">Annuller</button>
+                <button data-klik="gemBpLivescore(${tm.id})" class="btn-primary btn-sm">Send livescore</button>
+                <button data-klik="lukBpLivescore()" class="btn-secondary btn-sm">Annuller</button>
              </div>`;
     }
 
     // Kun med en gemt kode — den giver lov til at gemme kladden
     const overfoer = s.kodeSat
-        ? `<button onclick="visBpKladde(${tm.id})" class="btn-secondary btn-sm">Overfør resultater</button>` : '';
+        ? `<button data-klik="visBpKladde(${tm.id})" class="btn-secondary btn-sm">Overfør resultater</button>` : '';
 
     if (!s.til) {
         return `<div><span class="am-prik am-prik--graa"></span>Livescore sendes ikke (kamp ${escapeHtml(String(s.kampnr))})</div>
-            <div class="raekke luft-over-12"><button onclick="aabnBpLivescore(${tm.id})" class="btn-secondary btn-sm">Send livescore</button>${overfoer}</div>`;
+            <div class="raekke luft-over-12"><button data-klik="aabnBpLivescore(${tm.id})" class="btn-secondary btn-sm">Send livescore</button>${overfoer}</div>`;
     }
 
     const kl = s.sidstSendt ? new Date(s.sidstSendt).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' }) : null;
@@ -1973,7 +1973,7 @@ function renderBpLivescoreBlok(tm) {
             : ''
     ].join('');
     return `${linjer}<div class="raekke luft-over-12">${overfoer}
-         <button onclick="stopBpLivescore(${tm.id})" class="btn-secondary btn-sm">Stop livescore</button></div>`;
+         <button data-klik="stopBpLivescore(${tm.id})" class="btn-secondary btn-sm">Stop livescore</button></div>`;
 }
 
 // ----- Overfør resultater som kladde (routes/bpLivescore.js, config/bpResultat.js) -----
@@ -2212,10 +2212,10 @@ function tPlayerLogoBtn(name) {
 
     if (logo) {
         // Logo fundet → klikbart mini-logo (åbner samme redigerings-modal)
-        return `<img data-player="${safe}" onclick="setTournamentPlayerLogo(this.dataset.player)" src="${escapeHtml(logo.url)}" title="Skift klub-logo — ${safe}" onerror="this.style.display='none'" style="height:22px; width:auto; max-width:40px; object-fit:contain; margin-left:4px; vertical-align:middle; cursor:pointer;">`;
+        return `<img data-player="${safe}" data-klik="setTournamentPlayerLogo(this.dataset.player)" src="${escapeHtml(logo.url)}" title="Skift klub-logo — ${safe}" data-billedfejl="skjul" style="height:22px; width:auto; max-width:40px; object-fit:contain; margin-left:4px; vertical-align:middle; cursor:pointer;">`;
     }
     // Intet logo → tydelig stiplet "mangler"-markør (klik for at tilføje)
-    return `<button data-player="${safe}" onclick="setTournamentPlayerLogo(this.dataset.player)" title="Tilføj klub-logo — ${safe}" style="padding:1px 5px; margin-left:4px; background:transparent; color:var(--color-warning, #ffb02e); border:1px dashed var(--color-warning, #ffb02e); border-radius:3px; cursor:pointer; font-size:0.72em; vertical-align:middle;">${Ikon('maerke')}</button>`;
+    return `<button data-player="${safe}" data-klik="setTournamentPlayerLogo(this.dataset.player)" title="Tilføj klub-logo — ${safe}" style="padding:1px 5px; margin-left:4px; background:transparent; color:var(--color-warning, #ffb02e); border:1px dashed var(--color-warning, #ffb02e); border-radius:3px; cursor:pointer; font-size:0.72em; vertical-align:middle;">${Ikon('maerke')}</button>`;
 }
 
 // Saet/ret en turneringsspillers klub-logo (gemmes pr. navn i player_logos -> slaar
@@ -2458,7 +2458,7 @@ function showAutocompleteResults(players, inputId) {
 
         const logo = !logoKolonne ? ''
             : player.logoUrl
-                ? `<img class="autocomplete-logo" src="${escapeHtml(player.logoUrl)}" alt="" onerror="this.style.visibility='hidden'">`
+                ? `<img class="autocomplete-logo" src="${escapeHtml(player.logoUrl)}" alt="" data-billedfejl="usynlig">`
                 : '<span class="autocomplete-logo"></span>';
 
         item.innerHTML = `
@@ -2673,10 +2673,10 @@ function livestreamVisningHtml(bane) {
         const til = new Date(pc.visning.til).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' });
         return `<span class="maerke maerke--igang">Kameraet vises på TV'et</span>
             <span class="tekst-mindre tekst-daempet">ved ${escapeHtml(pc.navn)} til kl. ${til} — stil kameraet, mens du ser billedet. Starter en kamp, der skal sendes, lukker visningen af sig selv</span>
-            <button class="btn-secondary btn-sm" onclick="livestreamKameraVisning(${Number(pc.tokenId)}, false, ${Number(bane)})">Luk kameravisningen</button>`;
+            <button class="btn-secondary btn-sm" data-klik="livestreamKameraVisning(${Number(pc.tokenId)}, false, ${Number(bane)})">Luk kameravisningen</button>`;
     }
     const spaerret = livestreamVisningSpaerret(pc.status);
-    return `<button class="btn-secondary btn-sm" onclick="livestreamKameraVisning(${Number(pc.tokenId)}, true, ${Number(bane)})"${spaerret ? ' disabled' : ''}>Vis kamera på TV'et</button>
+    return `<button class="btn-secondary btn-sm" data-klik="livestreamKameraVisning(${Number(pc.tokenId)}, true, ${Number(bane)})"${spaerret ? ' disabled' : ''}>Vis kamera på TV'et</button>
         <span class="tekst-mindre tekst-daempet">${spaerret ? escapeHtml(spaerret)
             : `Kameraets billede i 5 minutter på TV'et ved ${escapeHtml(pc.navn)}, med hjælpelinjer og scoreboardets plads — til at stille kameraet op`}</span>`;
 }
@@ -2782,7 +2782,7 @@ function livestreamFejlDetaljer(s, bane) {
     const aaben = _lsFejlAabne.has(bane);
     const tekst = (s.kameraFormater ? `Kameraet kan: ${s.kameraFormater}\n` : '')
         + (s.fejllog && s.fejllog.length ? `\nKodningens sidste linjer:\n${s.fejllog.join('\n')}` : '');
-    return ` <a href="#" onclick="visLivestreamFejl(${Number(bane)});return false;" class="haendelse-log-link">${aaben ? 'Skjul detaljer' : 'Vis detaljer'}</a>`
+    return ` <a href="#" data-klik="visLivestreamFejl(${Number(bane)});return false;" class="haendelse-log-link">${aaben ? 'Skjul detaljer' : 'Vis detaljer'}</a>`
         + (aaben ? `<pre class="haendelse-log">${escapeHtml(tekst.trim())}</pre>` : '');
 }
 
@@ -2837,7 +2837,7 @@ const LS_VALG = {
 };
 
 function livestreamValg(felt, vaerdi) {
-    return `<select class="admin-input admin-input--sm" data-felt="${felt}" onchange="livestreamIndstillingAendret()">
+    return `<select class="admin-input admin-input--sm" data-felt="${felt}" data-skift="livestreamIndstillingAendret()">
         ${LS_VALG[felt].map(([v, t]) => `<option value="${v}"${String(v) === String(vaerdi) ? ' selected' : ''}>${t}</option>`).join('')}
     </select>`;
 }
@@ -2864,7 +2864,7 @@ function livestreamIndstillingerHtml() {
             <p class="tekst-mindre tekst-daempet ls-hjaelp" id="lsFaellesHjaelp">${livestreamFaellesHjaelp(i)}</p>
             ${livestreamKlubLogoHtml()}
             <div class="ls-faelles-gem">
-                <button class="btn-primary btn-sm" onclick="gemLivestreamIndstillinger()">Gem fælles indstillinger</button>
+                <button class="btn-primary btn-sm" data-klik="gemLivestreamIndstillinger()">Gem fælles indstillinger</button>
                 <span class="ls-besked tekst-mindre" id="lsFaellesBesked" hidden></span>
             </div>
         </details>`;
@@ -2889,7 +2889,7 @@ function livestreamYoutubeHtml() {
             <p class="tekst-mindre ls-hjaelp">Forbind klubbens YouTube-kanal, så opretter Badmintonapp selv en ny udsendelse, hver gang en bane
                 begynder at sende — ingen skal ind i YouTube Studio først. Stream-nøglerne til banerne oprettes også af sig selv.</p>
             <div class="ls-faelles-gem">
-                <button class="btn-primary btn-sm" onclick="forbindLivestreamYoutube()">Forbind YouTube-kanal</button>
+                <button class="btn-primary btn-sm" data-klik="forbindLivestreamYoutube()">Forbind YouTube-kanal</button>
                 <span class="tekst-mindre tekst-daempet">Log ind med den Google-konto, der ejer kanalen. Kanalen skal have livestreaming slået til.</span>
             </div>
             <p class="tekst-mindre tekst-daempet ls-hjaelp">Ved at forbinde kanalen accepterer klubben
@@ -2912,15 +2912,15 @@ function livestreamYoutubeHtml() {
             <summary><span class="ls-overskrift">YouTube-kanal</span> ${status}</summary>
             <div class="ls-youtube-raekke">${y.fejl
                 ? `<span class="tekst-mindre">${escapeHtml(y.fejl)}</span>
-                   <button class="btn-primary btn-sm" onclick="forbindLivestreamYoutube()">Forbind igen</button>`
+                   <button class="btn-primary btn-sm" data-klik="forbindLivestreamYoutube()">Forbind igen</button>`
                 : ''}
-                <button class="btn-danger btn-sm" onclick="fjernLivestreamYoutube()">Fjern forbindelsen</button></div>
+                <button class="btn-danger btn-sm" data-klik="fjernLivestreamYoutube()">Fjern forbindelsen</button></div>
             <div class="ls-faelles-felter">
                 <label><span class="felt-etiket">Hvem kan se udsendelserne</span>
-                    <select class="admin-input admin-input--sm" id="lsYtSynlighed" onchange="gemLivestreamYoutube()">
+                    <select class="admin-input admin-input--sm" id="lsYtSynlighed" data-skift="gemLivestreamYoutube()">
                         ${LS_SYNLIGHED.map(([v, t]) => `<option value="${v}"${i.ytSynlighed === v ? ' selected' : ''}>${t}</option>`).join('')}
                     </select></label>
-                <label class="ls-flueben"><input type="checkbox" id="lsYtBoern"${i.ytBoern ? ' checked' : ''} onchange="gemLivestreamYoutube()"> Lavet til børn</label>
+                <label class="ls-flueben"><input type="checkbox" id="lsYtBoern"${i.ytBoern ? ' checked' : ''} data-skift="gemLivestreamYoutube()"> Lavet til børn</label>
             </div>
             <p class="tekst-mindre tekst-daempet ls-hjaelp">En ny udsendelse oprettes, hver gang en bane begynder at sende — én pr. delkamp i en holdkamp,
                 pr. turneringskamp, pr. kamp startet på tabletten og pr. "Send hele dagen". Den går live af sig selv og afsluttes, når banen holder op; videoen
@@ -3019,8 +3019,8 @@ function livestreamKlubLogoHtml() {
                 ${vist ? `<img class="ls-logo-billede" src="${escapeHtml(vist)}" alt="Klubbens logo">` : ''}
                 <span class="tekst-mindre">${kilde}</span>
                 <label class="btn-secondary btn-sm ls-logo-vaelg">${k.upload ? 'Skift logo' : 'Upload et andet logo'}
-                    <input type="file" accept="image/png,image/jpeg,image/webp" hidden onchange="uploadLivestreamLogo(this)"></label>
-                ${k.upload ? `<button class="btn-danger btn-sm" onclick="fjernLivestreamLogo()">${db ? 'Brug logo-databasens igen' : 'Fjern'}</button>` : ''}
+                    <input type="file" accept="image/png,image/jpeg,image/webp" hidden data-skift="uploadLivestreamLogo(this)"></label>
+                ${k.upload ? `<button class="btn-danger btn-sm" data-klik="fjernLivestreamLogo()">${db ? 'Brug logo-databasens igen' : 'Fjern'}</button>` : ''}
             </div>
             <span class="tekst-mindre tekst-daempet">Vises i hjørnet på alle baner — under banens kamera kan "Logo i hjørnet" sættes til banens sponsor eller intet logo. Et eget logo: PNG med gennemsigtig baggrund ser bedst ud.
                 Spillernes klublogoer står ud for navnene i scoreboardet, som på TV'et.</span>
@@ -3126,18 +3126,18 @@ function livestreamHoldkampHtml(b) {
     if (h.stoppet) {
         return `<div class="ls-holdkamp"><span class="maerke maerke--neutral">Stoppet for i dag</span>
             <span class="tekst-mindre tekst-daempet">Holdkampen ${hold} sendes ikke af sig selv før i morgen</span>
-            <button class="btn-secondary btn-sm" onclick="stopLivestreamHoldkamp(${b.bane}, false)">Send holdkampen igen</button></div>`;
+            <button class="btn-secondary btn-sm" data-klik="stopLivestreamHoldkamp(${b.bane}, false)">Send holdkampen igen</button></div>`;
     }
     // Tablettens "Stop for denne kamp" (migration 055): kun delkampen på banen
     if (h.sprunget) {
         return `<div class="ls-holdkamp"><span class="maerke maerke--neutral">Kampen stoppet</span>
             <span class="tekst-mindre tekst-daempet">Delkampen på banen i ${hold} er stoppet på tabletten. Den næste delkamp sendes igen af sig selv</span>
-            <button class="btn-danger btn-sm" onclick="stopLivestreamHoldkamp(${b.bane}, true)">Stop for i dag</button></div>`;
+            <button class="btn-danger btn-sm" data-klik="stopLivestreamHoldkamp(${b.bane}, true)">Stop for i dag</button></div>`;
     }
     if (h.sendes) {
         return `<div class="ls-holdkamp"><span class="maerke maerke--igang">Holdkamp</span>
             <span class="tekst-mindre tekst-daempet">${hold} sendes af sig selv, så længe den spilles${delkamp}</span>
-            <button class="btn-danger btn-sm" onclick="stopLivestreamHoldkamp(${b.bane}, true)">Stop for i dag</button></div>`;
+            <button class="btn-danger btn-sm" data-klik="stopLivestreamHoldkamp(${b.bane}, true)">Stop for i dag</button></div>`;
     }
     const hvorfor = h.forladt === 'ny-dag' ? 'den er fra en tidligere dag'
         : h.forladt === 'stille' ? 'ingen har talt på den i 30 minutter'
@@ -3149,7 +3149,7 @@ function livestreamHoldkampHtml(b) {
 function livestreamStartHtml(b) {
     if (!b.enabled || !(b.noegle || livestreamYoutubeVirker())) return '';
     const kl = (iso) => new Date(iso).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' });
-    const stop = `<button class="btn-danger btn-sm" onclick="stopLivestreamBane(${b.bane})">Stop</button>`;
+    const stop = `<button class="btn-danger btn-sm" data-klik="stopLivestreamBane(${b.bane})">Stop</button>`;
     if (b.start === 'hele-dagen') {
         // Hele dagen sender alt på banen — holdkampens egen linje ville kun forvirre
         return `<span class="maerke maerke--igang">Sendes hele dagen</span>
@@ -3158,7 +3158,7 @@ function livestreamStartHtml(b) {
     const holdkamp = livestreamHoldkampHtml(b);
     if (b.start === 'valgt') return `${holdkamp}<span class="tekst-mindre tekst-daempet">Startet på tabletten — kampen på banen sendes</span>${stop}`;
     if (b.start === 'klar') return `${holdkamp}<span class="tekst-mindre tekst-daempet">Startet på tabletten — den næste kamp sendes, hvis den starter inden kl. ${kl(b.til)}</span>${stop}`;
-    return `${holdkamp}<button class="btn-secondary btn-sm" onclick="startLivestreamHeleDagen(${b.bane})">Send hele dagen</button>
+    return `${holdkamp}<button class="btn-secondary btn-sm" data-klik="startLivestreamHeleDagen(${b.bane})">Send hele dagen</button>
         <span class="tekst-mindre tekst-daempet">alt på banen, også mellem kampene, til TV-PC'en slukker kl. 23:59 — kun når alle spillere har sagt ja</span>`;
 }
 
@@ -3272,7 +3272,7 @@ function lsGenskabAabne(rod, aabne) {
 
 function livestreamKameraValg(bane) {
     const valgt = _livestream.kameraer.find(k => k.bane === bane);
-    return `<select class="admin-input admin-input--sm" aria-label="Kamera til bane ${bane}" onchange="saetLivestreamKamera(${bane}, this.value)">
+    return `<select class="admin-input admin-input--sm" aria-label="Kamera til bane ${bane}" data-skift="saetLivestreamKamera(${bane}, this.value)">
         <option value="">Intet kamera</option>
         ${_livestream.kameraer.map(k => `<option value="${k.tokenId}"${valgt && valgt.tokenId === k.tokenId ? ' selected' : ''}>${escapeHtml(k.navn)}${k.bane && k.bane !== bane ? ` (bane ${k.bane})` : ''}</option>`).join('')}
     </select>`;
@@ -3297,7 +3297,7 @@ function livestreamPcKameraValg(pc, navn) {
     const kendt = liste.some(k => k.id === pc.enhed);
     // Det automatiske valg viser det kamera, PC'en selv har valgt
     const auto = s.kamera ? `${s.kamera} · automatisk` : 'Automatisk (anbefalet)';
-    return `<select class="admin-input admin-input--sm ls-kamera-valg" aria-label="Kamera på PC'en til bane ${pc.bane}"${s.kameraFormater ? ` title="Kameraet kan: ${escapeHtml(s.kameraFormater)}"` : ''} onchange="saetLivestreamPcKamera(${pc.bane}, ${Number(pc.tokenId)}, this.value)">
+    return `<select class="admin-input admin-input--sm ls-kamera-valg" aria-label="Kamera på PC'en til bane ${pc.bane}"${s.kameraFormater ? ` title="Kameraet kan: ${escapeHtml(s.kameraFormater)}"` : ''} data-skift="saetLivestreamPcKamera(${pc.bane}, ${Number(pc.tokenId)}, this.value)">
             <option value="">${escapeHtml(auto)}</option>
             ${liste.map(k => `<option value="${escapeHtml(k.id)}"${k.id === pc.enhed ? ' selected' : ''}>${escapeHtml(tekst(k))}</option>`).join('')}
             ${pc.enhed && !kendt ? `<option value="${escapeHtml(pc.enhed)}" selected>${escapeHtml(pc.enhed)} (ikke fundet på PC'en)</option>` : ''}
@@ -3353,7 +3353,7 @@ function livestreamBaneHtml(b) {
                         <div class="ls-kamera-linje">
                             <label><span class="felt-etiket">TV-PC</span>${livestreamKameraValg(b.bane)}</label>
                             <label><span class="felt-etiket">Kameraet</span>
-                                <select class="admin-input admin-input--sm ls-kilde" aria-label="USB- eller netværkskamera på bane ${b.bane}" onchange="livestreamKilde(${b.bane}, this.value)">
+                                <select class="admin-input admin-input--sm ls-kilde" aria-label="USB- eller netværkskamera på bane ${b.bane}" data-skift="livestreamKilde(${b.bane}, this.value)">
                                     <option value="usb"${net ? '' : ' selected'}>USB-kamera i PC'en</option>
                                     <option value="net"${net ? ' selected' : ''}>Netværkskamera (AXIS)</option>
                                 </select></label>
@@ -3372,7 +3372,7 @@ function livestreamBaneHtml(b) {
                             <label class="ls-flueben"><input type="checkbox" class="ls-vend"${b.vend ? ' checked' : ''}> Vend billedet 180°</label>
                             <label class="ls-flueben"><input type="checkbox" class="ls-spejl"${b.spejl ? ' checked' : ''}> Spejlvend</label>
                             <label class="ls-flueben"><input type="checkbox" class="ls-autofokus"${b.autofokus ? ' checked' : ''}> Autofokus</label>
-                            <label class="ls-flueben"><input type="checkbox" class="ls-lyd"${b.lyd ? ' checked' : ''} onchange="livestreamLydAendret(this)"> Lyd fra kameraets mikrofon</label>
+                            <label class="ls-flueben"><input type="checkbox" class="ls-lyd"${b.lyd ? ' checked' : ''} data-skift="livestreamLydAendret(this)"> Lyd fra kameraets mikrofon</label>
                             <label><span class="felt-etiket">Logo i hjørnet</span>
                                 <select class="admin-input admin-input--sm ls-logo-valg">
                                     <option value="ingen"${b.logo === 'ingen' ? ' selected' : ''}>Intet logo</option>
@@ -3398,7 +3398,7 @@ function livestreamBaneHtml(b) {
                     <small class="ls-mangler"${laast ? '' : ' hidden'}>${escapeHtml(mangler)}</small></label>
                 <span class="ls-besked tekst-mindre" hidden></span>
                 <span class="raekke ls-gem"><span class="maerke maerke--afventer ls-ugemt" hidden>Ikke gemt</span>
-                    <button class="btn-primary btn-sm" onclick="gemLivestream(${b.bane})">Gem bane ${b.bane}</button></span>
+                    <button class="btn-primary btn-sm" data-klik="gemLivestream(${b.bane})">Gem bane ${b.bane}</button></span>
             </div>
         </div>`;
 }
@@ -3409,12 +3409,12 @@ function livestreamBaneHtml(b) {
 function livestreamNoegleHtml(b) {
     const yt = livestreamYoutubeVirker();
     const felt = `<input type="password" class="admin-input admin-input--sm ls-noegle" autocomplete="off" spellcheck="false"
-                aria-label="Stream-nøgle til bane ${b.bane}" oninput="livestreamNoegleIndtastet(this)"
+                aria-label="Stream-nøgle til bane ${b.bane}" data-tast="livestreamNoegleIndtastet(this)"
                 placeholder="${b.noegle ? 'Indsæt for at skifte nøgle' : yt ? 'Kun hvis YouTube-kanalen ikke virker' : 'Indsæt nøglen fra YouTube Studio'}">`;
     const gemt = b.noegle
         ? `<span class="maerke maerke--vundet">✓ ${yt ? 'Egen nøgle gemt' : 'Nøgle gemt'}</span>
            <span class="tekst-mindre tekst-daempet">slutter på <code>${escapeHtml(b.noegle.replace(/^…/, ''))}</code>${yt ? ' — bruges, hvis YouTube-kanalen ikke virker' : ''}</span>
-           <button class="btn-danger btn-sm" onclick="fjernLivestreamNoegle(${b.bane})">Fjern nøglen</button>`
+           <button class="btn-danger btn-sm" data-klik="fjernLivestreamNoegle(${b.bane})">Fjern nøglen</button>`
         : yt ? '' : '<span class="maerke maerke--afventer">Ingen nøgle</span>';
     if (!yt) {
         return `<div class="ls-noegle-status">${gemt}</div>
@@ -3482,7 +3482,7 @@ function livestreamNetHtml(bane, vis) {
                         <label><span class="felt-etiket">Adgangskode</span>
                             <input type="password" class="admin-input admin-input--sm ls-net-kode" autocomplete="new-password"
                                 placeholder="${n.kode ? 'Gemt — skriv for at skifte' : ''}"></label>
-                        <button class="btn-secondary btn-sm" onclick="gemNetKamera(${Number(bane)}, ${id})">${pc.net ? 'Gem ændringen' : 'Gem netværkskameraet'}</button>
+                        <button class="btn-secondary btn-sm" data-klik="gemNetKamera(${Number(bane)}, ${id})">${pc.net ? 'Gem ændringen' : 'Gem netværkskameraet'}</button>
                     </div>
                     <div class="ls-net-fundet tekst-mindre" data-bane="${Number(bane)}">${livestreamNetFundetHtml(pc)}</div>
                     <p class="tekst-mindre tekst-daempet ls-hjaelp">Alle AXIS-kameraer: skriv kun kameraets IP-adresse — modellen er ligegyldig.
@@ -3510,7 +3510,7 @@ function livestreamNetFundetHtml(pc) {
     const fundet = (pc.status && pc.status.online && pc.status.netKameraer) || [];
     if (!fundet.length) return '';
     return `Fundet på netværket ved ${escapeHtml(pc.navn)}: ` + fundet.map(k =>
-        `<button type="button" class="btn-secondary btn-sm" onclick="brugNetKamera(${Number(pc.bane)}, '${escapeHtml(k.vaert)}')"
+        `<button type="button" class="btn-secondary btn-sm" data-klik="brugNetKamera(${Number(pc.bane)}, '${escapeHtml(k.vaert)}')"
             title="Sæt IP-adressen ind">${escapeHtml(k.navn)} · ${escapeHtml(k.vaert)}</button>`).join(' ');
 }
 
@@ -3822,12 +3822,12 @@ async function bpLoadWatchers() {
             : '';
 
         const knapper = venter
-            ? `<button onclick="bpTjekNu(${w.id}, this)" class="btn-primary btn-sm">Tjek nu</button>
-               <button onclick="bpStopWatcher(${w.id})" class="btn-secondary btn-sm">Stop</button>`
+            ? `<button data-klik="bpTjekNu(${w.id}, this)" class="btn-primary btn-sm">Tjek nu</button>
+               <button data-klik="bpStopWatcher(${w.id})" class="btn-secondary btn-sm">Stop</button>`
             // Afsluttede rækker ("Kom aldrig", "Kunne ikke oprettes", "Holdkamp
             // oprettet") stod ellers i 12 timer uden mulighed for at fjerne dem.
             // Fjerner kun linjen her — en oprettet holdkamp ligger i sin egen tabel.
-            : `<button onclick="bpStopWatcher(${w.id})" class="btn-secondary btn-sm"
+            : `<button data-klik="bpStopWatcher(${w.id})" class="btn-secondary btn-sm"
                        title="Fjern linjen fra listen${w.status === 'oprettet' ? ' (selve holdkampen bevares)' : ''}">Fjern</button>`;
 
         return `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;
@@ -3877,6 +3877,7 @@ async function bpTjekNu(id, btn) {
 // ── Log for holdkamp-køen (i bunden af Holdkamp-siden) ──
 let bpVagtLogTekst = '';
 
+document.getElementById('bpVagtLogBoks').addEventListener('toggle', (e) => { if (e.target.open) bpLoadVagtLog(); });
 async function bpLoadVagtLog() {
     const boks = document.getElementById('bpVagtLog');
     if (!boks) return;
@@ -4034,7 +4035,7 @@ function bpRenderPreview(data) {
                     <div style="color:var(--text-muted, rgba(255, 255, 255, 0.62));font-size:0.88em;">Format: ${escapeHtml(HOLDKAMP_FORMATS[data.format]?.name || 'ukendt — oprettes med kampene som de står på holdsedlen')}</div>
                 </div>
                 <!-- Samme knap i toppen, så man ikke skal rulle forbi alle delkampe -->
-                <button onclick="bpCreate()" type="button" class="btn-primary bp-opret-knap nowrap">Opret Holdkamp</button>
+                <button data-klik="bpCreate()" type="button" class="btn-primary bp-opret-knap nowrap">Opret Holdkamp</button>
             </div>
             <div class="gitter-2 luft-under-18">
                 <div>
@@ -4052,7 +4053,7 @@ function bpRenderPreview(data) {
             </label>
             <div class="toggle-hint luft-under-18">Sendes ikke automatisk på livestream — Badminton Danmark og DIF anbefaler ikke livestream af børn og unge. Kampen kan stadig startes med vilje fra tabletten.</div>
             ${gameRows}
-            <button onclick="bpCreate()" id="bpCreateBtn" type="button" class="btn-primary btn-lg btn-block luft-over-8 bp-opret-knap">
+            <button data-klik="bpCreate()" id="bpCreateBtn" type="button" class="btn-primary btn-lg btn-block luft-over-8 bp-opret-knap">
                 Opret Holdkamp
             </button>
         </div>`;
@@ -4245,7 +4246,7 @@ function skaermValgHtml(tilImport = false) {
         <div class="skaerm-valg__titel">${Ikon('laas')} Imens turneringen er i gang</div>
         <label class="am-kontakt"><span>Slå turneringstilstand til
             <small>Skjuler ${SKJULTE_KNAPPER} på alle tablets, så ingen rammer dem ved en fejl. ${naar} og slås fra igen, når turneringen afsluttes eller slettes.</small></span>
-            <input type="checkbox" data-skaerm="tilstand" checked onchange="skaermValgAendret(this)"></label>
+            <input type="checkbox" data-skaerm="tilstand" checked data-skift="skaermValgAendret(this)"></label>
         <label class="am-kontakt"><span>Vis QR-koden på TV'et
             <small>Spillerne kan scanne koden og tælle fra telefonen.</small></span>
             <input type="checkbox" data-skaerm="qr" ${qrVist ? 'checked' : ''}></label>
@@ -4658,8 +4659,8 @@ function renderTournamentMatchEditForm(tournamentId, m) {
                 </div>
             </div>
             <div class="raekke">
-                <button onclick="saveEditTournamentMatch(${tournamentId}, ${m.id})" class="btn-primary">Gem</button>
-                <button onclick="cancelEditTournamentMatch(${m.id})" class="btn-secondary">Annuller</button>
+                <button data-klik="saveEditTournamentMatch(${tournamentId}, ${m.id})" class="btn-primary">Gem</button>
+                <button data-klik="cancelEditTournamentMatch(${m.id})" class="btn-secondary">Annuller</button>
             </div>
         </div>
     `;
@@ -5201,7 +5202,7 @@ function renderHoldkampRegelBlok(tm) {
             const gA = f && tm.games[f.idxA], gB = f && tm.games[f.idxB];
             const kanByttes = f && gA.status === 'pending' && gB.status === 'pending';
             const knap = kanByttes
-                ? `<button onclick="byttU9Singler(${tm.id}, ${gA.id}, ${gB.id}, ${f.hold}, ${f.a}, ${f.b})" class="btn-primary btn-sm luft-over-8">Byt ${escapeHtml(navne[f.hold])}s spillere i ${f.a}. og ${f.b}. single</button>`
+                ? `<button data-klik="byttU9Singler(${tm.id}, ${gA.id}, ${gB.id}, ${f.hold}, ${f.a}, ${f.b})" class="btn-primary btn-sm luft-over-8">Byt ${escapeHtml(navne[f.hold])}s spillere i ${f.a}. og ${f.b}. single</button>`
                 : '';
             html += regelBoks('217,44,63',
                 `<div class="fed luft-under-4">${escapeHtml(m.spiller1)} og ${escapeHtml(m.spiller2)} mødes i både ${m.a}. og ${m.b}. single</div>
@@ -5229,7 +5230,7 @@ function renderHoldkampRegelBlok(tm) {
                  <div><div class="hold-navn hold-navn--1">${escapeHtml(tm.team1_name)}</div>${vaelger(1, 1)}${vaelger(1, 2)}</div>
                  <div><div class="hold-navn hold-navn--2">${escapeHtml(tm.team2_name)}</div>${vaelger(2, 1)}${vaelger(2, 2)}</div>
              </div>
-             <button onclick="opretGoldenSet(${tm.id})" class="btn-primary luft-over-6">Opret golden set</button>
+             <button data-klik="opretGoldenSet(${tm.id})" class="btn-primary luft-over-6">Opret golden set</button>
              <div style="color:var(--text-muted, rgba(255, 255, 255, 0.62));font-size:0.82em;margin-top:8px;">Kan et hold ikke stille et nyt par (fx ved afbud fra 2 spillere), tabes golden set uden kamp (§ 22 stk. 1 c).
                  Opret det så med de spillere, der er, og registrér W.O. under "Ret".</div>`);
     }

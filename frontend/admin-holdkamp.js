@@ -135,6 +135,7 @@ function renderHoldkampBlocker(activeTournament) {
 // ---- Tabellen ----
 
 const hkVist = new Map();      // holdkampens id → holdkampen, som den sidst blev tegnet
+function kopierVistHoldkamp(id, knap) { return kopierHoldkamp(hkVist.get(id), knap); }
 const hkAaben = new Set();     // delkampe med "Ret" foldet ud
 
 const HK_ORDEN = { mangler: 0, venter: 1, igang: 2, faerdig: 3 };
@@ -239,13 +240,13 @@ function hkStillingKort(tm, states) {
         ${holdkampStillingHtml(tm)}
         <div class="am-lille">${linje}</div>
         ${renderHoldkampAabenStatus(tm, states)}
-        <label class="toggle-label luft-over-12"><input type="checkbox"${tm.ungdom ? ' checked' : ''} onchange="skiftHoldkampUngdom(${tm.id}, this)">
+        <label class="toggle-label luft-over-12"><input type="checkbox"${tm.ungdom ? ' checked' : ''} data-skift="skiftHoldkampUngdom(${tm.id}, this)">
             <span class="toggle-text">Ungdomsholdkamp — sendes ikke af sig selv på livestream</span></label>
         <div class="raekke luft-over-12">
-            <button onclick="finishHoldkamp(${tm.id})" class="btn-secondary btn-sm">Afslut holdkamp</button>
-            ${t.faerdige ? `<button onclick="kopierHoldkamp(hkVist.get(${tm.id}), this)" class="btn-secondary btn-sm">Kopiér resultat</button>` : ''}
-            <button onclick="editHoldkampLogos(${tm.id})" class="btn-secondary btn-sm">Logoer</button>
-            <button onclick="deleteHoldkamp(${tm.id})" class="btn-danger btn-sm">Slet</button>
+            <button data-klik="finishHoldkamp(${tm.id})" class="btn-secondary btn-sm">Afslut holdkamp</button>
+            ${t.faerdige ? `<button data-klik="kopierVistHoldkamp(${tm.id}, this)" class="btn-secondary btn-sm">Kopiér resultat</button>` : ''}
+            <button data-klik="editHoldkampLogos(${tm.id})" class="btn-secondary btn-sm">Logoer</button>
+            <button data-klik="deleteHoldkamp(${tm.id})" class="btn-danger btn-sm">Slet</button>
         </div>`;
 }
 
@@ -289,21 +290,21 @@ function hkRaekkeHtml(tm, g, tilstand, states, optaget, courtCount) {
     const navne = (a, b) => (dbl ? [a || '?', b || '?'] : [a || '?']).map(n => escapeHtml(n)).join(' / ');
     const state = g.status === 'active' ? states.find(c => c.courtId === g.court_number) : null;
     const bane = g.court_number ? baneNavnAdmin(g.court_number) : '?';
-    const ret = `<button type="button" onclick="skiftRetDelkamp(${g.id})" aria-expanded="${hkAaben.has(g.id)}" class="btn-secondary btn-sm">${hkAaben.has(g.id) ? 'Luk' : 'Ret'}</button>`;
+    const ret = `<button type="button" data-klik="skiftRetDelkamp(${g.id})" aria-expanded="${hkAaben.has(g.id)}" class="btn-secondary btn-sm">${hkAaben.has(g.id) ? 'Luk' : 'Ret'}</button>`;
     let status, knapper = ret;
 
     if (tilstand === 'mangler') {
         // Spillet færdigt på banen, men resultatet kom aldrig ind (fx mistede tabletten
         // forbindelsen) — så lukker holdkampen aldrig af sig selv
         status = `<span class="maerke maerke--fare">Bane ${bane} · resultat mangler</span>`;
-        knapper = `<button type="button" onclick="meldResultatFraBane(${tm.id}, ${g.id})" class="btn-primary btn-sm">Hent resultat</button>${ret}`;
+        knapper = `<button type="button" data-klik="meldResultatFraBane(${tm.id}, ${g.id})" class="btn-primary btn-sm">Hent resultat</button>${ret}`;
     } else if (tilstand === 'venter') {
         status = '<span class="maerke maerke--neutral">Afventer</span>';
         // En delt U9-bane giver to valg: 3A og 3B (bane 103) — js/halvbaner.js
         const valg = Halvbaner.baneValg(adminSettings, courtCount).map(({ nr, navn }) =>
             `<option value="${nr}"${optaget.has(nr) ? ' disabled' : ''}>Bane ${navn}${optaget.has(nr) ? ' (optaget)' : ''}</option>`).join('');
         knapper = `<select id="courtSelect_${g.id}" aria-label="Bane" class="admin-input admin-input--sm hk-bane">${valg}</select>
-            <button type="button" onclick="assignCourtToGame(${tm.id}, ${g.id})" class="btn-primary btn-sm">Sæt på bane</button>${ret}`;
+            <button type="button" data-klik="assignCourtToGame(${tm.id}, ${g.id})" class="btn-primary btn-sm">Sæt på bane</button>${ret}`;
     } else if (tilstand === 'igang') {
         status = `<span class="maerke maerke--igang">Bane ${bane} · ${state && (AdminHandling.spilles(state) || state.matchCompleted) ? 'i gang' : 'ikke begyndt'}</span>`;
     } else {
@@ -366,7 +367,7 @@ function hkRetHtml(tm, g, gameMode) {
                 <div><div class="hold-navn hold-navn--2">${escapeHtml(tm.team2_name)}</div>
                     ${felt('t2p1', g.team2_player1, 'Spiller')}${dbl ? felt('t2p2', g.team2_player2, 'Makker') : ''}</div>
             </div>
-            <button type="button" onclick="saveEditGame(${tm.id}, ${g.id}, ${dbl})" class="btn-primary btn-sm">Gem spillere</button>
+            <button type="button" data-klik="saveEditGame(${tm.id}, ${g.id}, ${dbl})" class="btn-primary btn-sm">Gem spillere</button>
         </div>`;
 
     const tal = (g.set_scores && g.set_scores !== 'W.O.')
@@ -377,7 +378,7 @@ function hkRetHtml(tm, g, gameMode) {
     const gs = HoldkampFormater.erGoldenSet(g.category);
     const saetFelt = (s, hold) => `<input id="manualS${s}t${hold}_${g.id}" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" placeholder="–" value="${score(s, hold)}"
         aria-label="${gs ? 'Golden set' : `Sæt ${s}`}, ${escapeHtml(hold === 1 ? tm.team1_name : tm.team2_name)}"
-        oninput="this.value=this.value.replace(/[^0-9]/g,''); determineHoldkampWinner(${g.id}, '${gameMode}', ${gs ? 1 : 2})" class="saet-felt saet-felt--${hold}">`;
+        data-tast="kunTal(this); determineHoldkampWinner(${g.id}, '${gameMode}', ${gs ? 1 : 2})" class="saet-felt saet-felt--${hold}">`;
     const vinder = (hold, navn) => `<label class="vinder-valg vinder-valg--${hold}">
         <input type="radio" name="manualWinner_${g.id}" value="${hold}" ${g.winner_team === hold ? 'checked' : ''}> ${escapeHtml(navn)}</label>`;
     const resultat = `
@@ -389,8 +390,8 @@ function hkRetHtml(tm, g, gameMode) {
             </div>
             <div class="formular-boks__note luft-under-10">${gs ? 'Golden set er ét sæt, spillet som et 3. sæt' : 'Sæt 3 kun, hvis det blev spillet'}</div>
             <div class="raekke luft-under-10"><span class="tekst-daempet tekst-mindre">Vinder</span>${vinder(1, tm.team1_name)}${vinder(2, tm.team2_name)}
-                <button type="button" id="woToggle_${g.id}" onclick="toggleWO(${g.id})" class="btn-secondary btn-sm${wo ? ' er-valgt' : ''}" title="Walkover: kampen blev ikke spillet">W.O.</button></div>
-            <button type="button" onclick="saveManualResult(${tm.id}, ${g.id}, '${gameMode}')" class="btn-primary btn-sm">Gem resultat</button>
+                <button type="button" id="woToggle_${g.id}" data-klik="toggleWO(${g.id})" class="btn-secondary btn-sm${wo ? ' er-valgt' : ''}" title="Walkover: kampen blev ikke spillet">W.O.</button></div>
+            <button type="button" data-klik="saveManualResult(${tm.id}, ${g.id}, '${gameMode}')" class="btn-primary btn-sm">Gem resultat</button>
         </div>`;
     return `<div class="hk-ret__bokse">${spillere}${resultat}</div>`;
 }

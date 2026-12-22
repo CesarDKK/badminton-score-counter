@@ -10,10 +10,12 @@ const assert = require('node:assert/strict');
 const { validerSubdomain, dbNavn, erBeskyttetDatabase } = require('../../config/klubNavn');
 
 test('almindelige klubnavne godtages', () => {
-    for (const navn of ['lyngby', 'aarhus-badminton', 'kbh2', 'abc', 'badminton', 'master', 'a'.repeat(63)]) {
+    for (const navn of ['lyngby', 'aarhus-badminton', 'kbh2', 'abc', 'badminton', 'master', 'a'.repeat(59)]) {
         assert.equal(validerSubdomain(navn), null, navn);
     }
-    assert.equal(dbNavn('aarhus-badminton'), 'aarhus_badminton');
+    assert.equal(dbNavn('aarhus-badminton'), 'klub_aarhus_badminton');
+    // Navnet kan være i MySQL (64 tegn), og databasebrugeren må oprette det (klub_…)
+    assert.ok(dbNavn('a'.repeat(59)).length <= 64);
 });
 
 test('navne, der ville give en systemdatabase som klubbens, afvises', () => {
@@ -41,9 +43,9 @@ test('adresser, serveren selv bruger, og optagne mapper/nøgler afvises', () => 
     }
 });
 
-test('formatet: små bogstaver, tal og bindestreg — ikke bindestreg først eller sidst, højst 63 tegn', () => {
+test('formatet: små bogstaver, tal og bindestreg — ikke bindestreg først eller sidst, højst 59 tegn', () => {
     for (const navn of ['', '-lyngby', 'lyngby-', 'Lyngby', 'lyngby_bk', 'lyn gby', 'lyngby.dk', 'æble', 'a`b',
-        'a'.repeat(64), null, undefined, 42, ['lyngby']]) {
+        'a'.repeat(60), null, undefined, 42, ['lyngby']]) {
         assert.match(String(validerSubdomain(navn)), /små bogstaver/, String(navn));
     }
 });

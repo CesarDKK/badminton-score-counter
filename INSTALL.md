@@ -292,6 +292,16 @@ Cloudflare har fået net, som port 443 ikke er åben for, eller hvis en webport
 er åben for alle. Det kræver Hetzner-nøglen (kun læseadgang) samme sted.
 Reglen rettes i hånden i Hetzner Console — koden skriver aldrig til Hetzner.
 
+**Værn mod fremmed kode (CSP):** siderne sender en regel om, hvad browseren må
+køre og hente (`nginx-app-csp.conf`). Den er i prøvetilstand: intet stoppes, men
+browserne melder brud, som står under **Serverens helbred → Værn mod fremmed
+kode**. Er listen tom efter en dag med turnering eller holdkampe, slås den til ved
+at fjerne `-Report-Only` i `nginx-security-headers.conf`.
+
+**Rettigheder:** kun MySQL, backup-tjenesten og `klargoer` (kører et øjeblik ved
+hver start) kender MySQL's rod-kode. Backenderne kører som en almindelig bruger,
+kan kun oprette databaser, der hedder `klub_…`, og kan ikke læse de fulde backups.
+
 **Full (strict)** (valgfrit): læg et Cloudflare Origin-certifikat som
 `tls-origin/origin.crt` og `tls-origin/origin.key` i installationsmappen og
 genstart frontend-containeren. Mappen er i `.gitignore`. Ét filpar bruges til
@@ -405,6 +415,9 @@ og gendanne fra fil.
 gunzip -c db-YYYYMMDD-HHMMSS.sql.gz | docker exec -i badminton-mysql \
   sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"'
 ```
+
+Kør bagefter `docker compose up -d` — så giver `klargoer` databasebrugeren og
+mapperne deres rettigheder igen (også efter billederne herunder).
 
 ```bash
 # Gendan billeder (pak arkivet ud i uploads-volumet)

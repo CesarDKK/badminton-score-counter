@@ -162,23 +162,23 @@ test('57: "Slet klub" flytter klubbens backups og billeder til side; databasen d
 test('57: en ny klub med samme subdomæne starter uden den gamles backups og billeder (rester fra før rettelsen)', async () => {
     ryd();
     // Rester fra en klub, der blev slettet før rettelsen
-    lagBackupFil('holte', 'auto', new Date('2026-11-09T01:00:00Z'), { clubDbName: 'holte', tables: {} });
-    lagUpload('holte');
+    lagBackupFil('klub_holte', 'auto', new Date('2026-11-09T01:00:00Z'), { clubDbName: 'klub_holte', tables: {} });
+    lagUpload('klub_holte');
     const gammelOpret = masterDb.createClubDatabase;
     masterDb.createClubDatabase = async () => ({ fejl: [] });
     masterSvar = async (sql) => {
         if (/^SELECT id FROM clubs WHERE subdomain/.test(sql)) return [];
         if (/^INSERT INTO clubs/.test(sql)) return { insertId: 9 };
         if (/^SELECT id, name, subdomain, db_name, is_active, created_at FROM clubs WHERE id/.test(sql)) {
-            return [{ id: 9, name: 'Holte', subdomain: 'holte', db_name: 'holte', is_active: 1, created_at: new Date() }];
+            return [{ id: 9, name: 'Holte', subdomain: 'holte', db_name: 'klub_holte', is_active: 1, created_at: new Date() }];
         }
         return [];
     };
     try {
         const r = await koer(rute(superAdmin, 'post', '/clubs'), { body: { name: 'Holte', subdomain: 'holte' } });
         assert.equal(r.statusKode, 201);
-        assert.ok(!fs.existsSync(path.join(BACKUP_DIR, 'holte')), 'de gamle backups er flyttet');
-        assert.ok(!fs.existsSync(path.join(UPLOAD_DIR, 'holte')), 'de gamle billeder er flyttet');
+        assert.ok(!fs.existsSync(path.join(BACKUP_DIR, 'klub_holte')), 'de gamle backups er flyttet');
+        assert.ok(!fs.existsSync(path.join(UPLOAD_DIR, 'klub_holte')), 'de gamle billeder er flyttet');
         assert.equal(slettedeKlubber.liste().length, 1);
         assert.match(slettedeKlubber.liste()[0].grund, /ny klub med samme subdomæne/);
     } finally {

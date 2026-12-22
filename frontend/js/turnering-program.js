@@ -335,7 +335,7 @@
     function logoHtml(navn) {
         if (!window.LogoMatch || typeof window.ovLogoer !== 'function') return '';
         const logo = window.LogoMatch.resolvePlayerLogo(navn, window.ovLogoer());
-        return logo && logo.url ? `<img class="tp-logo" src="${esc(logo.url)}" alt="" loading="lazy" onerror="this.remove()">` : '';
+        return logo && logo.url ? `<img class="tp-logo" src="${esc(logo.url)}" alt="" loading="lazy" data-billedfejl="fjern">` : '';
     }
 
     function navnKnap(navn, klubber, fremhaev) {

@@ -4,9 +4,10 @@
 // football — og før kunne ingen se, om den virkede: en fejlet dump stod kun i
 // containerens log.
 //
-// Scriptet skriver status.json i backup-mappen efter hver kørsel. Mappen er
-// monteret skrivebeskyttet i backenden (docker-compose: FULD_BACKUP_DIR), og
-// super-admin viser den under Serverens helbred.
+// Scriptet skriver status.json efter hver kørsel og lægger en kopi i en mappe for
+// sig, som er monteret skrivebeskyttet i backenden (docker-compose: FULD_BACKUP_DIR).
+// Selve backupperne kan backenden ikke læse. Super-admin viser status under
+// Serverens helbred.
 
 const fs = require('fs');
 const path = require('path');

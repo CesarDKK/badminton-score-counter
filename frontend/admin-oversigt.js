@@ -129,7 +129,7 @@ function ovMenuTal(punkter) {
 function ovPunktHtml(p) {
     const k = p.knap;
     const knap = !k ? '' : k.hent
-        ? `<button type="button" class="btn-secondary btn-sm" onclick="ovHentResultat(${k.hent[0]}, ${k.hent[1]})">${ovEsc(k.tekst)}</button>`
+        ? `<button type="button" class="btn-secondary btn-sm" data-klik="ovHentResultat(${k.hent[0]}, ${k.hent[1]})">${ovEsc(k.tekst)}</button>`
         : `<a class="btn-secondary btn-sm" href="${k.href}">${ovEsc(k.tekst)}</a>`;
     return `<div class="ov-punkt ov-punkt--${p.slags}">
         <span class="ov-punkt__ikon">${Ikon(p.ikon)}</span>
@@ -176,14 +176,14 @@ function ovBatteri(n) {
 
 function ovBaneHtml(n, s) {
     const navn = baneNavnAdmin(n);
-    const knap = `<button type="button" class="ov-bane__nr" onclick="openEditModal(${n})" aria-label="Bane ${navn}: åbn">Bane ${navn}</button>${u9Maerke(n)}`;
+    const knap = `<button type="button" class="ov-bane__nr" data-klik="openEditModal(${n})" aria-label="Bane ${navn}: åbn">Bane ${navn}</button>${u9Maerke(n)}`;
     if (!s || !s.isActive) {
         const slut = ov.slut && ov.slut[n];
         const sidst = !ov.slut ? '' : !slut ? 'Ikke brugt den seneste uge'
             : AdminHandling.hvornaar(slut).startsWith('I dag') ? `Seneste kamp slut kl. ${AdminHandling.hvornaar(slut).slice(6)}` : 'Ikke brugt i dag';
         return `<div class="ov-bane__hoved">${knap}<span class="ov-bane__hvad">Ledig</span>${ovBatteri(n)}</div>
             <div class="ov-bane__ledig"><span>${sidst}</span>
-                <button type="button" class="btn-secondary btn-sm" onclick="openEditModal(${n})">Sæt kamp på</button></div>`;
+                <button type="button" class="btn-secondary btn-sm" data-klik="openEditModal(${n})">Sæt kamp på</button></div>`;
     }
     const hvad = ovHvad(n, s);
     const { saet, point, foran } = AdminHandling.stilling(s);
@@ -199,7 +199,7 @@ function ovBaneHtml(n, s) {
     const wo = s.resultOutcome === 'walkover' ? 'Walkover' : s.resultOutcome === 'ended_early' ? 'Afsluttet før tid' : 'Kampen er færdig';
     const fod = hvad.hent
         ? `<div class="ov-bane__fod"><span class="tekst-fare">Færdig, resultat mangler</span>
-            <button type="button" class="btn-secondary btn-sm" onclick="ovHentResultat(${hvad.hent[0]}, ${hvad.hent[1]})">Hent resultat</button></div>`
+            <button type="button" class="btn-secondary btn-sm" data-klik="ovHentResultat(${hvad.hent[0]}, ${hvad.hent[1]})">Hent resultat</button></div>`
         : hvad.mangler
             ? `<div class="ov-bane__fod"><span class="tekst-fare">Færdig, resultat mangler</span><a class="btn-secondary" href="#tournament">Indtast</a></div>`
             : s.matchCompleted ? `<div class="ov-bane__fod">${Ikon('flueben')} ${wo}</div>`
@@ -330,7 +330,7 @@ function ovTegn() {
     const tur = (ov.turneringer || []).length, hold = (ov.holdkampe || []).length;
     const klar = ov.holdkampe && ov.turneringer;
     saetHtml(document.getElementById('oversigtKnapper'),
-        (klar && AdminMenu.maaSe('holdkamp') && !tur ? `<button type="button" class="btn-secondary" onclick="aabnNyHoldkamp()">${Ikon('plus')} Ny holdkamp</button>` : '')
+        (klar && AdminMenu.maaSe('holdkamp') && !tur ? `<button type="button" class="btn-secondary" data-klik="aabnNyHoldkamp()">${Ikon('plus')} Ny holdkamp</button>` : '')
         + (klar && AdminMenu.maaSe('tournament') && !tur && !hold ? `<a class="btn-secondary btn-sm" href="#tournament">${Ikon('plus')} Ny turnering</a>` : ''));
 
     // "Alt kører" først, når vi har spurgt
@@ -407,7 +407,7 @@ function visResultatMangler(n) {
     const hvad = s && s.isActive ? ovHvad(n, s) : {};
     boks.hidden = !hvad.hent;
     boks.innerHTML = hvad.hent ? `<p>Kampen er færdig, men resultatet kom ikke ind i holdkampen.</p>
-        <button type="button" class="btn-primary btn-sm" onclick="ovHentResultat(${hvad.hent[0]}, ${hvad.hent[1]})">Hent resultat</button>` : '';
+        <button type="button" class="btn-primary btn-sm" data-klik="ovHentResultat(${hvad.hent[0]}, ${hvad.hent[1]})">Hent resultat</button>` : '';
 }
 
 // Banens seneste kamp (på tværs af enkelte kampe, turneringer og holdkampe) nederst

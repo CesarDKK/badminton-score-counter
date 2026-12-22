@@ -11,7 +11,10 @@ RUN npm ci --omit=dev --no-audit --no-fund
 COPY stats/backend/ ./
 
 # Diskcache for hentede sæsoner (monteres som volume i compose)
-RUN mkdir -p /data/cache
+RUN mkdir -p /data/cache && chown -R node:node /data
+
+# Kør som almindelig bruger (se Dockerfile.backend)
+USER node
 
 EXPOSE 3002
 

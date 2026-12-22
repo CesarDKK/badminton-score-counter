@@ -343,7 +343,7 @@ async function efterLinkHandling(id, besked) {
     else AdminUI.lukSkuffe(dtEl('dtSkuffe'));
 }
 
-async function handleDeleteDeviceToken(id) {
+async function handleDeleteDeviceToken(id = _dtAaben) {
     if (!await BadmintonUtils.confirmDialog('Tilbagekald adgangslink',
         `Enheder, der bruger linket ${adgangslinkNavn(id)}, mister adgang med det samme.
 
@@ -359,7 +359,7 @@ Linket kan genaktiveres bagefter, men får så en ny adresse — enhederne skal 
 
 // Et tilbagekaldt link tages i brug igen (nr. 44). Serveren giver det en ny
 // adresse, og de gamle sessioner virker ikke igen — enhederne skal have det nye link.
-async function handleGenaktiverDeviceToken(id) {
+async function handleGenaktiverDeviceToken(id = _dtAaben) {
     if (!await BadmintonUtils.confirmDialog('Genaktivér adgangslink',
         `Genaktivér linket ${adgangslinkNavn(id)}?
 
@@ -374,7 +374,7 @@ Det får en ny adresse: den gamle virker ikke igen, og enheder, der brugte linke
     }
 }
 
-async function handlePermanentDeleteDeviceToken(id) {
+async function handlePermanentDeleteDeviceToken(id = _dtAaben) {
     if (!await BadmintonUtils.confirmDialog('Slet permanent',
         `Adgangslinket ${adgangslinkNavn(id)} slettes permanent og kan ikke gendannes.`,
         { danger: true, okText: 'Slet' })) return;
@@ -386,6 +386,7 @@ async function handlePermanentDeleteDeviceToken(id) {
     }
 }
 
+function kopierDtLink(knap) { return copyLink(document.getElementById('dtLink').value, knap); }
 async function copyLink(link, knap) {
     try {
         if (navigator.clipboard && window.isSecureContext) {
@@ -463,7 +464,7 @@ async function visHaendelseLog(id) {
 function haendelseLogHtml(h) {
     if (!h.har_log) return '';
     const aaben = _aabneLogs.has(h.id);
-    return ` <a href="#" onclick="visHaendelseLog(${Number(h.id)});return false;" class="haendelse-log-link">${aaben ? 'Skjul log' : 'Vis log'}</a>`
+    return ` <a href="#" data-klik="visHaendelseLog(${Number(h.id)});return false;" class="haendelse-log-link">${aaben ? 'Skjul log' : 'Vis log'}</a>`
         + (aaben ? `<pre class="haendelse-log">${escapeHtml(_haendelseLogs.get(h.id) || '')}</pre>` : '');
 }
 
@@ -521,13 +522,13 @@ function renderSkaermLog() {
     boks.innerHTML = `
         <h2 class="am-kort__titel">Hændelser <small>${_skaermLogAlle ? `${viste.length} på 30 dage` : 'det seneste døgn'}</small></h2>
         ${_skaermLogAlle && skaerme.length > 1 ? `<label class="am-felt"><span class="am-kun-laeser">Skærm</span>
-            <select onchange="visSkaermLog(this.value)">
+            <select data-skift="visSkaermLog(this.value)">
                 <option value="">Alle skærme</option>
                 ${skaerme.map(n => `<option value="${escapeHtml(n)}"${n === _skaermLogFilter ? ' selected' : ''}>${escapeHtml(n)}</option>`).join('')}
             </select></label>` : ''}
         ${raekker || `<p class="am-lille">${_skaermLogAlle ? 'Ingen hændelser de seneste 30 dage.' : 'Ingen skærm har stået stille, mistet forbindelsen eller startet forfra.'}</p>`}
-        ${_skaermLogAlle ? '<div class="am-knaprad"><button type="button" class="btn-secondary btn-sm" onclick="saetSkaermLogAlle(false)">Vis kun det seneste døgn</button></div>'
-            : _skaermLog.length ? `<div class="am-knaprad"><button type="button" class="btn-secondary btn-sm" onclick="saetSkaermLogAlle(true)">Vis 30 dage (${_skaermLog.length})</button></div>` : ''}`;
+        ${_skaermLogAlle ? '<div class="am-knaprad"><button type="button" class="btn-secondary btn-sm" data-klik="saetSkaermLogAlle(false)">Vis kun det seneste døgn</button></div>'
+            : _skaermLog.length ? `<div class="am-knaprad"><button type="button" class="btn-secondary btn-sm" data-klik="saetSkaermLogAlle(true)">Vis 30 dage (${_skaermLog.length})</button></div>` : ''}`;
 }
 
 async function fjernSkaerm(klientId) {
@@ -643,6 +644,7 @@ function tvVersionNyere(a, b) {
 
 // Samme regler som kiosk-PC'ens conf.sh (_bt_valider): æøå skrives om, kun a-z,
 // 0-9 og bindestreg — så viser formularen det navn, skærmen faktisk får.
+function visKioskNavn(tekst) { document.getElementById('kc-navnvis').textContent = kioskNavn(tekst); }
 function kioskNavn(tekst) {
     const n = String(tekst || '').toLowerCase()
         .replace(/æ/g, 'ae').replace(/ø/g, 'oe').replace(/å/g, 'aa')
@@ -751,11 +753,11 @@ function skaermOpdateringHtml(s, kl, paaNyeste) {
         ? `<div class="dt-linje" style="color:${farve}">${beskrivelse}</div>` : '';
     let knap = '';
     if (o.status === 'bestilt') {
-        knap = `<button type="button" class="btn-secondary btn-sm" onclick="fortrydSkaermOpdatering('${escapeHtml(s.klientId)}')"
+        knap = `<button type="button" class="btn-secondary btn-sm" data-klik="fortrydSkaermOpdatering('${escapeHtml(s.klientId)}')"
             title="PC'en er ikke gået i gang endnu">Fortryd</button>`;
     } else if (o.kan && !paaNyeste && !SKAERM_OPDATERING_IGANG.has(o.status)) {
         knap = `<button type="button" class="btn-secondary btn-sm"
-            onclick="opdaterSkaerm(this.dataset.klient, this.dataset.navn)" data-klient="${escapeHtml(s.klientId)}" data-navn="${escapeHtml(s.navn)}"
+            data-klik="opdaterSkaerm(this.dataset.klient, this.dataset.navn)" data-klient="${escapeHtml(s.klientId)}" data-navn="${escapeHtml(s.navn)}"
             title="Hent nyeste version af Badminton TV nu i stedet for et døgn efter udgivelsen. PC'en genstarter, når den er klar.">Installér nyeste nu</button>`;
     }
     return { linje, knap };
@@ -782,12 +784,12 @@ function skaermFejllogHtml(s, kl) {
         const kb = Math.max(1, Math.round(f.fil.stoerrelse / 1024));
         const opstarter = f.fil.opstarter ? `, ${f.fil.opstarter} opstarter` : '';
         linjer.push(`<div class="dt-linje tekst-daempet">Fejllog fra ${escapeHtml(dato)} (${kb} KB${opstarter}) —
-            <a href="#" onclick="downloadSkaermFejllog(this.dataset.klient);return false;" data-klient="${escapeHtml(s.klientId)}"
+            <a href="#" data-klik="downloadSkaermFejllog(this.dataset.klient);return false;" data-klient="${escapeHtml(s.klientId)}"
                 style="color:inherit;">Download</a></div>`);
     }
     const knap = f.kan && !SKAERM_FEJLLOG_IGANG.has(f.status)
         ? `<button type="button" class="btn-secondary btn-sm"
-            onclick="bestilSkaermFejllog(this.dataset.klient)" data-klient="${escapeHtml(s.klientId)}"
+            data-klik="bestilSkaermFejllog(this.dataset.klient)" data-klient="${escapeHtml(s.klientId)}"
             title="PC'en samler sin log (som &quot;Hent fejllog&quot; fra USB-nøglen) og sender den hertil inden for et par minutter. Skærmen mærker det ikke.">Hent fejllog</button>`
         : '';
     return { linje: linjer.join(''), knap };
@@ -808,7 +810,7 @@ function skaermOpdateringFejlHtml(noegle, paaNyeste) {
     const tid = new Date(h.fra).toLocaleString('da-DK', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     return `<div class="dt-linje" style="color:var(--color-danger-text)">
         ${Ikon('advarsel')} ${escapeHtml(skaermHaendelseTekst(h))} (${escapeHtml(tid)})
-        <a href="#" onclick="visSkaermLog(this.dataset.skaerm);return false;" data-skaerm="${escapeHtml(noegle)}"
+        <a href="#" data-klik="visSkaermLog(this.dataset.skaerm);return false;" data-skaerm="${escapeHtml(noegle)}"
             style="color:inherit;">Vis log</a></div>`;
 }
 
@@ -820,7 +822,7 @@ function skaermSpejlHtml(s) {
     if (!s.tokenId || s.side === 'oversigt') return '';
     return `<label class="dt-enhed__valg am-kontakt" title="Slås til på det ene af to TV'er, der hænger i hver sin ende af banen. Betyder kun noget, når banen er delt til U9. TV'et skifter selv inden for 20 sekunder.">
         <span>Spejlvendt<small>Til TV'et i den modsatte ende, når banen er delt til U9: halvbane A og B bytter side.</small></span>
-        <input type="checkbox" ${s.spejlvendt ? 'checked' : ''} onchange="saetSkaermSpejl(this.dataset.klient, this)" data-klient="${escapeHtml(s.klientId)}"></label>`;
+        <input type="checkbox" ${s.spejlvendt ? 'checked' : ''} data-skift="saetSkaermSpejl(this.dataset.klient, this)" data-klient="${escapeHtml(s.klientId)}"></label>`;
 }
 
 async function saetSkaermSpejl(klientId, boks) {
@@ -863,7 +865,7 @@ function renderSkaerme(skaerme) {
                 : paaNyeste ? ' (nyeste)' : ` <span class="tekst-advarsel">(${escapeHtml(_nyesteVersion)} er udgivet)</span>`);
         const opd = skaermOpdateringHtml(s, kl, paaNyeste);
         const fejllog = skaermFejllogHtml(s, kl);
-        const knapper = opd.knap + fejllog.knap + (s.sekunderSiden >= 60 ? `<button type="button" class="btn-secondary btn-sm" onclick="fjernSkaerm('${escapeHtml(s.klientId)}')"
+        const knapper = opd.knap + fejllog.knap + (s.sekunderSiden >= 60 ? `<button type="button" class="btn-secondary btn-sm" data-klik="fjernSkaerm('${escapeHtml(s.klientId)}')"
                 title="Fjern skærmen fra listen. Tænder den igen, kommer den tilbage af sig selv.">Fjern</button>` : '');
         // Banen kun, når skærmen viser en anden end linkets (et ulåst link)
         const link = sidsteAdgangslinks.find(t => t.id === s.tokenId);
@@ -880,7 +882,7 @@ function renderSkaerme(skaerme) {
             <dl class="dt-data">${data.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
             ${s.dataAlderSek != null && s.dataAlderSek > 30 ? `<div class="dt-linje tekst-advarsel">Viser tal, der er ${skaermVarighed(s.dataAlderSek)} gamle</div>` : ''}
             ${haendelser ? `<div class="dt-linje tekst-advarsel">${haendelser}</div>` : ''}
-            ${iLog ? `<div class="dt-linje"><a href="#" onclick="visSkaermLog(this.dataset.skaerm);return false;" data-skaerm="${escapeHtml(noegle)}">${iLog} ${iLog === 1 ? 'hændelse' : 'hændelser'} det seneste døgn</a></div>` : ''}
+            ${iLog ? `<div class="dt-linje"><a href="#" data-klik="visSkaermLog(this.dataset.skaerm);return false;" data-skaerm="${escapeHtml(noegle)}">${iLog} ${iLog === 1 ? 'hændelse' : 'hændelser'} det seneste døgn</a></div>` : ''}
             ${opd.linje}
             ${skaermOpdateringFejlHtml(noegle, paaNyeste)}
             ${fejllog.linje}

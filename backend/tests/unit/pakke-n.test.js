@@ -139,8 +139,8 @@ test('43: lsUgemteAendringer/lsGenskabAendringer husker ændrede felter pr. kort
 });
 
 test('43: knapperne siger, hvad de gemmer, og kortet viser "Ikke gemt"', () => {
-    assert.match(adminScript, /onclick="gemLivestream\(\$\{b\.bane\}\)">Gem bane \$\{b\.bane\}<\/button>/);
-    assert.match(adminScript, /onclick="gemLivestreamIndstillinger\(\)">Gem fælles indstillinger<\/button>/);
+    assert.match(adminScript, /data-klik="gemLivestream\(\$\{b\.bane\}\)">Gem bane \$\{b\.bane\}<\/button>/);
+    assert.match(adminScript, /data-klik="gemLivestreamIndstillinger\(\)">Gem fælles indstillinger<\/button>/);
     assert.equal((adminScript.match(/class="maerke maerke--afventer ls-ugemt" hidden>Ikke gemt</g) || []).length, 2);
     assert.match(adminFunktion('renderLivestream'), /boks\.oninput = boks\.onchange = lsMarkerUgemte;/);
     // .maerke sætter display og ville ellers vinde over hidden — mærket stod der altid
@@ -226,7 +226,7 @@ test('44: genaktivering giver ny adresse og nyt sessions-tidspunkt — kun for t
 });
 
 test('44: dialogerne navngiver linket, og et tilbagekaldt link har "Genaktivér"', () => {
-    assert.match(laes('frontend/admin.html'), /id="dtGenaktiver" onclick="handleGenaktiverDeviceToken\(_dtAaben\)">Genaktivér/);
+    assert.match(laes('frontend/admin.html'), /id="dtGenaktiver" data-klik="handleGenaktiverDeviceToken\(\)">Genaktivér/);
     const tilbagekald = adminFunktion('handleDeleteDeviceToken');
     assert.match(tilbagekald, /Enheder, der bruger linket \$\{adgangslinkNavn\(id\)\}, mister adgang/);
     assert.match(tilbagekald, /får så en ny adresse/);
@@ -312,8 +312,8 @@ test('45: "Opret Holdkamp" fra importen kan ikke trykkes to gange og sender kild
     assert.match(f, /finally \{\s+bpOpretter = false;/);
     assert.match(f, /games: gamesData, sourceMatchId(, ungdom)? \}/);
     assert.match(adminScript, /preview\.dataset\.kilde\s+= data\.sourceMatchId \|\| '';/);
-    assert.match(adminScript, /onclick="bpCreate\(\)" id="bpCreateBtn" type="button" class="[^"]*bp-opret-knap/);
-    assert.equal((adminScript.match(/onclick="bpCreate\(\)"[^>]*bp-opret-knap/g) || []).length, 2, 'en knap i toppen og en i bunden');
+    assert.match(adminScript, /data-klik="bpCreate\(\)" id="bpCreateBtn" type="button" class="[^"]*bp-opret-knap/);
+    assert.equal((adminScript.match(/data-klik="bpCreate\(\)"[^>]*bp-opret-knap/g) || []).length, 2, 'en knap i toppen og en i bunden');
 });
 
 test('45: "Rediger kamp" i turneringen beholder det tastede, når listen tegnes forfra', () => {

@@ -25,7 +25,12 @@ COPY frontend/js/taeller-regler.js ./shared/taeller-regler.js
 COPY frontend/js/name-display.js ./shared/name-display.js
 
 # Uploads og klubbernes automatiske backups (begge er volumes i docker-compose)
-RUN mkdir -p uploads club-backups && chmod 755 uploads && chmod 700 club-backups
+RUN mkdir -p uploads club-backups && chmod 755 uploads && chmod 700 club-backups \
+    && chown node:node uploads club-backups
+
+# Kør som almindelig bruger: koden i /app kan læses, men ikke ændres. Mapperne på
+# en server, der er sat op før dette, får rette ejer af scripts/klargoer.sh.
+USER node
 
 # Expose port
 EXPOSE 3000

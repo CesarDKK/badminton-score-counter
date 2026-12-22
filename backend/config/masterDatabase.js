@@ -18,13 +18,15 @@ const pool = require('./tenantPools').utcSession(mysql.createPool({
     timezone: '+00:00'
 }));
 
-// Root-forbindelse til DDL operationer (CREATE DATABASE, GRANT)
+// Forbindelse uden valgt database, til at oprette og slette klub-databaser. Med
+// appens egen bruger: den har kun lov til databaser, der hedder klub_…, og til de
+// klubber, der fandtes i forvejen (scripts/klargoer.sh) — ikke til resten af MySQL.
 async function createAdminConnection() {
     return mysql.createConnection({
         host: process.env.DB_HOST || 'localhost',
         port: process.env.DB_PORT || 3306,
-        user: 'root',
-        password: process.env.MYSQL_ROOT_PASSWORD || '',
+        user: process.env.DB_USER || 'badminton_user',
+        password: process.env.DB_PASSWORD || '',
         multipleStatements: true
     });
 }
@@ -201,6 +203,9 @@ async function initialize() {
             ) ENGINE=InnoDB
         `);
 
+        // Browsernes meldinger om indhold, CSP'en ville stoppe (config/cspRapport.js)
+        await query(require('./cspRapport').SKEMA);
+
         // Seed standard klub-logoer (idempotent). Lazy require for at undgaa
         // cirkulaer afhaengighed (seedLogos kraever dette modul ved load).
         try {
@@ -241,12 +246,6 @@ async function createClubDatabase(dbName) {
         await conn.query(`CREATE DATABASE \`${dbName}\`
             CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
         oprettet = true;
-
-        // Giv badminton_user adgang
-        await conn.query(
-            `GRANT ALL PRIVILEGES ON \`${dbName}\`.* TO 'badminton_user'@'%'`
-        );
-        await conn.query('FLUSH PRIVILEGES');
 
         // Kør klub-schema (init.sql) mod den nye database
         await conn.query(`USE \`${dbName}\``);

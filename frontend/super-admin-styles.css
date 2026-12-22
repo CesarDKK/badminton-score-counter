@@ -454,6 +454,7 @@
 .sh-tabel { width: 100%; border-collapse: collapse; margin-top: 10px; font-variant-numeric: tabular-nums; }
 .sh-tabel th, .sh-tabel td { text-align: right; padding: 5px 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
 .sh-tabel th:first-child, .sh-tabel td:first-child { text-align: left; }
+#helbredCspIndhold .sh-tabel :is(th, td):not(:nth-child(4)) { text-align: left; overflow-wrap: anywhere; }
 .sh-tabel th { font-weight: 600; color: var(--text-muted, rgba(255, 255, 255, 0.62)); }
 
 /* ── Smal skærm ── menuen ligger øverst og foldes ud med "Menu" */

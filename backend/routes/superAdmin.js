@@ -18,6 +18,7 @@ const logoUpload = require('../config/logoUpload');
 const { bevarKlub } = require('../config/tenantPools');
 const migrationRunner = require('../config/migrationRunner');
 const klubNavn = require('../config/klubNavn');
+const { cspRapport } = require('../config/cspRapport');
 const slettedeKlubber = require('../config/slettedeKlubber');
 const klubOpslag = require('../config/klubOpslag');
 const { validateImageMagic } = require('../config/imageUpload');
@@ -160,7 +161,7 @@ router.post('/clubs', superAdminAuth, async (req, res, next) => {
         const ugyldigt = klubNavn.validerSubdomain(subdomain);
         if (ugyldigt) return res.status(400).json({ error: ugyldigt });
 
-        // Generer database navn ud fra subdomain (fx aarhus-badminton → aarhus_badminton)
+        // Generer database navn ud fra subdomain (fx aarhus-badminton → klub_aarhus_badminton)
         const dbName = klubNavn.dbNavn(subdomain);
 
         // Tjek om subdomain (eller dets database) allerede er i brug
@@ -238,7 +239,7 @@ router.delete('/clubs/:id', superAdminAuth, async (req, res, next) => {
         if (bevar) {
             console.warn(`⚠ Slet klub ${club.name}: databasen ${club.db_name} er en systemdatabase og slettes ikke`);
         } else {
-            // Drop klub-databasen med root-adgang
+            // Drop klub-databasen (appens egen bruger ejer klubbernes databaser)
             const adminConn = await masterDb.createAdminConnection();
             try {
                 await adminConn.execute(`DROP DATABASE IF EXISTS \`${club.db_name}\``);
@@ -1134,6 +1135,14 @@ router.get('/server-helbred', superAdminAuth, async (req, res, next) => {
     try {
         res.json(await hetzner.helbred(String(req.query.periode || '24t')));
     } catch (error) { next(error); }
+});
+
+// GET/DELETE /api/super-admin/csp — hvad browserne ville have stoppet (prøvetilstand)
+router.get('/csp', superAdminAuth, async (req, res, next) => {
+    try { res.json(await cspRapport().liste()); } catch (error) { next(error); }
+});
+router.delete('/csp', superAdminAuth, async (req, res, next) => {
+    try { await cspRapport().ryd(); res.json({ success: true }); } catch (error) { next(error); }
 });
 
 // PUT /api/super-admin/hetzner — { token } eller { serverId } (valg, når

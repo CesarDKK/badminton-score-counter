@@ -68,7 +68,7 @@
                 <div class="am-top">
                     <h1 class="am-titel">Holdkamp <small id="holdkampUnder"></small></h1>
                     <div class="am-top__knapper">
-                        <button type="button" id="nyHoldkampBtn" class="btn-secondary" aria-controls="nyHoldkampBoks" onclick="skiftNyHoldkamp()" hidden></button>
+                        <button type="button" id="nyHoldkampBtn" class="btn-secondary" aria-controls="nyHoldkampBoks" data-klik="skiftNyHoldkamp()" hidden></button>
                     </div>
                 </div>
                 <div id="holdkampBlokering" class="advarsel-boks" hidden></div>
@@ -150,16 +150,16 @@
 
                 <!-- Log for den automatiske hentning (holdkamp-køen) — til fejlsøgning
                      uden adgang til serverens log. Udfyldes af bpLoadVagtLog(). -->
-                <details id="bpVagtLogBoks" ontoggle="if (this.open) bpLoadVagtLog()" style="margin-top:28px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:14px 18px;">
+                <details id="bpVagtLogBoks" style="margin-top:28px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:14px 18px;">
                     <summary style="cursor:pointer;color:rgba(255,255,255,0.8);font-weight:600;">Log for automatisk hentning fra badmintonplayer.dk</summary>
                     <div style="margin-top:12px;">
                         <div id="bpVagtDiagnose" style="font-size:0.85em;color:var(--text-muted, rgba(255, 255, 255, 0.62));line-height:1.6;margin-bottom:10px;"></div>
                         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
-                            <select id="bpVagtLogFilter" onchange="bpLoadVagtLog()" style="background:var(--color-bg-card);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:6px 10px;color:var(--text-primary, #eaeaea);font-size:0.85em;">
+                            <select id="bpVagtLogFilter" data-skift="bpLoadVagtLog()" style="background:var(--color-bg-card);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:6px 10px;color:var(--text-primary, #eaeaea);font-size:0.85em;">
                                 <option value="">Alle kampe</option>
                             </select>
-                            <button onclick="bpLoadVagtLog()" class="btn-secondary btn-sm">Opdatér</button>
-                            <button onclick="bpKopierVagtLog(this)" class="btn-secondary btn-sm">Kopiér log</button>
+                            <button data-klik="bpLoadVagtLog()" class="btn-secondary btn-sm">Opdatér</button>
+                            <button data-klik="bpKopierVagtLog(this)" class="btn-secondary btn-sm">Kopiér log</button>
                         </div>
                         <div id="bpVagtLog" style="max-height:420px;overflow-y:auto;font-size:0.82em;"></div>
                     </div>
@@ -366,15 +366,15 @@
                     <p class="am-lille" id="dtFaelles" hidden></p>
                     <p class="am-lille" id="dtSkjult" hidden>Der er et kamera på dette link. Adressen vises kun for brugere med adgang til siden Livestream.</p>
                     <div class="am-linje" id="dtLinkLinje">
-                        <label class="am-felt"><span class="am-kun-laeser">Linkets adresse</span><input type="text" id="dtLink" readonly onclick="this.select()"></label>
-                        <button type="button" class="btn-secondary btn-sm" onclick="copyLink(document.getElementById('dtLink').value, this)">Kopiér</button>
+                        <label class="am-felt"><span class="am-kun-laeser">Linkets adresse</span><input type="text" id="dtLink" readonly data-klik="markerTekst(this)"></label>
+                        <button type="button" class="btn-secondary btn-sm" data-klik="kopierDtLink(this)">Kopiér</button>
                     </div>
                     <p class="am-lille" id="dtTabletHjaelp">Sæt linket ind i tablet-appen — så åbner den banen af sig selv.</p>
                     <details class="am-fold-ud" id="dtKiosk">
                         <summary>Hent kiosk.conf til en TV-PC eller Raspberry Pi</summary>
                         <div class="am-felter">
                             <label class="am-felt">Skærmens navn
-                                <input type="text" id="kc-navn" placeholder="fx tv-bane-1" autocomplete="off" oninput="document.getElementById('kc-navnvis').textContent = kioskNavn(this.value)">
+                                <input type="text" id="kc-navn" placeholder="fx tv-bane-1" autocomplete="off" data-tast="visKioskNavn(this.value)">
                                 <small>Bliver til: <span id="kc-navnvis"></span></small></label>
                             <label class="am-felt">Sluk selv kl.
                                 <input type="text" id="kc-sluk" value="23:59" placeholder="TT:MM eller aldrig"></label>
@@ -383,7 +383,7 @@
                             <label class="am-felt">WiFi-kode
                                 <input type="password" id="kc-kode" autocomplete="new-password"></label>
                         </div>
-                        <button type="button" class="btn-secondary btn-sm" onclick="hentKioskConf()">Hent kiosk.conf</button>
+                        <button type="button" class="btn-secondary btn-sm" data-klik="hentKioskConf()">Hent kiosk.conf</button>
                         <p class="am-lille">Filen laves her i browseren — WiFi-koden sendes ikke til serveren. Læg den på USB-nøglen eller SD-kortet
                             i stedet for den, der ligger der. Én fil pr. skærm.</p>
                     </details>
@@ -414,9 +414,9 @@
                 </form>
 
                 <div class="am-knaprad">
-                    <button type="button" class="btn-danger btn-sm" id="dtTilbagekald" onclick="handleDeleteDeviceToken(_dtAaben)">Tilbagekald …</button>
-                    <button type="button" class="btn-primary btn-sm" id="dtGenaktiver" onclick="handleGenaktiverDeviceToken(_dtAaben)">Genaktivér …</button>
-                    <button type="button" class="btn-danger btn-sm" id="dtSlet" onclick="handlePermanentDeleteDeviceToken(_dtAaben)">Slet permanent …</button>
+                    <button type="button" class="btn-danger btn-sm" id="dtTilbagekald" data-klik="handleDeleteDeviceToken()">Tilbagekald …</button>
+                    <button type="button" class="btn-primary btn-sm" id="dtGenaktiver" data-klik="handleGenaktiverDeviceToken()">Genaktivér …</button>
+                    <button type="button" class="btn-danger btn-sm" id="dtSlet" data-klik="handlePermanentDeleteDeviceToken()">Slet permanent …</button>
                 </div>
             </aside>
 
@@ -569,6 +569,7 @@
         </div>
     </div>
 
+    <script src="js/klik.js?v=1"></script>
     <script src="js/utils.js?v=4"></script>
     <!-- Logo-vælger modal -->
     <div id="logoModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.7); z-index:10000; justify-content:center; align-items:center;">
@@ -582,7 +583,7 @@
         </div>
     </div>
 
-    <script src="js/api.js?v=66"></script>
+    <script src="js/api.js?v=67"></script>
     <script src="js/ikoner.js?v=5"></script>
     <script src="js/logo-match.js?v=2"></script>
     <script src="js/admin-menu.js?v=3"></script>
@@ -597,14 +598,14 @@
     <script src="js/turnering-estimat.js?v=1"></script>
     <script src="js/halvbaner.js?v=1"></script>
     <script src="js/admin-handling.js?v=1"></script>
-    <script src="admin-script.js?v=155"></script>
+    <script src="admin-script.js?v=156"></script>
     <script src="js/historik-opsamling.js?v=1"></script>
-    <script src="admin-historik.js?v=2"></script>
-    <script src="admin-udstyr.js?v=5"></script>
-    <script src="admin-brugere.js?v=2"></script>
-    <script src="admin-planner.js?v=1"></script>
-    <script src="admin-turnering.js?v=12"></script>
-    <script src="admin-oversigt.js?v=2"></script>
-    <script src="admin-holdkamp.js?v=3"></script>
+    <script src="admin-historik.js?v=3"></script>
+    <script src="admin-udstyr.js?v=6"></script>
+    <script src="admin-brugere.js?v=3"></script>
+    <script src="admin-planner.js?v=2"></script>
+    <script src="admin-turnering.js?v=13"></script>
+    <script src="admin-oversigt.js?v=3"></script>
+    <script src="admin-holdkamp.js?v=4"></script>
 </body>
 </html>

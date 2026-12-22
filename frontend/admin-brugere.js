@@ -50,12 +50,12 @@ function brugerSiderHtml(valgte) {
     const har = new Set(alle ? _brugerSider.map(s => s.key) : valgte);
     const bokse = _brugerSider.map(s => `
         <label class="bruger-side${s.key === 'users' ? ' bruger-side--brugere' : ''}">
-            <input type="checkbox" data-side="${s.key}" ${har.has(s.key) ? 'checked' : ''} onchange="synkBrugerAlle()">
+            <input type="checkbox" data-side="${s.key}" ${har.has(s.key) ? 'checked' : ''} data-skift="synkBrugerAlle()">
             ${escapeHtml(s.navn)}
         </label>`).join('');
     return `
         <label class="bruger-side bruger-side--alle">
-            <input type="checkbox" id="brugerAlle" ${alle ? 'checked' : ''} onchange="brugerAlleSider()">
+            <input type="checkbox" id="brugerAlle" ${alle ? 'checked' : ''} data-skift="brugerAlleSider()">
             Alle sider (fuld adgang)
         </label>
         <div class="bruger-sider">${bokse}</div>`;
@@ -166,7 +166,7 @@ function visMidlertidigKode(titel, navn, kode) {
             <p>Giv koden til <strong>${escapeHtml(navn)}</strong>. Den vises kun nu.</p>
             <div class="bruger-kode">
                 <code id="midlertidigKode">${escapeHtml(kode)}</code>
-                <button type="button" class="btn-secondary btn-sm" onclick="kopierMidlertidigKode(this)">Kopiér</button>
+                <button type="button" class="btn-secondary btn-sm" data-klik="kopierMidlertidigKode(this)">Kopiér</button>
             </div>
             <p class="tekst-daempet tekst-mindre">${escapeHtml(navn)} logger ind på <strong>${escapeHtml(adresse)}</strong> og vælger sin egen kode ved første login.</p>`
     });

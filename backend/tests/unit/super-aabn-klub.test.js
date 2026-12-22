@@ -116,7 +116,7 @@ test('ruterne: engangskoden i super-admin, byttet i klubben, ingen kodeskift for
 
 test('frontend: knap i super-admin, koden i #-delen og væk fra adresselinjen', () => {
     const s = laes('frontend/super-admin-script.js');
-    assert.match(s, /onclick="aabnKlubAdmin\(\$\{club\.id\}\)"/);
+    assert.match(s, /data-klik="aabnKlubAdmin\(\$\{club\.id\}\)"/);
     assert.match(s, /\/club-login\.html#super=\$\{encodeURIComponent\(kode\)\}/);
     assert.match(s, /fane\.opener = null;/);
     const l = laes('frontend/club-login-script.js');

@@ -18,6 +18,7 @@ const vent = (ms) => new Promise(r => setTimeout(r, ms));
     await c.query("CREATE USER 'badminton_user'@'%' IDENTIFIED BY ?", [process.env.DB_PASSWORD]);
     await c.query(fs.readFileSync(path.join(B, 'init.sql'), 'utf8'));
     await c.query("GRANT ALL PRIVILEGES ON badminton_counter.* TO 'badminton_user'@'%'");
+    await c.query("GRANT ALL PRIVILEGES ON `klub\\_%`.* TO 'badminton_user'@'%'");   // som scripts/klargoer.sh
     await c.query(fs.readFileSync(path.join(B, 'init.master.sql'), 'utf8'));
     await c.query('FLUSH PRIVILEGES');
     await c.end();

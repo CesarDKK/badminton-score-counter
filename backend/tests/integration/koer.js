@@ -93,6 +93,7 @@ async function bygDatabaser() {
         await c.query("CREATE USER 'badminton_user'@'%' IDENTIFIED BY ?", [MILJOE.DB_PASSWORD]);
         await c.query(fs.readFileSync(path.join(BACKEND, 'init.sql'), 'utf8'));
         await c.query("GRANT ALL PRIVILEGES ON badminton_counter.* TO 'badminton_user'@'%'");
+        await c.query("GRANT ALL PRIVILEGES ON `klub\\_%`.* TO 'badminton_user'@'%'");   // som scripts/klargoer.sh
         await c.query(fs.readFileSync(path.join(BACKEND, 'init.master.sql'), 'utf8'));
         await c.query('FLUSH PRIVILEGES');
         console.log('✓ master + standarddatabasen bygget fra init.master.sql / init.sql');
@@ -116,8 +117,10 @@ async function main() {
 
     const logSti = path.join(tmp, 'backend.log');
     const log = fs.openSync(logSti, 'a');
+    // Backenden kender ikke MySQL's rod-kode (docker-compose.yml) — kun testene gør
+    const { MYSQL_ROOT_PASSWORD: _rod, ...serverMiljoe } = { ...process.env, ...MILJOE };
     const server = spawn(process.execPath, ['server.js'], {
-        cwd: BACKEND, env: { ...process.env, ...MILJOE }, stdio: ['ignore', log, log]
+        cwd: BACKEND, env: serverMiljoe, stdio: ['ignore', log, log]
     });
     let serverKode = null;
     server.on('exit', (k) => { serverKode = k; });

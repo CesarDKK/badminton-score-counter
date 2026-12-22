@@ -208,7 +208,7 @@ function renderHistorikRetForm(match) {
     const format = gaetPointformat(tal);
     const felt = (s, i) => `<input id="hrS${s}${i ? 'b' : 'a'}" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2"
         placeholder="–" value="${tal[s - 1] ? tal[s - 1][i] : ''}" class="saet-felt saet-felt--${i + 1}"
-        oninput="this.value=this.value.replace(/[^0-9]/g,'')">`;
+        data-tast="kunTal(this)">`;
     return `
         <div class="formular-boks formular-boks--advarsel" data-historik-ret="${match.id}" data-wo="${wo}">
             <div class="formular-boks__titel">Ret resultat</div>
@@ -425,7 +425,7 @@ function visHoldkampHistorik() {
         // Kladden til badmintonplayer.dk kræver adgang til Holdkamp
         const overfoer = `<div class="am-knaprad hi-overfoer">
             <button type="button" data-hi="kopier-holdkamp" data-id="${tm.id}" class="btn-secondary btn-sm">Kopiér resultat</button>${Number(tm.bp_kladde) && AdminMenu.maaSe('holdkamp')
-            ? `<button type="button" onclick="visBpKladde(${tm.id})" class="btn-secondary btn-sm">Overfør resultater til badmintonplayer.dk</button>` : ''}</div>`;
+            ? `<button type="button" data-klik="visBpKladde(${tm.id})" class="btn-secondary btn-sm">Overfør resultater til badmintonplayer.dk</button>` : ''}</div>`;
         return historikGruppe(`h${tm.id}`, false,
             `<strong>${escapeHtml(tm.team1_name)} <span class="am-tal">${sejre(1)}–${sejre(2)}</span> ${escapeHtml(tm.team2_name)}</strong>
              <span class="am-antal">${escapeHtml(format || '')}</span><span class="am-antal hi-dato">${historikDato(tm.created_at)}</span>`,
@@ -477,7 +477,7 @@ function visTurneringHistorik() {
                 <td data-navn="Side 2">${historikSide(side(2).join(' & '), m.winner_team === 2)}</td>
                 <td data-navn="Sæt">${saet}</td>
                 <td data-navn="Varighed" class="am-tal">${varighedFra(m.started_at, m.finished_at)}</td>
-                <td class="am-knapper">${maaRette ? `<button type="button" class="btn-secondary btn-sm" onclick="toggleTurneringResultat(${m.id}, 'historik')" aria-expanded="${aaben}">${aaben ? 'Luk' : 'Ret'}</button>` : ''}</td>
+                <td class="am-knapper">${maaRette ? `<button type="button" class="btn-secondary btn-sm" data-klik="toggleTurneringResultat(${m.id}, 'historik')" aria-expanded="${aaben}">${aaben ? 'Luk' : 'Ret'}</button>` : ''}</td>
             </tr>${aaben ? `<tr><td colspan="7">${renderTurneringResultatForm(t.id, m, 'historik')}</td></tr>` : ''}`;
         }).join('');
         return historikGruppe(`t${t.id}`, t.status === 'active' || (historikSoeg !== '' && !heleTurneringen),

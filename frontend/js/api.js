@@ -1381,6 +1381,14 @@ class BadmintonAPI {
         return this.request(`/super-admin/server-helbred?periode=${encodeURIComponent(periode)}`);
     }
 
+    async getCspMeldinger() {
+        return this.request('/super-admin/csp');
+    }
+
+    async rydCspMeldinger() {
+        return this.request('/super-admin/csp', { method: 'DELETE' });
+    }
+
     async saveSuperAdminHetzner(data) {
         return this.request('/super-admin/hetzner', {
             method: 'PUT',

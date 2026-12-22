@@ -123,16 +123,16 @@ function plSlotRowHtml(slot) {
         `<option value="${n}"${n === dag ? ' selected' : ''}>${navn}</option>`
     ).join('');
     const courtBoxes = alleBaner.map(c =>
-        `<label><input type="checkbox" class="pl-court" value="${c}" ${courts.has(c) ? 'checked' : ''} onchange="renderPlannerOverview()"> ${c}</label>`
+        `<label><input type="checkbox" class="pl-court" value="${c}" ${courts.has(c) ? 'checked' : ''} data-skift="renderPlannerOverview()"> ${c}</label>`
     ).join('');
     return `
         <tr class="pl-slot">
-            <td data-navn="Dag"><select class="pl-slot-day" aria-label="Dag" onchange="renderPlannerOverview()">${dayOptions}</select></td>
-            <td data-navn="Fra"><select class="pl-from" aria-label="Fra" onchange="renderPlannerOverview()">${plTidOptions(PL_TIDLIGST, PL_SENEST - 15, slot.from || '18:00')}</select></td>
-            <td data-navn="Til"><select class="pl-to" aria-label="Til" onchange="renderPlannerOverview()">${plTidOptions(PL_TIDLIGST + 15, PL_SENEST, slot.to || '20:00')}</select></td>
+            <td data-navn="Dag"><select class="pl-slot-day" aria-label="Dag" data-skift="renderPlannerOverview()">${dayOptions}</select></td>
+            <td data-navn="Fra"><select class="pl-from" aria-label="Fra" data-skift="renderPlannerOverview()">${plTidOptions(PL_TIDLIGST, PL_SENEST - 15, slot.from || '18:00')}</select></td>
+            <td data-navn="Til"><select class="pl-to" aria-label="Til" data-skift="renderPlannerOverview()">${plTidOptions(PL_TIDLIGST + 15, PL_SENEST, slot.to || '20:00')}</select></td>
             <td data-navn="Baner"><div class="pl-courts">${courtBoxes}</div></td>
-            <td data-navn="Nøgle"><select class="pl-token" aria-label="Nøgle" onchange="renderPlannerOverview()">${plTokenOptions(slot.tokenId)}</select></td>
-            <td><button type="button" class="pl-slot-del" title="Fjern tidsrum" aria-label="Fjern tidsrum" onclick="this.closest('tr').remove(); renderPlannerOverview()">✕</button></td>
+            <td data-navn="Nøgle"><select class="pl-token" aria-label="Nøgle" data-skift="renderPlannerOverview()">${plTokenOptions(slot.tokenId)}</select></td>
+            <td><button type="button" class="pl-slot-del" title="Fjern tidsrum" aria-label="Fjern tidsrum" data-klik="fjernRaekke(this); renderPlannerOverview()">✕</button></td>
         </tr>`;
 }
 
@@ -283,6 +283,8 @@ async function loadPlannerTokens() {
     renderPlannerOverview();
 }
 
+function kopierPlannerLink(knap) { return copyLink(knap.parentElement.querySelector('input').value, knap); }
+
 function renderPlannerTokens(tokens) {
     const listEl = document.getElementById('plannerTokensList');
     const url = `${window.location.origin}/api/integrations/planned-round`;
@@ -293,16 +295,16 @@ function renderPlannerTokens(tokens) {
     }
     const kopi = (navn, vaerdi) => `
         <div class="am-linje">
-            <label class="am-felt">${navn}<input type="text" readonly value="${escapeHtml(vaerdi)}" onclick="this.select()"></label>
-            <button type="button" class="btn-secondary btn-sm" onclick="copyLink(this.parentElement.querySelector('input').value, this)">Kopiér</button>
+            <label class="am-felt">${navn}<input type="text" readonly value="${escapeHtml(vaerdi)}" data-klik="markerTekst(this)"></label>
+            <button type="button" class="btn-secondary btn-sm" data-klik="kopierPlannerLink(this)">Kopiér</button>
         </div>`;
     listEl.innerHTML = tokens.map(t => `
         <div class="pl-noegle${t.is_active ? '' : ' pl-noegle--lukket'}">
             <div class="pl-noegle__top">
                 <div><strong>${escapeHtml(t.name)}</strong> ${t.is_active ? '' : '<span class="maerke maerke--neutral">Tilbagekaldt</span>'}
                     <div class="am-lille">Oprettet ${new Date(t.created_at).toLocaleDateString('da-DK')} · sidst brugt: ${t.last_used_at ? escapeHtml(AdminHandling.hvornaar(t.last_used_at)) : 'aldrig'}</div></div>
-                ${t.is_active ? `<button type="button" class="btn-danger btn-sm" onclick="handleRevokePlannerToken(${t.id})">Tilbagekald …</button>`
-        : `<button type="button" class="btn-danger btn-sm" onclick="handlePermanentDeletePlannerToken(${t.id})">Slet …</button>`}
+                ${t.is_active ? `<button type="button" class="btn-danger btn-sm" data-klik="handleRevokePlannerToken(${t.id})">Tilbagekald …</button>`
+        : `<button type="button" class="btn-danger btn-sm" data-klik="handlePermanentDeletePlannerToken(${t.id})">Slet …</button>`}
             </div>
             ${t.is_active ? kopi('Adresse', url) + kopi('Nøgle', t.token) : ''}
         </div>`).join('');

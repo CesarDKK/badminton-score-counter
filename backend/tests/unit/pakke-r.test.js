@@ -286,7 +286,7 @@ test('48: admin — ret/slet pr. kamp med bekræftelse, før tid og ret i turner
     assert.match(a, /function findTurneringskamp\(tournamentId, matchId, hvor = 'turnering'\)/);   // nr. 106: kun formularens egen liste
     assert.match(a, /rawSetScores = String\(rawSetScores\)\.replace\(\/ \\\(afsluttet før tid\\\)\$\/, ''\)/);
     // Holdkampens resultat rettes under "Ret" (admin-holdkamp.js)
-    assert.match(laes('frontend/admin-holdkamp.js'), /onclick="saveManualResult\(/);
+    assert.match(laes('frontend/admin-holdkamp.js'), /data-klik="saveManualResult\(/);
     // Eksport
     assert.match(html, /id="historikEksportBtn"/);
     assert.match(a, /eksporterHistorik\(activeHistoryTab, eksport\)/);

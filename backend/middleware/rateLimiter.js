@@ -176,7 +176,18 @@ const urKodeKlubLimiter = rateLimit({
     },
 });
 
+// CSP-meldinger fra browserne (config/cspRapport.js): en hal deler IP, så der er plads
+// til mange sideskift; resten smides væk uden fejl
+const cspLimiter = rateLimit({
+    ...FAELLES,
+    windowMs: 60 * 1000,
+    max: 60,
+    keyGenerator: (req) => 'csp:' + graenseIp(req),
+    handler: (req, res) => res.status(204).end(),
+});
+
 module.exports = {
+    cspLimiter,
     urKodeLimiter,
     urKodeKlubLimiter,
     UR_KODE_KLUB_MAX,

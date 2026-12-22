@@ -14,8 +14,8 @@
 # som "færdig"), den pakkede fil skal kunne læses, have en rimelig størrelse og
 # slutte med mysqldumps "Dump completed". Fejler den, slettes de gamle IKKE.
 #
-# Udfaldet skrives i status.json i backup-mappen. Backenden læser den
-# (config/fuldBackup.js), og super-admin viser "Fuld backup" under Serverens
+# Udfaldet skrives i status.json i backup-mappen, og en kopi lægges i sin egen
+# mappe (BACKUP_STATUS_DIR). Backenden læser kopien (config/fuldBackup.js), og super-admin viser "Fuld backup" under Serverens
 # helbred — så en backup, der er holdt op med at virke, kan ses.
 #
 # Adgangskoden lægges i en beskyttet ~/.my.cnf, så den aldrig står på en
@@ -38,6 +38,8 @@ INTERVAL_HOURS="${BACKUP_INTERVAL_HOURS:-24}"
 MIN_BYTES="${BACKUP_MIN_BYTES:-20000}"
 DEST="${BACKUP_DEST:-/backups}"
 PROEVE_DAGE="${BACKUP_PROEVE_DAGE:-7}"
+# Kopi af status.json, som backenden må læse — den har ikke adgang til selve backupperne
+STATUS_KOPI="${BACKUP_STATUS_DIR:-}"
 
 # Credentials-fil i stedet for -p på kommandolinjen
 umask 077
@@ -51,6 +53,12 @@ EOF
 log() { echo "[backup $(date -u '+%Y-%m-%d %H:%M:%SZ')] $*"; }
 iso() { date -u "$@" '+%Y-%m-%dT%H:%M:%SZ'; }
 stoerrelse() { stat -c %s "$1" 2>/dev/null || echo 0; }
+del_status() {
+    if [ -z "$STATUS_KOPI" ] || [ ! -f "$DEST/status.json" ]; then return 0; fi
+    chmod 755 "$STATUS_KOPI"
+    cp "$DEST/status.json" "$STATUS_KOPI/status.json.part" && chmod 644 "$STATUS_KOPI/status.json.part" \
+        && mv "$STATUS_KOPI/status.json.part" "$STATUS_KOPI/status.json"
+}
 # Tekst, der kan stå i JSON: uden anførselstegn, backslash og linjeskift
 ren() { tr -d '"\\' | tr '\n\r\t' '   ' | cut -c1-300; }
 
@@ -66,7 +74,8 @@ skriv_status() {   # ok(true|false)  fejltekst  uploads_ok(true|false|null)
     if [ -n "$fejl" ]; then fejl="\"$(printf '%s' "$fejl" | ren)\""; else fejl="null"; fi
     printf '{"tid":"%s","ok":%s,"fejl":%s,"uploadsOk":%s,"senesteGode":%s,"senesteGodeBytes":%s,"antal":%s,"intervalTimer":%s,"beholdDage":%s,"proeve":%s}\n' \
         "$(iso)" "$ok" "$fejl" "$up_ok" "$gode_tid" "$gode_bytes" "$antal" "$INTERVAL_HOURS" "$RETENTION_DAYS" "$(cat "$DEST/proeve.json" 2>/dev/null || echo null)" \
-        > "$DEST/status.json.part" && chmod 644 "$DEST/status.json.part" && mv "$DEST/status.json.part" "$DEST/status.json"
+        > "$DEST/status.json.part" && mv "$DEST/status.json.part" "$DEST/status.json"
+    del_status || log "Advarsel: status.json kunne ikke deles med backenden"
 }
 
 # En kontrolleret dump af alle databaser i filen $1. Sætter DUMP_FEJL (tom = god).
@@ -141,7 +150,7 @@ proeve_tid() { [ -z "$(find "$DEST/proeve.json" -mtime -"$PROEVE_DAGE" 2>/dev/nu
 
 lav_backup() {
     mkdir -p "$DEST"
-    chmod 755 "$DEST"                 # backenden læser status.json (kun den) fra mappen
+    chmod 700 "$DEST"                 # kun backup-tjenesten; status.json deles via STATUS_KOPI
     rm -f "$DEST"/*.sql.gz.part "$DEST"/*.tar.gz.part   # rester fra en afbrudt kørsel
     ts="$(date -u '+%Y%m%d-%H%M%S')"
     db_fil="$DEST/db-$ts.sql.gz"
@@ -211,6 +220,7 @@ if [ "${BACKUP_EEN_GANG:-}" = "1" ]; then
     exit $?
 fi
 
+del_status || true                    # den seneste kørsel kan ses med det samme
 log "Backup-service startet (interval ${INTERVAL_HOURS}t, opbevaring ${RETENTION_DAYS} dage)"
 # Nedlukning ved deploy: bash er proces 1 i containeren, og proces 1 dør ikke af
 # SIGTERM af sig selv — uden fælden ventede Docker 10 s og slog så det hele ihjel.

@@ -98,6 +98,8 @@ jobs:
             -v "$PWD/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
             -v "$PWD/_tls:/etc/nginx/tls:ro" \
             -v "$PWD/nginx-security-headers.conf:/etc/nginx/snippets/security-headers.conf:ro" \
+            -v "$PWD/nginx-app-csp.conf:/etc/nginx/snippets/app-csp.conf:ro" \
+            -v "$PWD/nginx-csp-rapport.conf:/etc/nginx/snippets/csp-rapport.conf:ro" \
             -v "$PWD/nginx-planner-csp.conf:/etc/nginx/snippets/planner-csp.conf:ro" \
             -v "$PWD/nginx-statiske-sider-csp.conf:/etc/nginx/snippets/statiske-sider-csp.conf:ro" \
             public.ecr.aws/docker/library/nginx:alpine nginx -t

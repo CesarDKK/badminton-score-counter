@@ -340,6 +340,12 @@ let assignedHoldkampGameId = null;
 // ét sæt spillet som et 3. sæt. Sættes ud fra den bundne delkamps kategori
 // (applyHoldkampGameToState og holdkamp-synken) og nulstilles ved afbinding.
 let holdkampSelectFocused = false; // true mens delkamp-dropdownen er i fokus/aaben
+for (const id of ['holdkampMatchSelect', 'holdkampGameSelect']) {
+    const valg = document.getElementById(id);
+    if (!valg) continue;
+    valg.addEventListener('focus', () => { holdkampSelectFocused = true; });
+    valg.addEventListener('blur', () => { holdkampSelectFocused = false; });
+}
 let holdkampMatches = []; // alle aktive holdkampe (cache til de to dropdowns)
 
 // Tournament (planlagte kampe) state

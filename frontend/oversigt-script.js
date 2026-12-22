@@ -352,7 +352,7 @@ function renderHoldkampCards(matches) {
         const logo1 = window.LogoMatch && LogoMatch.resolveTeamLogo(tm, 1, _overviewLogos);
         const logo2 = window.LogoMatch && LogoMatch.resolveTeamLogo(tm, 2, _overviewLogos);
         const logoImg = (logo, kls) => logo
-            ? `<img class="${kls}" src="${escapeHtml(logo.url)}" alt="" onerror="this.style.display='none'">`
+            ? `<img class="${kls}" src="${escapeHtml(logo.url)}" alt="" data-billedfejl="skjul">`
             : '';
         // I gang + lige afgjort (står 1 min med resultatet) — i formatets rækkefølge
         const live = hkNummererede(tm).filter(x => x.g.status === 'active' || hkResultatTilbage(x.g) > 0);
@@ -1117,7 +1117,7 @@ function renderCourtCard(court) {
         const logo = window.LogoMatch && LogoMatch.resolvePlayerLogo(name, {
             playerLogos: _overviewPlayerLogos, clubByName: _overviewClubByName, logos: _overviewLogos
         });
-        return logo ? `<img class="player-logo" src="${escapeHtml(logo.url)}" alt="" onerror="this.style.display='none'">` : '';
+        return logo ? `<img class="player-logo" src="${escapeHtml(logo.url)}" alt="" data-billedfejl="skjul">` : '';
     };
     const navn = (full, v) => full
         ? `<div class="player-name-row">${plogo(full)}<div class="player-name">${escapeHtml(v)}</div></div>` : '';

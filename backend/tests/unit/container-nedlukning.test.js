@@ -33,8 +33,8 @@ for (const { service, fil, moenster } of PROCESSER) {
 test('alle tjenester i docker-compose.yml er gennemgået her', () => {
     const services = [...compose.split(/^services:/m)[1].split(/^networks:/m)[0].matchAll(/^ {2}([a-z][a-z0-9-]*):\s*$/gm)].map(m => m[1]);
     // Ikke node/python/bash: mysql har sin egen nedlukning (med stop_grace_period),
-    // nginx stopper selv, og football-db-init kører kun én gang og afslutter.
-    const andre = ['mysql', 'frontend', 'football-frontend', 'football-db-init'];
+    // nginx stopper selv, og football-db-init og klargoer kører kun én gang og afslutter.
+    const andre = ['mysql', 'frontend', 'football-frontend', 'football-db-init', 'klargoer'];
     const kendte = new Set([...PROCESSER.map(p => p.service), ...andre]);
     const nye = services.filter(s => !kendte.has(s));
     assert.deepStrictEqual(nye, [], `ny tjeneste — sørg for, at den stopper på SIGTERM, og tilføj den her: ${nye.join(', ')}`);
