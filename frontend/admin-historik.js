@@ -127,26 +127,7 @@ async function visDommerseddel(kilde, id, knap) {
         const kategori = kilde === 'holdkamp' ? HoldkampFormater.kategoriNavn(k.kamp) : k.kamp;
         const fakta = [k.staevne, kategori, k.bane != null && `Bane ${Halvbaner.banenavn(k.bane, null)}`,
             slut && slut.toLocaleString('da-DK', { dateStyle: 'long', timeStyle: 'short' }), k.varighed && `Varighed ${k.varighed}`].filter(Boolean);
-        const hold = (n) => k.seddel.navne[n].filter(Boolean).join(' & ');
-        const v = document.createElement('dialog');
-        v.className = 'ds-vindue';
-        v.setAttribute('aria-labelledby', 'dsTitel');
-        v.innerHTML = `<div class="ds-top"><div><h2 id="dsTitel">${escapeHtml(hold(0))} – ${escapeHtml(hold(1))}</h2>
-                <p class="am-lille">${fakta.map((f) => escapeHtml(String(f))).join(' · ')}</p></div>
-                <div class="ds-knapper"><button type="button" class="btn-secondary btn-sm" data-ds="udskriv">Udskriv</button>
-                <button type="button" class="btn-secondary btn-sm" data-ds="luk">Luk</button></div></div>
-            ${Dommerseddel.rettet(k.seddel, k.set_scores) ? '<p class="tekst-fare">Resultatet i historikken er rettet bagefter. Sedlen viser de point, der blev talt på banen.</p>' : ''}
-            ${Dommerseddel.html(k.seddel)}
-            <p class="am-lille ds-forklaring">Hver kolonne er en duel. Tallet er vinderens nye point og står ud for den spiller, der server næste gang. S = server først${k.seddel.double ? ', R = modtager først' : ''}.</p>`;
-        v.addEventListener('click', (e) => {
-            const h = e.target.dataset.ds;
-            if (h === 'luk' || e.target === v) v.close();
-            if (h === 'udskriv') window.print();
-        });
-        v.addEventListener('close', () => { document.body.classList.remove('ds-udskriv'); v.remove(); knap.focus(); });
-        document.body.append(v);
-        document.body.classList.add('ds-udskriv');
-        v.showModal();
+        Dommerseddel.vis(k.seddel, { fakta, rettet: Dommerseddel.rettet(k.seddel, k.set_scores), lukket: () => knap.focus() });
     } catch (error) {
         console.error('Dommersedlen kunne ikke vises:', error);
         showMessage('Dommerseddel', error.status === 404 ? 'Der er ingen dommerseddel for kampen.' : 'Dommersedlen kunne ikke hentes. Tjek forbindelsen, og prøv igen.');

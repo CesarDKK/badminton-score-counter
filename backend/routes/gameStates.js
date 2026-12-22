@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { query, queryOne } = require('../config/database');
 const { synligBane } = require('../config/baner');
-const { authMiddleware, requireWriteAuthInClubMode } = require('../middleware/auth');
+const { authMiddleware, requireWriteAuthInClubMode, erSkaermLink } = require('../middleware/auth');
 const { kunEgenBane, erQrSession } = require('../middleware/qrSession');
 const { turneringPaaBane } = require('../config/baneTildeling');
 const { invalidateCourtTokens, nyUrKode } = require('./matchSessionTokens');
@@ -468,6 +468,22 @@ router.get('/:courtId', async (req, res, next) => {
             planner,
             livestream
         });
+    } catch (error) {
+        next(error);
+    }
+});
+
+// GET /api/game-states/:courtId/seddel — dommersedlen for kampen på banen, til
+// tablettens menu. Kun klubbens tablets og admin: sedlen er klubbens, så hverken
+// QR-telefonen eller TV'ets adgangslink får den.
+router.get('/:courtId/seddel', requireWriteAuthInClubMode, async (req, res, next) => {
+    try {
+        if (erQrSession(req.user) || erSkaermLink(req.user)) return res.status(403).json({ error: 'Dommersedlen kan kun ses af klubben' });
+        const court = await queryOne(`SELECT id, is_doubles, game_mode FROM courts WHERE court_number = ? AND ${synligBane()}`, [req.params.courtId]);
+        const gs = court && await queryOne('SELECT * FROM game_states WHERE court_id = ?', [court.id]);
+        const seddel = gs && seddelFraBane(gs, { erDouble: !!court.is_doubles, gameMode: court.game_mode });
+        if (!seddel) return res.status(404).json({ error: 'Der er ingen dommerseddel for kampen' });
+        res.json({ seddel });
     } catch (error) {
         next(error);
     }

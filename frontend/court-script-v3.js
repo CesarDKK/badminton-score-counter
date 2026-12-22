@@ -894,6 +894,7 @@ function setupEventListeners() {
         openResultForm();
     });
     setupResultForm();
+    document.getElementById('seddelMenuBtn').addEventListener('click', () => { closeSettingsMenu(); visDommerseddel(); });
 
     // Livestream fra TV-PC'ens kamera (kun når banen er sat op til det i admin)
     document.getElementById('livestreamMenuBtn').addEventListener('click', livestreamKnap);
@@ -979,9 +980,37 @@ function setStanding(on) {
 function openSettingsMenu() {
     document.getElementById('settingsMenu').style.display = 'flex';
     updateResultButtons();
+    document.getElementById('seddelMenuBtn').style.display = kanViseSeddel() ? 'block' : 'none';
     opdaterU9Knap();
     opdaterLivestreamKnap();
     opdaterUrKnap();
+}
+
+// ===== Dommersedlen (js/dommerseddel.js) =====
+// Point for point, fx når spillerne er uenige om stillingen eller serven. Kun på
+// klubbens egne tablets: sedlen er klubbens, så QR-telefonen får den ikke (heller
+// ikke fra serveren, GET /game-states/:courtId/seddel).
+const kanViseSeddel = () => !isMatchSessionToken() && !!gameState.matchStartTime
+    && gameState.resultOutcome !== 'walkover' && !!(gameState.pointLog.fra || gameState.pointLog.p.length);
+
+let _seddelVindue = null;
+async function visDommerseddel() {
+    if (_seddelVindue) return;
+    // Har tabletten selv talt hele kampen, virker den også uden net
+    let seddel = TaellerRegler.bygSeddel(gameState);
+    if (!seddel) {
+        try {
+            seddel = (await api.request(`/game-states/${encodeURIComponent(courtId)}/seddel`)).seddel;
+        } catch (e) {
+            const tekst = e.status === 404 ? 'Der mangler nogle af kampens point, så sedlen kan ikke vises.'
+                : 'Dommersedlen kunne ikke hentes. Tjek forbindelsen, og prøv igen.';
+            // Efter kampen fører OK tilbage til resultatet, ellers stod tavlen uden knapper
+            showMessage('Dommerseddel', tekst, [{ text: 'OK', style: 'primary', callback: () => { if (gameState.matchCompleted) showMatchWonMessage(_kampSlutRapporteret); } }]);
+            return;
+        }
+    }
+    if (_seddelVindue) return;
+    _seddelVindue = Dommerseddel.vis(seddel, { fakta: [`Bane ${banenavn()}`], tablet: true, iGang: !gameState.matchCompleted, lukket: () => { _seddelVindue = null; } });
 }
 
 // ===== Tæl fra uret (backend/routes/urTaeller.js) =====
@@ -3219,12 +3248,13 @@ function kampSlutHandlingHtml(kanFortryde, fri = false) {
     const n = fri ? null : _kampSlutNaeste;
     const fortryd = kanFortryde
         ? `<button type="button" class="ks-fortryd" data-ks="fortryd">Fortryd sidste point <span data-ks-fortryd-tid></span></button>` : '';
+    const seddel = kanViseSeddel() ? '<button type="button" class="ks-fortryd ks-seddel" data-ks="seddel">Dommerseddel</button>' : '';
     // Almindelig kamp: "Ny kamp" er et tryk som før — intet skal meldes ind, og
     // serveren rydder ikke banen af sig selv
     if (fri) {
         return `<footer class="ks-handling">
             <button type="button" class="ks-holdknap ks-holdknap--start ks-holdknap--ny" data-ks="ny">Ny kamp</button>
-            ${fortryd}
+            ${fortryd}${seddel}
         </footer>`;
     }
     if (n) {
@@ -3237,14 +3267,14 @@ function kampSlutHandlingHtml(kanFortryde, fri = false) {
             <div class="ks-handling__hoejre">
                 ${holdKnapHtml('Start næste kamp', 'ks-holdknap--start')}
                 <div class="ks-hint">Hold inde i 3 sek. · Starter automatisk om <b data-ks-auto></b></div>
-                ${fortryd}
+                <div class="ks-smaa">${seddel}${fortryd}</div>
             </div>
         </footer>`;
     }
     return `<footer class="ks-handling">
         ${holdKnapHtml('Ryd banen')}
         <div class="ks-hint">Hold knappen inde i 3 sek. · Ryddes automatisk om <b data-ks-auto></b></div>
-        ${fortryd}
+        ${fortryd}${seddel}
     </footer>`;
 }
 
@@ -3287,12 +3317,11 @@ function visKampSlutSkaerm(d) {
         ? formatDuration(Math.floor((gameState.matchEndTime - gameState.matchStartTime) / 1000)) : '';
     const titel = d.outcome === 'walkover' ? 'WALKOVER' : d.outcome === 'ended_early' ? 'KAMP AFSLUTTET' : 'KAMP VUNDET';
     const raekke = (_kampSlutInfo && _kampSlutInfo.raekke) || '';
-    const hold = (navne, vinder, celler, saet) => `
+    const hold = (navne, vinder, celler) => `
         <div class="ks-hold${navne.length > 1 ? ' ks-hold--double' : ''} ${vinder ? 'ks-hold--vinder' : 'ks-hold--taber'}">
             <div class="ks-hold__navne">${navne.map(n => `<div class="ks-navn">${escapeMessageHtml(n)}</div>`).join('')}</div>
             ${vinder ? '<span class="ks-vinder">Vinder</span>' : ''}
             <div class="ks-saet">${celler.map(c => `<span class="ks-boks ${c.vandt ? 'won' : 'lost'}">${c.tal}</span>`).join('')}</div>
-            <div class="ks-saettal">${saet}</div>
         </div>`;
     const cA = d.setCells.map(c => ({ tal: Number.isFinite(c.scoreA) ? c.scoreA : '', vandt: c.saetVinder === 1 }));
     const cB = d.setCells.map(c => ({ tal: Number.isFinite(c.scoreB) ? c.scoreB : '', vandt: c.saetVinder === 2 }));
@@ -3303,8 +3332,8 @@ function visKampSlutSkaerm(d) {
             <div class="ks-kamp">${raekke ? `<b>${escapeMessageHtml(raekke)}</b>` : ''}${raekke && varighed ? ' · ' : ''}${escapeMessageHtml(varighed)}</div>
         </header>
         <div class="ks-tavle">
-            ${hold(d.sideA, d.sideAWinsMatch, cA, d.sideAGames)}
-            ${hold(d.sideB, !d.sideAWinsMatch, cB, d.sideBGames)}
+            ${hold(d.sideA, d.sideAWinsMatch, cA)}
+            ${hold(d.sideB, !d.sideAWinsMatch, cB)}
         </div>
         <div class="ks-gemt" data-ks-gemt role="status"></div>
         <div data-ks-handling>${kampSlutHandlingHtml(kampSlutKanFortryde(d.fri), d.fri)}</div>`;
@@ -3340,6 +3369,8 @@ function bindKampSlutHandling(el) {
     if (ny) ny.addEventListener('click', () => { hideMessage(); if (isMatchSessionToken()) bekraeftNyKampQr(false); else performClearCourtNow(); });
     const f = el.querySelector('[data-ks="fortryd"]');
     if (f) f.addEventListener('click', fortrydMatchbold);
+    const s = el.querySelector('[data-ks="seddel"]');
+    if (s) s.addEventListener('click', visDommerseddel);
 }
 
 async function hentKampSlutNaeste(el) {
@@ -3371,7 +3402,8 @@ async function fortrydMatchbold() {
 
 function skjulKampSlutSkaerm() {
     const el = document.getElementById('kampSlutSkaerm');
-    if (el && !el.hidden) { el.hidden = true; el.innerHTML = ''; }
+    // Næste kamp er på vej: sedlen må ikke stå foran den
+    if (el && !el.hidden) { el.hidden = true; el.innerHTML = ''; if (_seddelVindue) _seddelVindue.close(); }
     clearInterval(_kampSlutUr); _kampSlutUr = null;
 }
 
@@ -3436,7 +3468,7 @@ function showMatchWonMessage(isReportedMatch = false) {
     // resultatet står dér til næste runde og kan rettes
     const navneAf = (n, makker) => (isDoubles && makker && !/^Makker [12]$/.test(makker) ? [n, makker] : [n]);
     if ((isReportedMatch || !gameState.planner) && visKampSlutSkaerm({
-        outcome, setCells, sideAGames, sideBGames, sideAWinsMatch, fri: !isReportedMatch,
+        outcome, setCells, sideAWinsMatch, fri: !isReportedMatch,
         sideA: navneAf(sideAName, sideAPartner), sideB: navneAf(sideBName, sideBPartner)
     })) {
         document.getElementById('messageOverlay').style.display = 'none';
@@ -3449,7 +3481,6 @@ function showMatchWonMessage(isReportedMatch = false) {
     const MUTED = '#9aa0a8';
     const NAME_COL = 'text-align:left;padding:10px 14px;';
     const SCORE_COL = 'text-align:center;padding:10px 14px;min-width:54px;white-space:nowrap;';
-    const SETS_COL = 'text-align:center;padding:10px 14px;font-weight:bold;border-left:1px solid rgba(255,255,255,0.15);';
 
     const headerCells = setCells.length
         ? setCells.map((_, i) => `<th style="${SCORE_COL}font-weight:normal;color:${MUTED};">Sæt ${i + 1}</th>`).join('')
@@ -3460,13 +3491,11 @@ function showMatchWonMessage(isReportedMatch = false) {
         <tr style="background:${sideAWinsMatch ? 'rgba(var(--color-win-rgb, 69, 209, 126),0.10)' : 'transparent'};color:${sideAWinsMatch ? '#fff' : MUTED};">
             <td style="${NAME_COL}font-weight:${sideAWinsMatch ? 'bold' : 'normal'};">${escapeMessageHtml(labelA)}</td>
             ${setCells.map(c => celle(c.scoreA, c.saetVinder === 1)).join('')}
-            <td style="${SETS_COL}color:${sideAWinsMatch ? WIN_GREEN : MUTED};">${sideAGames}</td>
         </tr>`;
     const rowB = `
         <tr style="background:${!sideAWinsMatch ? 'rgba(var(--color-win-rgb, 69, 209, 126),0.10)' : 'transparent'};color:${!sideAWinsMatch ? '#fff' : MUTED};">
             <td style="${NAME_COL}font-weight:${!sideAWinsMatch ? 'bold' : 'normal'};">${escapeMessageHtml(labelB)}</td>
             ${setCells.map(c => celle(c.scoreB, c.saetVinder === 2)).join('')}
-            <td style="${SETS_COL}color:${!sideAWinsMatch ? WIN_GREEN : MUTED};">${sideBGames}</td>
         </tr>`;
 
     const tableHtml = setCells.length
@@ -3475,7 +3504,6 @@ function showMatchWonMessage(isReportedMatch = false) {
                     <tr>
                         <th style="${NAME_COL}"></th>
                         ${headerCells}
-                        <th style="${SETS_COL}font-weight:normal;color:${MUTED};">Sæt</th>
                     </tr>
                 </thead>
                 <tbody>${rowA}${rowB}</tbody>
@@ -3488,7 +3516,7 @@ function showMatchWonMessage(isReportedMatch = false) {
     );
     const vinderTekst = outcome === 'walkover' ? `${escapeMessageHtml(vinderNavne)} vinder på walkover`
         : outcome === 'ended_early' ? `${escapeMessageHtml(vinderNavne)} vinder — afsluttet før tid`
-        : `${escapeMessageHtml(vinderNavne)} vinder ${Math.max(sideAGames, sideBGames)}-${Math.min(sideAGames, sideBGames)}`;
+        : `${escapeMessageHtml(vinderNavne)} vinder`;
     const winnerLine = `
         <div style="text-align:center;margin-bottom:18px;font-size:1.25em;color:${WIN_GREEN};font-weight:bold;">
             ${vinderTekst}

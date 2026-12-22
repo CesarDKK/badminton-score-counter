@@ -1,0 +1,47 @@
+/* Dommersedlens vindue (js/dommerseddel.js): Kamphistorik i admin og tablettens menu */
+.ds-vindue { width: min(1180px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 20px; overflow: auto; border: 1px solid var(--color-border, #456); border-radius: 12px; background: var(--color-bg-card); color: var(--text-primary); }
+.ds-vindue::backdrop { background: rgba(0, 0, 0, .6); }
+.ds-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.ds-top h2 { margin: 0 0 4px; font-size: 1.25rem; }
+.ds-top p { margin: 0; }
+.ds-knapper { display: flex; gap: 8px; }
+.ds-saet { margin-top: 20px; }
+.ds-saet h3 { margin: 0 0 6px; font-size: 1rem; font-weight: 600; }
+.ds-saet h3 small { margin-left: 8px; font-weight: 400; opacity: .75; }
+.ds-rul { overflow-x: auto; }
+.ds-tabel { width: 100%; min-width: 960px; margin-bottom: 8px; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.ds-tabel th, .ds-tabel td { height: 26px; padding: 0; border: 1px solid color-mix(in srgb, currentColor 28%, transparent); text-align: center; font-size: .8125rem; }
+.ds-tabel th { width: 170px; padding: 0 8px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.ds-tabel td:nth-child(even) { background: color-mix(in srgb, currentColor 8%, transparent); }
+.ds-tabel td.ds-start { font-weight: 700; }
+.ds-tabel tr.ds-ny-side > * { border-top-width: 3px; }
+.ds-tabel td.ds-streg { border-left: 3px solid currentColor; }
+.ds-forklaring { margin: 16px 0 0; }
+
+@media (max-width: 700px) {
+    .ds-vindue { padding: 16px; }
+    .ds-tabel { min-width: 900px; }
+    .ds-tabel th { position: sticky; left: 0; width: 104px; background: var(--color-bg-card); }
+}
+
+/* Tabletten i stående visning: hele vinduet drejes som menuen */
+.cv-standing .ds-vindue {
+    position: fixed; inset: auto; left: 50%; top: 50%; margin: 0;
+    width: calc(var(--app-h, 100dvh) * 0.94); max-height: calc(var(--app-w, 100vw) * 0.94);
+    transform: translate(-50%, -50%) rotate(-90deg);
+}
+/* Tabletten: knapper til en finger */
+.ds-vindue .ds-luk-stor { min-width: 110px; min-height: 48px; padding: 0 24px; border: 2px solid rgba(255, 255, 255, .22); border-radius: 999px; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+
+@media print {
+    body.ds-udskriv > *:not(.ds-vindue) { display: none !important; }
+    body.ds-udskriv { background: #fff; }
+    body.ds-udskriv .ds-vindue { position: static; width: auto; max-width: none; max-height: none; margin: 0; padding: 0; overflow: visible; border: 0; background: #fff; color: #000; }
+    body.ds-udskriv .ds-vindue * { color: #000 !important; }
+    body.ds-udskriv .ds-knapper { display: none; }
+    body.ds-udskriv .ds-rul { overflow: visible; }
+    body.ds-udskriv .ds-saet { break-inside: avoid; }
+    body.ds-udskriv .ds-tabel { min-width: 0; }
+    body.ds-udskriv .ds-tabel th { width: 34mm; }
+    body.ds-udskriv .ds-tabel th, body.ds-udskriv .ds-tabel td { height: 5.5mm; border-color: #555; font-size: 7.5pt; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

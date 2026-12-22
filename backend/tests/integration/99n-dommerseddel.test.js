@@ -4,7 +4,7 @@
  */
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { kald, rodQuery, opretKlub, enhedsToken } = require('./faelles');
+const { kald, rodQuery, opretKlub, enhedsToken, enhedsSession, qrLink } = require('./faelles');
 const R = require('../../taeller/regler');
 
 let K, tablet;
@@ -57,6 +57,14 @@ test('en anden enhed overtager midt i kampen, og sedlen er hel', async () => {
         const s = await kald('/api/game-states/1', { host: K.host, token });
         assert.ok(!/point_?log|dommersed/i.test(JSON.stringify(s.body)));
     }
+    // Tablettens knap: klubbens tablet og admin, men ikke QR-telefonen, TV'et eller uden login
+    const seddel = (token) => kald('/api/game-states/1/seddel', { host: K.host, token });
+    for (const t of [tablet, K.adminToken]) assert.equal((await seddel(t)).body.seddel.saet[0].p.length, 17);
+    const tv = await enhedsToken(K, 'tv/1');
+    assert.equal((await seddel(undefined)).status, 401);
+    assert.equal((await seddel(tv)).status, 403);
+    const r0 = await seddel(await enhedsSession(K, await qrLink(K, 1)));
+    assert.equal(r0.status, 403, JSON.stringify(r0.body));
     const o = await kald('/api/game-states/1/taeller', { method: 'POST', host: K.host, token: tablet, body: { taellerId: 'enhed-b-0000002', handling: 'overtag' } });
     assert.equal(o.status, 200);
     const nu = (await kald('/api/game-states/1', { host: K.host })).body;
