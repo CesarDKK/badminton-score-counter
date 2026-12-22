@@ -94,7 +94,7 @@ kopieres ind, efterfulgt af `nginx -s reload`. Permanent deploy: `docker compose
 - **Origin-tjek:** `/api/solve` og `/api/solve/stop` afviser kald fra andre websteder (403).
 - **Lange kørsler** går som job: start (202) → status hvert 3. sekund → svar. Cloudflare afbryder kald over ca. 100 s.
   Et job, der ikke er spurgt til i 30 s, stoppes (fanen er lukket).
-- **CSP** (`nginx-planner-csp.conf`): alt hentes fra samme origin; ingen inline-scripts og ingen `eval`.
+- **CSP** (`nginx-planner-csp.conf`): alt hentes fra samme origin, på nær besøgsstatistikken (Cloudflare Web Analytics); ingen inline-scripts og ingen `eval`.
 - **Gemte projekter** opgraderes i nummererede trin (`store.js: OPGRADERINGER`, `PROJEKT_VERSION`). Et projekt fra en
   nyere udgave afvises med en besked og bliver liggende i browseren.
 
