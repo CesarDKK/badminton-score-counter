@@ -20,6 +20,13 @@
     else rod.NYHEDER = nyheder;
 })(typeof self !== 'undefined' ? self : this, [
     {
+        id: 'u9-halvbaner',
+        dato: '2026-12-23',
+        titel: 'U9: del en bane i to, og spil to kampe på samme tid',
+        tekst: 'Bane 3 bliver for eksempel til 3A og 3B med hver sin single. Tabletten tæller 3A, en telefon tæller 3B via QR-koden på TV\'et, og TV\'et viser begge kampe. Tryk på banen i Oversigt, eller brug tablettens menu. Banen bliver hel igen af sig selv efter 2 timer uden kampe.',
+        hvor: { tekst: 'Oversigt i menuen', href: 'admin.html#oversigt' }
+    },
+    {
         id: 'dommerseddel',
         dato: '2026-12-23',
         titel: 'Se kampen point for point på en dommerseddel',
