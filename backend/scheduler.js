@@ -647,6 +647,9 @@ const SLETTET_OPRYDNING_CRON = '45 4 * * *';
 
 async function slettetOprydning({ nu = () => new Date(), log = console } = {}) {
     return enBackupAdGangen(async () => {
+        // Klubber, hvis fortrydelsesfrist er gået (config/sletKlub.js), før mapperne ryddes
+        try { await require('./config/sletKlub').sletUdloebne(log); }
+        catch (err) { log.error('❌ Sletning af klubber med udløbet frist fejlede:', err.message); }
         let klubMapper;
         try {
             const raekker = await require('./config/masterDatabase').query('SELECT db_name FROM clubs');

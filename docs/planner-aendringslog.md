@@ -819,3 +819,9 @@ Prod-test (Lyngby 2026): U11 B DS-runderne blev spredt over op til tre slots (2 
 
 Lyngby med løseren (30 min, pause 0): alle runder samlet, 0 fejl i Tjek — U11 D HS i hele runder kl. 13–15:30, U11 B HS
 09–11:30 og U11 C HS 13:30–16 om søndagen.
+
+## Glemte projekter slettes (2026-12-22)
+
+Projektet i browseren indeholder spillernavne. Det slettes nu, næste gang planneren åbnes, når det ikke har været brugt i
+60 dage, og turneringens sidste dag også er mindst 60 dage siden (`store.ryddetForGammelt`). Projekter fra før reglen
+tæller fra første åbning.

@@ -18,6 +18,8 @@ import { renderListe } from './ui/liste.js';
 import { esc, datoTekst } from './ui/dom.js';
 
 const lager = store.lavLager();
+// Et projekt med spillernavne, der ikke har været brugt i 60 dage, ryddes, før det åbnes (store.js)
+const ryddet = store.ryddetForGammelt();
 const gemtVedStart = lager.hent();
 let projekt = gemtVedStart.projekt;
 let gemt = true; // blev seneste ændring gemt i browseren?
@@ -1199,6 +1201,7 @@ tilstand.fane = !projekt ? 'fil' : Object.keys(projekt.plan).length ? 'plan' : '
 for (const knap of faneKnapper) { const aktiv = knap.dataset.fane === tilstand.fane; knap.classList.toggle('er-aktiv', aktiv); knap.setAttribute('aria-selected', String(aktiv)); }
 for (const [n, sektion] of Object.entries(sektioner)) sektion.hidden = n !== tilstand.fane;
 
+if (ryddet) besked = { tekst: `Projektet${ryddet.navn ? ` "${ryddet.navn}"` : ''} er slettet fra browseren: det indeholdt spillernes navne og havde ikke været brugt i 60 dage. Har du gemt en projektfil, kan du åbne den her.`, fejl: false };
 if (gemtVedStart.fejl) besked = { tekst: `Det projekt, der lå gemt i browseren, kunne ikke åbnes: ${gemtVedStart.fejl} Det bliver liggende, til du åbner en ny fil.`, fejl: true };
 try { render(); } catch (err) {
     console.error(err);

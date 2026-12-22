@@ -234,7 +234,9 @@ test('natjobbet: kl. 04:45 dansk tid, i backup-køen, ikke ved opstarten', async
     lagMappe('slettet-20200101-000000-job', { flyttet: '2020-01-01T00:00:00Z' });
     const r = await medMaster(async () => [{ db_name: 'holte' }], (kald) =>
         scheduler.slettetOprydning({ nu: () => NU, log: stille() }).then(r => {
-            assert.deepEqual(kald, ['SELECT db_name FROM clubs'], 'alle klubber, også deaktiverede');
+            // Først klubber med udløbet frist (svaret her siger ikke "markeret", så ingen slettes), så klublisten
+            assert.match(kald[0], /is_active = 0 AND slettes_at IS NOT NULL AND slettes_at <= NOW\(\)/);
+            assert.deepEqual(kald.slice(1), ['SELECT db_name FROM clubs'], 'alle klubber, også deaktiverede');
             return r;
         }));
     assert.deepEqual(r.slettet, ['slettet-20200101-000000-job']);

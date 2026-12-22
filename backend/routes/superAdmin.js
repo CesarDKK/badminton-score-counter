@@ -19,6 +19,8 @@ const { bevarKlub } = require('../config/tenantPools');
 const migrationRunner = require('../config/migrationRunner');
 const klubNavn = require('../config/klubNavn');
 const { cspRapport } = require('../config/cspRapport');
+const sletKlub = require('../config/sletKlub');
+const drift = require('../config/drift');
 const slettedeKlubber = require('../config/slettedeKlubber');
 const klubOpslag = require('../config/klubOpslag');
 const { validateImageMagic } = require('../config/imageUpload');
@@ -105,7 +107,7 @@ router.get('/clubs', superAdminAuth, async (req, res, next) => {
     try {
         const clubs = await masterDb.query(
             `SELECT id, name, subdomain, db_name, is_active, created_at, last_login_at, last_login_user,
-                    last_auto_backup_at, last_auto_backup_error
+                    last_auto_backup_at, last_auto_backup_error, slettes_at
              FROM clubs ORDER BY created_at DESC`
         );
         // Antal gemte automatiske backups (fra serverens backup-mappe) — kun
@@ -166,11 +168,13 @@ router.post('/clubs', superAdminAuth, async (req, res, next) => {
 
         // Tjek om subdomain (eller dets database) allerede er i brug
         const existing = await masterDb.queryOne(
-            'SELECT id FROM clubs WHERE subdomain = ? OR db_name = ?',
+            'SELECT id, name, slettes_at FROM clubs WHERE subdomain = ? OR db_name = ?',
             [subdomain, dbName]
         );
         if (existing) {
-            return res.status(409).json({ error: 'Subdomain er allerede i brug' });
+            return res.status(409).json({ error: existing.slettes_at
+                ? `Subdomain bruges af ${existing.name}, som er ved at blive slettet — fortryd sletningen, eller slet klubben endeligt først`
+                : 'Subdomain er allerede i brug' });
         }
 
         // Ligger der backups eller en upload-mappe med klubbens databasenavn
@@ -219,54 +223,31 @@ router.post('/clubs', superAdminAuth, async (req, res, next) => {
     }
 });
 
-// DELETE /api/super-admin/clubs/:id — slet klub og dens database permanent
+// DELETE /api/super-admin/clubs/:id — slet klub. Første gang markeres den kun (kan fortrydes i
+// 30 dage); med ?endeligt=1 slettes en markeret klub og dens database nu (config/sletKlub.js)
 router.delete('/clubs/:id', superAdminAuth, async (req, res, next) => {
     try {
         const club = await masterDb.queryOne(
-            'SELECT id, name, subdomain, db_name, is_active, created_at FROM clubs WHERE id = ?',
+            'SELECT id, name, subdomain, db_name, is_active, created_at, slettes_at FROM clubs WHERE id = ?',
             [req.params.id]
         );
         if (!club) return res.status(404).json({ error: 'Klub ikke fundet' });
         if (club.is_active) {
             return res.status(400).json({ error: 'Klub skal deaktiveres før den kan slettes' });
         }
-
-        // Databasen droppes kun, når den er klubbens egen — aldrig en systemdatabase
-        // (master, demoen, football, MySQL's egne). Så fjernes klubben kun fra
-        // listen, og svaret siger det. (To klubber kan ikke dele database:
-        // clubs.db_name er unik.)
-        const bevar = klubNavn.erBeskyttetDatabase(club.db_name);
-        if (bevar) {
-            console.warn(`⚠ Slet klub ${club.name}: databasen ${club.db_name} er en systemdatabase og slettes ikke`);
-        } else {
-            // Drop klub-databasen (appens egen bruger ejer klubbernes databaser)
-            const adminConn = await masterDb.createAdminConnection();
-            try {
-                await adminConn.execute(`DROP DATABASE IF EXISTS \`${club.db_name}\``);
-            } finally {
-                await adminConn.end();
-            }
+        if (req.query.endeligt === '1') {
+            if (!club.slettes_at) return res.status(409).json({ error: 'Klubben er ikke markeret til sletning længere — genindlæs siden' });
+            return res.json({ success: true, slettet: true, ...await sletKlub.endeligt(club) });
         }
+        res.json({ success: true, slettet: false, slettes_at: await sletKlub.marker(club.id) });
+    } catch (error) { next(error); }
+});
 
-        // Fjern klub fra master
-        await masterDb.query('DELETE FROM clubs WHERE id = ?', [req.params.id]);
-        klubOpslag.glemKlubber();
-
-        // Klubbens automatiske backups og upload-mappe flyttes til side (nr. 57),
-        // så en ny klub med samme subdomæne ikke arver dem. Intet slettes: en
-        // klub, der blev slettet ved en fejl, kan reddes fra backupperne.
-        // En systemdatabase (bevar) har ikke sine egne mapper — de røres ikke.
-        let filerFlyttet = null;
-        if (!bevar) {
-            try {
-                filerFlyttet = slettedeKlubber.flytTilSide(club);
-                if (filerFlyttet) console.log(`✓ Slet klub ${club.name}: backups og billeder flyttet til ${filerFlyttet}`);
-            } catch (e) {
-                console.error(`✗ Slet klub ${club.name}: backups og billeder kunne ikke flyttes til side:`, e.message);
-            }
-        }
-
-        res.json({ success: true, databaseBevaret: bevar ? club.db_name : null, filerFlyttet });
+// PUT /api/super-admin/clubs/:id/fortryd-sletning — klubben er igen blot deaktiveret
+router.put('/clubs/:id/fortryd-sletning', superAdminAuth, async (req, res, next) => {
+    try {
+        if (!await sletKlub.fortryd(req.params.id)) return res.status(404).json({ error: 'Klubben er ikke markeret til sletning' });
+        res.json({ success: true });
     } catch (error) { next(error); }
 });
 
@@ -275,10 +256,11 @@ router.put('/clubs/:id/toggle', superAdminAuth, async (req, res, next) => {
     try {
         const { id } = req.params;
 
-        const club = await masterDb.queryOne('SELECT id, is_active FROM clubs WHERE id = ?', [id]);
+        const club = await masterDb.queryOne('SELECT id, is_active, slettes_at FROM clubs WHERE id = ?', [id]);
         if (!club) {
             return res.status(404).json({ error: 'Klub ikke fundet' });
         }
+        if (club.slettes_at) return res.status(409).json({ error: 'Klubben er ved at blive slettet — fortryd sletningen først' });
 
         await masterDb.query(
             'UPDATE clubs SET is_active = ?, updated_at = NOW() WHERE id = ?',
@@ -1133,7 +1115,9 @@ router.delete('/youtube', superAdminAuth, async (req, res, next) => {
 // GET /api/super-admin/server-helbred?periode=1t|24t|7d|30d
 router.get('/server-helbred', superAdminAuth, async (req, res, next) => {
     try {
-        res.json(await hetzner.helbred(String(req.query.periode || '24t')));
+        const [svar, tjenester] = await Promise.all([
+            hetzner.helbred(String(req.query.periode || '24t')), drift.status().catch(() => null)]);
+        res.json({ ...svar, drift: tjenester });
     } catch (error) { next(error); }
 });
 

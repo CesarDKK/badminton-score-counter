@@ -36,6 +36,18 @@
     margin-bottom: 8px;
     cursor: pointer;
 }
+/* Telefon og tablet: en knap, en finger kan ramme */
+@media (max-width: 640px), (pointer: coarse) {
+    .tilbage {
+        min-height: 44px; padding: 8px 16px; margin-bottom: 12px; font-size: 1em;
+        border: 1px solid var(--border); border-radius: 10px; background: var(--bg-raise); color: #fff;
+    }
+}
+/* Telefon: inde på et hold eller en underside kender man siden. Overskriften holder plads nok */
+@media (max-width: 640px) {
+    .am .hero-sub { margin-bottom: 10px; }
+    .am-indhold:has(#main > div:not([hidden]) > .klubhoved .tilbage) :is(.hero-sub, .am-titel small) { display: none; }
+}
 .tilbage:hover { color: #fff; }
 
 .holdvalg, .autovalg { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }

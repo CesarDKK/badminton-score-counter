@@ -39,6 +39,7 @@ app.use(express.static(path.join(__dirname, '..', 'frontend')));
 // detaljer, 5 s cache. Før klub-opslaget, så den virker på alle subdomæner og
 // ikke koster et opslag i master-databasen pr. kald.
 app.get('/api/health', require('./config/offentligHelbred').rute);
+app.get('/api/health/drift', require('./config/drift').rute);
 
 // Browsernes meldinger om indhold, som CSP'en ville stoppe (nginx-app-csp.conf). Åben
 // og uden klub-opslag: den kaldes fra alle sites. Svaret siger aldrig, om den blev gemt.

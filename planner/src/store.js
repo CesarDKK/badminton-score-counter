@@ -515,7 +515,29 @@ export function validerProjekt(obj) {
 
 export function gemLokalt(projekt, storage = globalThis.localStorage) {
     if (!storage) return false;
-    try { storage.setItem(GEM_NOEGLE, JSON.stringify(projekt)); return true; } catch { return false; }
+    try { storage.setItem(GEM_NOEGLE, JSON.stringify(projekt)); storage.setItem(BRUGT_NOEGLE, String(Date.now())); return true; } catch { return false; }
+}
+
+/**
+ * Projektet indeholder spillernes navne og klubber, så det må ikke ligge i browseren for altid. Det er for gammelt,
+ * når der er gået 60 dage, siden planneren sidst blev åbnet med det — og siden turneringens sidste dag, så en
+ * turnering, der planlægges i god tid, ikke forsvinder. Projekter gemt før denne regel tæller fra første åbning.
+ */
+export const BEHOLD_DAGE = 60;
+export const BRUGT_NOEGLE = `${GEM_NOEGLE}.brugt`;
+const DOEGN = 24 * 60 * 60 * 1000;
+export function ryddetForGammelt(storage = globalThis.localStorage, nu = Date.now()) {
+    try {
+        const raa = storage?.getItem(GEM_NOEGLE);
+        if (!raa) return null;
+        let t = null;
+        try { t = JSON.parse(raa).turnering; } catch { /* kan ikke læses: kun alderen afgør */ }
+        const brugt = Number(storage.getItem(BRUGT_NOEGLE)) || nu;
+        const dage = Array.isArray(t?.dage) ? t.dage.map((d) => Date.parse(d)).filter(Number.isFinite) : [];
+        if (nu - Math.max(brugt, ...dage) <= BEHOLD_DAGE * DOEGN) { storage.setItem(BRUGT_NOEGLE, String(nu)); return null; }
+        rydLokalt(storage);
+        return { navn: typeof t?.navn === 'string' ? t.navn : '' };
+    } catch { return null; }
 }
 
 export function hentLokalt(storage = globalThis.localStorage) {
@@ -565,7 +587,7 @@ export function lavLager(storage = globalThis.localStorage, faneId = Math.random
 }
 
 export function rydLokalt(storage = globalThis.localStorage) {
-    try { storage?.removeItem(GEM_NOEGLE); } catch { /* ignorer */ }
+    try { storage?.removeItem(GEM_NOEGLE); storage?.removeItem(BRUGT_NOEGLE); } catch { /* ignorer */ }
 }
 
 /** Filnavn til eksport af projektfilen. */

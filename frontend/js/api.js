@@ -1449,8 +1449,12 @@ class BadmintonAPI {
         });
     }
 
-    async deleteClub(clubId) {
-        return this.request(`/super-admin/clubs/${clubId}`, { method: 'DELETE' });
+    async deleteClub(clubId, endeligt = false) {
+        return this.request(`/super-admin/clubs/${clubId}${endeligt ? '?endeligt=1' : ''}`, { method: 'DELETE' });
+    }
+
+    async fortrydSletKlub(clubId) {
+        return this.request(`/super-admin/clubs/${clubId}/fortryd-sletning`, { method: 'PUT' });
     }
 
     async deleteClubAdmin(clubId, adminId) {

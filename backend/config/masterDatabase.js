@@ -158,6 +158,18 @@ async function initialize() {
             console.log('✓ clubs.last_auto_backup_at/last_auto_backup_error kolonner tilfoejet');
         }
 
+        // Klubben er markeret til sletning og slettes endeligt på det tidspunkt (config/sletKlub.js)
+        const sletCol = await query(
+            `SELECT COUNT(*) AS c FROM information_schema.columns
+             WHERE table_schema = 'badminton_master'
+               AND table_name = 'clubs'
+               AND column_name = 'slettes_at'`
+        );
+        if (sletCol[0].c === 0) {
+            await query('ALTER TABLE clubs ADD COLUMN slettes_at TIMESTAMP NULL DEFAULT NULL');
+            console.log('✓ clubs.slettes_at kolonne tilfoejet');
+        }
+
         // Skærmenes hændelser (screens/haendelseslog.js) — idempotent
         await query(`
             CREATE TABLE IF NOT EXISTS skaerm_haendelser (

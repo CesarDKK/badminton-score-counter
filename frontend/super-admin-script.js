@@ -583,7 +583,8 @@ const KLUB_FILTRE = [
     { navn: 'problem', tekst: 'Problemer', passer: c => !!c.last_auto_backup_error || (c.migrationsfejl || []).length > 0 },
     { navn: 'skaerm', tekst: 'Skærm-hændelser seneste døgn', passer: c => c.skaerm_haendelser_doegn > 0 },
     { navn: 'login', tekst: 'Ingen login i en måned', passer: c => !!c.is_active && sidstLoginGammel(c.last_login_at) },
-    { navn: 'inaktiv', tekst: 'Inaktive', passer: c => !c.is_active }
+    { navn: 'inaktiv', tekst: 'Inaktive', passer: c => !c.is_active && !c.slettes_at },
+    { navn: 'slettes', tekst: 'Slettes snart', passer: c => !!c.slettes_at }
 ];
 
 function vaelgKlubFilter(navn) {
@@ -650,7 +651,7 @@ function renderClubs() {
     listEl.innerHTML = '<div class="club-list">' + viste.map(club => `
         <div class="club-item${club.is_active ? '' : ' club-item--inaktiv'}" id="club-${club.id}">
             <div class="club-info">
-                <div class="club-name">${escapeHtml(club.name)}${club.is_active ? '' : ' <span class="badge badge-inactive">Inaktiv</span>'}</div>
+                <div class="club-name">${escapeHtml(club.name)}${club.is_active ? '' : ` <span class="badge badge-inactive">${club.slettes_at ? `Slettes ${formatDate(club.slettes_at)}` : 'Inaktiv'}</span>`}</div>
                 <div class="club-meta">
                     <span>${escapeHtml(club.subdomain)}</span>
                     <span class="${sidstLoginGammel(club.last_login_at) ? 'club-gammel' : ''}" title="Seneste login af en af klubbens brugere">Sidst logget ind: ${sidstLoginTekst(club.last_login_at)}${club.last_login_user ? ` · ${escapeHtml(club.last_login_user)}` : ''}</span>
@@ -665,9 +666,11 @@ function renderClubs() {
                     title="Åbn klubbens admin med fuld adgang i 4 timer (ny fane)">
                     Åbn admin
                 </button>` : ''}
+                ${club.slettes_at ? `
+                <button class="btn-secondary" data-klik="fortrydSletKlub(${club.id})">Fortryd sletning</button>` : `
                 <button class="btn-secondary" data-klik="openAdminModal(${club.id})">
                     Brugere
-                </button>
+                </button>`}
                 ${mereKnap(`k${club.id}`, club.name)}
             </div>
             <div class="club-mere" id="mere-k${club.id}"${aabneRaekker.has(`k${club.id}`) ? '' : ' hidden'}>
@@ -681,8 +684,8 @@ function renderClubs() {
                     <button class="btn-secondary btn-sm" data-klik="triggerClubRestore(${club.id})">Gendan fra fil</button>
                     ${club.is_active
                         ? `<button class="btn-danger btn-sm" data-klik="handleToggleClub(${club.id})">Deaktiver</button>`
-                        : `<button class="btn-secondary btn-sm" data-klik="handleToggleClub(${club.id})">Aktiver</button>
-                    <button class="btn-danger btn-sm" data-klik="handleDeleteClub(${club.id})">${Ikon('slet')} Slet</button>`}
+                        : `${club.slettes_at ? '' : `<button class="btn-secondary btn-sm" data-klik="handleToggleClub(${club.id})">Aktiver</button>`}
+                    <button class="btn-danger btn-sm" data-klik="handleDeleteClub(${club.id})">${Ikon('slet')} ${club.slettes_at ? 'Slet endeligt nu' : 'Slet'}</button>`}
                 </div>
             </div>
         </div>
@@ -732,14 +735,22 @@ async function handleCreateClub() {
 }
 
 let pendingDeleteId = null;
+let pendingDeleteEndeligt = false;   // klubben er allerede markeret; denne gang slettes den
 
 function handleDeleteClub(id) {
     // Navnet slås op i stedet for at blive sendt gennem onclick-strengen —
     // et navn med ' eller " ville ellers bryde/injecte JS i inline-handleren.
     const club = clubs.find(c => c.id === id);
     pendingDeleteId = id;
+    const sletEndeligt = !!(club && club.slettes_at);
+    pendingDeleteEndeligt = sletEndeligt;
+    document.getElementById('deleteConfirmBtn').textContent = sletEndeligt ? 'Slet klub endeligt' : 'Slet klub';
     document.getElementById('deleteModalText').textContent =
-        `Du er ved at slette klubben "${club ? club.name : ''}" permanent. Denne handling kan ikke fortrydes.`;
+        sletEndeligt ? `Slet "${club.name}" endeligt nu? Det kan ikke fortrydes.`
+            : `Slet klubben "${club ? club.name : ''}"? Du kan fortryde i 30 dage.`;
+    document.getElementById('deleteModalInfo').textContent = sletEndeligt
+        ? 'Klubbens database med spillere, kampe og brugere slettes med det samme. Klubbens automatiske backups gemmes i 60 dage.'
+        : 'Klubben forbliver lukket, og intet er slettet endnu. Efter 30 dage slettes databasen med spillere, kampe og brugere af sig selv.';
     document.getElementById('deleteConfirmInput').value = '';
     document.getElementById('deleteConfirmBtn').disabled = true;
     document.getElementById('deleteModalMsg').style.display = 'none';
@@ -759,8 +770,12 @@ async function confirmDeleteClub() {
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner"></span>';
     try {
-        const svar = await api.deleteClub(pendingDeleteId);
-        clubs = clubs.filter(c => c.id !== pendingDeleteId);
+        const svar = await api.deleteClub(pendingDeleteId, pendingDeleteEndeligt);
+        if (svar.slettet) clubs = clubs.filter(c => c.id !== pendingDeleteId);
+        else {
+            const club = clubs.find(c => c.id === pendingDeleteId);
+            if (club) club.slettes_at = svar.slettes_at;
+        }
         closeDeleteModal();
         renderClubs();
         // Pegede klubben på en systemdatabase eller en anden klubs, er kun
@@ -772,7 +787,19 @@ async function confirmDeleteClub() {
     } catch (err) {
         showMsg(msgEl, err.message || 'Sletning mislykkedes', 'error');
         btn.disabled = false;
-        btn.textContent = 'Slet klub permanent';
+        btn.textContent = pendingDeleteEndeligt ? 'Slet klub endeligt' : 'Slet klub';
+    }
+}
+
+async function fortrydSletKlub(id) {
+    try {
+        await api.fortrydSletKlub(id);
+        const club = clubs.find(c => c.id === id);
+        if (club) club.slettes_at = null;
+        renderClubs();
+        notify('Sletningen er fortrudt. Klubben er stadig deaktiveret — tryk Mere og Aktiver for at åbne den.', 'success');
+    } catch (err) {
+        notify(err.message || 'Kunne ikke fortryde', 'error');
     }
 }
 
@@ -2388,6 +2415,13 @@ function renderHelbredFliser(d) {
     const s = d.hetzner && d.hetzner.server;
     const fliser = [];
 
+    if (d.drift) {
+        const t = d.drift.tjenester;
+        const nede = t.filter(x => !x.ok);
+        fliser.push(shFlise('Tjenester', `${t.length - nede.length} af ${t.length} svarer`,
+            escapeHtml(t.map(x => x.navn).join(', ')), null, nede.length ? 'kritisk' : '',
+            escapeHtml(`${nede.map(x => x.navn).join(' og ')} svarer ikke`)));
+    }
     if (l.disk && l.disk.total) {
         const fri = l.disk.ledig / l.disk.total;
         const niveau = fri < 0.05 ? 'kritisk' : fri < 0.15 ? 'advarsel' : '';

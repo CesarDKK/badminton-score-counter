@@ -136,18 +136,23 @@ test('57: flytTilSide flytter backups og upload-mappe til en slettet-mappe uden 
 
 const superAdmin = require('../../routes/superAdmin');
 
-test('57: "Slet klub" flytter klubbens backups og billeder til side; databasen droppes som før', async () => {
+test('57: "Slet klub" markerer først; endelig sletning flytter backups og billeder til side og dropper databasen', async () => {
     ryd();
     lagBackupFil('holte', 'auto', new Date('2026-11-09T01:00:00Z'), { tables: {} });
     lagUpload('holte');
     const ddl = [];
     const gammelAdmin = masterDb.createAdminConnection;
     masterDb.createAdminConnection = async () => ({ execute: async (s) => ddl.push(s), end: async () => {} });
-    masterSvar = async (sql) => (/^SELECT id, name, subdomain, db_name, is_active, created_at FROM clubs/.test(sql)
-        ? [{ id: 4, name: 'Holte', subdomain: 'holte', db_name: 'holte', is_active: 0, created_at: new Date('2026-01-01T00:00:00Z') }]
+    masterSvar = async (sql) => (/^SELECT id, name, subdomain, db_name, is_active, created_at, slettes_at FROM clubs/.test(sql)
+        ? [{ id: 4, name: 'Holte', subdomain: 'holte', db_name: 'holte', is_active: 0, created_at: new Date('2026-01-01T00:00:00Z'), slettes_at: new Date() }]
         : { affectedRows: 1 });
     try {
-        const r = await koer(rute(superAdmin, 'delete', '/clubs/:id'), { params: { id: '4' } });
+        // Første tryk markerer kun: intet er rørt
+        const m = await koer(rute(superAdmin, 'delete', '/clubs/:id'), { params: { id: '4' }, query: {} });
+        assert.equal(m.krop.slettet, false);
+        assert.equal(ddl.length, 0);
+        assert.ok(fs.existsSync(path.join(BACKUP_DIR, 'holte')));
+        const r = await koer(rute(superAdmin, 'delete', '/clubs/:id'), { params: { id: '4' }, query: { endeligt: '1' } });
         assert.equal(r.statusKode, 200);
         assert.match(r.krop.filerFlyttet, /^slettet-\d{8}-\d{6}-holte$/);
         assert.match(ddl.join(), /DROP DATABASE IF EXISTS `holte`/);
@@ -167,7 +172,7 @@ test('57: en ny klub med samme subdomæne starter uden den gamles backups og bil
     const gammelOpret = masterDb.createClubDatabase;
     masterDb.createClubDatabase = async () => ({ fejl: [] });
     masterSvar = async (sql) => {
-        if (/^SELECT id FROM clubs WHERE subdomain/.test(sql)) return [];
+        if (/^SELECT id, name, slettes_at FROM clubs WHERE subdomain/.test(sql)) return [];
         if (/^INSERT INTO clubs/.test(sql)) return { insertId: 9 };
         if (/^SELECT id, name, subdomain, db_name, is_active, created_at FROM clubs WHERE id/.test(sql)) {
             return [{ id: 9, name: 'Holte', subdomain: 'holte', db_name: 'klub_holte', is_active: 1, created_at: new Date() }];
@@ -756,7 +761,7 @@ test('55: klub-opslaget huskes 30 s — og en deaktivering lukker klubben med de
     let opslag = 0;
     masterSvar = async (sql) => {
         if (/SELECT name, db_name, is_active, UNIX_TIMESTAMP\(created_at\) AS oprettet FROM clubs WHERE subdomain/.test(sql)) { opslag++; return [{ db_name: 'holte', is_active: aktiv }]; }
-        if (/SELECT id, is_active FROM clubs WHERE id/.test(sql)) return [{ id: 4, is_active: aktiv }];
+        if (/SELECT id, is_active, slettes_at FROM clubs WHERE id/.test(sql)) return [{ id: 4, is_active: aktiv }];
         if (/^UPDATE clubs SET is_active/.test(sql)) { aktiv = 0; return { affectedRows: 1 }; }
         return [];
     };
@@ -801,6 +806,7 @@ test('55: cachen udløber efter 30 s, husker "findes ikke", men aldrig en fejl �
     assert.ok(klubOpslag._antal() <= klubOpslag.MAKS);
     // Oprettelse og sletning tømmer også cachen
     const s = laes('backend/routes/superAdmin.js');
-    assert.ok((s.match(/klubOpslag\.glemKlubber\(\);/g) || []).length >= 3);
+    assert.ok((s.match(/klubOpslag\.glemKlubber\(\);/g) || []).length >= 2);
+    assert.ok((laes('backend/config/sletKlub.js').match(/klubOpslag\.glemKlubber\(\);/g) || []).length >= 2);
     klubOpslag.glemKlubber();
 });

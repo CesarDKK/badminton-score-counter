@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS clubs (
   last_login_user VARCHAR(100) NULL DEFAULT NULL,
   last_auto_backup_at TIMESTAMP NULL DEFAULT NULL,
   last_auto_backup_error VARCHAR(500) NULL DEFAULT NULL,
+  slettes_at TIMESTAMP NULL DEFAULT NULL,
   INDEX idx_subdomain (subdomain),
   INDEX idx_is_active (is_active)
 ) ENGINE=InnoDB;
