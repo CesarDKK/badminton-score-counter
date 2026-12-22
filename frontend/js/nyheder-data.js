@@ -20,12 +20,6 @@
     else rod.NYHEDER = nyheder;
 })(typeof self !== 'undefined' ? self : this, [
     {
-        id: 'tv-slukker-ikke-midt-i-kampen',
-        dato: '2026-12-23',
-        titel: 'TV-skærmene slukker ikke midt i en kamp',
-        tekst: 'Med den nyeste Badminton TV, som skærmene selv henter, venter den automatiske slukning, mens der spilles i hallen (højst 3 timer). Ny WiFi-kode? Vælg "Skift kun kiosk.conf" på en ny USB-nøgle, så skal PC\'en ikke installeres forfra.'
-    },
-    {
         id: 'livestream-samtykke',
         dato: '2026-12-23',
         titel: 'Livestream: bedre styr på, hvilke kampe der sendes',
