@@ -41,11 +41,10 @@ function kilde(v) {
 }
 
 // Støj, der ikke kommer fra vores egne sider: udvidelser i den besøgendes browser, og
-// de scripts, Cloudflare selv sætter ind nederst i HTML-sider — bot-tjekket (det ene har
-// et nyt nummer ved hver visning, så hver visning blev en ny linje) og Web Analytics
+// de scripts, Cloudflare selv sætter ind nederst i HTML-sider, bot-tjekket (det ene har
+// et nyt nummer ved hver visning, så hver visning blev en ny linje)
 const UDVIDELSE = /^(chrome|moz|safari|safari-web|ms-browser)-extension/i;
 const CLOUDFLARE = /^\s*(\(function\(\)\{function c\(\)\{var b=a\.con|window\.__CF\$cv\$params=)/;
-const CLOUDFLARE_MAALING = /^https:\/\/(static\.)?cloudflareinsights\.com(\/|$)/i;
 
 /** En melding fra en browser → { side, direktiv, kilde, proeve }, eller null */
 function tolk(krop) {
@@ -55,8 +54,7 @@ function tolk(krop) {
     const direktiv = kort(r['effective-directive'] || r['violated-directive'], 200).split(' ')[0];
     if (!sted || !/^[a-z-]{3,40}$/.test(direktiv)) return null;
     const proeve = kort(r['script-sample'], 40);
-    if (UDVIDELSE.test(kort(r['blocked-uri'], 60)) || UDVIDELSE.test(kort(r['source-file'], 60)) || CLOUDFLARE.test(proeve)
-        || CLOUDFLARE_MAALING.test(kort(r['blocked-uri'], 100))) return null;
+    if (UDVIDELSE.test(kort(r['blocked-uri'], 60)) || UDVIDELSE.test(kort(r['source-file'], 60)) || CLOUDFLARE.test(proeve)) return null;
     return { side: sted, direktiv, kilde: kilde(r['blocked-uri']) || 'ukendt', proeve };
 }
 

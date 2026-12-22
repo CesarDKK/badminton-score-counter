@@ -98,8 +98,7 @@ test('støj og ugyldige meldinger gemmes ikke', () => {
         meld({ 'blocked-uri': 'chrome-extension://abc/x.js' }), meld({ 'source-file': 'moz-extension' + '://x' }),
         meld({ 'script-sample': '(function(){function c(){var b=a.content' }),
         // Som set i prod 2026-12-22
-        meld({ 'script-sample': "window.__CF$cv$params={r:'a6df41533afdba" }),
-        meld({ 'blocked-uri': 'https://static.cloudflareinsights.com/beacon.min.js/vce701823' }), meld({ 'blocked-uri': 'https://cloudflareinsights.com/cdn-cgi/rum' })]) assert.equal(csp.tolk(k), null, JSON.stringify(k));
+        meld({ 'script-sample': "window.__CF$cv$params={r:'a6df41533afdba" })]) assert.equal(csp.tolk(k), null, JSON.stringify(k));
 });
 
 test('ens meldinger tælles sammen, og der er et loft', async () => {
@@ -116,7 +115,9 @@ test('ens meldinger tælles sammen, og der er et loft', async () => {
 
 test('politikken: ingen kode i HTML\'en, og alle sites sender den og kan modtage meldinger', () => {
     const p = laes('nginx-app-csp.conf').match(/"~\^1:text\/html"\s+"([^"]+)"/)[1];
-    assert.match(p, /script-src 'self' 'report-sample';/);
+    assert.match(p, /script-src 'self' https:\/\/static\.cloudflareinsights\.com 'report-sample';/);
+    // Besøgsstatistikken (Cloudflare Web Analytics) skal kunne hente sit script; den sender til vores egen adresse (/cdn-cgi/rum)
+    assert.match(p, /connect-src 'self'/);
     assert.match(p, /object-src 'none'; base-uri 'self'/);
     assert.match(laes('nginx-security-headers.conf'), /^add_header Content-Security-Policy-Report-Only \$csp_app always;$/m);
     const n = laes('nginx.conf');
