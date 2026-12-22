@@ -23,7 +23,8 @@
 #
 # Én gang om ugen (BACKUP_PROEVE_DAGE) prøves den nyeste dump også gendannet: en
 # midlertidig MySQL inde i denne container læser den ind, og antallet af databaser og
-# tabeller sammenlignes med den rigtige. Den rigtige database røres ikke.
+# tabeller sammenlignes med, hvad der var, da dumpen blev taget (tabeltal.txt). Den
+# rigtige database røres ikke. En prøve, der mislykkes, tages om ved næste backup.
 #
 # BACKUP_EEN_GANG=1: tag én backup og afslut (0 = god dump) — til afprøvning.
 # BACKUP_FOER_DEPLOY=1: kun databaserne, gemt som foerdeploy-*.sql.gz (de 5 nyeste
@@ -105,6 +106,12 @@ tabeltal() {
         AND table_schema NOT IN ('mysql','sys','information_schema','performance_schema') GROUP BY table_schema ORDER BY table_schema" 2>/dev/null
 }
 
+# De databaser, hvor antallet af tabeller er forskelligt (højst 3): "lyngby 40/41"
+forskel() {
+    awk 'NR == FNR { a[$1] = $2; next } { b[$1] = $2 } END { for (d in a) if (a[d] != b[d]) print d, b[d] + 0 "/" a[d]; for (d in b) if (!(d in a)) print d, b[d] "/0" }' \
+        <(printf '%s\n' "$1") <(printf '%s\n' "$2") | sort | head -n 3 | paste -sd ',' - | sed 's/,/, /g'
+}
+
 # Prøv den nyeste dump gendannet i en midlertidig MySQL. Udfaldet i proeve.json.
 proev_gendannelse() {
     local dump mappe pid="" fejl="" rigtig proevet sok antal_db=0 antal_tab=0
@@ -113,9 +120,10 @@ proev_gendannelse() {
     mappe="$(mktemp -d /tmp/proeve.XXXXXX)"
     sok="$mappe/s.sock"
     log "Prøver at gendanne $(basename "$dump") i en midlertidig database ..."
-    # Databasen kan være ændret, siden dumpen blev taget (en ny klub) — derfor læses den lige nu,
-    # og prøven køres lige efter en frisk dump
-    rigtig="$(tabeltal mysql --defaults-file=/root/.my.cnf)"
+    # Tallene fra da dumpen blev taget. Databasen selv kan være ændret siden: efter et deploy
+    # opretter backenden nye tabeller i samme sekunder, som den første dump tages
+    if [ "$(head -n 1 "$DEST/tabeltal.txt" 2>/dev/null)" = "$(basename "$dump")" ]; then rigtig="$(tail -n +2 "$DEST/tabeltal.txt")"
+    else rigtig="$(tabeltal mysql --defaults-file=/root/.my.cnf)"; fi
     # Den udpakkede kopi skal kunne være der — hellere springe over end fylde serverens disk
     if [ "$(df -Pk /tmp | awk 'NR==2 { print $4 }')" -lt "$(( $(stoerrelse "$dump") / 1024 * 20 + 1048576 ))" ]; then
         fejl="der er for lidt ledig disk til prøven"
@@ -133,7 +141,8 @@ proev_gendannelse() {
             antal_db="$(printf '%s\n' "$proevet" | grep -c .)"
             antal_tab="$(printf '%s\n' "$proevet" | awk '{ n += $2 } END { print n + 0 }')"
             if [ "$antal_db" -eq 0 ]; then fejl="der var ingen databaser i dumpen"
-            elif [ -n "$rigtig" ] && [ "$rigtig" != "$proevet" ]; then fejl="den gendannede kopi har ikke de samme databaser og tabeller som den rigtige"; fi
+            elif [ -n "$rigtig" ] && [ "$rigtig" != "$proevet" ]; then 
+                fejl="den gendannede kopi har ikke de samme databaser og tabeller som den rigtige ($(forskel "$rigtig" "$proevet"))"; fi
         fi
         kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
     fi
@@ -145,8 +154,8 @@ proev_gendannelse() {
     [ -z "$fejl" ]
 }
 
-# Er det en uge siden, backuppen sidst blev prøvet?
-proeve_tid() { [ -z "$(find "$DEST/proeve.json" -mtime -"$PROEVE_DAGE" 2>/dev/null)" ]; }
+# Er det en uge siden, backuppen sidst blev prøvet — eller mislykkedes den sidste prøve?
+proeve_tid() { grep -q '"ok":false' "$DEST/proeve.json" 2>/dev/null || [ -z "$(find "$DEST/proeve.json" -mtime -"$PROEVE_DAGE" 2>/dev/null)" ]; }
 
 lav_backup() {
     mkdir -p "$DEST"
@@ -155,11 +164,20 @@ lav_backup() {
     ts="$(date -u '+%Y%m%d-%H%M%S')"
     db_fil="$DEST/db-$ts.sql.gz"
     up_fil="$DEST/uploads-$ts.tar.gz"
-    local fejl="" up_ok="null"
+    local fejl="" up_ok="null" foer efter
 
     log "Starter dump af alle databaser → $db_fil"
-    dump_til "$db_fil"
-    fejl="$DUMP_FEJL"
+    # Ændrer tabellerne sig, mens dumpen tages (migrationer efter et deploy), tages den om
+    for _ in 1 2 3; do
+        foer="$(tabeltal mysql --defaults-file=/root/.my.cnf)"
+        dump_til "$db_fil"
+        fejl="$DUMP_FEJL"
+        efter="$(tabeltal mysql --defaults-file=/root/.my.cnf)"
+        if [ -n "$fejl" ] || [ "$foer" = "$efter" ]; then break; fi
+        log "Tabellerne blev ændret under dumpen — tager den om lidt efter"
+        sleep "${BACKUP_IGEN_PAUSE:-10}"
+    done
+    if [ -z "$fejl" ]; then printf '%s\n%s\n' "$(basename "$db_fil")" "$efter" > "$DEST/tabeltal.txt"; fi
     if [ -z "$fejl" ]; then
         log "Database-dump færdig og kontrolleret ($(du -h "$db_fil" | cut -f1))"
     else
@@ -211,8 +229,12 @@ if [ "${BACKUP_FOER_DEPLOY:-}" = "1" ]; then
 fi
 
 if [ "${BACKUP_PROEV_NU:-}" = "1" ]; then
-    proev_gendannelse
-    exit $?
+    proev_gendannelse; kode=$?
+    # Udfaldet til super-admin med det samme (kun når den seneste backup selv var god)
+    if grep -q '^{"tid":"[^"]*","ok":true' "$DEST/status.json" 2>/dev/null; then
+        skriv_status true "" "$(sed -n 's/.*"uploadsOk":\([a-z]*\).*/\1/p' "$DEST/status.json")"
+    fi
+    exit "$kode"
 fi
 
 if [ "${BACKUP_EEN_GANG:-}" = "1" ]; then

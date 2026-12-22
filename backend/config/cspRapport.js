@@ -53,7 +53,7 @@ function tolk(krop) {
     const sted = side(kort(r['document-uri'], 1000));
     const direktiv = kort(r['effective-directive'] || r['violated-directive'], 200).split(' ')[0];
     if (!sted || !/^[a-z-]{3,40}$/.test(direktiv)) return null;
-    const proeve = kort(r['script-sample'], 40);
+    const proeve = kort(r['script-sample'] || r.sample, 40);   // browserne kalder den ikke det samme
     if (UDVIDELSE.test(kort(r['blocked-uri'], 60)) || UDVIDELSE.test(kort(r['source-file'], 60)) || CLOUDFLARE.test(proeve)) return null;
     return { side: sted, direktiv, kilde: kilde(r['blocked-uri']) || 'ukendt', proeve };
 }

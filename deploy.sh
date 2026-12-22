@@ -140,6 +140,12 @@ if ! docker compose up -d --build; then
     exit 1
 fi
 husk_forrige
+# Backup-scriptet er monteret, ikke bygget ind: er det ændret, kører containeren stadig det
+# gamle, til den genstartes
+if ! docker exec badminton-backup cat /backup-loop.sh 2>/dev/null | cmp -s - scripts/backup-loop.sh; then
+    echo "Backup-scriptet er ændret — genstarter backup-tjenesten ..."
+    docker restart badminton-backup >/dev/null || echo "Advarsel: backup-tjenesten kunne ikke genstartes."
+fi
 BACKEND_EFTER="$(backend_id)"
 
 # Versionen til super-admin. Skrives til en ny fil, der så erstatter den gamle

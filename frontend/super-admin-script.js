@@ -2327,7 +2327,7 @@ async function loadCsp() {
     const tekst = '<p>Browserne melder, hvad værnet ville stoppe. Intet bliver stoppet endnu.</p>';
     if (!liste.length) { el.innerHTML = tekst + '<p>Ingen meldinger. Er her stadig tomt efter en dag med turnering eller holdkampe, kan værnet slås til.</p>'; return; }
     el.innerHTML = `${tekst}<div style="overflow-x:auto"><table class="sh-tabel"><thead><tr><th>Side</th><th>Slags</th><th>Hvad</th><th>Antal</th><th>Senest</th></tr></thead><tbody>${liste.map(m => `
-        <tr><td>${escapeHtml(m.side)}</td><td>${escapeHtml(m.direktiv)}</td><td>${escapeHtml(m.kilde)}${m.proeve ? `<br><code>${escapeHtml(m.proeve)}</code>` : ''}</td><td>${Number(m.antal)}</td><td>${escapeHtml(formatDate(m.senest))}</td></tr>`).join('')}</tbody></table></div>
+        <tr><td>${escapeHtml(m.side)}</td><td>${escapeHtml(m.direktiv)}</td><td>${escapeHtml(m.kilde)}${m.proeve ? `<br><code>${escapeHtml(m.proeve)}</code>` : m.kilde === 'inline' ? '<br><small>Browseren sendte ikke koden med. Kan være Cloudflares bot-tjek.</small>' : ''}</td><td>${Number(m.antal)}</td><td>${escapeHtml(formatDate(m.senest))}</td></tr>`).join('')}</tbody></table></div>
         <button type="button" class="btn-secondary btn-sm" data-klik="rydCsp()">Ryd listen</button>`;
 }
 async function rydCsp() {
