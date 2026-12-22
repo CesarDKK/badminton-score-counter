@@ -7,6 +7,7 @@ Description=Badminton TV: skift til Pi'en, når TV'et tændes (HDMI-CEC)
 After=badminton-tv-cec.service
 ConditionKernelCommandLine=!badminton.tilstand=installer
 ConditionKernelCommandLine=!badminton.tilstand=hentlog
+ConditionKernelCommandLine=!badminton.tilstand=nykonf
 
 [Service]
 Type=simple

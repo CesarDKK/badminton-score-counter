@@ -111,7 +111,7 @@ forvent "… i tidsorden (net-vagt og stream flettet)" "$SEKTION" '15:10:05 15:1
 PC=$TMP/pc
 mkdir -p "$PC/var/log/journal" "$PC/etc/badminton-tv" "$PC/usr/share/badminton-tv"
 printf '2026.11.4\n' > "$PC/usr/share/badminton-tv/version"
-printf 'TV_URL=https://lyngby.badmintonapp.dk/t/abcdEFGH1234_x\nWIFI_NAVN=Hallen\nWIFI_KODE=hemmelig123\n' > "$PC/etc/badminton-tv/kiosk.conf"
+printf 'TV_URL=https://lyngby.badmintonapp.dk/t/abcdEFGH1234_x\nWIFI_NAVN=Hallen\nWIFI_KODE=hemmelig123\nwifi_kode: hemmelig123\n' > "$PC/etc/badminton-tv/kiosk.conf"
 UD=$TMP/saml2
 PATH="$TMP/bin:$PATH" FL_ROD=$PC bash -c '. "$1/fejllog.sh"; fejllog_saml "$2" "system A" badminton-tv2' bash "$LIB" "$UD"
 OV=$(cat "$UD/OVERSIGT.txt")
@@ -121,6 +121,13 @@ indeholder "disk: kameravalget fra journalen" "$OV" 'Livestreamens kameravalg'
 mangler "disk: ingen videonoder (PC'en kører ikke)" "$OV" '/dev/v4l/by-id:'
 mangler "disk: opstart 0 er ikke 'kører nu'" "$OV" 'kører nu'
 K=$(cat "$UD/kiosk.conf.txt")
+# Ældre versioner skrev hele linjen i advarslen — den skal renses ud af loggen
+mkdir -p "$TMP/rens"
+printf '%s\n' 'setup: Linjen "WIFI_KODE: hemmelig123" mangler et lighedstegn og blev ignoreret.' \
+    'x Wifi_kode = hemmelig123' 'WIFI_KODE skal være mellem 8 og 63 tegn.' > "$TMP/rens/a.txt"
+(. "$LIB/fejllog.sh"; fejllog_rens "$TMP/rens")
+mangler "rens: koden er væk, uanset hvordan den er skrevet" "$(cat "$TMP/rens/a.txt")" 'hemmelig123'
+indeholder "rens: forklaringen bevares" "$(cat "$TMP/rens/a.txt")" 'mellem 8 og 63 tegn'
 mangler "kiosk.conf: WiFi-koden er fjernet" "$K" 'hemmelig123'
 mangler "kiosk.conf: adgangslinkets kode er fjernet" "$K" 'abcdEFGH1234_x'
 indeholder "kiosk.conf: WiFi-navnet er med" "$K" 'WIFI_NAVN=Hallen'

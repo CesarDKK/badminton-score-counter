@@ -5,6 +5,7 @@ Description=Badminton TV: send hændelser til serveren
 After=badminton-tv-rapport.service network-online.target
 ConditionKernelCommandLine=!badminton.tilstand=installer
 ConditionKernelCommandLine=!badminton.tilstand=hentlog
+ConditionKernelCommandLine=!badminton.tilstand=nykonf
 
 [Service]
 Type=oneshot

@@ -135,7 +135,7 @@ printf '#!/bin/sh\necho "${NTP:-yes}"\n' > "$TMP/bin/timedatectl"
 printf '#!/bin/sh\nexit 0\n' > "$TMP/bin/setterm"
 chmod +x "$TMP/lib/opdatering" "$TMP/bin/systemctl" "$TMP/bin/timedatectl" "$TMP/bin/setterm"
 sluk() { rm -f "$TMP/kald" "$BT_STANDBY_FIL" "$TMP/run/nedlukning"
-         BT_LIB=$TMP/lib BT_TTY=/dev/null BT_NEDLUKNING=$TMP/run/nedlukning bash "$LIB/sluk" 2>&1; }
+         BT_LIB=$TMP/lib BT_TTY=/dev/null BT_NEDLUKNING=$TMP/run/nedlukning BT_UDSAT=$TMP/udsat BT_EPOCH=${BT_EPOCH:-$(date -d '2026-12-22 23:59:01' +%s)} bash "$LIB/sluk" 2>&1; }
 sidste() { tail -1 "$TMP/kald"; }
 
 conf SLUK=helt
@@ -155,6 +155,39 @@ ud=$(BT_PLATFORM=pc sluk)
 forvent "sluk standby (PC): slukker helt" "$(sidste)" "systemctl poweroff"
 forvent "sluk standby (PC): siger hvorfor" "$(grep -c 'kun på en Raspberry Pi' <<< "$ud")" "1"
 forvent "sluk standby (PC): ingen standby-fil" "$(test -e "$BT_STANDBY_FIL" && echo findes || echo væk)" "væk"
+
+# ── Uret springer forbi SLUK_KL, når det sættes (Pi uden ur) ──
+conf SLUK=helt SLUK_KL=23:59
+BT_EPOCH=$(date -d '2026-12-22 09:00:00' +%s) sluk >/dev/null
+forvent "sluk: kl. 9 om morgenen → slukker ikke" "$(cat "$TMP/kald" 2>/dev/null)" ""
+BT_EPOCH=$(date -d '2026-12-22 23:58:00' +%s) sluk >/dev/null
+forvent "sluk: et minut før → slukker ikke" "$(cat "$TMP/kald" 2>/dev/null)" ""
+BT_EPOCH=$(date -d '2026-12-23 00:05:00' +%s) sluk >/dev/null
+forvent "sluk: 6 minutter efter (over midnat) → slukker" "$(sidste)" "systemctl poweroff"
+
+# ── Der spilles stadig: udsæt et kvarter ad gangen, højst 3 timer ──
+printf '#!/bin/sh\necho "$*" >> "$T/curl"\n[ -n "$SPILLES" ] || exit 22\necho "{\\"spilles\\":$SPILLES}"\n' > "$TMP/bin/curl"
+chmod +x "$TMP/bin/curl"
+printf 'TV_URL=https://a.dk/t/TESTTOKEN12\nSLUK_KL=23:59\n' > "$BT_CONF_PI"
+T0=$(date -d '2026-12-22 23:59:01' +%s)
+rm -f "$TMP/udsat"
+SPILLES=true BT_EPOCH=$T0 sluk >/dev/null
+forvent "spilles: udsættes, browseren røres ikke" "$(cat "$TMP/kald")" "systemctl restart badminton-tv-sluk-igen.timer"
+forvent "spilles: spørger med adgangslinket" "$(grep -c 'X-Adgangslink: TESTTOKEN12 .*https://a.dk/api/screens/pc-spilles' "$TMP/curl")" "1"
+SPILLES=true BT_EPOCH=$((T0 + 7200)) sluk >/dev/null
+forvent "spilles: udsættes igen kl. 2" "$(cat "$TMP/kald")" "systemctl restart badminton-tv-sluk-igen.timer"
+SPILLES=true BT_EPOCH=$((T0 + 10800)) sluk >/dev/null
+forvent "spilles: slukker efter 3 timer" "$(sidste)" "systemctl poweroff"
+forvent "spilles: tilstanden ryddet" "$(test -e "$TMP/udsat" && echo findes || echo væk)" "væk"
+SPILLES=true BT_EPOCH=$T0 sluk >/dev/null
+SPILLES=false BT_EPOCH=$((T0 + 900)) sluk >/dev/null
+forvent "færdigspillet efter et kvarter: slukker" "$(sidste)" "systemctl poweroff"
+SPILLES='' BT_EPOCH=$T0 sluk >/dev/null
+forvent "serveren svarer ikke: slukker som altid" "$(sidste)" "systemctl poweroff"
+echo $((T0 - 86400)) > "$TMP/udsat"
+BT_EPOCH=$(date -d '2026-12-22 09:00:00' +%s) sluk >/dev/null
+forvent "gammel udsættelse tæller ikke" "$(cat "$TMP/kald" 2>/dev/null)" ""
+rm -f "$TMP/udsat"
 
 NTP=no BT_PLATFORM=pi sluk >/dev/null
 forvent "sluk: uret ikke sat → gør ingenting" "$(cat "$TMP/kald" 2>/dev/null)" ""

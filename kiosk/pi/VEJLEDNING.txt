@@ -14,7 +14,8 @@ SÅDAN GØR DU
 1. Åbn kiosk.conf på dette SD-kort (dobbeltklik åbner den i Notesblok).
 
 2. Skriv adressen efter TV_URL= og, hvis hallen bruger WiFi, netværkets navn
-   og kode efter WIFI_NAVN= og WIFI_KODE=. Gem filen.
+   og kode efter WIFI_NAVN= og WIFI_KODE=. Gem filen. Er netværket skjult, så
+   skriv også WIFI_SKJULT=ja.
 
 3. Sæt SD-kortet i Pi'en, sæt HDMI-kablet i TV'et, og tilslut strømmen.
    Pi 4: brug HDMI-porten nærmest strømstikket.

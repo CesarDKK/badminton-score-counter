@@ -1,0 +1,9 @@
+# Startes af usr/lib/badminton-tv/sluk, når slukningen udsættes, fordi der
+# spilles. Skal ikke slås til (ingen [Install]).
+[Unit]
+Description=Badminton TV: prøv den automatiske slukning igen
+
+[Timer]
+OnActiveSec=15min
+AccuracySec=1s
+Unit=badminton-tv-sluk.service

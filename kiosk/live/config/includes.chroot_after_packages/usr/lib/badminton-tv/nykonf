@@ -1,0 +1,122 @@
+#!/bin/bash
+# Lægger USB-nøglens kiosk.conf ind på en installeret Badminton TV-PC.
+#
+# Kører på skærmen (tty1), når PC'en er bootet fra USB-nøglen med "Skift kun
+# kiosk.conf". Bruges fx, når hallen har fået en ny WiFi-kode: så skal PC'en
+# ikke installeres forfra. Kun /etc/badminton-tv/kiosk.conf skiftes — på begge
+# systemer (A og B), så den nye også gælder efter en opdatering eller en
+# tilbagerulning. Den gamle gemmes ved siden af som kiosk.conf.forrige.
+#
+# Er der fejl i filen på nøglen, ændres intet.
+
+set -uo pipefail
+LIB=${BT_LIB:-/usr/lib/badminton-tv}
+. "$LIB/conf.sh"
+
+PC=${BT_PC_MNT:-/mnt/badminton-pc}
+USB_MNT=${BT_USB_MNT:-/run/badminton-usb}
+ARB=${BT_RUN:-/run/badminton-tv}
+mkdir -p "$PC" "$USB_MNT" "$ARB"
+
+# ── Skærm (som installeren) ────────────────────────────────
+R=$'\033[1;31m' G=$'\033[1;32m' Y=$'\033[1;33m' B=$'\033[1;36m' F=$'\033[1m' N=$'\033[0m'
+for font in /usr/share/consolefonts/Uni3-TerminusBold32x16.psf.gz \
+            /usr/share/consolefonts/Uni2-TerminusBold32x16.psf.gz; do
+    [ -f "$font" ] && { setfont "$font" 2>/dev/null || true; break; }
+done
+setterm --blank 0 --powerdown 0 --cursor off 2>/dev/null || true
+
+printf '\033[2J\033[H'
+printf '\n  %s══════════════════════════════════════════════════════%s\n' "$B" "$N"
+printf '  %s  BADMINTON TV — SKIFT KIOSK.CONF%s\n' "$F" "$N"
+printf '  %s══════════════════════════════════════════════════════%s\n\n' "$B" "$N"
+
+trin() { printf '  %s»%s %s' "$B" "$N" "$1"; }
+okay() { printf ' %sOK%s\n' "$G" "$N"; }
+vent() { [ -z "${BT_TEST:-}" ] || exit "$1"; while true; do sleep 3600; done; }
+stop() {
+    printf " %sFEJL%s\n\n" "$R" "$N"
+    printf '%s\n' "$1" | sed 's/^/  /'
+    printf "\n  Sluk PC'en med tænd/sluk-knappen.\n"
+    vent 1
+}
+
+# ── 1. kiosk.conf på USB-nøglen ────────────────────────────
+trin "Finder USB-nøglen…"
+FUNDET=''
+for _ in 1 2 3 4 5; do
+    while read -r navn fstype; do
+        case "$fstype" in vfat|exfat) ;; *) continue ;; esac
+        if mount -o ro "$navn" "$USB_MNT" 2>/dev/null; then
+            if [ -f "$USB_MNT/live/filesystem.squashfs" ] && [ -f "$USB_MNT/kiosk.conf" ]; then
+                cp "$USB_MNT/kiosk.conf" "$ARB/kiosk.conf.usb" && FUNDET=1
+            fi
+            umount "$USB_MNT"
+            [ -z "$FUNDET" ] || break 2
+        fi
+    done < <(lsblk -lnpo NAME,FSTYPE)
+    [ -n "${BT_TEST:-}" ] || sleep 1
+done
+[ -n "$FUNDET" ] || stop "USB-nøglen med kiosk.conf blev ikke fundet. Intet er ændret."
+okay
+
+trin "Læser kiosk.conf…"
+bt_read_conf "$ARB/kiosk.conf.usb"
+[ -z "$BT_FEJL" ] || stop "Der er fejl i kiosk.conf — intet er ændret:
+
+$BT_FEJL
+
+Ret filen på USB-nøglen (fx i Notesblok) og prøv igen."
+okay
+
+# ── 2. PC'ens system(er) ───────────────────────────────────
+trin "Skifter kiosk.conf på PC'en…"
+ANTAL=0 GAMMELT_NAVN=''
+skift() { # ENHED
+    mount -o rw "$1" "$PC" 2>/dev/null || return 1
+    local mappe=$PC/etc/badminton-tv ok=1
+    # Et system, der aldrig har været i brug (B før den første opdatering), er tomt
+    if [ ! -f "$mappe/kiosk.conf" ]; then umount "$PC"; return 0; fi
+    [ -n "$GAMMELT_NAVN" ] || GAMMELT_NAVN=$(tr -cd 'A-Za-z0-9._-' < "$PC/etc/hostname" 2>/dev/null)
+    if (umask 077; bt_normaliser_conf "$ARB/kiosk.conf.usb" > "$mappe/kiosk.conf.ny") \
+       && [ -s "$mappe/kiosk.conf.ny" ] \
+       && cp -p "$mappe/kiosk.conf" "$mappe/kiosk.conf.forrige" \
+       && chmod 600 "$mappe/kiosk.conf.ny" "$mappe/kiosk.conf.forrige" \
+       && mv -f "$mappe/kiosk.conf.ny" "$mappe/kiosk.conf"; then
+        ANTAL=$((ANTAL + 1)); ok=0
+    fi
+    sync
+    umount "$PC" || ok=1
+    return $ok
+}
+ENHEDER=()
+for _ in 1 2 3 4 5; do
+    ENHEDER=()
+    for navn in badminton-tv-a badminton-tv-b badminton-tv; do
+        dev=$(blkid -L "$navn" 2>/dev/null) && [ -n "$dev" ] && ENHEDER+=("$dev")
+    done
+    [ "${#ENHEDER[@]}" -eq 0 ] || break
+    [ -n "${BT_TEST:-}" ] || sleep 1
+done
+[ "${#ENHEDER[@]}" -gt 0 ] || stop "PC'en har ikke Badminton TV installeret. Vælg \"Installer Badminton TV\" i stedet."
+FEJLEDE=''
+for dev in "${ENHEDER[@]}"; do skift "$dev" || FEJLEDE+=" $dev"; done
+[ -z "$FEJLEDE" ] || stop "Filen kunne ikke skrives på:$FEJLEDE (skiftet på $ANTAL system(er)).
+Prøv igen — hjælper det ikke, så vælg \"Installer Badminton TV\"."
+[ "$ANTAL" -gt 0 ] || stop "Der er ingen kiosk.conf på PC'en at skifte. Vælg \"Installer Badminton TV\" i stedet."
+okay
+
+# ── Færdig ─────────────────────────────────────────────────
+printf '\n  %sFærdig.%s PC'"'"'en bruger nu nøglens indstillinger:\n\n' "$G" "$N"
+printf '    Viser:  %s\n' "$(bt_vis_url "$BT_TV_URL")"
+printf '    WiFi:   %s\n' "${BT_WIFI_NAVN:-ikke sat op (netværkskabel)}"
+printf '    Navn:   %s%s\n' "$BT_NAVN" \
+    "$([ -z "$GAMMELT_NAVN" ] || [ "$GAMMELT_NAVN" = "$BT_NAVN" ] || printf ' (før: %s)' "$GAMMELT_NAVN")"
+printf '    Slukker: %s\n\n' "$BT_SLUK_KL"
+if [ -n "$BT_ADVARSLER" ]; then
+    printf '  %sBemærk:%s\n' "$Y" "$N"
+    printf '%s\n\n' "$BT_ADVARSLER" | sed 's/^/     /'
+fi
+printf "  Tag USB-nøglen ud, og sluk PC'en med tænd/sluk-knappen.\n"
+printf '  Næste gang den tændes, gælder indstillingerne.\n'
+vent 0

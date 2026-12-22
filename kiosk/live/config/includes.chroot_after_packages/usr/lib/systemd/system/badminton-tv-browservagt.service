@@ -6,6 +6,7 @@ Description=Badminton TV: browser-vagt (genstarter en frossen TV-side)
 After=badminton-tv.service
 ConditionKernelCommandLine=!badminton.tilstand=installer
 ConditionKernelCommandLine=!badminton.tilstand=hentlog
+ConditionKernelCommandLine=!badminton.tilstand=nykonf
 
 [Service]
 Type=simple

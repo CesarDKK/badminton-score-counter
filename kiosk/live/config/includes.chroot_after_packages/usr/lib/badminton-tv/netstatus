@@ -18,7 +18,7 @@ mkdir -p "$RUN"
 if conf=$(bt_find_conf); then
     bt_read_conf "$conf"
 else
-    BT_WIFI_NAVN=''
+    BT_WIFI_NAVN='' BT_WIFI_SKJULT=nej
 fi
 
 # Udfylder NIVEAU (ok|advarsel|fejl), TEKST og SYNLIGE (synlige netværk).
@@ -114,8 +114,10 @@ vurder() {
             naesten=$(printf '%s\n' "$scan" | awk -F'\t' -v s="$BT_WIFI_NAVN" 'tolower($2) == tolower(s) { print $2; exit }')
             if [ -n "$naesten" ]; then
                 TEKST="Kan ikke se \"$BT_WIFI_NAVN\" — men \"$naesten\" findes. Store og små bogstaver skal passe"
+            elif [ "$BT_WIFI_SKJULT" = ja ]; then
+                TEKST="Kan ikke finde det skjulte WiFi \"$BT_WIFI_NAVN\". Tjek navnet, store og små bogstaver og afstanden. Synlige netværk: ${SYNLIGE:-ingen}"
             else
-                TEKST="Kan ikke se WiFi \"$BT_WIFI_NAVN\". Synlige netværk: ${SYNLIGE:-ingen}"
+                TEKST="Kan ikke se WiFi \"$BT_WIFI_NAVN\". Er netværket skjult, så skriv WIFI_SKJULT=ja i kiosk.conf. Synlige netværk: ${SYNLIGE:-ingen}"
             fi
         fi
         return

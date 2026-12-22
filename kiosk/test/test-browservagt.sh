@@ -10,6 +10,8 @@
 #   8. browseren stoppet af den automatiske slukning → ingen genstart (uden: genstart)
 #   9. billedet står stille, mens JavaScript kører → genstart — men ikke uden
 #      tilsluttet skærm, og ikke når siden aldrig har tegnet
+#  10. fejlside: 502 fra serveren og browserens egen → genstart (tilbage til
+#      startsiden); et afvist adgangslink (401) → først efter AFVIST_PAUSE
 #
 # Køres i en debian:trixie-container (henter chromium + python3):
 #   docker run --rm -v "$PWD/kiosk:/src" debian:trixie bash /src/test/test-browservagt.sh
@@ -37,13 +39,25 @@ EOF
 mkdir -p "$ARB/drm/card0-HDMI-A-1" "$ARB/drm/card0-DP-1"
 echo connected > "$ARB/drm/card0-HDMI-A-1/status"
 echo disconnected > "$ARB/drm/card0-DP-1/status"
-(cd "$ARB" && python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1) &
+cat > "$ARB/web.py" <<'EOF'
+import http.server, re
+class H(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        m = re.fullmatch(r'/kode/(\d{3})', self.path)
+        if not m:
+            return super().do_GET()
+        self.send_response(int(m[1])); self.send_header('Content-Type', 'text/html'); self.end_headers()
+        self.wfile.write(b'<h1>Fejl</h1>')
+    def log_message(self, *a): pass
+http.server.ThreadingHTTPServer(('127.0.0.1', 8765), H).serve_forever()
+EOF
+(cd "$ARB" && exec python3 web.py >/dev/null 2>&1) &
 WEB=$!
 
-start_chromium() {
+start_chromium() { # [adresse]
     chromium --headless=new --no-sandbox --disable-gpu --user-data-dir="$ARB/profil" \
         --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1 \
-        http://127.0.0.1:8765/tv.html >/dev/null 2>&1 &
+        "${1:-http://127.0.0.1:8765/tv.html}" >/dev/null 2>&1 &
     CHROME=$!
     for _ in $(seq 30); do
         python3 -c 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:9222/json/list", timeout=1)' 2>/dev/null && return
@@ -133,6 +147,22 @@ echo connected > "$ARB/drm/card0-HDMI-A-1/status"
 # ... og en side, der aldrig har tegnet (eller en ældre TV-side): intet at tjekke
 send_js 'window.__btBillede = 0'
 koer_vagt 15; tjek "siden har aldrig tegnet" nej $?
+kill "$CHROME" 2>/dev/null; wait "$CHROME" 2>/dev/null
+
+# Fejlsider
+start_chromium http://127.0.0.1:8765/kode/502
+sleep 3
+koer_vagt 15; tjek "502 fra serveren" ja $?
+grep -q "fejlside fra serveren (502)" "$ARB/vagt.log" || { echo "  FEJL  grunden (502) står ikke i loggen"; FEJL=$((FEJL + 1)); }
+kill "$CHROME" 2>/dev/null; wait "$CHROME" 2>/dev/null
+start_chromium http://127.0.0.1:8799/
+sleep 3
+koer_vagt 15; tjek "browserens egen fejlside" ja $?
+kill "$CHROME" 2>/dev/null; wait "$CHROME" 2>/dev/null
+start_chromium http://127.0.0.1:8765/kode/401
+sleep 3
+koer_vagt 15; tjek "afvist adgangslink: ikke med det samme" nej $?
+( export BT_AFVIST_PAUSE=5; koer_vagt 15 ); tjek "afvist adgangslink: efter pausen" ja $?
 kill "$CHROME" 2>/dev/null; wait "$CHROME" 2>/dev/null
 
 # Disk-vagten: en læsbar "disk" (en fil på 1 MB) og en, der er væk.

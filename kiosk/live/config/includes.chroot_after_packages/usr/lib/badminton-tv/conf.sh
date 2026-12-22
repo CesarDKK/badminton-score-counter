@@ -63,6 +63,10 @@ bt_normaliser_conf() {
     fi | sed '1s/^\xEF\xBB\xBF//; s/\r$//'
 }
 
+# Adressen til skærm og log: adgangslinkets kode giver adgang, så kun de to
+# første tegn vises — nok til at kende linket igen i admin.
+bt_vis_url() { printf '%s' "$1" | sed -E 's#(/t/[^/?\#]{0,2})[^/?\#]*#\1…#'; }
+
 _bt_trim() {
     local s=$1
     s=${s#"${s%%[![:space:]]*}"}
@@ -71,17 +75,22 @@ _bt_trim() {
 }
 
 bt_read_conf() {
-    local fil=$1 linje noegle vaerdi
+    local fil=$1 linje noegle vaerdi nr=0 kendt
 
-    BT_TV_URL='' BT_NAVN='' BT_WIFI_NAVN='' BT_WIFI_KODE='' BT_SLUK_KL='' BT_SLUK=''
+    BT_TV_URL='' BT_NAVN='' BT_WIFI_NAVN='' BT_WIFI_KODE='' BT_WIFI_SKJULT='' BT_SLUK_KL='' BT_SLUK=''
     BT_CEC='' BT_SKALERING='' BT_DISK='' BT_OPDATERING=''
     BT_FEJL='' BT_ADVARSLER=''
 
     while IFS= read -r linje || [ -n "$linje" ]; do
+        nr=$((nr + 1))
         linje=$(_bt_trim "$linje")
         case "$linje" in ''|'#'*|';'*) continue ;; esac
         if [[ "$linje" != *=* ]]; then
-            BT_ADVARSLER+="Linjen \"$linje\" mangler et lighedstegn og blev ignoreret."$'\n'
+            # Aldrig selve linjen: "WIFI_KODE: hemmelig" ville ende i loggen
+            kendt=$(grep -oiE '^(TV_URL|NAVN|WIFI_NAVN|WIFI_KODE|WIFI_SKJULT|SLUK_KL|SLUK|CEC|SKALERING|DISK|OPDATERING)([^A-Za-z_]|$)' \
+                <<<"$linje" | grep -oE '^[A-Za-z_]+' || true)
+            kendt=${kendt^^}
+            BT_ADVARSLER+="Linje $nr${kendt:+ ($kendt)} mangler et lighedstegn og blev ignoreret${kendt:+ — skriv $kendt=…}."$'\n'
             continue
         fi
 
@@ -100,13 +109,20 @@ bt_read_conf() {
             NAVN)       BT_NAVN=$vaerdi ;;
             WIFI_NAVN)  BT_WIFI_NAVN=$vaerdi ;;
             WIFI_KODE)  BT_WIFI_KODE=$vaerdi ;;
+            WIFI_SKJULT) BT_WIFI_SKJULT=$vaerdi ;;
             SLUK_KL)    BT_SLUK_KL=$vaerdi ;;
             SLUK)       BT_SLUK=$vaerdi ;;
             CEC)        BT_CEC=$vaerdi ;;
             SKALERING)  BT_SKALERING=$vaerdi ;;
             DISK)       BT_DISK=$vaerdi ;;
             OPDATERING) BT_OPDATERING=$vaerdi ;;
-            *) BT_ADVARSLER+="Ukendt indstilling \"$noegle\" blev ignoreret (stavefejl?)."$'\n' ;;
+            *)
+                # Kun noget, der ligner en indstilling — ellers kan det være en del af en kode
+                if [[ "$noegle" =~ ^[A-Za-z]+(_[A-Za-z]+)?$ ]] && [ ${#noegle} -le 20 ]; then
+                    BT_ADVARSLER+="Ukendt indstilling \"$noegle\" i linje $nr blev ignoreret (stavefejl?)."$'\n'
+                else
+                    BT_ADVARSLER+="Linje $nr forstås ikke og blev ignoreret."$'\n'
+                fi ;;
         esac
     done < <(bt_normaliser_conf "$fil")
 
@@ -149,6 +165,13 @@ _bt_valider() {
     elif [ -n "$BT_WIFI_KODE" ]; then
         BT_ADVARSLER+="WIFI_KODE er udfyldt, men WIFI_NAVN er tom — WiFi bliver ikke sat op."$'\n'
     fi
+
+    # WIFI_SKJULT — et netværk, der ikke viser sit navn, skal PC'en selv spørge efter
+    case "${BT_WIFI_SKJULT,,}" in
+        ''|nej|fra) BT_WIFI_SKJULT=nej ;;
+        ja|til) BT_WIFI_SKJULT=ja ;;
+        *) BT_ADVARSLER+="WIFI_SKJULT skal være ja eller nej — bruger nej."$'\n'; BT_WIFI_SKJULT=nej ;;
+    esac
 
     # SLUK_KL — danskere skriver ofte 23.59, så punktum accepteres også.
     local sluk=${BT_SLUK_KL,,}

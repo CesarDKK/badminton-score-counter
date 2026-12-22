@@ -59,7 +59,7 @@ rapport() {
     afsnit 'kiosk.conf (WiFi-koden er skjult)'
     if conf=$(bt_find_conf); then
         bt_read_conf "$conf"
-        printf 'TV_URL=%s\nWIFI_NAVN=[%s] (%s bytes)\n' "$BT_TV_URL" "$BT_WIFI_NAVN" "$(printf '%s' "$BT_WIFI_NAVN" | wc -c)"
+        printf 'TV_URL=%s\nWIFI_NAVN=[%s] (%s bytes)\n' "$(bt_vis_url "$BT_TV_URL")" "$BT_WIFI_NAVN" "$(printf '%s' "$BT_WIFI_NAVN" | wc -c)"
         if [ -n "$BT_WIFI_KODE" ]; then
             local k=$BT_WIFI_KODE
             printf 'WIFI_KODE: %s tegn' "$(printf '%s' "$k" | wc -m)"
@@ -71,6 +71,7 @@ rapport() {
         else
             printf 'WIFI_KODE: tom\n'
         fi
+        printf 'WIFI_SKJULT: %s\n' "$BT_WIFI_SKJULT"
         [ -n "$BT_FEJL" ] && printf 'Fejl: %s\n' "$BT_FEJL"
         [ -n "$BT_ADVARSLER" ] && printf 'Advarsler: %s\n' "$BT_ADVARSLER"
     else
@@ -109,7 +110,7 @@ rapport() {
 }
 
 skriv() {
-    rapport > "$UD" 2>&1
+    rapport 2>&1 | sed -E 's#/t/[A-Za-z0-9_-]{8,128}#/t/<adgangslink>#g' > "$UD"
     # Raspberry Pi: SD-kortets FAT-partition er altid skrivbar og læses på en
     # Windows-PC ved siden af kiosk.conf.
     if [ -f "$PI_BOOT/kiosk.conf" ] && mountpoint -q "$PI_BOOT"; then

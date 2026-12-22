@@ -108,6 +108,8 @@ SPOERG_INTET = _tal('BT_SPOERG_INTET', 300)
 SPOERG_FEJL = _tal('BT_SPOERG_FEJL', 15)
 UDEN_SVAR = _tal('BT_UDEN_SVAR', 60)    # sender videre uden svar fra serveren i højst så længe
 GENFORSOEG = [_tal('BT_GENFORSOEG', 5), 15, 30, 60, 120]
+STILLE = _tal('BT_STILLE', 30)          # ingen nye billeder så længe: ffmpeg hænger og genstartes
+STILLE_START = _tal('BT_STILLE_START', 60)   # før det første billede (forbindelsen til YouTube tager tid)
 STABIL = _tal('BT_STABIL', 30)          # kørt så længe: fejlen er væk, og forsøgene tælles forfra
 UNDERSOEG_IGEN = _tal('BT_UNDERSOEG_IGEN', 10)  # et kamera, der ikke svarede, spørges igen efter så længe
 VAAPI_TIDLIG = 20       # dør VAAPI-kodningen inden for så mange sekunder: brug CPU'en
@@ -1361,6 +1363,7 @@ class Stream:
         self.afvist = {}            # enhed -> inputformater, kameraet ikke kunne åbnes i
         self.linjer = collections.deque(maxlen=20)
         self.billedtal = collections.deque(maxlen=6)    # (tid, antal billeder) fra -progress
+        self.sidste_billede = None                      # (tid, antal), da antallet sidst voksede
         # Kameraet vises på TV'et (admin → "Vis kamera på TV'et"): browseren har
         # kameraet, så ingen prøvebilleder imens (serveren siger det i svaret)
         self.visning = False
@@ -1456,7 +1459,10 @@ class Stream:
             # En stoppet ffmpeg (genstart) må ikke blande sine tal med den nye
             if noegle == 'frame' and proc is self.proc:
                 try:
-                    self.billedtal.append((time.monotonic(), int(vaerdi)))
+                    nu, antal = time.monotonic(), int(vaerdi)
+                    self.billedtal.append((nu, antal))
+                    if antal > (self.sidste_billede[1] if self.sidste_billede else 0):
+                        self.sidste_billede = (nu, antal)
                 except ValueError:
                     pass
             if noegle == 'progress':
@@ -1475,7 +1481,7 @@ class Stream:
         if not self.koerer() or len(self.billedtal) < 2:
             return None
         (t0, n0), (t1, n1) = self.billedtal[0], self.billedtal[-1]
-        if t1 - t0 < 3:
+        if t1 - t0 < 3 or time.monotonic() - t1 > 10:     # et gammelt tal er ikke et tal
             return None
         return round(max(0, n1 - n0) / (t1 - t0), 1)
 
@@ -1650,8 +1656,9 @@ class Stream:
             self.fejllog = None
             self._vent()
             return
-        threading.Thread(target=self._laes, args=(self.proc,), daemon=True).start()
         self.billedtal.clear()
+        self.sidste_billede = None
+        threading.Thread(target=self._laes, args=(self.proc,), daemon=True).start()
         maaler = Afsendelse(f['billeder'], f['kbit'])
         threading.Thread(target=self._laes_fremdrift, args=(self.proc, maaler), daemon=True).start()
         self.opsaetning = (enhed, maal, overlay, fmt)
@@ -1689,6 +1696,19 @@ class Stream:
             return
         kode = self.proc.poll()
         if kode is None:
+            # Kører, men sender intet (kameraet eller forbindelsen hænger): ffmpeg
+            # venter for evigt og dør ikke selv, så YouTube viser et stille billede
+            stille = time.monotonic() - (self.sidste_billede[0] if self.sidste_billede else self.startet)
+            if stille > (STILLE if self.sidste_billede else STILLE_START):
+                self.fejl = f'Udsendelsen gik i stå (ingen nye billeder i {stille:.0f} s) — den startes igen'
+                self.fejllog = list(self.linjer)[-FEJLLOG_LINJER:] or None
+                log(self.fejl)
+                self.proc.kill()
+                self.proc.wait()
+                self.proc = None
+                self.opsaetning = None
+                self._vent()
+                return
             if time.monotonic() - self.startet > STABIL:
                 self.forsoeg = 0
                 self.fejl = self.fejllog = None

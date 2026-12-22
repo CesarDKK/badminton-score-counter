@@ -118,6 +118,33 @@ forvent "SLUK ukendt giver advarsel" "${BT_ADVARSLER:+ja}" "ja"
 printf 'TV_URL=https://a.dk/\nSLUK=standby\nSLUK_KL=22.30\n' > "$TMP/sluk.conf"
 bt_read_conf "$TMP/sluk.conf"
 forvent "SLUK + SLUK_KL" "$BT_SLUK $BT_SLUK_KL" "standby 22:30"
+# 13. WiFi-koden må aldrig stå i en advarsel (de ender i loggen og på skærmen)
+for linje in 'WIFI_KODE: hemmelig99' 'wifi_kode hemmelig99' 'hemmelig99' 'WIFI_KODE hemme=lig99' 'hemmelig 99=x'; do
+    printf 'TV_URL=https://a.dk/\n%s\n' "$linje" > "$TMP/kode.conf"
+    bt_read_conf "$TMP/kode.conf"
+    forvent "\"$linje\" giver advarsel" "${BT_ADVARSLER:+ja}" "ja"
+    forvent "\"$linje\" står ikke i advarslen" "$(grep -c 'hemme\|lig99' <<<"$BT_ADVARSLER")" "0"
+done
+printf 'TV_URL=https://a.dk/\nWIFI_KODE: hemmelig99\n' > "$TMP/kode.conf"
+bt_read_conf "$TMP/kode.conf"
+forvent "siger hvilken linje og hvad der skal stå" "$BT_ADVARSLER" \
+    "Linje 2 (WIFI_KODE) mangler et lighedstegn og blev ignoreret — skriv WIFI_KODE=…."
+# Under installerens set -e må en ukendt linje ikke stoppe læsningen
+printf 'vrøvl\nTV_URL=https://a.dk/\n' > "$TMP/kode.conf"
+forvent "set -e: læses færdig" "$(bash -c 'set -Eeuo pipefail; . "$1"; bt_read_conf "$2"; echo "$BT_TV_URL"' _ "$HER/../live/config/includes.chroot_after_packages/usr/lib/badminton-tv/conf.sh" "$TMP/kode.conf")" "https://a.dk/"
+
+# 14. WIFI_SKJULT
+for par in "ja ja" "Ja ja" "nej nej" "måske nej"; do
+    printf 'TV_URL=https://a.dk/\nWIFI_SKJULT=%s\n' "${par% *}" > "$TMP/skjult.conf"
+    bt_read_conf "$TMP/skjult.conf"
+    forvent "WIFI_SKJULT=${par% *}" "$BT_WIFI_SKJULT" "${par#* }"
+done
+
+# 15. Adgangslinket vises kun med de to første tegn
+forvent "bt_vis_url: adgangslink" "$(bt_vis_url 'https://lyngby.badmintonapp.dk/t/AbC123xyz')" "https://lyngby.badmintonapp.dk/t/Ab…"
+forvent "bt_vis_url: med parametre" "$(bt_vis_url 'https://a.dk/t/AbC123xyz?x=1')" "https://a.dk/t/Ab…?x=1"
+forvent "bt_vis_url: almindelig adresse" "$(bt_vis_url 'https://a.dk/tv-v3.html?id=1')" "https://a.dk/tv-v3.html?id=1"
+
 # Den medfølgende kiosk.conf giver ingen advarsler
 bt_read_conf "$HER/../usb/kiosk.conf"
 forvent "kiosk.conf: ingen advarsler" "$BT_ADVARSLER" ""

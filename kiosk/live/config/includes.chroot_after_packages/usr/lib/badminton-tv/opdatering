@@ -418,6 +418,10 @@ klargoer() {
     fi
 
     echo "Henter version $M_VERSION ($((M_BYTES / 1000000)) MB) til system $andet ($dev) …"
+    # Stod en ældre version klar på systemet, må den ikke startes, når den nu
+    # slettes: mister PC'en strømmen midt i hentningen, prøvede den ellers et
+    # halvt system ved næste opstart
+    [ -z "$(env_hent proev)" ] || env_slet proev proev_version proev_antal
     # Lige efter afmonteringen ovenfor kan udev stadig have fat i partitionen —
     # så venter vi et øjeblik og prøver én gang til (fejlen meldes med mkfs'
     # egen besked, se fejltekst)

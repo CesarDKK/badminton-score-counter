@@ -116,7 +116,9 @@
   }
 
   saet('d-navn', p.get('navn') || '—');
-  saet('d-url', url || '—', url ? '' : 'fejltekst');
+  // Adgangslinkets kode giver adgang, og skærmen kan fotograferes: kun de to
+  // første tegn vises — nok til at kende linket igen i admin
+  saet('d-url', url.replace(/(\/t\/[^/?#]{0,2})[^/?#]*/, '$1…') || '—', url ? '' : 'fejltekst');
   saet('d-wifi', p.get('wifi') || 'Ikke sat op — bruger netværkskabel');
   saet('d-skaerm', p.get('skaerm') || '—');
   const cec = CEC_TEKST[p.get('cec')] || ['Ukendt', ''];
@@ -133,7 +135,7 @@
     const liste = $('fejlliste');
     liste.textContent = fejl + (p.get('platform') === 'pi'
       ? '\n\nSluk Pi\'en, tag SD-kortet ud, ret kiosk.conf på en PC, og sæt kortet i igen.'
-      : '\n\nRet filen på USB-nøglen og installér igen.');
+      : '\n\nRet filen på USB-nøglen, start PC\'en fra den, og vælg "Skift kun kiosk.conf".');
     liste.hidden = false;
     return;
   }
@@ -173,6 +175,11 @@
   // Vi prøver serverens rod og ikke selve TV_URL: et /t/<token>-link tæller
   // som en brug af adgangslinket, og det skal kun ske én gang.
   const proeveUrl = maal.origin + '/';
+  // Under en deploy svarer webserveren, før appen bag den er klar (502). Gik vi
+  // videre da, stod TV'et på en fejlside. /api/health siger, om appen er klar.
+  const helbredUrl = maal.origin + '/api/health';
+  const VENT_PAA_APP_MS = 120000;     // så længe ventes der på "klar" — så prøves der alligevel
+  let naaetFra = 0;
   const startet = Date.now();
   let gaaet = false;
 
@@ -193,7 +200,25 @@
     location.replace(maal.href);
   }
 
+  // 'klar', 'starter' (serveren kan nås, men appen er ikke klar) eller 'nej'
   async function svarer() {
+    const ctrl0 = new AbortController();
+    const t0 = setTimeout(() => ctrl0.abort(), 6000);
+    try {
+      const r = await fetch(helbredUrl, { cache: 'no-store', signal: ctrl0.signal });
+      // 404: en ældre server uden /api/health
+      if (r.ok || r.status === 404) return 'klar';
+    } catch (e) {
+      // intet net, eller et svar uden CORS (502 fra webserveren, en fremmed side)
+    } finally {
+      clearTimeout(t0);
+    }
+    if (!await kanNaas()) { naaetFra = 0; return 'nej'; }
+    naaetFra = naaetFra || Date.now();
+    return Date.now() - naaetFra >= VENT_PAA_APP_MS ? 'klar' : 'starter';
+  }
+
+  async function kanNaas() {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 6000);
     try {
@@ -223,7 +248,8 @@
   }
 
   async function loekke() {
-    if (await svarer()) {
+    const svar = await svarer();
+    if (svar === 'klar') {
       if (proeve) nedtaelling(20); else gaa();
       return;
     }
@@ -231,8 +257,14 @@
     status.innerHTML = '';
     const prik = document.createElement('span');
     prik.className = 'prik';
-    status.append(prik, document.createTextNode('Venter på forbindelse til ' + maal.host + ' … (' + sek + ' s)'));
     const hint = $('hint');
+    if (svar === 'starter') {
+      status.append(prik, document.createTextNode(maal.host + ' er ved at starte — TV-siden åbner om lidt …'));
+      hint.hidden = true;
+      setTimeout(loekke, 3000);
+      return;
+    }
+    status.append(prik, document.createTextNode('Venter på forbindelse til ' + maal.host + ' … (' + sek + ' s)'));
     if (netStatus && netStatus.niveau === 'fejl') {
       // Vi ved hvad der er galt — sig det med det samme.
       hint.textContent = netStatus.tekst;

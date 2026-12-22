@@ -128,6 +128,8 @@ rm -f "$ROD/usr/lib/badminton-tv/installer" \
       "$ROD/usr/lib/systemd/system/badminton-tv-installer.service" \
       "$ROD/usr/lib/badminton-tv/hentlog" \
       "$ROD/usr/lib/systemd/system/badminton-tv-hentlog.service" \
+      "$ROD/usr/lib/badminton-tv/nykonf" \
+      "$ROD/usr/lib/systemd/system/badminton-tv-nykonf.service" \
       "$ROD/usr/share/badminton-tv/grub-esp.cfg" \
       "$ROD/usr/share/badminton-tv/grub-slot.cfg" \
       "$ROD/etc/modules-load.d/badminton-tv-pstore.conf"

@@ -135,7 +135,7 @@ okay
 
 trin "Læser kiosk.conf…"
 bt_read_conf /run/badminton-tv/kiosk.conf.usb
-log "TV_URL=$BT_TV_URL NAVN=$BT_NAVN WIFI_NAVN=$BT_WIFI_NAVN SLUK_KL=$BT_SLUK_KL CEC=$BT_CEC DISK=$BT_DISK"
+log "TV_URL=$(bt_vis_url "$BT_TV_URL") NAVN=$BT_NAVN WIFI_NAVN=$BT_WIFI_NAVN SLUK_KL=$BT_SLUK_KL CEC=$BT_CEC DISK=$BT_DISK"
 [ -n "$BT_ADVARSLER" ] && log "Advarsler: $BT_ADVARSLER"
 if [ -n "$BT_FEJL" ]; then
     printf '\n'
@@ -202,7 +202,7 @@ if [ -n "$indhold" ]; then
     printf '\n'
 fi
 printf '  Den bliver til en Badminton TV-skærm, der viser:\n'
-printf '     %s%s%s\n\n' "$F" "$BT_TV_URL" "$N"
+printf '     %s%s%s\n\n' "$F" "$(bt_vis_url "$BT_TV_URL")" "$N"
 [ -n "$BT_WIFI_NAVN" ] && printf '  WiFi: %s\n' "$BT_WIFI_NAVN"
 printf '  Navn: %s\n\n' "$BT_NAVN"
 if [ -n "$BT_ADVARSLER" ]; then

@@ -5,6 +5,7 @@
 Description=Badminton TV: dansk tid i hardware-uret ved nedlukning
 ConditionKernelCommandLine=!badminton.tilstand=installer
 ConditionKernelCommandLine=!badminton.tilstand=hentlog
+ConditionKernelCommandLine=!badminton.tilstand=nykonf
 
 [Service]
 Type=oneshot

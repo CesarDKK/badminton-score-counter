@@ -6,6 +6,7 @@ Description=Badminton TV: rapport om forrige kørsel til serveren
 After=local-fs.target systemd-pstore.service systemd-journald.service badminton-tv-setup.service
 ConditionKernelCommandLine=!badminton.tilstand=installer
 ConditionKernelCommandLine=!badminton.tilstand=hentlog
+ConditionKernelCommandLine=!badminton.tilstand=nykonf
 
 [Service]
 Type=oneshot

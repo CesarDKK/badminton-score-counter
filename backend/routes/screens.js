@@ -265,6 +265,25 @@ router.post('/pc-opdatering', async (req, res, next) => {
     }
 });
 
+// POST /api/screens/pc-spilles — TV-PC'en spørger ved den automatiske slukning,
+// om der spilles i hallen, så TV'et ikke slukker midt i en kamp (kiosk: sluk).
+// Kun kampe, der er rørt inden for 20 minutter: en glemt kamp på en bane må ikke
+// holde skærmene tændt. Samme adgang som pc-rapport (X-Adgangslink).
+router.post('/pc-spilles', async (req, res, next) => {
+    try {
+        const deviceToken = await pcLink(req, res);
+        if (!deviceToken) return;
+        const { queryOne } = require('../config/database');
+        const igang = await queryOne(
+            `SELECT id FROM game_states
+              WHERE match_start_time IS NOT NULL AND COALESCE(match_completed, 0) = 0
+                AND updated_at >= NOW() - INTERVAL 20 MINUTE LIMIT 1`);
+        res.json({ spilles: !!igang });
+    } catch (error) {
+        next(error);
+    }
+});
+
 // POST /api/screens/pc-fejllog/spoerg — TV-PC'en spørger hvert 2. minut, om admin
 // har bedt om fejlloggen (kiosk: fejllog spoerg), og melder evt. status
 // ('samler', 'fejl'). Samme adgang som pc-rapport (X-Adgangslink).

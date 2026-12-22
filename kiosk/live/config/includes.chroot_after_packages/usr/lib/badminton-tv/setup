@@ -63,7 +63,9 @@ if [ -n "$BT_WIFI_NAVN" ]; then
     {
         printf '[connection]\nid=badminton-tv-wifi\ntype=wifi\nautoconnect=true\n'
         printf 'autoconnect-retries=0\n\n'
-        printf '[wifi]\nmode=infrastructure\nssid=%s\n\n' "$(nm_escape "$BT_WIFI_NAVN")"
+        printf '[wifi]\nmode=infrastructure\nssid=%s\n' "$(nm_escape "$BT_WIFI_NAVN")"
+        [ "$BT_WIFI_SKJULT" = ja ] && printf 'hidden=true\n'
+        printf '\n'
         if [ -n "$BT_WIFI_KODE" ]; then
             printf '[wifi-security]\nkey-mgmt=wpa-psk\npsk=%s\n\n' "$(nm_escape "$BT_WIFI_KODE")"
         fi

@@ -151,6 +151,13 @@ printf 'TV_URL=https://a.dk/\nWIFI_NAVN=Hallen\n' > "$TMP/kiosk.conf"
 FAKE_DEVICE_TYPE="$KORT" FAKE_SCAN="$(scan 'Hallen|WPA2|80')"
 scenarie "Kode mangler" fejl "WIFI_KODE er tom"
 
+printf 'TV_URL=https://a.dk/\nWIFI_NAVN=Hallen\nWIFI_KODE=hemmelig99\n' > "$TMP/kiosk.conf"
+FAKE_DEVICE_TYPE="$KORT" FAKE_SCAN="$(scan 'Andet|WPA2|80')"
+scenarie "Ses ikke: nævner skjult netværk" fejl "WIFI_SKJULT=ja"
+printf 'TV_URL=https://a.dk/\nWIFI_NAVN=Hallen\nWIFI_KODE=hemmelig99\nWIFI_SKJULT=ja\n' > "$TMP/kiosk.conf"
+FAKE_DEVICE_TYPE="$KORT" FAKE_SCAN="$(scan 'Andet|WPA2|80')"
+scenarie "Skjult netværk findes ikke" fejl "Kan ikke finde det skjulte WiFi"
+
 # status.js er gyldig JavaScript med en JSON-værdi
 printf '%s\n' "$WIFI_CONF" > "$TMP/kiosk.conf"
 FAKE_DEVICE_TYPE="$KORT" FAKE_SCAN="$(scan 'Ha"llen|WPA2|80')"

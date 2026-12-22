@@ -26,6 +26,8 @@
 #  19. Brio i svagt lys           → auto-prioritet fra (manglende kontrol tåles), faktisk billedhastighed meldt
 #  20. kameraet vises på TV'et     → navn og USB-id til browseren, ingen prøvebilleder imens
 #
+#  21. ffmpeg hænger (kører, men sender intet) → startes igen, og fejlen meldes
+#
 # Køres i en debian:trixie-container (henter ffmpeg, python3, Pillow og skrifterne):
 #   docker run --rm -v "$PWD/kiosk:/src" debian:trixie bash /src/test/test-stream.sh
 
@@ -328,6 +330,22 @@ vent_paa 30 grep -q "intet svar fra serveren" "$TMP/stream.log" || true
 indeholder "stopper uden svar" "$(cat "$TMP/stream.log")" "intet svar fra serveren i 4"
 forvent "efter ca. 4 sekunder" "$([ $((SECONDS - START)) -le 12 ] && echo ja || echo "nej ($((SECONDS - START)) s)")" "ja"
 stop_stream
+
+echo "21. ffmpeg hænger"
+rm -f "$TMP/renderD128"
+modtager "$TMP/modtaget21.flv"
+SEND_SVAR "A 1" "B 0"
+start_stream BT_STILLE=5
+vent_paa 20 sh -c "tail -n 1 '$TMP/status.jsonl' | grep -Eq '\"billedhastighed\": [0-9]'" || true
+sleep 6
+forvent "sund udsendelse: ingen genstart" "$(antal_start)" 1
+pkill -STOP -P "$STREAM_PID"
+vent_paa 20 sh -c "grep -q 'gik i stå' '$TMP/status.jsonl'" || true
+indeholder "fejlen til admin" "$(cat "$TMP/status.jsonl")" "Udsendelsen gik i stå"
+vent_paa 10 sh -c "[ \"\$(wc -l < '$TMP/ffmpeg.log')\" -ge 2 ]" || true
+forvent "startet igen" "$([ "$(antal_start)" -ge 2 ] && echo ja || echo nej)" "ja"
+stop_stream
+
 kill "$MODTAGER_PID" 2>/dev/null
 
 SEND_VIDEO() { # video-JSON [logo-JSON] — en ny server med admins indstillinger

@@ -9,6 +9,7 @@
 Description=Badminton TV: skriv dansk tid i hardware-uret
 ConditionKernelCommandLine=!badminton.tilstand=installer
 ConditionKernelCommandLine=!badminton.tilstand=hentlog
+ConditionKernelCommandLine=!badminton.tilstand=nykonf
 
 [Service]
 Type=oneshot

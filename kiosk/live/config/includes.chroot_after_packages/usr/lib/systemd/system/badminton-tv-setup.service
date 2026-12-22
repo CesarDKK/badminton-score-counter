@@ -6,6 +6,7 @@ Before=network-pre.target NetworkManager.service badminton-tv.service badminton-
 Wants=network-pre.target
 ConditionKernelCommandLine=!badminton.tilstand=installer
 ConditionKernelCommandLine=!badminton.tilstand=hentlog
+ConditionKernelCommandLine=!badminton.tilstand=nykonf
 
 [Service]
 Type=oneshot

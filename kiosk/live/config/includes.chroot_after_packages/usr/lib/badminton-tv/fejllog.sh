@@ -146,7 +146,7 @@ fejllog_saml() {
         cp -r "$pstore" "$ud/kernenedbrud" 2>/dev/null
     fi
     if [ -f "$FL_ROD/etc/badminton-tv/kiosk.conf" ]; then
-        grep -v '^[[:space:]]*WIFI_KODE' "$FL_ROD/etc/badminton-tv/kiosk.conf" > "$ud/kiosk.conf.txt"
+        grep -vi '^[[:space:]]*WIFI_KODE' "$FL_ROD/etc/badminton-tv/kiosk.conf" > "$ud/kiosk.conf.txt"
         printf '# WIFI_KODE er fjernet\n' >> "$ud/kiosk.conf.txt"
     fi
     fejllog_rens "$ud"
@@ -277,5 +277,6 @@ fejllog_rens() {
     find "$1" -type f -name '*.txt' -exec sed -i -E \
         -e 's#/t/[A-Za-z0-9_-]{8,128}#/t/<adgangslink>#g' \
         -e 's#(X-Adgangslink:)[[:space:]]*[A-Za-z0-9_-]+#\1 <adgangslink>#g' \
-        -e 's#(WIFI_KODE=).*#\1<fjernet>#' {} +
+        -e 's#(WIFI_KODE)[[:space:]]*[=:].*#\1=<fjernet>#I' \
+        -e 's#(Linjen ").*(" mangler et lighedstegn)#\1<fjernet>\2#' {} +
 }

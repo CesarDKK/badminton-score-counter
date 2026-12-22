@@ -6,6 +6,7 @@ After=badminton-tv-setup.service systemd-udev-settle.service
 Before=badminton-tv.service
 ConditionKernelCommandLine=!badminton.tilstand=installer
 ConditionKernelCommandLine=!badminton.tilstand=hentlog
+ConditionKernelCommandLine=!badminton.tilstand=nykonf
 
 [Service]
 Type=oneshot

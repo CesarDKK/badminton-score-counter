@@ -9,6 +9,7 @@ Wants=badminton-tv-setup.service
 Conflicts=getty@tty1.service
 ConditionKernelCommandLine=!badminton.tilstand=installer
 ConditionKernelCommandLine=!badminton.tilstand=hentlog
+ConditionKernelCommandLine=!badminton.tilstand=nykonf
 
 [Service]
 Type=simple

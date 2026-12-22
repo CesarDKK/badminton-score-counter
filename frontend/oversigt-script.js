@@ -60,6 +60,13 @@ document.addEventListener('DOMContentLoaded', async function() {
 // Kun fra en kiosk-PC (startsiden sætter ?skaerm= og ?kioskversion=) — en
 // oversigt åbnet i en almindelig browser melder sig ikke.
 function startSkaermStatus() {
+    // Hjerteslag til kiosk-PC'ens browser-vagt, som på TV-siden (tv-script-v3.js):
+    // står JavaScript eller tegningen stille, genstarter den browseren
+    setInterval(() => {
+        window.__btTik = Date.now();
+        requestAnimationFrame(() => { window.__btBillede = Date.now(); });
+    }, 1000);
+
     const p = new URLSearchParams(location.search);
     const navn = (p.get('skaerm') || '').slice(0, 60);
     const kioskVersion = (p.get('kioskversion') || '').slice(0, 30);

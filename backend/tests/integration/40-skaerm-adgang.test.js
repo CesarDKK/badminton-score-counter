@@ -42,6 +42,7 @@ test('21d: QR-kodens link afvises på alle PC-endepunkter og skriver ingen hænd
         ['/api/screens/pc-rapport', rapport()],
         ['/api/screens/pc-opdatering', { navn: 'tv-pc-test' }],
         ['/api/screens/pc-fejllog/spoerg', { navn: 'tv-pc-test' }],
+        ['/api/screens/pc-spilles', {}],
         ['/api/screens/pc-fejllog?navn=tv-pc-test', undefined],
         ['/api/livestream/pc', { navn: 'telefon', kamera: 'falsk' }],
     ]) {
@@ -58,4 +59,25 @@ test('21d: QR-sessionen (JWT) kan ikke sende livstegn som skærm', async () => {
         method: 'POST', host: K.host, token: session, body: { klientId: 'telefon-1', side: 'tv', bane: 1 }
     });
     assert.equal(r.status, 403, JSON.stringify(r.body));
+});
+
+test('7B: PC\'en spørger før slukningen, om der spilles i hallen', async () => {
+    const spilles = async () => {
+        const r = await pcKald('/api/screens/pc-spilles', tvToken, {});
+        assert.equal(r.status, 200, JSON.stringify(r.body));
+        return r.body.spilles;
+    };
+    const saet = (felter) => rodQuery(K.db, `UPDATE game_states SET ${felter} ORDER BY id LIMIT 1`);
+    await rodQuery(K.db, 'UPDATE game_states SET match_start_time = NULL, match_completed = 0');
+    if (!(await rodQuery(K.db, 'SELECT COUNT(*) AS n FROM game_states'))[0].n) {
+        await rodQuery(K.db, 'INSERT INTO game_states (court_id) SELECT id FROM courts ORDER BY id LIMIT 1');
+    }
+    assert.equal(await spilles(), false, 'ingen kamp');
+    await saet('match_start_time = NOW() - INTERVAL 30 MINUTE, updated_at = NOW()');
+    assert.equal(await spilles(), true, 'kamp i gang');
+    await saet('updated_at = NOW() - INTERVAL 25 MINUTE');
+    assert.equal(await spilles(), false, 'en glemt kamp holder ikke skærmen tændt');
+    await saet('match_completed = 1, updated_at = NOW()');
+    assert.equal(await spilles(), false, 'kampen er slut');
+    assert.equal((await kald('/api/screens/pc-spilles', { method: 'POST', host: K.host, body: {} })).status, 401, 'uden adgangslink');
 });
