@@ -90,6 +90,15 @@ jobs:
       - name: nginx — certifikat-scriptet (nginx-tls.sh)
         run: bash scripts/test-nginx-tls.sh
 
+      # Uden login har hvert sted en grænse, som delte CI-maskiner tit rammer: prøv det næste
+      # (samme rækkefølge som "Hent base-images" nedenfor)
+      - name: nginx — hent imaget
+        run: |
+          for sted in public.ecr.aws/docker/library mirror.gcr.io/library docker.io/library; do
+            if docker pull -q "$sted/nginx:alpine" && docker tag "$sted/nginx:alpine" nginx:alpine; then exit 0; fi
+          done
+          echo "::error::nginx:alpine kunne ikke hentes"; exit 1
+
       - name: nginx — konfigurationen er gyldig (nginx -t)
         run: |
           TLS_DIR="$PWD/_tls" TLS_ORIGIN_DIR="$PWD/_ingen" sh nginx-tls.sh
@@ -102,14 +111,12 @@ jobs:
             -v "$PWD/nginx-csp-rapport.conf:/etc/nginx/snippets/csp-rapport.conf:ro" \
             -v "$PWD/nginx-planner-csp.conf:/etc/nginx/snippets/planner-csp.conf:ro" \
             -v "$PWD/nginx-statiske-sider-csp.conf:/etc/nginx/snippets/statiske-sider-csp.conf:ro" \
-            public.ecr.aws/docker/library/nginx:alpine nginx -t
+            nginx:alpine nginx -t
 
       # Det rigtige image: opstartsscriptet laver certifikatet i containeren, og nginx godkender konfigurationen
-      # med det. (Imaget hentes hos Amazon og mærkes som nginx:alpine, som Dockerfile.frontend bygger på.)
+      # med det. (Dockerfile.frontend bygger på nginx:alpine, som er hentet ovenfor.)
       - name: nginx — imaget starter med sit eget certifikat
         run: |
-          docker pull -q public.ecr.aws/docker/library/nginx:alpine
-          docker tag public.ecr.aws/docker/library/nginx:alpine nginx:alpine
           DOCKER_BUILDKIT=0 docker build -q -f Dockerfile.frontend -t frontend-test .
           docker run --rm \
             --add-host backend:127.0.0.1 --add-host football-frontend:127.0.0.1 --add-host stats-backend:127.0.0.1 \
