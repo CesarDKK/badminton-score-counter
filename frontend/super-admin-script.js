@@ -469,7 +469,8 @@ function helbredTilOverblik(d, fliser) {
         .map(f => ({ niveau: f.niveau, side: 'server', titel: `${f.titel}: ${f.niveauTekst}`, html: f.info }));
     const o = l.serveropdatering;
     if (o) serveropdateringMaerker(o).forEach(x => punkter.push({ niveau: x.niveau, side: 'server', titel: `Serveropdatering: ${x.tekst}`, tekst: '' }));
-    if (d.fejl) punkter.push({ niveau: 'advarsel', side: 'server', titel: 'Hetzner svarer ikke', tekst: d.fejl });
+    // Et kort udfald hos Hetzner er ikke noget at handle på, så længe målingerne er friske
+    if (d.fejl && !(d.maalt && Date.now() - d.maalt < 3600 * 1000)) punkter.push({ niveau: 'advarsel', side: 'server', titel: 'Hetzner svarer ikke', tekst: d.fejl });
     const fw = firewallVisning(d.firewall);
     if (fw && fw.niveau) punkter.push({ niveau: fw.niveau, side: 'server', titel: fw.titel, tekst: fw.tekst });
     return punkter;
@@ -2280,6 +2281,14 @@ async function loadHelbred() {
     }
 }
 
+// "kl. 14.32" i dag, ellers "21. dec. kl. 14.32"
+function shMaalt(ms) {
+    const t = new Date(ms);
+    const kl = `kl. ${t.toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' })}`;
+    return t.toDateString() === new Date().toDateString() ? kl
+        : `${t.toLocaleDateString('da-DK', { day: 'numeric', month: 'short' })} ${kl}`;
+}
+
 function renderHelbred(d) {
     helbredData = d;
     renderHelbredNoegle(d);
@@ -2290,6 +2299,8 @@ function renderHelbred(d) {
         status.innerHTML = '<small>Viser kun serverens egne tal. Sæt en Hetzner-nøgle op herunder for CPU, disk og netværk over tid og månedens trafik.</small>';
     } else if (d.vaelg) {
         status.innerHTML = '<small>Vælg prod-serveren under Hetzner-nøglen herunder.</small>';
+    } else if (d.fejl && d.maalt) {
+        status.innerHTML = `<span class="sh-advarsel">${ikonAdvarsel()} <strong>Målt ${escapeHtml(shMaalt(d.maalt))}</strong> — Hetzner svarer ikke lige nu.</span> <small>${escapeHtml(d.fejl)}</small>`;
     } else if (d.fejl) {
         status.innerHTML = `<span class="sh-advarsel">${ikonAdvarsel()} Hetzner: ${escapeHtml(d.fejl)}</span>`;
     } else {

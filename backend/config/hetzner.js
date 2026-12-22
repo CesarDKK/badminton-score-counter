@@ -337,7 +337,8 @@ function serveropdatering(fil = SERVEROPDATERING) {
 
 // ── til ruten ──────────────────────────────────────────────
 
-// { opsat, kilde, ulaeselig, opdateret, lokal, firewall?, hetzner?, fejl?, vaelg? }
+// { opsat, kilde, ulaeselig, opdateret, lokal, firewall?, hetzner?, fejl?, maalt?, vaelg? }
+// fejl + hetzner + maalt: Hetzner svarer ikke, og målingerne er de seneste (fra maalt)
 async function helbred(periode, nu = Date.now()) {
     const p = PERIODER[periode] || PERIODER['24t'];
     const o = await opsaetning();
@@ -381,6 +382,10 @@ async function helbred(periode, nu = Date.now()) {
             // Serveren findes ikke (mere) i projektet — find den igen næste gang
             await masterDb.query('DELETE FROM indstillinger WHERE noegle = ?', [SERVER]);
         }
+        // Et udfald hos Hetzner: vis de seneste målinger med tidspunkt. En forkert nøgle
+        // (401/403) eller en forsvundet server (404) skal derimod ses som en ren fejl.
+        const udfald = !e.status || e.status === 429 || e.status >= 500;
+        if (c && udfald) return { ...svar, fejl: e.message, hetzner: c.data, maalt: c.tid };
         return { ...svar, fejl: e.message };
     }
 }

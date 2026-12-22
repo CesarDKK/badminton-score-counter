@@ -195,3 +195,38 @@ test('et kort udfald på nettet prøves igen; varer det ved, siger beskeden hvor
         assert.equal(kald, 1, 'et langsomt svar prøves ikke igen');
     } finally { global.fetch = gammel; }
 });
+
+test('svarer Hetzner ikke, vises de seneste målinger med tidspunkt — men ikke ved forkert nøgle', async () => {
+    gemt.set('hetzner_token', krypter('g'.repeat(64)));
+    await hetzner.vaelgServer(4712);   // tømmer også de gemte målinger
+    const nu = 1793872800000;
+    svar['/servers/4712/metrics'] = { status: 503, body: {} };
+    svar['/servers/4712'] = { status: 200, body: { server: SERVER } };
+
+    let d = await hetzner.helbred('24t', nu);
+    assert.match(d.fejl, /503/);
+    assert.equal(d.hetzner, undefined, 'intet at vise før første svar');
+
+    svar['/servers/4712/metrics'] = { status: 200, body: { metrics: METRICS } };
+    d = await hetzner.helbred('24t', nu);
+    assert.equal(d.fejl, undefined);
+    assert.equal(d.maalt, undefined);
+
+    const senere = nu + 10 * 60 * 1000;
+    svar['/servers/4712/metrics'] = { status: 503, body: {} };
+    d = await hetzner.helbred('24t', senere);
+    assert.match(d.fejl, /503/);
+    assert.equal(d.maalt, nu);
+    assert.equal(d.hetzner.server.kerner, 4);
+    assert.equal((await hetzner.helbred('7d', senere)).hetzner, undefined, 'en anden periodes tal bruges ikke');
+
+    svar['/servers/4712/metrics'] = { status: 401, body: {} };
+    d = await hetzner.helbred('24t', senere);
+    assert.match(d.fejl, /API-nøglen/);
+    assert.equal(d.hetzner, undefined);
+
+    svar['/servers/4712/metrics'] = { status: 200, body: { metrics: METRICS } };
+    d = await hetzner.helbred('24t', senere);
+    assert.equal(d.fejl, undefined);
+    assert.equal(d.maalt, undefined);
+});
