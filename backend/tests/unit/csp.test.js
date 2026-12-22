@@ -126,3 +126,9 @@ test('politikken: ingen kode i HTML\'en, og alle sites sender den og kan modtage
         assert.match(blok, /include \/etc\/nginx\/snippets\/csp-rapport\.conf;/, navn);
     }
 });
+
+test('planneren: besøgsstatistikken må hentes, men intet kan sendes ud af huset', () => {
+    const p = laes('nginx-planner-csp.conf').match(/^add_header Content-Security-Policy "([^"]+)" always;$/m)[1];
+    assert.match(p, /script-src 'self' https:\/\/static\.cloudflareinsights\.com;/);
+    assert.match(p, /connect-src 'self';/);
+});
