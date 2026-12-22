@@ -5,9 +5,10 @@ const multer = require('multer');
 const { pool, withTransaction } = require('../db');
 const { requireAdmin } = require('../middleware/auth');
 const { requireClub } = require('../middleware/tenant');
-const { generateRoundRobin, computeStandings } = require('../utils/standings');
+const { generateRoundRobin } = require('../utils/standings');
 const { buildBracketStructure, buildSeedsFromConfig, findByes } = require('../utils/bracket');
-const { tryAdvanceToCups } = require('../utils/advancement');
+const { hentPuljer } = require('../utils/advancement');
+const { findLige } = require('../utils/forloeb');
 const { billedFilter, tjekUploadetBillede, endelseFraType, erGyldigtBillede } = require('../utils/billedUpload');
 
 const UPLOAD_DIR = process.env.UPLOAD_DIR || '/app/uploads';
@@ -227,31 +228,13 @@ router.get('/:id/standings', requireClub, async (req, res) => {
     );
     if (!tournament) return res.status(404).json({ error: 'Not found' });
 
-    const [pools] = await pool.query(
-      'SELECT id, name, pool_index FROM pools WHERE tournament_id = ? AND club_id = ? ORDER BY pool_index',
-      [id, req.clubId]
-    );
-    const poolIds = pools.map((p) => p.id);
-    const allTeams = poolIds.length
-      ? (await pool.query(
-          'SELECT id, pool_id, name, logo_path, team_index FROM teams WHERE pool_id IN (?) AND club_id = ?',
-          [poolIds, req.clubId]
-        ))[0]
-      : [];
-    const allMatches = poolIds.length
-      ? (await pool.query(
-          'SELECT * FROM pool_matches WHERE pool_id IN (?) AND club_id = ?',
-          [poolIds, req.clubId]
-        ))[0]
-      : [];
-
-    const result = pools.map((p) => {
-      const teams = allTeams.filter((t) => t.pool_id === p.id);
-      const matches = allMatches.filter((m) => m.pool_id === p.id);
-      const standings = computeStandings(teams, matches, tournament);
-      const allPlayed = matches.length > 0 && matches.every((m) => m.played);
-      return { pool: p, standings, matches, all_played: allPlayed };
-    });
+    const result = (await hentPuljer(pool, tournament, req.clubId)).map((p) => ({
+      pool: p.pool,
+      standings: p.standings,
+      matches: p.matches,
+      all_played: p.all_played,
+      ties: p.all_played ? findLige(p.standings) : [],
+    }));
 
     res.json(result);
   } catch (err) {

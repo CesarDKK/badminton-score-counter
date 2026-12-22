@@ -11,6 +11,8 @@ function emptyRow(team) {
     goals_against: 0,
     goal_diff: 0,
     points: 0,
+    tie: null,
+    tie_resolved: false,
   };
 }
 
@@ -18,9 +20,6 @@ function computeStandings(teams, matches, scoring) {
   const { points_win, points_draw, points_loss } = scoring;
   const rows = new Map();
   teams.forEach((t) => rows.set(t.id, emptyRow(t)));
-
-  const headToHead = new Map();
-  const key = (a, b) => `${Math.min(a, b)}_${Math.max(a, b)}`;
 
   for (const m of matches) {
     if (!m.played) continue;
@@ -51,47 +50,64 @@ function computeStandings(teams, matches, scoring) {
       home.points += points_draw;
       away.points += points_draw;
     }
-
-    const k = key(m.home_team_id, m.away_team_id);
-    if (!headToHead.has(k)) headToHead.set(k, []);
-    headToHead.get(k).push(m);
   }
 
   rows.forEach((r) => { r.goal_diff = r.goals_for - r.goals_against; });
 
-  const list = Array.from(rows.values());
-
-  list.sort((a, b) => {
-    if (b.points !== a.points) return b.points - a.points;
-    if (b.goal_diff !== a.goal_diff) return b.goal_diff - a.goal_diff;
-    if (b.goals_for !== a.goals_for) return b.goals_for - a.goals_for;
-    const h2h = compareHeadToHead(a.team_id, b.team_id, headToHead, key, points_win, points_draw, points_loss);
-    if (h2h !== 0) return h2h;
-    return a.team_name.localeCompare(b.team_name);
-  });
-
+  const valg = new Map(teams.map((t) => [t.id, t.tie_order]));
+  const list = [];
+  let gruppe = 0;
+  for (const lige of opdel([...rows.values()], (r) => [r.points, r.goal_diff, r.goals_for])) {
+    for (const helt of indbyrdes(lige, matches, scoring)) {
+      helt.sort((x, y) => x.team_name.localeCompare(y.team_name));
+      if (helt.length > 1) {
+        // Intet på banen skiller holdene. Klubben vælger rækkefølgen (teams.tie_order);
+        // indtil da står de alfabetisk, og tie_resolved er false.
+        gruppe += 1;
+        const numre = helt.map((r) => valg.get(r.team_id));
+        const valgt = numre.every((n) => n != null) && new Set(numre).size === numre.length;
+        if (valgt) helt.sort((x, y) => valg.get(x.team_id) - valg.get(y.team_id));
+        helt.forEach((r) => { r.tie = gruppe; r.tie_resolved = valgt; });
+      }
+      list.push(...helt);
+    }
+  }
   list.forEach((r, idx) => { r.position = idx + 1; });
   return list;
 }
 
-function compareHeadToHead(aId, bId, headToHead, key, pw, pd, pl) {
-  const matches = headToHead.get(key(aId, bId)) || [];
-  let aPts = 0;
-  let bPts = 0;
-  let aGd = 0;
-  let bGd = 0;
+// Sorterer faldende efter tallene og deler op i grupper, der er ens på dem alle
+function opdel(rows, tal) {
+  const sorteret = rows.map((r) => ({ r, t: tal(r) })).sort((a, b) => {
+    const i = a.t.findIndex((v, n) => v !== b.t[n]);
+    return i === -1 ? 0 : b.t[i] - a.t[i];
+  });
+  const ud = [];
+  sorteret.forEach((x, i) => {
+    if (i > 0 && x.t.every((v, n) => v === sorteret[i - 1].t[n])) ud[ud.length - 1].push(x.r);
+    else ud.push([x.r]);
+  });
+  return ud;
+}
+
+// Hold, der står lige, skilles af deres indbyrdes kampe: point, målforskel og mål i en lille
+// tabel med kun dem. (To og to dur ikke: A slår B, B slår C, og C slår A.) Skilles nogle af
+// dem ud, gøres det om for de hold, der stadig er lige.
+function indbyrdes(rows, matches, scoring) {
+  if (rows.length < 2) return [rows];
+  const mini = new Map(rows.map((r) => [r.team_id, [0, 0, 0]]));
   for (const m of matches) {
-    const aIsHome = m.home_team_id === aId;
-    const aScore = aIsHome ? m.home_score : m.away_score;
-    const bScore = aIsHome ? m.away_score : m.home_score;
-    aGd += aScore - bScore;
-    bGd += bScore - aScore;
-    if (aScore > bScore) { aPts += pw; bPts += pl; }
-    else if (aScore < bScore) { aPts += pl; bPts += pw; }
-    else { aPts += pd; bPts += pd; }
+    const h = mini.get(m.home_team_id);
+    const a = mini.get(m.away_team_id);
+    if (!m.played || !h || !a) continue;
+    const forskel = m.home_score - m.away_score;
+    h[0] += forskel > 0 ? scoring.points_win : forskel < 0 ? scoring.points_loss : scoring.points_draw;
+    a[0] += forskel < 0 ? scoring.points_win : forskel > 0 ? scoring.points_loss : scoring.points_draw;
+    h[1] += forskel; a[1] -= forskel;
+    h[2] += m.home_score; a[2] += m.away_score;
   }
-  if (bPts !== aPts) return bPts - aPts;
-  return bGd - aGd;
+  const grupper = opdel(rows, (r) => mini.get(r.team_id));
+  return grupper.length === 1 ? grupper : grupper.flatMap((g) => indbyrdes(g, matches, scoring));
 }
 
 function generateRoundRobin(teams) {

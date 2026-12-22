@@ -90,6 +90,12 @@ CREATE TABLE IF NOT EXISTS teams (
   FOREIGN KEY (pool_id) REFERENCES pools(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+-- Rækkefølgen, klubben har valgt for hold, der står helt lige i puljen (NULL = ikke valgt)
+SET @tie_sql = IF((SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+                   WHERE TABLE_SCHEMA = 'football_tournament' AND TABLE_NAME = 'teams' AND COLUMN_NAME = 'tie_order') = 0,
+  'ALTER TABLE teams ADD COLUMN tie_order INT DEFAULT NULL', 'DO 0');
+PREPARE stmt FROM @tie_sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
 CREATE TABLE IF NOT EXISTS pool_matches (
   id            INT AUTO_INCREMENT PRIMARY KEY,
   club_id       INT NOT NULL,
@@ -164,3 +170,10 @@ CREATE TABLE IF NOT EXISTS cup_matches (
   FOREIGN KEY (away_team_id)  REFERENCES teams(id) ON DELETE SET NULL,
   FOREIGN KEY (next_match_id) REFERENCES cup_matches(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
+
+-- Turneringer uden cup blev før aldrig afsluttet: er alle puljekampe spillet, er de færdige
+UPDATE tournaments t SET t.status = 'finished'
+ WHERE t.status IN ('setup', 'pool_stage', 'cup_stage')
+   AND NOT EXISTS (SELECT 1 FROM cups c WHERE c.tournament_id = t.id)
+   AND EXISTS (SELECT 1 FROM pools p JOIN pool_matches m ON m.pool_id = p.id WHERE p.tournament_id = t.id)
+   AND NOT EXISTS (SELECT 1 FROM pools p JOIN pool_matches m ON m.pool_id = p.id WHERE p.tournament_id = t.id AND m.played = FALSE);

@@ -65,8 +65,8 @@
             en: 'The default is 3-1-0, but you decide how many points a win, a draw and a loss are worth.' },
         'feat.h2h.h': { da: 'Indbyrdes opgør afgør', en: 'Head-to-head tiebreak' },
         'feat.h2h.p': {
-            da: 'Står to hold lige på point og målforskel, bruges deres indbyrdes kamp som tiebreak — fair og gennemskueligt.',
-            en: 'If two teams are level on points and goal difference, their head-to-head match decides — fair and transparent.' },
+            da: 'Står hold lige på point, målforskel og scorede mål, afgør deres indbyrdes kampe. Er de stadig helt lige, vælger I selv rækkefølgen.',
+            en: 'If teams are level on points, goal difference and goals scored, their head-to-head matches decide. If they are still level, you choose the order.' },
         'feat.g2': { da: 'Live på dagen', en: 'Live on the day' },
         'feat.scoreboard.h': { da: 'Offentligt scoreboard', en: 'Public scoreboard' },
         'feat.scoreboard.p': {

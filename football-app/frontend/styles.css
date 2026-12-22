@@ -1328,3 +1328,15 @@ input[type=number].score-input,
 .fade-in:nth-child(3) { animation-delay: 80ms; }
 .fade-in:nth-child(4) { animation-delay: 120ms; }
 .fade-in:nth-child(5) { animation-delay: 160ms; }
+
+/* Helt lige hold i en pulje */
+.tie-box {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3);
+  margin: var(--sp-3) 0; padding: var(--sp-3); font-size: 14px;
+  border: 1px solid var(--border-soft, rgba(255,255,255,.14)); border-radius: var(--r-sm);
+}
+.tie-box p { margin: 0; flex: 1 1 240px; }
+.tie-box.is-open { display: grid; border-color: var(--pitch); background: var(--pitch-soft); }
+.tie-valg { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.tie-valg .btn { min-height: 44px; max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+.tie-note { margin: var(--sp-2) 0 var(--sp-3); font-size: 13px; color: var(--text-muted); }

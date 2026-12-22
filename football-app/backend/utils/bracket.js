@@ -55,7 +55,39 @@ function buildSeedsFromConfig(cupConfig, numPools) {
       seeds.push({ pool_index: poolIdx, placement });
     }
   }
-  return seeds;
+  return spredPuljer(seeds);
+}
+
+/**
+ * Hold fra samme pulje skal mødes så sent som muligt, og aldrig i første cupkamp, når det kan
+ * undgås. Kun hold med samme placering bytter plads, så puljevinderne stadig er seedet øverst.
+ */
+function spredPuljer(seeds) {
+  const ud = seeds.slice();
+  const pos = new Map(seedingOrder(nextPowerOfTwo(ud.length)).map((nr, i) => [nr - 1, i]));
+  // Runden, hvor to pladser i skemaet kan mødes (1 = første runde)
+  const runde = (a, b) => 32 - Math.clz32(pos.get(a) ^ pos.get(b));
+  const pris = () => {
+    let sum = 0;
+    for (let i = 0; i < ud.length; i += 1) {
+      for (let j = i + 1; j < ud.length; j += 1) {
+        if (ud[i].pool_index === ud[j].pool_index) sum += 1000 ** (4 - Math.min(4, runde(i, j)));
+      }
+    }
+    return sum;
+  };
+  let nu = pris();
+  for (let bedre = true; bedre;) {
+    bedre = false;
+    for (let i = ud.length - 1; i > 0; i -= 1) {
+      for (let j = i - 1; j >= 0 && ud[j].placement === ud[i].placement; j -= 1) {
+        [ud[i], ud[j]] = [ud[j], ud[i]];
+        const ny = pris();
+        if (ny < nu) { nu = ny; bedre = true; } else [ud[i], ud[j]] = [ud[j], ud[i]];
+      }
+    }
+  }
+  return ud;
 }
 
 /**

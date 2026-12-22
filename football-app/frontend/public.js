@@ -178,7 +178,9 @@
             <div class="standings">
               ${s.standings.map((r) => {
                 const team = teamsById.get(r.team_id);
-                const qualified = qualifyingPlacements.has(r.position);
+                // Står holdet lige med et andet, er det ikke afgjort, hvem der går videre
+                const uafklaret = s.all_played && r.tie && !r.tie_resolved;
+                const qualified = !uafklaret && qualifyingPlacements.has(r.position);
                 return `
                   <div class="standing-row ${qualified ? 'qualified' : ''}">
                     <div class="pos">${r.position}</div>
@@ -192,6 +194,9 @@
                 `;
               }).join('')}
             </div>
+            ${(s.ties || []).map((g) => `<p class="tie-note">${tr(g.resolved ? 'tie.publicResolved' : 'tie.publicOpen', {
+              teams: g.team_ids.map((id) => escapeHtml((teamsById.get(id) || {}).name || '')).join(', '),
+            })}</p>`).join('')}
             <div class="match-list">
               ${s.matches.map((m) => renderPoolMatch(m, teamsById)).join('')}
             </div>

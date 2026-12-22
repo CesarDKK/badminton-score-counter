@@ -54,7 +54,7 @@
     }
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      throw new Error(data.error || ('HTTP ' + res.status));
+      throw Object.assign(new Error(data.error || ('HTTP ' + res.status)), { data });
     }
     return res.json();
   }
@@ -355,6 +355,7 @@
 
   async function openTournament(id) {
     state.currentTournamentId = id;
+    state.tieValg = {};
     show('detail');
     await refreshDetail();
     startPolling();
@@ -392,6 +393,7 @@
   }
 
   function renderHero(t) {
+    state.tournamentStatus = t.status;
     const hero = document.getElementById('detail-hero');
     hero.innerHTML = `
       <button class="logo-upload" id="hero-logo-pick" type="button" style="width: 72px; height: 72px;" title="${tr('logo.chooseTournament')}">
@@ -418,6 +420,8 @@
 
   function renderPoolsDetail(detail, standingsData) {
     const container = document.getElementById('detail-pools');
+    const cupPlaceringer = new Set((detail.cups || []).flatMap((c) => (
+      typeof c.source_placements === 'string' ? JSON.parse(c.source_placements) : c.source_placements) || []));
     container.innerHTML = `
       <div class="eyebrow" style="margin-bottom: var(--sp-3);">${tr('public.poolStage')}</div>
       ${standingsData.map((s) => {
@@ -446,6 +450,7 @@
                 `;
               }).join('')}
             </div>
+            ${tieHtml(s, teamsById, cupPlaceringer)}
             <div class="match-list">
               ${s.matches.map((m) => renderEditableMatch(m, teamsById, 'pool')).join('')}
             </div>
@@ -460,6 +465,7 @@
       });
     });
     wireMatchActions(container);
+    wireTies(container);
   }
 
   function teamLogoBareHtml(team) {
@@ -517,23 +523,85 @@
       alert(tr('match.invalidScores'));
       return;
     }
-    const url = type === 'cup' ? '/api/cup-matches/' + matchId : '/api/pool-matches/' + matchId;
+    await gemAendring(matchUrl(matchId, type), { home_score: home, away_score: away }, 'match.saveFailed');
+  }
+
+  function matchUrl(matchId, type) {
+    return (type === 'cup' ? '/api/cup-matches/' : '/api/pool-matches/') + matchId;
+  }
+
+  // Gemmer en ændring. Koster den cupresultater, viser serveren hvilke, og intet er gemt,
+  // før brugeren har sagt ja.
+  async function gemAendring(url, body, fejlTekst) {
     try {
-      await api(url, { method: 'PUT', body: { home_score: home, away_score: away } });
-      refreshDetail();
+      await api(url, { method: 'PUT', body });
     } catch (err) {
-      alert(tr('match.saveFailed', { msg: err.message }));
+      const data = err.data || {};
+      if (data.code === 'cup_results_lost' && !body.confirm) {
+        const kampe = data.matches.map((m) => `• ${m.cup}: ${m.home} – ${m.away}  ${m.home_score}-${m.away_score}`).join('\n');
+        if (confirm(tr(body.clear ? 'match.cupLostClear' : 'match.cupLost', { matches: kampe }))) {
+          return gemAendring(url, { ...body, confirm: true }, fejlTekst);
+        }
+      } else {
+        const kendt = { cup_draw: 'match.cupDraw', tie_changed: 'tie.changed' }[data.code];
+        alert(kendt ? tr(kendt) : tr(fejlTekst, { msg: err.message }));
+        // Et forkert tastet resultat bliver stående, så det kan rettes
+        if (data.code !== 'tie_changed') return;
+      }
     }
+    return refreshDetail();
   }
 
   async function clearMatch(matchId, type) {
-    const url = type === 'cup' ? '/api/cup-matches/' + matchId : '/api/pool-matches/' + matchId;
-    try {
-      await api(url, { method: 'PUT', body: { clear: true } });
-      refreshDetail();
-    } catch (err) {
-      alert(tr('match.clearFailed', { msg: err.message }));
-    }
+    await gemAendring(matchUrl(matchId, type), { clear: true }, 'match.clearFailed');
+  }
+
+  /* ── Helt lige hold: klubben vælger rækkefølgen ── */
+
+  // Holdene trykkes på i rækkefølge, bedste først. Det sidste giver sig selv.
+  // state.tieValg husker trykkene, så opdateringen hvert 5. sekund ikke sletter dem.
+  function tieHtml(s, teamsById, cupPlaceringer) {
+    return (s.ties || []).map((g) => {
+      const noegle = s.pool.id + ':' + g.team_ids.slice().sort((a, b) => a - b).join(',');
+      const valgt = state.tieValg[noegle];
+      const navn = (id) => escapeHtml((teamsById.get(id) || {}).name || '');
+      const holdene = g.team_ids.map(navn).join(', ');
+      if (g.resolved && !valgt) {
+        return `<div class="tie-box">
+          <p>${tr('tie.resolved', { teams: holdene })}</p>
+          <button class="btn btn-secondary btn-sm" type="button" data-tie-again="${noegle}">${tr('tie.again')}</button>
+        </div>`;
+      }
+      const taget = valgt || [];
+      const iCup = g.positions.some((p) => cupPlaceringer.has(p));
+      return `<div class="tie-box is-open" role="group" aria-label="${escapeHtml(tr('tie.title'))}">
+        <strong>${tr('tie.title')}</strong>
+        <p>${tr('tie.explain', { teams: holdene })}${iCup && state.tournamentStatus === 'pool_stage' ? ' ' + tr('tie.cupWaits') : ''}</p>
+        <p>${tr('tie.pick', { n: ordinal(g.positions[taget.length]).replace('.', '') })}</p>
+        <div class="tie-valg">
+          ${g.team_ids.filter((id) => !taget.includes(id)).map((id) => `<button class="btn btn-sm" type="button" data-tie-pick="${noegle}" data-tie-team="${id}">${navn(id)}</button>`).join('')}
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function wireTies(container) {
+    container.querySelectorAll('[data-tie-again]').forEach((el) => {
+      el.addEventListener('click', () => { state.tieValg[el.dataset.tieAgain] = []; refreshDetail(); });
+    });
+    container.querySelectorAll('[data-tie-pick]').forEach((el) => {
+      el.addEventListener('click', async () => {
+        const noegle = el.dataset.tiePick;
+        const [puljeId, ids] = noegle.split(':');
+        const alle = ids.split(',').map(Number);
+        const valgt = [...(state.tieValg[noegle] || []), Number(el.dataset.tieTeam)];
+        state.tieValg[noegle] = valgt;
+        const rest = alle.filter((id) => !valgt.includes(id));
+        if (rest.length > 1) { refreshDetail(); return; }
+        delete state.tieValg[noegle];
+        await gemAendring('/api/pools/' + puljeId + '/tie-order', { team_ids: [...valgt, ...rest] }, 'match.saveFailed');
+      });
+    });
   }
 
   function renderCupsDetail(cupsData) {
