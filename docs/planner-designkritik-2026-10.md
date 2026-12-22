@@ -1,5 +1,8 @@
 # Planner: designkritik og nyt flow (2026-10-09)
 
+> **Historik.** Fase A–C er bygget. Tilbage er at flytte kampe med tastaturet, som er udskudt. Den gældende liste over
+> åbne punkter er [gennemgang-2026-09-hele-stakken.md](gennemgang-2026-09-hele-stakken.md).
+
 **Hvad:** planner.badmintonapp.dk, hele flowet fra .TP-fil til liste til TP.
 **Hvem:** turneringsledere i klubberne. De bruger planneren få gange om året, på PC, og kender TP og reglementet, men ikke plannerens begreber.
 **Stadie:** i drift. Motoren er moden; brugerfladen er vokset én funktion ad gangen.

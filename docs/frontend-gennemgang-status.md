@@ -1,5 +1,8 @@
 # Frontend-gennemgang — status og videre arbejde
 
+> **Historik.** Lukket i juli 2026. Punkterne "udestår" og "åbne beslutninger" herunder er ikke ført videre; bl.a. er
+> SSE-vagten, idle-QR-koden og køen for resultater lavet siden. Den gældende liste er [gennemgang-2026-09-hele-stakken.md](gennemgang-2026-09-hele-stakken.md).
+
 **Sidst opdateret:** 15. juli 2026 — **GENNEMGANG LUKKET** (se status nederst)
 **Grundlag:** Fuld gennemgang af alle frontend-sider (~130 forslag).
 **Dagens arbejde er committet på branchen `frontend-gennemgang-fixes`** (commit `481ed73`,

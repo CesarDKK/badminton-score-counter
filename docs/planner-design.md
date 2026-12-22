@@ -356,7 +356,7 @@ Første reelle brug: Lyngby U9/U11 21.–22. november 2026 (tilmeldingsfrist
 
 ## 12. Åbne punkter
 
-- Version 2: skrive tider tilbage i en ny .TP-fil. Kræver et skrivebibliotek
+- Bør udgå (22/12 2026), fordi Tournament Planner skiftes ud i 2027/28: skrive tider tilbage i en ny .TP-fil. Kræver et skrivebibliotek
   til Jet-databaser (findes til Java og .NET, ikke browser) og dermed et lokalt
   værktøj eller en server, som så håndterer persondata. Ikke undersøgt.
 - Spillertjek (5.3) er et tilvalg; afgøres når fane 1 er bygget.
