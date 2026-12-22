@@ -2124,6 +2124,9 @@ html, body {
 .u9-halvbane-a .player-left-bottom { top: 0; bottom: 50%; }
 .u9-halvbane-a .player-right-top,
 .u9-halvbane-a .player-right-bottom { top: 0; bottom: 50%; }
+/* På en halvbane ligger navnefelterne top/bund oven i hinanden: det tomme må
+   ikke tage trykket fra navnet */
+.u9-halvbane .player-name:empty { pointer-events: none; }
 .u9-halvbane-a .serve-left-top,
 .u9-halvbane-a .serve-left-bottom,
 .u9-halvbane-a .serve-right-top,

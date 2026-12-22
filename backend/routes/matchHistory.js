@@ -31,10 +31,11 @@ router.get('/all', authMiddleware, requirePage('history'), async (req, res, next
 
         // Use string interpolation for LIMIT/OFFSET as MySQL doesn't support placeholders for these
         const history = await query(
-            `SELECT id, court_id, winner_name, loser_name,
-                    games_won, duration, set_scores, match_date
-             FROM match_history
-             ORDER BY match_date DESC
+            // court_number er banens nummer (103 = 3B); court_id er kun den interne id
+            `SELECT mh.id, c.court_number, mh.winner_name, mh.loser_name,
+                    mh.games_won, mh.duration, mh.set_scores, mh.match_date
+             FROM match_history mh JOIN courts c ON c.id = mh.court_id
+             ORDER BY mh.match_date DESC
              LIMIT ${limit} OFFSET ${offset}`
         );
 

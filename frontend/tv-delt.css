@@ -139,7 +139,7 @@
     color: var(--color-accent);
 }
 .halv-pause-tal {
-    font-family: 'Bebas Neue', sans-serif; font-size: min(34vh, 17vw); line-height: 0.85;
+    font-family: 'Bebas Neue', sans-serif; font-size: min(30vh, 14.5vw); line-height: 0.85;
     font-variant-numeric: tabular-nums; color: #fff;
 }
 .halv-pause-tal.is-final { color: var(--color-accent); animation: pauseFinalPulse 1s ease-in-out infinite; }

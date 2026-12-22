@@ -180,7 +180,7 @@ async function hentEnkelteKampe() {
     allMatchesData = alle.sort((a, b) => new Date(b.match_date) - new Date(a.match_date));
 
     const vaelger = document.getElementById('courtFilterSelect');
-    const baner = [...new Set(alle.map(m => m.court_id))].sort((a, b) => a - b);
+    const baner = [...new Set(alle.map(m => m.court_number))].sort((a, b) => a - b);
     vaelger.replaceChildren(new Option('Alle baner', 'all'),
         ...baner.map(b => new Option(`Bane ${Halvbaner.banenavn(b, null)}`, b)));   // 103 = 3B (U9-halvbane)
     vaelger.value = historikBane;
@@ -192,7 +192,7 @@ function visEnkelteKampe() {
     if (!allMatchesData.length) return historikBesked(HISTORIK.single.tom);
     const kampe = allMatchesData.filter(m =>
         (!historikSoeg || `${m.winner_name}\n${m.loser_name}`.toLowerCase().includes(historikSoeg))
-        && (historikBane === 'all' || m.court_id === Number(historikBane)));
+        && (historikBane === 'all' || m.court_number === Number(historikBane)));
     if (!kampe.length) return historikBesked('Ingen kampe passer til søgningen.');
 
     const raekker = kampe.slice(0, historikVis).map(m => {
@@ -201,7 +201,7 @@ function visEnkelteKampe() {
         const aaben = historikRetId === m.id;
         return `<tr>
             <td data-navn="Slut">${historikSlut(m.match_date)}</td>
-            <td data-navn="Bane">${escapeHtml(Halvbaner.banenavn(m.court_id, null))}</td>
+            <td data-navn="Bane">${escapeHtml(Halvbaner.banenavn(m.court_number, null))}</td>
             <td data-navn="Vinder"><strong>${escapeHtml(m.winner_name)}</strong></td>
             <td data-navn="Taber">${escapeHtml(m.loser_name)}</td>
             <td data-navn="Sæt">${wo ? 'W.O.' : historikSaet(orientHistorySetScoreNumbers(m.set_scores, m.winner_name))}${foerTid ? ' <span class="am-antal">før tid</span>' : ''}</td>
