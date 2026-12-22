@@ -44,9 +44,12 @@ const kamplaengdeTekst = (min, udenPause) => `${min} min, ${udenPause ? 'pausen 
  * til — løserens besked, det kort, der er nu (de næste står som en linje; programmet laves om efter hvert valg), og
  * tilbuddet — så programmerne uden kompromiserne, og nederst detaljerne (prognose, gjort undervejs, låste kampe).
  */
-export function kampprogramPanel(kp, aabneKort, projekt, { travl = false, sek = 60, udkast = false } = {}) {
+export function kampprogramPanel(kp, aabneKort, projekt, { travl = false, sek = 60, udkast = false, fejl = 0 } = {}) {
     const v = kp.valg;
-    const gaarOp = kp.beslutninger.brud === 0;
+    // "Går op" kræver, at der ER kampe, at alle har tid, og at Tjek er enig — ikke kun at planlæggeren ikke meldte brud
+    const udenTid = projekt.kampe.filter((k) => !projekt.plan[k.id]).length;
+    const ufaerdig = !projekt.kampe.length || udenTid > 0 || fejl > 0;
+    const gaarOp = kp.beslutninger.brud === 0 && !ufaerdig;
     const rettet = kp.projekt !== projekt; // flyttet eller låst siden (panelGaelder)
     const beholdt = kp.beslutninger.kort.length - aabneKort.length;
     // Mens løseren eller planlæggeren regner, kan panelets valg ikke bruges — de ville bygge på det gamle (gennemgangen 2026-10-17)
@@ -88,12 +91,15 @@ export function kampprogramPanel(kp, aabneKort, projekt, { travl = false, sek = 
         </div>`;
     })() : '';
     // Løseren har bevist, at der ingen lovlig plan er (kp.note), selv om planlæggeren ikke fandt noget at rette
-    const loeserNej = !!kp.note && gaarOp;
+    const loeserNej = !!kp.note && kp.beslutninger.brud === 0;
     // Mens løseren forbedrer programmet, er det, der vises, et første udkast — ikke resultatet (Jesper 2026-11-13)
     const titel = udkast ? 'Første udkast — løseren arbejder på et bedre program'
         : kp.egetProgram ? 'Løseren fandt ingen plan, der overholder alle de hårde regler — dit program er ikke ændret'
         : loeserNej ? 'Løseren fandt ingen plan, der overholder alle de hårde regler'
-        : gaarOp ? 'Kampprogrammet går op'
+        : gaarOp ? (kp.loeserFejl ? 'Kampprogrammet går op — men løseren svarede ikke, så det er ikke forbedret' : 'Kampprogrammet går op')
+        : !projekt.kampe.length ? 'Der er ingen kampe at lægge — turneringen har ingen lodtrækning'
+        : !aabneKort.length && udenTid ? `Kampprogrammet er ikke færdigt — ${udenTid} ${udenTid === 1 ? 'kamp' : 'kampe'} mangler tid`
+        : !aabneKort.length && kp.beslutninger.brud === 0 ? `Kampprogrammet har ${fejl} fejl i Tjek`
         : kp.beslutninger.fraLoeser ? `Løserens program har ${kp.beslutninger.brud} fejl i Tjek`
         : aabneKort.length
             ? `Kampprogrammet går ikke helt op — ${aabneKort.length} ting at tage stilling til`
@@ -107,7 +113,7 @@ export function kampprogramPanel(kp, aabneKort, projekt, { travl = false, sek = 
         beholdt && aabneKort.length ? `${beholdt} beholdt som det er.` : '',
     ].filter(Boolean);
     return `
-    <section class="kampprogram ${udkast ? 'er-udkast' : kp.egetProgram || loeserNej || aabneKort.length ? 'er-valg' : gaarOp ? 'er-ok' : ''}">
+    <section class="kampprogram ${udkast ? 'er-udkast' : kp.egetProgram || loeserNej || aabneKort.length || !gaarOp ? 'er-valg' : 'er-ok'}">
         <div class="kampprogram-hoved">
             <h3>${udkast ? '<span class="spinner spinner--lille" aria-hidden="true"></span> ' : gaarOp && !loeserNej && !kp.egetProgram ? '<span class="er-groen">✓</span> ' : ''}${esc(titel)}</h3>
             <span class="kampprogram-hoved-knapper">
@@ -436,7 +442,7 @@ export function renderPlan(container, projekt, tjek, tilstand, handlers) {
             ${udkast ? '<span class="daempet">Programmet herunder er et <b>første udkast</b>. Vent med at taste det i TP, til løseren er færdig — så skifter det til løserens program.</span>' : ''}
         </div>
         <button class="knap knap--sekundaer knap--lille" data-handling="stopOptimer" ${tilstand.optimerStopper ? 'disabled' : ''} title="Løseren stopper nu og afleverer den bedste plan, den har fundet indtil nu.">${tilstand.optimerStopper ? 'Stopper …' : 'Stop og brug det bedste'}</button></div>` : ''}
-    ${kp ? kampprogramPanel(kp, aabneKort, projekt, { travl, sek, udkast }) : ''}
+    ${kp ? kampprogramPanel(kp, aabneKort, projekt, { travl, sek, udkast, fejl: antalFejl }) : ''}
     <div class="status-linje">
         ${statusTal(`${placeret.size}/${projekt.kampe.length}`, 'kampe har tid', ikkePlacerede.length ? 'er-roed' : '')}
         ${statusTal(antalFejl, 'fejl', antalFejl ? 'er-roed' : 'er-ok')}

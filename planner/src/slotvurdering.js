@@ -1,9 +1,21 @@
 // Hvor må en kamp ligge? Når brugeren vælger en kamp for at flytte den, farves hvert slot på dagen: grønt (ingen nye
 // problemer), gult (kun advarsler, fx en mulig spiller i cuppen eller uden for rækkens eget tidsrum) eller rødt (en ny
 // fejl). Gennemgangen 2026-10-11 (U4/A8), inspireret af R2 Sports' turneringsgitter. Bygger på regelmodellens byggesten
-// (samme regler som Tjek), men vurderer kun den valgte kamp — hurtigt nok til at regne alle dagens slots ved hvert valg.
+// (samme regler som Tjek), men vurderer kun den valgte kamp. De slots, der ser lovlige ud, prøves til sidst med hele Tjek,
+// så grønt aldrig lover noget, Tjek bagefter melder som fejl (fx rækkens max varighed eller max kampe pr. dag).
 import { minutter } from './tp-reader.js';
 import { slotsForDag, puljeKapacitet, banebrugISlot } from './kapacitet.js';
+import { tjekPlan } from './rules.js';
+
+// Korte tekster til feltets forklaring; andre fejl vises med Tjeks egen tekst
+const KORT = {
+    'max-haltid': 'rækken ville vare længere end sin max varighed',
+    'max-kampe': 'en spiller ville få for mange kampe den dag',
+    'flere-dage': 'rækken ville spille over for mange dage',
+    'swiss-samlet': 'Swiss-runden ville blive spredt',
+    'swiss-runde': 'for tæt på Swiss-runden før eller efter',
+    'dobbeltbooket': 'en spiller kan komme til at skulle spille to kampe samtidig',
+};
 
 /**
  * Vurderer dagens slots for de valgte kampe (én kamp eller en Swiss-runde som blok).
@@ -27,6 +39,17 @@ export function vurderSlots(projekt, M, ids, dag) {
         if (!prSlot.has(p.slot)) prSlot.set(p.slot, []);
         prSlot.get(p.slot).push(k);
     }
+    // Tjeks fejl, når kampene ikke har tid: det, der kommer til i et slot, skyldes flytningen
+    const uden = { ...projekt.plan };
+    for (const id of egne) delete uden[id];
+    let foerFejl = null;
+    const nyeFejl = (slot) => {
+        const fejlI = (plan) => tjekPlan({ ...projekt, plan }).problemer.filter((x) => x.alvor === 'fejl');
+        foerFejl ??= new Set(fejlI(uden).map((x) => x.tekst));
+        const med = { ...uden };
+        for (const id of egne) med[id] = { dag: dag.dato, slot };
+        return fejlI(med).filter((x) => !foerFejl.has(x.tekst)).map((x) => KORT[x.type] || x.tekst);
+    };
     const tidFor = (id) => { const p = projekt.plan[id]; return p ? { dag: p.dag, min: minutter(p.slot) } : null; };
     for (const slot of slotsForDag(dag, slotMin)) {
         const m = minutter(slot);
@@ -68,6 +91,7 @@ export function vurderSlots(projekt, M, ids, dag) {
             const t = tidFor(x.id);
             if (t && (t.dag < dag.dato || (t.dag === dag.dato && m + slotMin > t.min))) { fejl.push('efter en kamp, der bygger på den'); break; }
         }
+        if (!fejl.length) fejl.push(...nyeFejl(slot));
         const grunde = [...new Set([...fejl, ...advarsler])];
         ud.set(slot, { niveau: fejl.length ? 'fejl' : advarsler.length ? 'advarsel' : 'ok', grunde });
     }

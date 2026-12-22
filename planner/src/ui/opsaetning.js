@@ -28,17 +28,49 @@ const AFSNIT = [
     ['afsnit-avanceret', 'Avanceret'],
 ];
 
-// Fold-ud-bokse, brugeren selv har åbnet eller lukket, bevares, når trinnet tegnes forfra ved hver ændring
+// Trykker brugeren på en knap lige efter at have rettet et felt, gemmes feltet ved museknap ned. Tegnes trinnet om, før
+// knappen slippes, er knappen væk, og klikket går tabt — så tegningen venter, til der er sluppet.
+let trykket = false;
+const venterPaaSlip = new Map(); // beholder → funktion, der tegner
+if (typeof window !== 'undefined') {
+    window.addEventListener('pointerdown', () => { trykket = true; }, true);
+    const slip = () => setTimeout(() => { trykket = false; for (const [c, f] of [...venterPaaSlip]) { venterPaaSlip.delete(c); f(); } });
+    window.addEventListener('pointerup', slip, true);
+    window.addEventListener('pointercancel', slip, true);
+    window.addEventListener('blur', slip);
+}
+
+// Samme felt før og efter en ny tegning kendes på dets data-attributter
+const feltNoegle = (el) => [el.tagName, el.type || '', el.name || '', el.type === 'radio' ? el.value : '', JSON.stringify(el.dataset)].join('|');
+
 function tegn(container, html, projekt, handlers) {
-    const aabne = new Map([...container.querySelectorAll('details[data-id]')].map((d) => [d.dataset.id, d.open]));
-    container.innerHTML = html;
-    for (const d of container.querySelectorAll('details[data-id]')) if (aabne.has(d.dataset.id)) d.open = aabne.get(d.dataset.id);
     // Lytterne sættes på beholderen én gang og læser det aktuelle projekt herfra, så de ikke hober sig op
     container._projekt = projekt;
+    const nu = () => tegnNu(container, html);
+    if (trykket && container.childElementCount) venterPaaSlip.set(container, nu);
+    else { venterPaaSlip.delete(container); nu(); }
     if (!container.dataset.bundet) {
         bind(container, () => container._projekt, handlers);
         container.dataset.bundet = '1';
     }
+}
+
+// Fold-ud-bokse, brugeren selv har åbnet eller lukket, feltet, der skrives i, og en påbegyndt spærring bevares
+function tegnNu(container, html) {
+    const aabne = new Map([...container.querySelectorAll('details[data-id]')].map((d) => [d.dataset.id, d.open]));
+    const foer = container.contains(document.activeElement) ? document.activeElement : null;
+    const aktiv = foer && feltNoegle(foer);
+    const nye = new Map([...container.querySelectorAll('[data-ny]')].filter((x) => x.value !== x.defaultValue).map((x) => [feltNoegle(x), x.value]));
+    // Kom beskeden, mens tegningen ventede, står den i det gamle felt
+    const beskeder = [...container.querySelectorAll('[data-besked]')].map((x) => [x.textContent, x.className]);
+    container.innerHTML = html;
+    container.querySelectorAll('[data-besked]').forEach((x, i) => { if (beskeder[i]) [x.textContent, x.className] = beskeder[i]; });
+    for (const d of container.querySelectorAll('details[data-id]')) if (aabne.has(d.dataset.id)) d.open = aabne.get(d.dataset.id);
+    if (nye.size) for (const x of container.querySelectorAll('[data-ny]')) if (nye.has(feltNoegle(x))) x.value = nye.get(feltNoegle(x));
+    if (!aktiv) return;
+    const felt = [...container.querySelectorAll('input, select, button, summary, a')].find((x) => feltNoegle(x) === aktiv);
+    felt?.focus({ preventScroll: true });
+    if (felt?.type === 'number') felt.select(); // som når man kommer til feltet med Tab: det næste tal erstatter det gamle
 }
 
 /** Trin 1: åbn en fil — eller, når et projekt er åbent, turneringen og filens knapper. */
@@ -571,7 +603,7 @@ function kategoriLinje(k, prKat) {
                 <tr>
                     <td><strong>${esc(k.id)}</strong>${k.halvBane ? ' <span class="daempet">½ bane</span>' : ''}</td>
                     <td class="kan-bryde">${form}</td>
-                    <td class="tal">${k.tilmelde}</td>
+                    <td class="tal">${esc(k.tilmelde)}</td>
                     <td class="tal">${t.ialt}</td>
                     <td class="daempet kan-bryde">${fordeling}</td>
                     <td class="tal">${t.medTid}</td>
@@ -696,7 +728,20 @@ function bind(container, projekt, h) {
         if (/\.json$/i.test(fil.name)) h.aabnProjekt(fil); else h.aabnTP(fil);
     });
 
+    // Ændringer gemmes, når browseren har flyttet markøren til næste felt — ellers forsvandt den, når trinnet blev tegnet
+    // om. Klokkeslæt gemmes først, når feltet forlades (eller ved Enter): browseren melder en ændring for hvert ciffer, så
+    // "10:30" blev gemt som 01:00 efter det første.
+    const koe = [];
+    const gem = () => { while (koe.length) aendret(koe.shift()); };
+    const gemOmLidt = (el) => { if (!koe.includes(el)) koe.push(el); setTimeout(gem); };
+    const rettedeTider = new Set();
+    const erTid = (el) => el instanceof HTMLInputElement && el.type === 'time';
+    container.addEventListener('change', (e) => { if (erTid(e.target)) rettedeTider.add(e.target); else gemOmLidt(e.target); });
+    container.addEventListener('focusout', (e) => { if (rettedeTider.delete(e.target)) gemOmLidt(e.target); });
+    container.addEventListener('keydown', (e) => { if (e.key === 'Enter' && rettedeTider.delete(e.target)) gemOmLidt(e.target); });
+
     container.addEventListener('click', (e) => {
+        gem(); // på en telefon kommer klikket, før det rettede felt er gemt
         // Hop-links: rul til afsnittet uden at ændre adressen
         const link = e.target.closest('[data-afsnit]');
         if (link) {
@@ -739,12 +784,12 @@ function bind(container, projekt, h) {
             const fra = felt('fra').value, til = felt('til').value, baner = Number(felt('baner').value) || 1;
             if (!fra || !til || til <= fra) { h.besked('Angiv fra og til for spærringen (til skal være efter fra).', true); return; }
             const dag = projekt().opsaetning.dage.find((d) => d.dato === dato);
+            for (const n of ['fra', 'til', 'baner']) felt(n).value = felt(n).defaultValue;
             h.dag(dato, { spaerret: [...(dag.spaerret || []), { fra, til, baner }].sort((a, b) => a.fra.localeCompare(b.fra)) });
         }
     });
 
-    container.addEventListener('change', (e) => {
-        const el = e.target;
+    function aendret(el) {
         if (el instanceof HTMLSelectElement) {
             if (el.dataset.felt === 'kampVarighed') h.opsaetning({ kampVarighed: el.value });
             else if (el.dataset.felt === 'formKriterie') h.formKriterie(el.value);
@@ -769,6 +814,7 @@ function bind(container, projekt, h) {
         if (d.regel) {
             if (d.type === 'tal') h.regler(d.regel, Math.max(0, Number(el.value) || 0));
             else if (el.value) h.regler(d.regel, el.value);
+            else el.value = el.defaultValue; // et tomt klokkeslæt gemmes ikke
             return;
         }
         if (d.vaegt) { h.vaegt(d.vaegt, el.value); return; }
@@ -793,6 +839,7 @@ function bind(container, projekt, h) {
         else if (d.felt && d.dato) {
             if (d.felt === 'baner') h.dag(d.dato, { baner: Math.max(1, Number(el.value) || 1) });
             else if (el.value) h.dag(d.dato, { [d.felt]: el.value });
+            else el.value = el.defaultValue;
         } else if (d.pause) h.pause(d.pause, el.value);
         else if (d.raekkeDag) {
             const r = projekt().raekker.find((x) => x.id === d.raekke);
@@ -802,5 +849,5 @@ function bind(container, projekt, h) {
         else if (d.minSamlet) h.minKampeSamlet(d.minSamlet, el.checked);
         else if (d.halv) h.kategori(d.halv, { halvBane: el.checked });
         else if (d.swissUdenPause) h.kategori(d.swissUdenPause, { swissUdenPause: el.checked });
-    });
+    }
 }

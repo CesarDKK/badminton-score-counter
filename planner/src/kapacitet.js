@@ -1,7 +1,7 @@
 // Kapacitet (design § 7.1 og § 8 fane 1): bane-slots til rådighed pr. dag mod
 // de kampe, rækkernes dage lægger på dagen. Rene funktioner uden DOM.
 import { minutter, klokkeFraMinutter } from './tp-reader.js';
-import { lavRegelmodel } from './regelmodel.js';
+import { lavRegelmodel, swissMaxSpaend } from './regelmodel.js';
 
 /** Slot-starttider for en dag: ["09:00", "09:30", …]. */
 export function slotsForDag(dag, slotMin) {
@@ -22,6 +22,26 @@ export function banerISlot(dag, slot, slotMin = 0) {
         if (slotMin ? m < til && m + slotMin > fra : m >= fra && m < til) baner -= s.baner;
     }
     return Math.max(0, baner);
+}
+
+/**
+ * Som regelmodel.swissMaxSpaend, men ud fra de baner, der faktisk er ledige, når runden begynder kl. fraMin: er nogle
+ * baner spærret, må runden fylde de sammenhængende slots, det så kræver. Et slot uden baner er en pause, runden ikke
+ * må strækkes hen over. Bruges af Tjek, planlæggeren og løseren, så de er enige.
+ */
+export function swissSpaend(antalKampe, halv, dag, fraMin, slotMin) {
+    const mindst = swissMaxSpaend(antalKampe, halv, dag?.baner, slotMin);
+    if (!dag?.spaerret?.length) return mindst;
+    const behov = halv ? Math.ceil(antalKampe / 2) : antalKampe;
+    let plads = 0, spaend = 0;
+    for (let m = fraMin; m + slotMin <= minutter(dag.slut); m += slotMin) {
+        const baner = banerISlot(dag, klokkeFraMinutter(m), slotMin);
+        if (!baner) break;
+        plads += baner;
+        spaend = m - fraMin;
+        if (plads >= behov) return Math.max(mindst, spaend);
+    }
+    return mindst; // der er ikke plads til hele runden herfra
 }
 
 /**

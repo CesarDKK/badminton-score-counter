@@ -6,7 +6,7 @@
 // løseren har ikke brug for dem. Al regelkendskab (tidsvinduer, pauser, hvem der
 // kan dele spillere) ligger her i JS, så løseren kun kender tal og par.
 import { minutter, klokkeFraMinutter } from './tp-reader.js';
-import { slotsForDag, puljeKapacitet, puljeFor, katKonflikt } from './kapacitet.js';
+import { slotsForDag, puljeKapacitet, puljeFor, katKonflikt, swissSpaend } from './kapacitet.js';
 import { lavRegelmodel, VARIGHEDER, swissMaxSpaend } from './regelmodel.js';
 import { vaegteFor, SAENKET_NET } from './kriterier.js';
 import { INGEN_PAUSE } from './regler.js';
@@ -343,7 +343,8 @@ export function bygProblem(projekt, hintPlan = null, { stabil = null, kunDag = n
     }
 
     // Swiss-runden spilles samlet (regelmodel.swissMaxSpaend): rundens kampe højst `spaend` minutter fra hinanden. Spænder
-    // rækken over flere dage, gælder den dag med flest baner (det strengeste), så løserens plan altid holder i Tjek.
+    // rækken over flere dage, gælder den dag med flest baner (det strengeste). Starttider, hvorfra runden må strække sig
+    // længere (spærrede baner, en dag med færre baner — kapacitet.swissSpaend, som Tjek), sendes som spaendFra: [[t, spænd]].
     const swissSamlet = [];
     {
         const runder = new Map();
@@ -357,7 +358,12 @@ export function bygProblem(projekt, hintPlan = null, { stabil = null, kunDag = n
             if (liste.length < 2) continue;
             const r = raekke(liste[0]);
             const baner = Math.max(1, ...dage.filter((d) => (r?.dage || []).includes(d.dato)).map((d) => d.baner || 0));
-            swissSamlet.push({ kampe: liste.map((k) => indeks.get(k.id)), spaend: swissMaxSpaend(liste.length, !!kat(liste[0])?.halvBane, baner, slotMin), raekke: r?.id || '', kategori: liste[0].kategori, runde: liste[0].runde });
+            const halv = !!kat(liste[0])?.halvBane;
+            const spaend = swissMaxSpaend(liste.length, halv, baner, slotMin);
+            const spaendFra = [...new Set(liste.flatMap((k) => kampe[indeks.get(k.id)].tilladte))].sort((a, b) => a - b)
+                .map((t) => [t, swissSpaend(liste.length, halv, dage[Math.floor(t / DAG_MIN)], t % DAG_MIN, slotMin)])
+                .filter(([, s]) => s > spaend);
+            swissSamlet.push({ kampe: liste.map((k) => indeks.get(k.id)), spaend, ...(spaendFra.length ? { spaendFra } : {}), raekke: r?.id || '', kategori: liste[0].kategori, runde: liste[0].runde });
         }
     }
 

@@ -83,6 +83,8 @@ export function projekter() {
         streng: rummelig(opdaterOpsaetning(grund, { kampVarighed: 'slot' })),
         anti: opdaterOpsaetning(grund, { antiSamtidighed: true }),
         laast,
+        // Fire af seks baner spærret om morgenen: Swiss-runden på 5 kampe må strække sig (kapacitet.swissSpaend)
+        spaerret: ['2026-11-21', '2026-11-22'].reduce((p, d) => opdaterDag(p, d, { slut: '20:00', spaerret: [{ fra: '09:00', til: '12:00', baner: 4 }] }), opdaterRaekke(grund, 'U09 D', { reserveredeBaner: 0, tidligst: null, senest: null })),
         dispensation: opdaterRaekke(grund, 'U11 D', { dispensationFlereDage: true }),
         senior: seniorprojekt(),
         faellesPause: rummelig(opdaterOpsaetning(grund, { pauseMin: { ...grund.opsaetning.pauseMin, faelles: 12 } })),

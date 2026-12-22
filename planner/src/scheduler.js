@@ -7,8 +7,8 @@
 // max kampe pr. dag og rækkens dage. Låste kampe (projekt.laast) beholder
 // deres tid; alt andet placeres forfra.
 import { minutter } from './tp-reader.js';
-import { slotsForDag, puljeKapacitet, puljeFor, katKonflikt, fordelRaekkerPaaDage } from './kapacitet.js';
-import { lavRegelmodel, banerBrugt, pauseForRaekke, VARIGHEDER, spillerOphold, swissMaxSpaend, varighedsSpaend } from './regelmodel.js';
+import { slotsForDag, puljeKapacitet, puljeFor, katKonflikt, fordelRaekkerPaaDage, swissSpaend } from './kapacitet.js';
+import { lavRegelmodel, banerBrugt, pauseForRaekke, VARIGHEDER, spillerOphold, varighedsSpaend } from './regelmodel.js';
 import { standardRaekkefoelge } from './store.js';
 import { scorePlan } from './kriterier.js';
 
@@ -293,8 +293,8 @@ function lavForslagEnGang(projekt, valg = {}) {
         const runde = rundeFor(k);
         if (runde && runde.length > 1 && !lemp.swissSamlet) {
             const halvR = !!kat(k)?.halvBane;
-            const maks = swissMaxSpaend(runde.length, halvR, dag.baner, slotMin);
             const placeret = runde.filter((x) => x.id !== k.id && tidFor.has(x.id)).map((x) => tidFor.get(x.id));
+            const maks = swissSpaend(runde.length, halvR, dag, Math.min(slotStart, ...placeret.map((t) => t.min)), slotMin);
             if (placeret.length) {
                 if (placeret.some((t) => t.dag !== dag.dato)) return 'swiss-runden spredt';
                 const lo = Math.min(slotStart, ...placeret.map((t) => t.min)), hi = Math.max(slotStart, ...placeret.map((t) => t.min));

@@ -297,10 +297,32 @@ export function overfoerPlan(gamleKampe, nyeKampe, plan = {}, laast = []) {
     return { plan: nyPlan, laast: nyLaast, mistet: Object.keys(plan).length - Object.keys(nyPlan).length };
 }
 
+/**
+ * Hvordan projektets dage passer til dagene i en genindlæst fil. nyDato: Map(gammel dato → dato i filen) for de dage,
+ * der følger med. Har filen lige så mange dage, men ingen af de gamle, er turneringen flyttet: dagene følger med i
+ * rækkefølge. Ellers er dage, der ikke er i filen, udgået.
+ */
+export function datoAendring(projekt, nyeDage) {
+    const gamle = projekt.opsaetning.dage.map((d) => d.dato).sort(), nye = [...nyeDage].sort();
+    const faelles = gamle.filter((d) => nye.includes(d));
+    const flyttet = !faelles.length && gamle.length > 0 && gamle.length === nye.length;
+    const nyDato = new Map(flyttet ? gamle.map((d, i) => [d, nye[i]]) : faelles.map((d) => [d, d]));
+    return { nyDato, flyttet, udgaaet: gamle.filter((d) => !nyDato.has(d)), nye: nye.filter((d) => !gamle.includes(d)) };
+}
+
 export function genindlaes(projekt, model, valg = { behold: true }) {
     const nyt = nytProjekt(model, { tagTiderMed: false });
-    const plan = valg.behold ? { ...(projekt.plan || {}) } : {};
-    const raekker = nyt.raekker.map((r) => projekt.raekker.find((x) => x.id === r.id) || r);
+    const nyeDage = nyt.opsaetning.dage.map((d) => d.dato);
+    const { nyDato } = datoAendring(projekt, nyeDage);
+    // Tider på en dag, filen ikke længere har, følger med, når turneringen er flyttet — ellers bortfalder de
+    const plan = {};
+    if (valg.behold) for (const [id, p] of Object.entries(projekt.plan || {})) if (nyDato.has(p.dag)) plan[id] = { ...p, dag: nyDato.get(p.dag) };
+    const raekker = nyt.raekker.map((r) => {
+        const gammel = projekt.raekker.find((x) => x.id === r.id);
+        if (!gammel) return r;
+        const dage = gammel.dage.filter((d) => nyDato.has(d)).map((d) => nyDato.get(d)).sort();
+        return { ...gammel, dage: dage.length || !gammel.dage.length ? dage : r.dage };
+    });
     const kategorier = nyt.kategorier.map((k) => {
         const gammel = projekt.kategorier.find((x) => x.id === k.id);
         if (!gammel) return k;
@@ -308,7 +330,14 @@ export function genindlaes(projekt, model, valg = { behold: true }) {
         const harTpKampe = model.kampe.some((x) => x.kategori === k.id);
         return { ...k, halvBane: gammel.halvBane, prioritet: gammel.prioritet || 0, swissUdenPause: !!gammel.swissUdenPause, formValg: harTpKampe ? 'tp' : (gammel.formValg || 'tp'), cupTop: gammel.cupTop || 1, swissRunder: gammel.swissRunder || 0, swissGrupper: gammel.swissGrupper || 1, middelvej: !!gammel.middelvej };
     });
-    const dage = nyt.opsaetning.dage.map((d) => projekt.opsaetning.dage.find((x) => x.dato === d.dato) || d);
+    const dage = nyt.opsaetning.dage.map((d) => {
+        const gammel = projekt.opsaetning.dage.find((x) => nyDato.get(x.dato) === d.dato);
+        if (!gammel) return d;
+        const { foerSkoledag, ...resten } = gammel;
+        // Er dagen flyttet til en anden ugedag, regnes "før skoledag" forfra
+        const sammeUgedag = (Date.parse(gammel.dato) - Date.parse(d.dato)) % (7 * 864e5) === 0;
+        return { ...resten, ...(foerSkoledag !== undefined && sammeUgedag ? { foerSkoledag } : {}), dato: d.dato };
+    });
     // Kun kampe, der stadig er de samme, beholder tid og lås (genberegnKampe fører dem over fra de gamle kampe)
     return genberegnKampe({
         ...nyt,
@@ -446,6 +475,14 @@ export function validerProjekt(obj) {
     if (!erObjekt(obj.turnering) || !Array.isArray(obj.turnering.dage) || !obj.turnering.dage.every((d) => DATO.test(d))) return fejl('turnering');
     if (obj.kilde !== undefined && !erObjekt(obj.kilde)) return fejl('kilde');
     if (!Number.isFinite(obj.opsaetning.slotMin) || obj.opsaetning.slotMin < 5) return fejl('slotlængde');
+    // Tal, der vises i felter og tabeller: grænser, pauser, vægte og opsætningens egne tal
+    const erGraense = (x) => erTalEllerTomt(x) || erKlokke(x) || (Array.isArray(x) && x.every(erGraense)) || (erObjekt(x) && Object.entries(x).every(([n, v]) => /^[\w+]+$/.test(n) && erGraense(v)));
+    for (const [felt, navn] of [['regler', 'regler'], ['pauseMin', 'pauser'], ['vaegte', 'vægte']]) {
+        const v = obj.opsaetning[felt];
+        if (v !== undefined && v !== null && !(erObjekt(v) && erGraense(v))) return fejl(navn);
+    }
+    if (!erTalEllerTomt(obj.opsaetning.maxVentetidMin)) return fejl('ventetid');
+    if (obj.tpGitter && (!erTalEllerTomt(obj.tpGitter.advarsler) || !erTalEllerTomt(obj.tpGitter.baner?.hele))) return fejl('TP-gitter');
     for (const d of obj.opsaetning.dage) {
         if (!erObjekt(d) || !DATO.test(d.dato) || !erKlokke(d.start) || !erKlokke(d.slut) || !erTalEllerTomt(d.baner)) return fejl('spilledage');
         if (d.halveBaner !== undefined && (!erObjekt(d.halveBaner) || !Number.isFinite(d.halveBaner.tp) || !Number.isFinite(d.halveBaner.delte))) return fejl('halve baner');
@@ -455,12 +492,15 @@ export function validerProjekt(obj) {
     for (const r of obj.raekker) {
         if (!erObjekt(r) || typeof r.id !== 'string' || !Array.isArray(r.dage) || !r.dage.every((d) => DATO.test(d))) return fejl('række');
         if ((r.tidligst && !erKlokke(r.tidligst)) || (r.senest && !erKlokke(r.senest))) return fejl(`tidsrum for ${r.id}`);
+        if (r.aargang !== undefined && !/^(U\d{1,2}|SEN\+?|\+\d{1,3})$/.test(r.aargang)) return fejl(`årgang for ${r.id}`);
         if (r.pauseKlasse !== undefined && !['ABCD', 'M', 'E'].includes(r.pauseKlasse)) return fejl(`pauseklasse for ${r.id}`);
         if (!erTalEllerTomt(r.reserveredeBaner) || !erTalEllerTomt(r.maxHaltidMin) || !erTalEllerTomt(r.maxDoubleMin) || !erTalEllerTomt(r.maxRaekkeMin) || !erTalEllerTomt(r.maxDage)) return fejl(`tal for ${r.id}`);
     }
     for (const k of obj.kategorier) {
         if (!erObjekt(k) || typeof k.id !== 'string' || typeof k.raekke !== 'string') return fejl('kategori');
-        if (!erTalEllerTomt(k.tilmeldte) || !erTalEllerTomt(k.kampe) || !erTalEllerTomt(k.runder) || !erTalEllerTomt(k.prioritet) || !erTalEllerTomt(k.swissRunder) || !erTalEllerTomt(k.swissGrupper) || !erTalEllerTomt(k.cupTop)) return fejl(`tal for ${k.id}`);
+        const f = k.formForslag;
+        if (f !== undefined && f !== null && (!erObjekt(f) || !['deltagere', 'kampe', 'baneSlots', 'minKampe', 'maxKampe', 'krav', 'runder'].every((n) => erTalEllerTomt(f[n])))) return fejl(`turneringsform for ${k.id}`);
+        if (!erTalEllerTomt(k.tilmelde) || !erTalEllerTomt(k.tilmeldte) || !erTalEllerTomt(k.kampe) || !erTalEllerTomt(k.runder) || !erTalEllerTomt(k.prioritet) || !erTalEllerTomt(k.swissRunder) || !erTalEllerTomt(k.swissGrupper) || !erTalEllerTomt(k.cupTop)) return fejl(`tal for ${k.id}`);
     }
     for (const k of obj.kampe) {
         if (!erObjekt(k) || typeof k.id !== 'string' || typeof k.kategori !== 'string' || !Array.isArray(k.spillere) || !Array.isArray(k.muligeSpillere) || !Array.isArray(k.afhaengerAf) || !erObjekt(k.tpRef)) return fejl('kamp');
@@ -492,6 +532,36 @@ export function hentLokaltMedStatus(storage = globalThis.localStorage) {
         const fejl = validerProjekt(obj);
         return fejl ? { projekt: null, fejl } : { projekt: normaliserHalvBane(obj), fejl: null };
     } catch (err) { return { projekt: null, fejl: `Det gemte projekt kunne ikke læses (${err.message || err}).` }; }
+}
+
+/**
+ * Lageret for én fane. Alle faner deler det samme gemte projekt, så hver gemning mærkes med fanens id; er mærket skiftet,
+ * siden fanen selv sidst læste eller gemte, har en anden fane skrevet, og så overskrives intet, før brugeren har valgt.
+ *   gem(projekt) → 'gemt' | 'konflikt' | 'fejl';  ryd() rører ikke en anden fanes projekt;  overtag() → "behold min".
+ */
+export const FANE_NOEGLE = `${GEM_NOEGLE}.fane`;
+export function lavLager(storage = globalThis.localStorage, faneId = Math.random().toString(36).slice(2)) {
+    const laes = () => { try { return storage?.getItem(FANE_NOEGLE) ?? null; } catch { return null; } };
+    let set = laes(), nr = 0;
+    const maerk = () => { nr += 1; const m = `${faneId}:${nr}`; try { storage.setItem(FANE_NOEGLE, m); set = m; } catch { set = laes(); } };
+    const konflikt = () => laes() !== set;
+    return {
+        konflikt,
+        gem(projekt) {
+            if (konflikt()) return 'konflikt';
+            if (!gemLokalt(projekt, storage)) return 'fejl';
+            maerk();
+            return 'gemt';
+        },
+        ryd() {
+            if (konflikt()) return false;
+            rydLokalt(storage);
+            maerk();
+            return true;
+        },
+        hent() { set = laes(); return hentLokaltMedStatus(storage); },
+        overtag() { set = laes(); },
+    };
 }
 
 export function rydLokalt(storage = globalThis.localStorage) {

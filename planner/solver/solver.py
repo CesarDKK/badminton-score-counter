@@ -122,6 +122,9 @@ def _valider(problem) -> str | None:
     for g in problem.get("swissSamlet", []):
         if not isinstance(g, dict) or not isinstance(g.get("kampe"), list) or not all(inde(i) for i in g["kampe"]) or not isinstance(g.get("spaend"), int) or g["spaend"] < 0:
             return "ugyldigt swissSamlet"
+        fra = g.get("spaendFra", [])
+        if not isinstance(fra, list) or len(fra) > max_tider or not all(isinstance(x, list) and len(x) == 2 and tid(x[0]) and tid(x[1]) for x in fra):
+            return "ugyldigt swissSamlet"
     for navn in ("haltid", "spillerGrupper", "halTid", "maxDage", "maxPrGruppe", "alternativer"):
         for g in problem.get(navn, []):
             if not isinstance(g, dict) or not all(inde(i) for i in g.get("kampe", [])):
@@ -360,7 +363,8 @@ def _loes(problem: dict, sekunder: float, arbejdere: int | None, stop: threading
             begraens(s_ + slot, int(h["graense"]), "haltid", raekke=h.get("raekke", ""), art=h.get("art", "single"), graense=int(h["graense"]))
 
     # ── Swiss-runden spilles samlet (planner/src/regelmodel.js swissMaxSpaend): rundens kampe højst "spaend" min fra
-    # hinanden — 0 = samme slot (Jesper 2026-11-13: spredte runder lader spillerne sidde stille alt for længe) ──
+    # hinanden — 0 = samme slot (Jesper 2026-11-13: spredte runder lader spillerne sidde stille alt for længe).
+    # spaendFra: starttider, hvorfra runden må strække sig længere, fordi nogle baner er spærret (kapacitet.js swissSpaend) ──
     for g in problem.get("swissSamlet", []):
         ids = g["kampe"]
         if len(ids) < 2:
@@ -369,7 +373,14 @@ def _loes(problem: dict, sekunder: float, arbejdere: int | None, stop: threading
         hi = m.NewIntVar(0, MAX_DAGE * DAG, "")
         m.AddMinEquality(lo, [T[i] for i in ids])
         m.AddMaxEquality(hi, [T[i] for i in ids])
-        begraens(hi - lo, int(g["spaend"]), "swissSamlet", maksOver=MAX_DAGE * DAG, raekke=g.get("raekke", ""), kategori=g.get("kategori", ""), runde=g.get("runde", 0))
+        fast = int(g["spaend"])
+        ekstra = []
+        for t, s_ in g.get("spaendFra", []):
+            if s_ > fast:
+                b = m.NewBoolVar("")
+                m.Add(lo == t).OnlyEnforceIf(b)
+                ekstra.append((s_ - fast) * b)
+        begraens(hi - lo - sum(ekstra), fast, "swissSamlet", maksOver=MAX_DAGE * DAG, raekke=g.get("raekke", ""), kategori=g.get("kategori", ""), runde=g.get("runde", 0))
 
     # ── Max dage pr. række ──
     for r in problem.get("maxDage", []):

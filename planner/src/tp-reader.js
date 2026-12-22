@@ -91,7 +91,9 @@ function aargangFraAlder(maxAlder) {
 export function tolkEventNavn(navn, { maxAlder, niveau } = {}) {
     const dele = String(navn || '').trim().split(/\s+/).filter(Boolean);
     if (dele.length >= 3 && /^U\d{1,2}$|^SEN$|^\+\d+$|^SEN\+?$/i.test(dele[0])) {
-        return { aargang: dele[0].toUpperCase(), raekke: dele[1].toUpperCase(), katNavn: dele.slice(2).join(' ') };
+        // "U9 D HS" uden nul er samme årgang som "U09": alle U9-regler (halve baner, varighed, minimum) slår op på "U09"
+        const aargang = dele[0].toUpperCase().replace(/^U(\d)$/, 'U0$1');
+        return { aargang, raekke: dele[1].toUpperCase(), katNavn: dele.slice(2).join(' ') };
     }
     return {
         aargang: aargangFraAlder(maxAlder),

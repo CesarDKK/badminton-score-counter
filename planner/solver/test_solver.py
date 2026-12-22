@@ -40,6 +40,13 @@ class SolverTest(unittest.TestCase):
         tider = [r2["tider"][f"k{i}"] for i in range(6)]
         self.assertLessEqual(max(tider) - min(tider), 30, "6 kampe på 4 baner: højst to slots i træk")
 
+    def test_swiss_runde_med_spaerrede_baner(self):
+        # 4 kampe, 2 ledige baner hele dagen: ét slot er umuligt, men fra 9:00 må runden strække sig over to slots
+        kampe = [kamp(i) for i in range(4)]
+        self.assertEqual(loes(problem(kampe, swissSamlet=[{"kampe": [0, 1, 2, 3], "spaend": 0}]), 5)["status"], "INFEASIBLE")
+        r = loes(problem(kampe, swissSamlet=[{"kampe": [0, 1, 2, 3], "spaend": 0, "spaendFra": [[600, 30]]}]), 5)
+        self.assertEqual(sorted(r["tider"].values()), [600, 600, 630, 630], "kun fra det slot, hvor det er tilladt")
+
     def test_halve_baner_deler_en_bane(self):
         kampe = [kamp(0, halv=True), kamp(1, halv=True), kamp(2), kamp(3)]
         r = loes(problem(kampe, kapacitet={"faelles": [{"t": t, "baner": 2} for t in range(540, 720, 30)]}), 5)

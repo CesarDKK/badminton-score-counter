@@ -17,7 +17,8 @@ import { renderPlan } from './ui/plan.js';
 import { renderListe } from './ui/liste.js';
 import { esc, datoTekst } from './ui/dom.js';
 
-const gemtVedStart = store.hentLokaltMedStatus();
+const lager = store.lavLager();
+const gemtVedStart = lager.hent();
 let projekt = gemtVedStart.projekt;
 let gemt = true; // blev seneste ændring gemt i browseren?
 let tjek = null;
@@ -74,14 +75,75 @@ function saet(nyt) {
         visBesked(`Projektet kunne ikke vises (${err.message || err}). Ændringen er ikke gemt.`, true);
         return;
     }
-    if (projekt) gemt = store.gemLokalt(projekt); else { store.rydLokalt(); gemt = true; }
+    if (projekt) gemt = lager.gem(projekt) === 'gemt'; else { lager.ryd(); gemt = true; }
+    visKonflikt();
     visStatus();
 }
+
+// ── Samme projekt i to faner ──────────────────────────────────
+// Fanerne deler det gemte projekt. Har en anden fane gemt, overskriver denne intet, før brugeren har valgt (store.lavLager).
+const konfliktLinje = document.getElementById('faneKonflikt');
+function visKonflikt() { konfliktLinje.hidden = !projekt || !lager.konflikt(); }
+window.addEventListener('storage', (e) => {
+    if (e.key !== null && e.key !== store.FANE_NOEGLE) return;
+    if (projekt && lager.konflikt()) gemt = false;
+    visKonflikt();
+    visStatus();
+});
+konfliktLinje.addEventListener('click', (e) => {
+    const valg = e.target.closest('[data-konflikt]')?.dataset.konflikt;
+    if (!valg) return;
+    if (valg === 'behold') {
+        lager.overtag();
+        saet(projekt);
+        return;
+    }
+    if (tilstand.optimerer || tilstand.arbejder) { visBesked('Vent, til planneren er færdig med at regne, før du henter den anden fanes udgave.', true); return; }
+    const andet = lager.hent();
+    tilstand.kampprogram = null;
+    tilstand.fortryd = null;
+    tilstand.forslag = null;
+    tilstand.alternativer = null;
+    tilstand.nedskaering = null;
+    projekt = andet.projekt;
+    gemt = true;
+    besked = { tekst: andet.fejl || (projekt ? 'Projektet er hentet fra den anden fane.' : 'Projektet er ryddet i den anden fane.'), fejl: !!andet.fejl };
+    visKonflikt();
+    if (projekt) render(); else vaelgFane('fil');
+});
+
+/**
+ * En ændring under Turneringen, der kan koste tider: siger, hvor mange kampe der mistede deres, og kan fortrydes.
+ * hvad: "U11 B HS er skiftet til Swiss Ladder"
+ */
+function saetMedFortryd(nyt, hvad) {
+    const foer = projekt;
+    const medTid = (p) => Object.keys(p.plan).length;
+    const mistet = Math.max(0, medTid(foer) - medTid(nyt));
+    saet(nyt);
+    if (projekt !== nyt) return;
+    const tekst = `${hvad}.${mistet ? ` ${mistet} ${mistet === 1 ? 'kamp' : 'kampe'} mistede ${mistet === 1 ? 'sin' : 'deres'} tid, fordi kampene er bygget om.` : ''}`;
+    tilstand.fortryd = { projekt: foer, efter: projekt, tekst };
+    visFortryd();
+}
+
+// Linjen nederst på Turneringen; på Program vises den samme fortryd i statuslinjen (ui/plan.js)
+const fortrydLinje = document.getElementById('fortrydLinje');
+function visFortryd() {
+    const f = tilstand.fortryd;
+    const vis = tilstand.fane === 'opsaetning' && !!f && f.efter === projekt;
+    fortrydLinje.hidden = !vis;
+    if (vis) fortrydLinje.querySelector('[data-tekst]').textContent = f.tekst;
+}
+fortrydLinje.addEventListener('click', (e) => {
+    if (e.target.closest('[data-luk]')) { tilstand.fortryd = null; visFortryd(); }
+    else if (e.target.closest('[data-fortryd]')) planHandlers.fortryd();
+});
 
 /** Ændringer af opsætningen bygger kampene på ny (formvalget afhænger af plads og regler) — og fortæller, hvis en form skiftede. */
 function saetOpsaetning(nyt) {
     const r = store.genberegnEfterOpsaetning(projekt, nyt);
-    saet(r.projekt);
+    if (r.mistedeTider) saetMedFortryd(r.projekt, 'Opsætningen er ændret'); else saet(r.projekt);
     if (!r.aendringer.length) return;
     const tider = r.mistedeTider ? ` ${r.mistedeTider} ${r.mistedeTider === 1 ? 'kamp' : 'kampe'} mistede deres tid, fordi de ikke længere findes.` : '';
     visBesked(`Ændringen gav en ny automatisk form for ${r.aendringer.map((a) => a.kategori).join(', ')}.${tider} Opskriften til lodtrækningen i TP står under trin 4 (Til TP).`);
@@ -120,6 +182,7 @@ function render() {
         maerke.classList.toggle('er-fejl', !!projekt && !tilstand.optimerer && tjek.antal.fejl > 0);
         maerke.classList.toggle('er-regner', !!projekt && !!tilstand.optimerer);
     }
+    visFortryd();
     visStatus();
 }
 
@@ -166,6 +229,14 @@ async function vaelgImport(model) {
     return spoerg('Der er allerede et projekt åbent', `Hvad skal der ske med "${projekt.turnering.navn || 'det åbne projekt'}"?`, valg);
 }
 
+/** Siger til, når filen har andre dage end projektet: er turneringen flyttet, eller er der dage, der er udgået eller nye? */
+function datoTekstVedGenindlaes(foer, nyt, behold) {
+    const { flyttet, udgaaet, nye } = store.datoAendring(foer, nyt.opsaetning.dage.map((d) => d.dato));
+    const liste = (dage) => dage.map((d) => datoTekst(d, { kort: true })).join(' og ');
+    if (flyttet) return ` Turneringen er flyttet til ${liste(nyt.opsaetning.dage.map((d) => d.dato))} — dagenes opsætning${behold ? ' og tiderne' : ''} er flyttet med. Tjek "Før skoledag/hverdag".`;
+    return `${udgaaet.length ? ` ${liste(udgaaet)} er ikke længere med i filen${behold ? ', så kampene den dag har ingen tid' : ''}.` : ''}${nye.length ? ` Ny dag: ${liste(nye)} — vælg, hvilke rækker der må spille den.` : ''}`;
+}
+
 // ── Handlinger: fane 1 ────────────────────────────────────────
 
 const handlers = {
@@ -187,7 +258,7 @@ const handlers = {
             const nyt = valg.handling === 'genindlaes'
                 ? store.genindlaes(projekt, model, { behold: valg.behold })
                 : store.nytProjekt(model, { tagTiderMed: valg.tagTiderMed });
-            besked = { tekst: `${fil.name} læst på ${ms} ms: ${model.kampe.length} kampe i ${model.kategorier.length} kategorier.`, fejl: false };
+            besked = { tekst: `${fil.name} læst på ${ms} ms: ${model.kampe.length} kampe i ${model.kategorier.length} kategorier.${valg.handling === 'genindlaes' ? datoTekstVedGenindlaes(projekt, nyt, valg.behold) : ''}`, fejl: false };
             tilstand.kampprogram = null;
             tilstand.fortryd = null;
             saet(nyt);
@@ -228,7 +299,7 @@ const handlers = {
 
     startForfra() {
         if (!window.confirm('Ryd projektet fra browseren? Gem det først som fil, hvis du vil kunne åbne det igen.')) return;
-        besked = { tekst: 'Projektet er ryddet.', fejl: false };
+        besked = { tekst: lager.konflikt() ? 'Projektet er lukket her. Den anden fanes udgave ligger stadig i browseren — tryk også "Start forfra" dér.' : 'Projektet er ryddet.', fejl: false };
         tilstand.kampprogram = null;
         tilstand.fortryd = null;
         saet(null);
@@ -277,10 +348,10 @@ const handlers = {
     autoKamplaengde: () => saet(store.opdaterOpsaetning(projekt, { kamplaengdeValgt: false })),
     regler: (sti, v) => saetOpsaetning(store.opdaterRegler(projekt, sti, v)),
     nulstilRegler: () => saetOpsaetning(store.nulstilRegler(projekt)),
-    form: (id, aendringer) => saet(store.saetForm(projekt, id, aendringer)),
+    form: (id, aendringer) => saetMedFortryd(store.saetForm(projekt, id, aendringer), `Turneringsformen for ${id} er ændret`),
     vaegt: (id, v) => saet(store.opdaterVaegt(projekt, id, v)),
     vaegtSkabelon: (navn) => saet(store.saetVaegtSkabelon(projekt, navn)),
-    formKriterie: (v) => saet(store.opdaterFormKriterie(projekt, v)),
+    formKriterie: (v) => saetMedFortryd(store.opdaterFormKriterie(projekt, v), 'Den automatiske form vælges på en ny måde'),
 };
 
 // ── Handlinger: fane 2 og 3 ───────────────────────────────────
@@ -516,6 +587,7 @@ function startVarianter() {
 const planHandlers = {
     // "Lav kampprogram": hele kæden på én gang (kampprogram.js). Det gamle program kan fås tilbage med "Fortryd".
     lavKampprogram({ fastKamplaengde = false, behold = false } = {}) {
+        if (!projekt.kampe.length) { meld('Der er ingen kampe at lægge. Lav lodtrækningen i TP, eller vælg en turneringsform for kategorierne under Turneringen.'); render(); return; }
         const foer = projekt;
         arbejd('Laver kampprogrammet … planneren prøver kamplængder og flere forslag og vælger det bedste.', () => beregnKampprogram(foer, { fastKamplaengde, behold }), ({ r, beslutninger }) => {
             visKampprogram(r, { foer, valg: r.valg, beslutninger });
@@ -796,6 +868,7 @@ const planHandlers = {
         const kpNu = panelGaelder(tilstand.kampprogram, projekt) ? tilstand.kampprogram : null;
         if (kpNu) {
             kpNu.melding = null;
+            kpNu.loeserFejl = false;
             if (!proeve) { kpNu.note = null; kpNu.handlinger = []; kpNu.elastisk = null; kpNu.forbedret = null; }
         }
         const job = nytJobId();
@@ -977,6 +1050,8 @@ const planHandlers = {
             }
         } catch (err) {
             faerdig();
+            const kpF = panelGaelder(tilstand.kampprogram, projekt) ? tilstand.kampprogram : null;
+            if (kpF && !proeve && !afbryd?.signal.aborted) kpF.loeserFejl = true;
             meld(afbryd?.signal.aborted
                 ? 'Du opgav at vente på løseren. Din plan er ikke rørt.'
                 : `Løseren gav ingen plan: ${err.message || err}. "Lav forslag" og "Alternativer" virker uden den.`);
@@ -1008,7 +1083,7 @@ const planHandlers = {
         tilstand.alternativer = null;
         tilstand.forslag = {
             tekst: `"${f.navn}" er taget i brug: ${f.kampeFoer} → ${r.projekt.kampe.length} kampe, og alle har tid${brud.length ? `, men ${brud.length} med regelbrud.` : ' uden regelbrud.'} ${f.spillereUnderKravEfter} spillere får færre kampe end reglementets minimum — se advarslerne i Tjek. Rundetallene står nu på kategorierne under Turneringen.`,
-            ikkePlaceret: brud.map((x) => ({ ...x, kategori: katMap.get(x.id)?.kategori || '', navn: katMap.get(x.id)?.navn || x.id })),
+            ikkePlaceret: katFelter(r.projekt, brud),
         };
         saet({ ...r.projekt, sidsteForslag: { ikkePlaceret: brud } });
     },

@@ -9,7 +9,7 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='%23e94560' transform='translate(0 1.2)'%3E%3Cellipse cx='12' cy='7.7' rx='1.5' ry='6.8' transform='rotate(-33 12 14.5)'/%3E%3Cellipse cx='12' cy='7.7' rx='1.5' ry='6.8' transform='rotate(-14 12 14.5)'/%3E%3Cellipse cx='12' cy='7.7' rx='1.5' ry='6.8'/%3E%3Cellipse cx='12' cy='7.7' rx='1.5' ry='6.8' transform='rotate(14 12 14.5)'/%3E%3Cellipse cx='12' cy='7.7' rx='1.5' ry='6.8' transform='rotate(33 12 14.5)'/%3E%3Crect x='9.4' y='14.3' width='5.2' height='1.7' rx='0.85'/%3E%3Cpath d='M9.7 16.6h4.6v0.5a2.3 2.3 0 0 1-4.6 0z'/%3E%3C/g%3E%3C/svg%3E">
     <link rel="stylesheet" href="fonts.css">
     <link rel="stylesheet" href="fundament.css?v=4">
-    <link rel="stylesheet" href="planner.css?v=60">
+    <link rel="stylesheet" href="planner.css?v=61">
 </head>
 <body>
 
@@ -34,6 +34,12 @@
 </nav>
 
 <main class="wrap">
+    <!-- En anden fane har gemt et projekt, siden denne sidst gemte: intet overskrives, før der er valgt -->
+    <div id="faneKonflikt" class="fane-konflikt" role="alert" hidden>
+        <p><b>Planneren er åben i en anden fane, som har gemt sine ændringer.</b> Det, du laver her, gemmes ikke, før du vælger, hvilken udgave der skal gælde.</p>
+        <button type="button" class="knap knap--sekundaer knap--lille" data-konflikt="hent">Hent den anden fanes udgave</button>
+        <button type="button" class="knap knap--sekundaer knap--lille" data-konflikt="behold">Behold min udgave</button>
+    </div>
     <!-- Trinene i arbejdsgangen (designkritikken 2026-10-09, fase C): fil → turneringen → program → til TP -->
     <div class="faner" role="tablist" aria-label="Trin">
         <button class="fane er-aktiv" role="tab" data-fane="fil" aria-selected="true"><span class="trin-nr">1</span>Fil</button>
@@ -47,6 +53,12 @@
     <section id="fane-plan" class="fane-indhold fane-indhold--bred" role="tabpanel" hidden></section>
     <section id="fane-liste" class="fane-indhold" role="tabpanel" hidden></section>
 </main>
+
+<div id="fortrydLinje" class="fortryd-linje" role="status" hidden>
+    <span data-tekst></span>
+    <button type="button" class="knap knap--lille" data-fortryd>Fortryd</button>
+    <button type="button" class="fortryd-luk" data-luk aria-label="Luk">✕</button>
+</div>
 
 <!-- Valg ved indlæsning af en .TP-fil (design § 6) -->
 <dialog id="importValg" class="dialog">
@@ -63,6 +75,6 @@
 </footer>
 
 <script src="tp-bundle.js"></script>
-<script type="module" src="src/app.js?v=71"></script>
+<script type="module" src="src/app.js?v=72"></script>
 </body>
 </html>

@@ -53,7 +53,9 @@ describe('Panelet: tilbud fra løseren, videre til TP, låste kampe', () => {
     const p = projekt();
     const kp = { projekt: p, foer: p, valg: { grund: 'fast', minutter: 30, udenPause: false }, beslutninger: { kort: [], brud: 0 }, udfoert: [], beholdt: [] };
     test('går programmet op: "Videre til Til TP"', () => {
-        assert.match(kampprogramPanel(kp, [], p), /data-handling="til-tp"/);
+        let q = saetForm(p, 'U11 D HS', { formValg: 'pulje' });
+        for (const k of q.kampe) q = flytKamp(q, k.id, LOER, '10:00'); // "går op" kræver, at der er kampe, og at alle har tid
+        assert.match(kampprogramPanel({ ...kp, projekt: q }, [], q), /data-handling="til-tp"/);
     });
     test('løserens forbedring, mens man var i Til TP, er et tilbud', () => {
         assert.match(kampprogramPanel({ ...kp, tilbud: { plan: {}, tekst: 'Løseren fandt et bedre program' } }, [], p), /data-handling="kp-tilbud"/);
