@@ -20,7 +20,6 @@ ikke prøvet igen i drift. Beskrivelserne og linjenumrene er fra september; det 
 ## Det, der reelt mangler (22. december 2026)
 
 **Skal afsluttes**
-- Besked, når serveren er nede (C1): kontoen hos UptimeRobot efter `overvaagning.md`.
 - CSP slås til (A12), når listen i super-admin er ren efter en dag med rigtige kampe.
 - Databehandleraftale til klubberne (Pakke D, salgssider). Holdleder gemmer navne, afbud og kontaktoplysninger.
 - Pris på den centrale løsning på forsiden (Pakke D, salgssider).
@@ -126,7 +125,7 @@ ikke prøvet igen i drift. Beskrivelserne og linjenumrene er fra september; det 
 
 | # | Forslag | Værdi | Indsats | Status |
 |---|---|---|---|---|
-| C1 | Oppetidsovervågning uden for serveren på alle fem sites og `/health`, med sms/mail og evt. statusside. | Høj | S | ◐ Serveren er klar (`/api/health/drift`, vejledning i `overvaagning.md`). Kontoen hos UptimeRobot skal Jesper selv oprette; det kan ikke ses i koden, om det er gjort |
+| C1 | Oppetidsovervågning uden for serveren på alle fem sites og `/health`, med sms/mail og evt. statusside. | Høj | S | ☑ UptimeRobot er sat op, og mailen kom frem (Jesper, 22/12). Se `overvaagning.md` |
 | C2 | Heartbeat fra backuppen (fx healthchecks.io efter en gyldig dump) plus `pipefail` og `gzip -t`. | Høj | S | ☑ Dækket af drift-adressen, som svarer 503, når backuppen er fejlet eller for gammel |
 | C3 | Krypteret backup uden for serveren (restic/rclone til Storage Box eller B2). | Høj | S–M | ✗ Serveren har backup hos Hetzner (Jesper, 22/12) |
 | C4 | Ugentlig automatisk restore-test i en midlertidig `mysql:8.4`. | Høj | M | ☑ Hver uge i `backup-loop.sh` |
