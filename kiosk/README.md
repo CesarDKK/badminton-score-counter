@@ -370,6 +370,7 @@ Forskelle fra PC'en:
 ```
 kiosk/
 ├── build.sh                 bygger zip + img (kører i debian:trixie-container)
+├── hent-debian.sh           henter debian:trixie uden om Docker Hub (bruges af CI)
 ├── usb/                     filer der lægges direkte på USB-nøglen
 │   ├── kiosk.conf           skabelon (får BOM + CRLF i buildet)
 │   ├── VEJLEDNING.txt
