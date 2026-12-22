@@ -15,6 +15,9 @@ Det, klubberne selv kan se og bruge, står også i appen på siden
 
 ## På vej
 
+- Rettet på U9-halvbaner: navnet på spiller 2 kan trykkes på overalt (et tomt navnefelt
+  lå ovenpå), Kamphistorik og Oversigt viser 3B i stedet for et internt banenummer, og
+  pausens nedtælling på det delte TV går ikke længere ud til kanten.
 - Sikkerhed: npm-pakker med kendte huller opdateret uden nye hovedversioner —
   body-parser 1.20.9 (DoS via komprimeret body), qs 6.16.3, semver 7.8.6 og sharp 0.35.6
   (librsvg). Statistikkens exceljs-kæde (unzipper m.fl.) er ikke rettet: vi skriver kun

@@ -305,7 +305,7 @@ function ovSenesteHtml() {
     if (!AdminMenu.maaSe('history') || !ov.seneste || !ov.seneste.length) return '';
     const raekker = ov.seneste.map(m => `<tr>
         <td class="am-tal" data-navn="Slut">${ovEsc(AdminHandling.hvornaar(m.match_date))}</td>
-        <td data-navn="Bane">${ovEsc(Halvbaner.banenavn(m.court_id, null))}</td>
+        <td data-navn="Bane">${ovEsc(Halvbaner.banenavn(m.court_number, null))}</td>
         <td class="fed ov-navne" data-navn="Vinder">${ovEsc(m.winner_name)}</td>
         <td class="ov-navne" data-navn="Taber">${ovEsc(m.loser_name)}</td>
         <td class="am-tal" data-navn="Sæt">${m.set_scores === 'W.O.' || m.games_won === 'W.O.' ? 'W.O.' : ovEsc(orientHistorySetScoreNumbers(m.set_scores, m.winner_name).join(' ').replace(/-/g, '–'))}</td>
