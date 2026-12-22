@@ -90,15 +90,40 @@ class HetznerFejl extends Error {
     constructor(besked, status) { super(besked); this.status = status; }
 }
 
+// Node siger kun "fetch failed"; den egentlige årsag ligger i cause (og ved flere adresser i errors)
+const NETFEJL = {
+    ENOTFOUND: 'adressen kunne ikke slås op (DNS)',
+    EAI_AGAIN: 'adressen kunne ikke slås op (DNS)',
+    ECONNREFUSED: 'forbindelsen blev afvist',
+    ECONNRESET: 'forbindelsen blev afbrudt',
+    UND_ERR_SOCKET: 'forbindelsen blev afbrudt',
+    ETIMEDOUT: 'der kom ingen forbindelse',
+    UND_ERR_CONNECT_TIMEOUT: 'der kom ingen forbindelse',
+    ENETUNREACH: 'serveren har ingen vej ud på nettet',
+    EHOSTUNREACH: 'serveren har ingen vej ud på nettet'
+};
+function netfejl(e) {
+    const c = e.cause || e;
+    const kode = c.code || ((c.errors || []).find(x => x.code) || {}).code || '';
+    return NETFEJL[kode] ? `${NETFEJL[kode]} — ${kode}` : kode || c.message || 'ukendt fejl';
+}
+
+const IGEN_MS = 1000;
+
 async function hent(token, sti) {
     let r;
-    try {
-        r = await fetch(API + sti, {
-            headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-            signal: AbortSignal.timeout(TIMEOUT_MS)
-        });
-    } catch (e) {
-        throw new HetznerFejl(e.name === 'TimeoutError' ? 'Hetzner svarede ikke inden for 8 sekunder' : `Kunne ikke nå Hetzner: ${e.message}`, 0);
+    for (let forsoeg = 1; !r; forsoeg++) {
+        try {
+            r = await fetch(API + sti, {
+                headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+                signal: AbortSignal.timeout(TIMEOUT_MS)
+            });
+        } catch (e) {
+            if (e.name === 'TimeoutError') throw new HetznerFejl('Hetzner svarede ikke inden for 8 sekunder', 0);
+            // Et kort udfald på nettet: ét forsøg til (kaldene læser kun)
+            if (forsoeg === 1) { await new Promise(ok => setTimeout(ok, IGEN_MS)); continue; }
+            throw new HetznerFejl(`Kunne ikke nå Hetzner: ${netfejl(e)}`, 0);
+        }
     }
     if (r.status === 401) throw new HetznerFejl('Hetzner kender ikke API-nøglen — er den slettet eller kopieret forkert?', 401);
     if (r.status === 429) throw new HetznerFejl('Hetzner siger, at der er spurgt for tit — prøv igen om lidt', 429);

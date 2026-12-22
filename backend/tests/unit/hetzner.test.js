@@ -167,3 +167,31 @@ test('HETZNER_API_TOKEN i .env går forud', async () => {
     assert.equal(o.kilde, 'env');
     assert.equal(o.token, 'f'.repeat(64));
 });
+
+test('et kort udfald på nettet prøves igen; varer det ved, siger beskeden hvorfor', async () => {
+    const h = require('../../config/hetzner');
+    const gammel = global.fetch;
+    const netfejl = (cause) => Object.assign(new TypeError('fetch failed'), { cause });
+    let kald = 0;
+    const servere = (url) => String(url).includes('/servers');
+    try {
+        global.fetch = async (url) => {
+            if (!servere(url)) throw netfejl({ code: 'ENETUNREACH' });   // metadata-tjenesten
+            kald++;
+            if (kald === 1) throw netfejl({ code: 'EAI_AGAIN' });
+            return { ok: true, status: 200, json: async () => ({ servers: [{ id: 7, name: 'opdigtet' }] }) };
+        };
+        assert.equal((await h.tjek('x')).serverId, 7);
+        assert.equal(kald, 2);
+
+        for (const [cause, tekst] of [[{ code: 'ENOTFOUND' }, /DNS.*ENOTFOUND/], [{ errors: [{ code: 'ETIMEDOUT' }] }, /ingen forbindelse.*ETIMEDOUT/], [{ code: 'CERT_HAS_EXPIRED' }, /CERT_HAS_EXPIRED/]]) {
+            global.fetch = async () => { throw netfejl(cause); };
+            await assert.rejects(h.tjek('x'), (e) => tekst.test(e.message) && !/fetch failed/.test(e.message));
+        }
+
+        kald = 0;
+        global.fetch = async () => { kald++; throw Object.assign(new Error('x'), { name: 'TimeoutError' }); };
+        await assert.rejects(h.tjek('x'), /8 sekunder/);
+        assert.equal(kald, 1, 'et langsomt svar prøves ikke igen');
+    } finally { global.fetch = gammel; }
+});
