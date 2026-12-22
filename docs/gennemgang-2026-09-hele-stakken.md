@@ -10,11 +10,34 @@ provebillede, tegnet op på et fælles design-lærred.
 
 Tidligere gennemgange, som ikke gentages her: `frontend-gennemgang-status.md` (juli) og `planner-gennemgang-2026-09.md`.
 
-Status: ☐ = åben · ☑ = lavet · ✗ = fravalgt
+Status: ☐ = åben · ◐ = delvist lavet · ☑ = lavet · ✗ = fravalgt
+
+**Ajourført 22. december 2026** mod `main` @ `de978cc`: hvert punkt er slået op i koden og historikken, men
+ikke prøvet igen i drift. Beskrivelserne og linjenumrene er fra september; det er kun status, der er ny.
 
 ---
 
-## Kort fortalt
+## Det, der reelt mangler (22. december 2026)
+
+**Skal afsluttes**
+- CSP slås til (A12), når listen i super-admin er ren efter en dag med rigtige kampe.
+- Databehandleraftale til klubberne (Pakke D, salgssider). Holdleder gemmer navne, afbud og kontaktoplysninger.
+- Pris på den centrale løsning på forsiden (Pakke D, salgssider).
+
+**Nye funktioner, der giver mest for mindst**
+- Football: QR-kode og plakat, omdøb hold og direkte links.
+- Planner: tidsprogram pr. dag til opslag, og kontrol af de tider, der er tastet ind i TP.
+- Nye klubber: ark med QR-koder til tablets og TV.
+- Papirkurv for slettede turneringer og holdkampe.
+
+**Små rester uden betydning i hallen:** B22, C9, C11 og punkterne uden flueben under "Mindre ting".
+
+**Fravalgt:** afbud fra forældre og spillere via holdets kalenderlink (Jesper, 22/12).
+**Bør udgå:** at skrive tiderne direkte ind i .TP-filen, fordi Tournament Planner skiftes ud i 2027/28.
+
+---
+
+## Kort fortalt (september 2026)
 
 1. **Der er sikkerhedshuller, der bør lukkes før alt andet.** Det værste: alle på internettet kan få 12 timers
    skriveadgang til en klubs baner, turneringer og holdkampe ved at hente `/api/qr-code/1`. Der kræves ingen login.
@@ -44,8 +67,8 @@ Status: ☐ = åben · ☑ = lavet · ✗ = fravalgt
 | A9 | **Football-upload åbner for XSS på tværs af klubber.** Endelse og MIME-type kommer fra klienten, SVG er tilladt, og `/api/uploads` serveres på alle subdomæner. Tokenet ligger i localStorage. | `football-app/backend/routes/tournaments.js:29-35`, `teams.js:23-33`, `logos.js:44,58` | ☑ branch `sikkerhed-football-upload` |
 | A10 | **Hosts uden for klub-subdomæner (`app.`, `admin.`, IP) kører i åben direct-mode** mod `badminton_counter`. Tjek i prod, om `admin123` fra `init.sql` er skiftet på demoen. | `middleware/tenant.js`, `init.sql:23` | ✗ bevidst: app.badmintonapp.dk er en åben demo, som alle må lege med (Jesper, 23/9) |
 | A11 | **Port 80 og 8080 er bundet til 0.0.0.0,** og Docker går uden om ufw. Kan serveren nås uden om Cloudflare, kan `CF-Connecting-IP` forfalskes (statistik, planner). Tjek firewall/tunnel hos udbyderen, og fjern 8080 i prod. | `docker-compose.yml:92-93` | ☑ tjekket: port 80/8080 kan ikke nås uden om Cloudflare (Jesper, 23/9) |
-| A12 | **Kun planneren har CSP.** App, admin, statistik, football og marketing har ingen. Football har heller ingen sikkerhedsheadere. | `nginx-security-headers.conf` | ☐ |
-| A13 | **Containere kører som root, og backenden har MySQL-root-kodeordet.** | `Dockerfile.backend`, `docker-compose.yml:57` | ☐ |
+| A12 | **Kun planneren har CSP.** App, admin, statistik, football og marketing har ingen. Football har heller ingen sikkerhedsheadere. | `nginx-security-headers.conf` | ◐ Alle sider sender en CSP. Planner, provebillede og cogj håndhæver den; app, admin, statistik, football og forsiderne melder kun (super-admin → Serverens helbred). Slås til, når listen er ren efter en dag med rigtige kampe |
+| A13 | **Containere kører som root, og backenden har MySQL-root-kodeordet.** | `Dockerfile.backend`, `docker-compose.yml:57` | ☑ Backenderne, statistikken og løseren kører som almindelig bruger, og backenden kender ikke længere rod-koden (403891c) |
 | A14 | `GET /api/player-info` er offentlig og viser navn, klub, køn og årgang på alle spillere, også U9–U19. Det er et GDPR-spørgsmål. | `routes/playerInfo.js:31` | ☑ Lukket (nr. 13, pakke O): listen og én spiller kræver admin med siden Spillere, navnesøgningen enhver admin |
 
 **Forslag:** A1–A7 i én branch, med tests af cross-club og tokentype. De ville have fanget A1 og A3. Derefter A8–A9.
@@ -57,44 +80,44 @@ Status: ☐ = åben · ☑ = lavet · ✗ = fravalgt
 ### Tælleren
 | # | Fund | Hvor | Status |
 |---|---|---|---|
-| B1 | **Genindlæsning i sætpausen.** Scoren nulstilles først, når pausens callback kører. Efter en genindlæsning genoptages pausen ikke, og scoren står på 21-15. Næste tryk giver et nyt "vundet sæt", og kampen ender 2-0. Løsning: nulstil straks ved sætsejr, og gem pausens sluttid som data. | `court-script-v3.js:644-650, 960-974` | ☐ |
-| B2 | **Fortryd efter matchbold.** Ved holdkamp/turnering meldes resultatet straks, og vinduet kan kun "Ryd banen". Ved almindelige kampe kan Fortryd gemme kampen to gange i historikken. | `court-script-v3.js:1410-1417, 2159, 2236` | ☐ |
-| B3 | **Nulstilling fra admin rydder tabletten halvt.** Server, positioner, sæt-historik og Fortryd bliver liggende. Sker det i en pause, genskabes en "zombie-kamp". | `court-script-v3.js:1703-1747`, `gameStates.js:356-368` | ☐ |
-| B4 | **To enheder på samme bane: sidste gemning vinder stille.** Ved 409 overtages kun versionen, ikke scoren. | `court-script-v3.js:1665-1699, 2380-2406` | ☐ |
-| B5 | **Fejl ved indrapportering til holdkamp/turnering logges kun i konsollen.** "Ryd bane" sætter derefter kampen tilbage til pending, og resultatet er væk. | `court-script-v3.js:2884, 2923`, `gameStates.js:678-693` | ☐ |
-| B6 | **TV'et kan vise sætscorer ud for den forkerte spiller** og vinderholdet findes ved tekstsøgning i navne. Løsning: gem sidebytte som et felt. | `tv-script-v3.js:359-397, 911-924`, `court-script-v3.js:2248` | ☐ |
-| B7 | **Sideskift ved 11 i 3. sæt i double** spejler også det modtagende pars positioner. Slå op i reglementet, før det rettes. | `court-script-v3.js:665-680, 766-771` | ☐ tjek regel |
-| B8 | Ingen idempotens-nøgle/kø på `saveMatchResult` (kendt afvejning fra juli, stadig åben). | | ☐ |
+| B1 | **Genindlæsning i sætpausen.** Scoren nulstilles først, når pausens callback kører. Efter en genindlæsning genoptages pausen ikke, og scoren står på 21-15. Næste tryk giver et nyt "vundet sæt", og kampen ender 2-0. Løsning: nulstil straks ved sætsejr, og gem pausens sluttid som data. | `court-script-v3.js:644-650, 960-974` | ☑ Pausen gemmes og genoptages efter en genindlæsning; reglerne ligger i `taeller-regler.js` |
+| B2 | **Fortryd efter matchbold.** Ved holdkamp/turnering meldes resultatet straks, og vinduet kan kun "Ryd banen". Ved almindelige kampe kan Fortryd gemme kampen to gange i historikken. | `court-script-v3.js:1410-1417, 2159, 2236` | ☑ Fortryd genåbner kampen, og samme kamp giver kun én række i historikken |
+| B3 | **Nulstilling fra admin rydder tabletten halvt.** Server, positioner, sæt-historik og Fortryd bliver liggende. Sker det i en pause, genskabes en "zombie-kamp". | `court-script-v3.js:1703-1747`, `gameStates.js:356-368` | ☑ Tabletten overtager serverens nulstillede bane |
+| B4 | **To enheder på samme bane: sidste gemning vinder stille.** Ved 409 overtages kun versionen, ikke scoren. | `court-script-v3.js:1665-1699, 2380-2406` | ☑ Kun én enhed tæller ad gangen, med "Overtag tællingen" |
+| B5 | **Fejl ved indrapportering til holdkamp/turnering logges kun i konsollen.** "Ryd bane" sætter derefter kampen tilbage til pending, og resultatet er væk. | `court-script-v3.js:2884, 2923`, `gameStates.js:678-693` | ☑ Resultater ligger i en kø, til serveren har svaret, og banen kan ikke ryddes før (dea1759) |
+| B6 | **TV'et kan vise sætscorer ud for den forkerte spiller** og vinderholdet findes ved tekstsøgning i navne. Løsning: gem sidebytte som et felt. | `tv-script-v3.js:359-397, 911-924`, `court-script-v3.js:2248` | ☑ Sidebyttet gemmes som felt (`sidesSwapped`) |
+| B7 | **Sideskift ved 11 i 3. sæt i double** spejler også det modtagende pars positioner. Slå op i reglementet, før det rettes. | `court-script-v3.js:665-680, 766-771` | ☑ Slået op og rettet: modtagerparret bliver stående (§ 11.1.3 og § 11.1.5) |
+| B8 | Ingen idempotens-nøgle/kø på `saveMatchResult` (kendt afvejning fra juli, stadig åben). | ☑ Løst med køen og et id pr. kamp (migration 072) |
 
 ### Admin og backup
 | # | Fund | Hvor | Status |
 |---|---|---|---|
-| B9 | **Backup-loopet kan melde succes på en tom dump.** Mangler `pipefail`, sletter gamle filer uanset udfald, ligger på samme disk, og restore er aldrig testet. | `scripts/backup-loop.sh:40-64` | ☐ |
-| B10 | **Klubbernes egen backup mangler sponsorbilleder** (stien bygges forkert) og tabellerne `tournaments*`, `player_logos`, `holdkamp_watchers`, `planner_*` og `club_admins`. Restore tjekker ikke, at backuppen er fra samme klub. | `routes/backup.js:66-68`, `superAdmin.js:413` | ☐ |
-| B11 | **Holdkamp kan oprettes to gange,** hvis linket indsættes igen, mens overvågningen venter. | `importHoldkamp.js:321, 451` | ☐ |
-| B12 | **"Slet al holdkamphistorik" sletter også igangværende holdkampe** (turneringer bevarer de aktive). | `teamMatches.js:381-388` | ☐ |
-| B13 | Sletning af en klub er en øjeblikkelig `DROP DATABASE`, og backuppen er én samlet dump. Forslag: blød sletning i 30 dage og en dump pr. database. | `superAdmin.js:168` | ☐ |
-| B14 | Hvis databasen ikke er klar ved opstart, starter cron-jobs aldrig, men `/health` bliver grøn. Fejlede migrationer stopper ikke opstarten. | `server.js:168-187`, `migrationRunner.js:139-176` | ☐ |
-| B15 | MySQL kan løbe tør for forbindelser: 15 pr. klub mod standarden 151. Ca. 9 travle klubber giver fejl for alle. | `tenantPools.js:53` | ☐ |
+| B9 | **Backup-loopet kan melde succes på en tom dump.** Mangler `pipefail`, sletter gamle filer uanset udfald, ligger på samme disk, og restore er aldrig testet. | `scripts/backup-loop.sh:40-64` | ☑ `pipefail` og `gzip -t`, og den nyeste backup prøves gendannet hver uge. Hele serveren har desuden backup hos Hetzner |
+| B10 | **Klubbernes egen backup mangler sponsorbilleder** (stien bygges forkert) og tabellerne `tournaments*`, `player_logos`, `holdkamp_watchers`, `planner_*` og `club_admins`. Restore tjekker ikke, at backuppen er fra samme klub. | `routes/backup.js:66-68`, `superAdmin.js:413` | ☑ `config/klubBackup.js`; en backup fra en anden klub opdages |
+| B11 | **Holdkamp kan oprettes to gange,** hvis linket indsættes igen, mens overvågningen venter. | `importHoldkamp.js:321, 451` | ☑ Højst én aktiv holdkamp pr. kilde (migration 045) |
+| B12 | **"Slet al holdkamphistorik" sletter også igangværende holdkampe** (turneringer bevarer de aktive). | `teamMatches.js:381-388` | ☑ Kun afsluttede holdkampe slettes |
+| B13 | Sletning af en klub er en øjeblikkelig `DROP DATABASE`, og backuppen er én samlet dump. Forslag: blød sletning i 30 dage og en dump pr. database. | `superAdmin.js:168` | ☑ Slettede klubber kan fortrydes i 30 dage (f69ca5a), og hver klub har sin egen ugentlige backup |
+| B14 | Hvis databasen ikke er klar ved opstart, starter cron-jobs aldrig, men `/health` bliver grøn. Fejlede migrationer stopper ikke opstarten. | `server.js:168-187`, `migrationRunner.js:139-176` | ☑ Opstarten prøver igen; `/health` er først grøn, når alt er klar |
+| B15 | MySQL kan løbe tør for forbindelser: 15 pr. klub mod standarden 151. Ca. 9 travle klubber giver fejl for alle. | `tenantPools.js:53` | ☑ Loftet er 300, ledige forbindelser lukkes, og forbruget vises i super-admin |
 
 ### Football
 | # | Fund | Hvor | Status |
 |---|---|---|---|
-| B16 | **Hold med walkover sidder fast, og cuppen kan ikke gøres færdig,** når antal hold ikke er 2/4/8/16 (fx 3 puljer × top 2). | `football-app/backend/utils/bracket.js:21`, `frontend/admin.js:568` | ☐ |
-| B17 | To hold fra samme pulje kan mødes i første cup-runde. Guiden kan gemme placeringer, der ikke findes. | `bracket.js:50`, `admin.js:227` | ☐ |
-| B18 | **At rette eller rydde en kamp efter videre-avancement giver forkerte brackets** uden advarsel. | `routes/matches.js:92-98`, `utils/advancement.js:52-101` | ☐ |
-| B19 | Tiebreak svarer ikke til forsidens løfte, og den sidste tiebreak er alfabetisk uden besked. | `utils/standings.js:64-71`, `marketing/index.html:938` | ☐ |
-| B20 | Turneringer uden cup ender aldrig. To samtidige sidste puljekampe starter ikke cuppen. | `advancement.js:59-64, 109`, `matches.js:64` | ☐ |
+| B16 | **Hold med walkover sidder fast, og cuppen kan ikke gøres færdig,** når antal hold ikke er 2/4/8/16 (fx 3 puljer × top 2). | `football-app/backend/utils/bracket.js:21`, `frontend/admin.js:568` | ☑ Alle antal hold kan spilles færdig |
+| B17 | To hold fra samme pulje kan mødes i første cup-runde. Guiden kan gemme placeringer, der ikke findes. | `bracket.js:50`, `admin.js:227` | ☑ Hold fra samme pulje mødes ikke først. Guiden kan stadig gemme en placering, der ikke findes, men pladsen bliver en frigang, så cuppen kan spilles færdig |
+| B18 | **At rette eller rydde en kamp efter videre-avancement giver forkerte brackets** uden advarsel. | `routes/matches.js:92-98`, `utils/advancement.js:52-101` | ☑ Rettelser ruller videre, og der spørges, før resultater slettes (698a9dc) |
+| B19 | Tiebreak svarer ikke til forsidens løfte, og den sidste tiebreak er alfabetisk uden besked. | `utils/standings.js:64-71`, `marketing/index.html:938` | ☑ Indbyrdes opgør afgør, og klubben vælger selv ved helt lige hold |
+| B20 | Turneringer uden cup ender aldrig. To samtidige sidste puljekampe starter ikke cuppen. | `advancement.js:59-64, 109`, `matches.js:64` | ☑ 698a9dc |
 
 ### Planner og statistik
 | # | Fund | Hvor | Status |
 |---|---|---|---|
-| B21 | Planner: en TP-fil uden dage i planlægningsgitteret får Plan-fanen til at gå ned. | `planner/src/ui/plan.js:72,152`, `tp-reader.js:490` | ☐ |
-| B22 | Planner: "Fortryd" på alternativer virker ikke efter genindlæsning, fordi planen allerede er gemt. | `planner/src/app.js:441-449` | ☐ |
-| B23 | Statistik: ændrer badmintonplayer formatet, kan gode data blive overskrevet af tomme ("37 hold, 0 kampe"). | `stats/backend/cache.js:300-302`, `harvest.js:235-258` | ☐ |
-| B24 | Statistik: et forkert klubnavn låser klubben fast i tomme data og koster ca. 40 kald i timen. | `stats/backend/server.js:206`, `cache.js:341` | ☐ |
-| B25 | Statistik: standardsæsonen er forkert fra oktober til juni (`seasons[1]`). | `stats/frontend/app.js:77` | ☐ |
-| B26 | Statistik: interne klubkampe mangler, når man folder et hold ud. | `harvest.js:239`, `server.js:269` | ☐ |
+| B21 | Planner: en TP-fil uden dage i planlægningsgitteret får Plan-fanen til at gå ned. | `planner/src/ui/plan.js:72,152`, `tp-reader.js:490` | ☑ Dage uden gitter får standardtider |
+| B22 | Planner: "Fortryd" på alternativer virker ikke efter genindlæsning, fordi planen allerede er gemt. | `planner/src/app.js:441-449` | ☐ Fortryd huskes stadig kun, til siden genindlæses. Lille |
+| B23 | Statistik: ændrer badmintonplayer formatet, kan gode data blive overskrevet af tomme ("37 hold, 0 kampe"). | `stats/backend/cache.js:300-302`, `harvest.js:235-258` | ☑ Svundne data erstatter ikke gode data |
+| B24 | Statistik: et forkert klubnavn låser klubben fast i tomme data og koster ca. 40 kald i timen. | `stats/backend/server.js:206`, `cache.js:341` | ☑ Navnet slås op hos badmintonplayer, før der hentes |
+| B25 | Statistik: standardsæsonen er forkert fra oktober til juni (`seasons[1]`). | `stats/frontend/app.js:77` | ☑ Den forrige sæson vælges kun i sommerpausen |
+| B26 | Statistik: interne klubkampe mangler, når man folder et hold ud. | `harvest.js:239`, `server.js:269` | ☑ Interne klubkampe tæller med for begge hold |
 
 ---
 
@@ -102,19 +125,19 @@ Status: ☐ = åben · ☑ = lavet · ✗ = fravalgt
 
 | # | Forslag | Værdi | Indsats | Status |
 |---|---|---|---|---|
-| C1 | Oppetidsovervågning uden for serveren på alle fem sites og `/health`, med sms/mail og evt. statusside. | Høj | S | ☐ |
-| C2 | Heartbeat fra backuppen (fx healthchecks.io efter en gyldig dump) plus `pipefail` og `gzip -t`. | Høj | S | ☐ |
-| C3 | Krypteret backup uden for serveren (restic/rclone til Storage Box eller B2). | Høj | S–M | ☐ |
-| C4 | Ugentlig automatisk restore-test i en midlertidig `mysql:8.4`. | Høj | M | ☐ |
-| C5 | Integrationstestene (30 stk.) i CI med en `mysql:8.4`-service; `docker compose build` og `nginx -t` på football-nginx i CI. | Middel | S–M | ☐ |
-| C6 | Tests af `tenant.js` og auth-middleware (tokentype × klub × host) og af football-standings/bracket. | Høj | S | ☐ |
-| C7 | Deploy-scriptet: dump før deploy, advarsel hvis kampe er i gang, `/health` bagefter, `docker image prune -f`. | Middel | S | ☐ |
-| C8 | Tjek binlog-størrelsen (MySQL 8.4 gemmer 30 dage som standard, og tælleren skriver ved hvert point). | Middel | S | ☐ tjek i prod |
-| C9 | `set_real_ip_from` (Cloudflares net) og `real_ip_header CF-Connecting-IP` i nginx, så logs viser rigtige IP'er. | Middel | S | ☐ |
-| C10 | Football-build henter flag fra GitHub `main` ved hvert build; lås dem til en commit, eller læg dem i repoet. | Middel | S | ☐ |
-| C11 | Oprydning: `script.js` i roden (ubrugt, indeholder `admin123`), `import-data`-script uden fil, ubrugte limiters, `express.static('../frontend')`. | Lav | S | ☐ |
-| C12 | Forældet dokumentation: backup-afsnit i README, `docker-compose` v1 og ufw i INSTALL, "Node 18" i planner-README. Driftsvejledning til prod mangler. | Middel | S | ☐ |
-| C13 | Fejlbeskeder lækker `err.message` (SQL) i `errorHandler.js` og `/health`. | Lav | S | ☐ |
+| C1 | Oppetidsovervågning uden for serveren på alle fem sites og `/health`, med sms/mail og evt. statusside. | Høj | S | ☑ UptimeRobot er sat op, og mailen kom frem (Jesper, 22/12). Se `overvaagning.md` |
+| C2 | Heartbeat fra backuppen (fx healthchecks.io efter en gyldig dump) plus `pipefail` og `gzip -t`. | Høj | S | ☑ Dækket af drift-adressen, som svarer 503, når backuppen er fejlet eller for gammel |
+| C3 | Krypteret backup uden for serveren (restic/rclone til Storage Box eller B2). | Høj | S–M | ✗ Serveren har backup hos Hetzner (Jesper, 22/12) |
+| C4 | Ugentlig automatisk restore-test i en midlertidig `mysql:8.4`. | Høj | M | ☑ Hver uge i `backup-loop.sh` |
+| C5 | Integrationstestene (30 stk.) i CI med en `mysql:8.4`-service; `docker compose build` og `nginx -t` på football-nginx i CI. | Middel | S–M | ☑ Integrationstest mod MySQL 8.4, bygning af alle containere og `nginx -t` på hovedkonfigurationen kører i CI. Footballs egen lille nginx-fil prøves ikke med `nginx -t` |
+| C6 | Tests af `tenant.js` og auth-middleware (tokentype × klub × host) og af football-standings/bracket. | Høj | S | ☑ Unit- og integrationstest af adgang, klub-adskillelse og football-cup |
+| C7 | Deploy-scriptet: dump før deploy, advarsel hvis kampe er i gang, `/health` bagefter, `docker image prune -f`. | Middel | S | ☑ `deploy.sh`, `tilbage.sh` og `scripts/aktive-kampe.sh` |
+| C8 | Tjek binlog-størrelsen (MySQL 8.4 gemmer 30 dage som standard, og tælleren skriver ved hvert point). | Middel | S | ☑ Størrelsen måles ved hvert deploy og vises i super-admin under disken |
+| C9 | `set_real_ip_from` (Cloudflares net) og `real_ip_header CF-Connecting-IP` i nginx, så logs viser rigtige IP'er. | Middel | S | ☐ Nginx-loggen viser stadig Cloudflares adresser. Grænserne bruger den rigtige adresse, så det gælder kun loggen |
+| C10 | Football-build henter flag fra GitHub `main` ved hvert build; lås dem til en commit, eller læg dem i repoet. | Middel | S | ☑ Flagene ligger i repoet |
+| C11 | Oprydning: `script.js` i roden (ubrugt, indeholder `admin123`), `import-data`-script uden fil, ubrugte limiters, `express.static('../frontend')`. | Lav | S | ◐ `script.js` er væk, og `uploadLimiter` er i brug. Tilbage: kommandoen `import-data` i `backend/package.json` uden fil, og en unødig `express.static` i `server.js` |
+| C12 | Forældet dokumentation: backup-afsnit i README, `docker-compose` v1 og ufw i INSTALL, "Node 18" i planner-README. Driftsvejledning til prod mangler. | Middel | S | ☑ README og INSTALL er skrevet om |
+| C13 | Fejlbeskeder lækker `err.message` (SQL) i `errorHandler.js` og `/health`. | Lav | S | ☑ Uventede fejl giver en almindelig besked; teksten står kun i loggen |
 
 ---
 
@@ -123,82 +146,82 @@ Status: ☐ = åben · ☑ = lavet · ✗ = fravalgt
 Sorteret efter værdi i forhold til indsats. **Fed** = anbefalet først.
 
 ### badmintonapp.dk — tæller, TV og oversigt
-| Funktion | Værdi | Indsats | Hvem |
-|---|---|---|---|
-| **Ret et resultat efter kampslut** (Fortryd i 30 s, også på rapporterede kampe, og admin-redigering) | Høj | S–M | Frivillige, turneringsleder |
-| **Opgivet/skade og W.O. direkte fra tælleren** ("21-15 5-2 opg.") | Høj | S | Turneringer |
-| **Robust lagring:** localStorage-spejl, offline-kø, idempotent resultat-id (løser også B1, B8) | Høj | M | Alle |
-| "Næste kamp" på TV og tablet ved kampslut ("mød op på bane 3") | Høj | M | Turneringsleder, spillere |
-| Mobil live-side for tilskuere/forældre med "følg spiller" | Høj | M | Forældre |
-| Lyd/markering i admin, når en bane bliver ledig | Middel | S | Turneringsleder |
-| Dommerhjælp: vis kaldet ("11-9, pause") og hvem der server/modtager med navn | Middel | S | Uerfarne frivillige |
-| Bane-kø til træningsaftener | Middel–høj | M–L | Klubber |
-| Flere kampformater (ét sæt, tidsbegrænset, ungdom) | Middel | S–M | Træning |
-| Point-for-point-log og momentum-graf | Middel | M | Spillere |
+| Funktion | Værdi | Indsats | Hvem | Status |
+|---|---|---|---|---|
+| **Ret et resultat efter kampslut** (Fortryd i 30 s, også på rapporterede kampe, og admin-redigering) | Høj | S–M | Frivillige, turneringsleder | ☑ |
+| **Opgivet/skade og W.O. direkte fra tælleren** ("21-15 5-2 opg.") | Høj | S | Turneringer | ☑ |
+| **Robust lagring:** localStorage-spejl, offline-kø, idempotent resultat-id (løser også B1, B8) | Høj | M | Alle | ☑ |
+| "Næste kamp" på TV og tablet ved kampslut ("mød op på bane 3") | Høj | M | Turneringsleder, spillere | ◐ Tabletten viser banens næste kamp; TV'et gør ikke |
+| Mobil live-side for tilskuere/forældre med "følg spiller" | Høj | M | Forældre | ☑ Afsluttet / Nu / Program med søgning og "mig" |
+| Lyd/markering i admin, når en bane bliver ledig | Middel | S | Turneringsleder | ◐ Kontrolcenteret viser ledige baner; ingen lyd |
+| Dommerhjælp: vis kaldet ("11-9, pause") og hvem der server/modtager med navn | Middel | S | Uerfarne frivillige | ☐ |
+| Bane-kø til træningsaftener | Middel–høj | M–L | Klubber | ☐ |
+| Flere kampformater (ét sæt, tidsbegrænset, ungdom) | Middel | S–M | Træning | ☐ |
+| Point-for-point-log og momentum-graf | Middel | M | Spillere | ◐ Dommersedlen gemmer hvert point; ingen graf |
 
 ### badmintonapp.dk — admin og klubber
-| Funktion | Værdi | Indsats | Hvem |
-|---|---|---|---|
-| **Resultat-eksport** af holdkamp og turnering (CSV/PDF, plus resultatseddel i badmintonplayer.dk's rækkefølge) | Høj | S–M | Holdledere, turneringsledere |
-| **Klub-admins opretter selv brugere og roller** (fx "dommerbord") | Høj | M | Klubber, færre henvendelser til Jesper |
-| **Onboarding af nye klubber:** tjekliste og printbart ark med QR-koder til alle tablets og TV'er | Høj | M | Nye klubber |
-| Import af hele sæsonens holdkampe fra holdets side, med automatisk overvågning | Høj | M | Klubber med mange hold |
-| Papirkurv: blød sletning af turneringer, holdkampe og historik i 30 dage | Høj | M | Alle admins |
-| Status på enheder: hvilke TV'er og tablets er online nu (`last_used_at` findes) | Middel | S–M | Turneringsleder |
-| Offentligt link til live-stilling for en holdkamp eller turnering | Middel | S | Medlemmer, forældre |
-| Audit-log over sletning, gendannelse og rettigheder | Middel | S–M | Klubber med flere admins |
-| Nulstilling af kodeord via mail (`email`-feltet findes) | Middel | M | Klub-admins |
-| Super-admin: overblik pr. klub (aktivitet, migrationsstatus) og "åbn som klub-admin" | Middel | M | Jesper |
+| Funktion | Værdi | Indsats | Hvem | Status |
+|---|---|---|---|---|
+| **Resultat-eksport** af holdkamp og turnering (CSV/PDF, plus resultatseddel i badmintonplayer.dk's rækkefølge) | Høj | S–M | Holdledere, turneringsledere | ☑ Excel-fil, kopiér, kladde til badmintonplayer.dk og "Til Tournament Software". Ingen PDF |
+| **Klub-admins opretter selv brugere og roller** (fx "dommerbord") | Høj | M | Klubber, færre henvendelser til Jesper | ☑ |
+| **Onboarding af nye klubber:** tjekliste og printbart ark med QR-koder til alle tablets og TV'er | Høj | M | Nye klubber | ☐ |
+| Import af hele sæsonens holdkampe fra holdets side, med automatisk overvågning | Høj | M | Klubber med mange hold | ☐ |
+| Papirkurv: blød sletning af turneringer, holdkampe og historik i 30 dage | Høj | M | Alle admins | ◐ Kun for slettede klubber. En slettet turnering eller holdkamp kan kun hentes fra ugens backup |
+| Status på enheder: hvilke TV'er og tablets er online nu (`last_used_at` findes) | Middel | S–M | Turneringsleder | ☑ |
+| Offentligt link til live-stilling for en holdkamp eller turnering | Middel | S | Medlemmer, forældre | ☑ Oversigten og `/live` er åbne |
+| Audit-log over sletning, gendannelse og rettigheder | Middel | S–M | Klubber med flere admins | ◐ Kun ændringer af brugere |
+| Nulstilling af kodeord via mail (`email`-feltet findes) | Middel | M | Klub-admins | ◐ En klub-admin eller super-admin giver en midlertidig kode; ikke via mail |
+| Super-admin: overblik pr. klub (aktivitet, migrationsstatus) og "åbn som klub-admin" | Middel | M | Jesper | ☑ |
 
 ### Planner (før Lyngby 21.–22. november: program senest 14. november)
-| Funktion | Værdi | Indsats | Hvem |
-|---|---|---|---|
-| **Kontrol af TP-indtastning:** genindlæs TP og få en liste over kampe, hvor TP's tid ≠ planens (`tpTid` findes allerede) | Høj | S | Turneringsleder |
-| **Fortryd (Ctrl+Z)** på træk, forslag, nedskæring og formskift | Høj | S | Turneringsleder |
-| **Advarsel på Liste-fanen** om kategorier, hvor TP's lodtrækning ikke er lavet om, og besked om tabte tider ved genindlæsning | Høj | S | Turneringsleder |
-| **Tidsprogram pr. dag til udskrift** (slot → kampe med navne) til opslag og dommerbord | Høj | S | Dommerbord, spillere |
-| Tjek mod TP's gitter (tider, slotlængde, baner) | Middel | S | Turneringsleder |
-| Flyt kamp direkte til en anden dag, og spillersøgning der finder mulige cupkampe | Middel | S | Turneringsleder |
-| Tiderne skrevet direkte ind i .TP (lokalt script på en kopi, efterprøvet ved genindlæsning) | Høj | M–L | Alle, fordi deling går via TP |
-| Program pr. klub og pr. spiller (PDF/CSV) | Middel | S–M | Klubber, forældre |
-| Omlægning på dagen: "forskyd efter kl. X" og "læg resten om fra nu" | Middel | M | Turneringsleder |
-| Kort vejledning og "Prøv med eksempelfil" | Middel | S | Nye brugere |
+| Funktion | Værdi | Indsats | Hvem | Status |
+|---|---|---|---|---|
+| **Kontrol af TP-indtastning:** genindlæs TP og få en liste over kampe, hvor TP's tid ≠ planens (`tpTid` findes allerede) | Høj | S | Turneringsleder | ☐ |
+| **Fortryd (Ctrl+Z)** på træk, forslag, nedskæring og formskift | Høj | S | Turneringsleder | ☑ |
+| **Advarsel på Liste-fanen** om kategorier, hvor TP's lodtrækning ikke er lavet om, og besked om tabte tider ved genindlæsning | Høj | S | Turneringsleder | ☑ |
+| **Tidsprogram pr. dag til udskrift** (slot → kampe med navne) til opslag og dommerbord | Høj | S | Dommerbord, spillere | ☐ Listen udskrives kun pr. kategori |
+| Tjek mod TP's gitter (tider, slotlængde, baner) | Middel | S | Turneringsleder | ☑ |
+| Flyt kamp direkte til en anden dag, og spillersøgning der finder mulige cupkampe | Middel | S | Turneringsleder | ◐ Vælg kampen, skift dag og tryk på pladsen. Søgningen finder ikke mulige cupkampe |
+| Tiderne skrevet direkte ind i .TP (lokalt script på en kopi, efterprøvet ved genindlæsning) | Høj | M–L | Alle, fordi deling går via TP | ☐ Bør udgå: Badminton Danmark skifter Tournament Planner ud i 2027/28 |
+| Program pr. klub og pr. spiller (PDF/CSV) | Middel | S–M | Klubber, forældre | ☐ |
+| Omlægning på dagen: "forskyd efter kl. X" og "læg resten om fra nu" | Middel | M | Turneringsleder | ☐ |
+| Kort vejledning og "Prøv med eksempelfil" | Middel | S | Nye brugere | ☐ |
 
 ### footballapp.dk
-| Funktion | Værdi | Indsats | Hvem |
-|---|---|---|---|
-| **QR-kode og printbar plakat** til den offentlige side | Høj | S | Tilskuere |
-| **Dommerindtastning fra mobil** via link med begrænset rettighed pr. bane (som badmintons device-tokens) | Høj | M | Arrangør |
-| Kampprogram med tid og bane, flettet så intet hold spiller to i træk | Høj | L | Alle |
-| TV/storskærm i klubhuset med rotation, "næste kampe" og "seneste resultater" | Høj | M | Tilskuere |
-| "Mit hold": følg et hold med næste kamp og resultater | Høj | M | Forældre |
-| Omdøb hold og rediger turnering efter oprettelse; puljer med forskelligt antal hold | Høj | S | Arrangør |
-| Direkte links (turnering og faneblad i URL'en) | Middel | S | Tilskuere |
-| Bronzekamp og placeringskampe; lodtrækning ved helt lige stilling | Middel | S–M | Arrangør |
-| Kladde/offentliggjort og arkivering | Middel | S | Arrangør |
-| Live-opdatering med ETag eller SSE i stedet for 3 kald hvert 5. sekund | Middel | S–M | Drift |
+| Funktion | Værdi | Indsats | Hvem | Status |
+|---|---|---|---|---|
+| **QR-kode og printbar plakat** til den offentlige side | Høj | S | Tilskuere | ☐ |
+| **Dommerindtastning fra mobil** via link med begrænset rettighed pr. bane (som badmintons device-tokens) | Høj | M | Arrangør | ☐ |
+| Kampprogram med tid og bane, flettet så intet hold spiller to i træk | Høj | L | Alle | ☐ |
+| TV/storskærm i klubhuset med rotation, "næste kampe" og "seneste resultater" | Høj | M | Tilskuere | ☐ |
+| "Mit hold": følg et hold med næste kamp og resultater | Høj | M | Forældre | ☐ |
+| Omdøb hold og rediger turnering efter oprettelse; puljer med forskelligt antal hold | Høj | S | Arrangør | ☐ Serveren kan omdøbe et hold, men der er ingen knap |
+| Direkte links (turnering og faneblad i URL'en) | Middel | S | Tilskuere | ☐ |
+| Bronzekamp og placeringskampe; lodtrækning ved helt lige stilling | Middel | S–M | Arrangør | ◐ Klubben vælger selv ved helt lige stilling; ingen bronzekamp |
+| Kladde/offentliggjort og arkivering | Middel | S | Arrangør | ☐ |
+| Live-opdatering med ETag eller SSE i stedet for 3 kald hvert 5. sekund | Middel | S–M | Drift | ☐ |
 
 ### Statistik
-| Funktion | Værdi | Indsats | Hvem |
-|---|---|---|---|
-| **Afsluttede sæsoner caches længe** (i dag hentes de igen hver dag, op til ca. 300 kald) | Høj (høflighed) | S | badmintonplayer.dk, alle |
-| Regeltjek ud fra DH-reglementet: tæller til slutspil (§32), frist 20. oktober, papirhold (§38 stk. 7), reservekarantæne (§44). **Slå reglerne op igen, før de kodes.** Kredsens regler om fastlåsning er ikke gennemgået. | Høj for holdledere | M | Holdledere |
-| Spillerprofil på tværs af sæsoner (data ligger i cachen) | Høj | M | Trænere, spillere |
-| Sammenligning af sæsoner for klubben | Middel | M | Bestyrelse |
-| Excel/PDF-eksport til generalforsamlingen | Middel | S | Bestyrelse |
-| Genopfriskning om natten for de mest sete klubber | Middel | S | Alle |
+| Funktion | Værdi | Indsats | Hvem | Status |
+|---|---|---|---|---|
+| **Afsluttede sæsoner caches længe** (i dag hentes de igen hver dag, op til ca. 300 kald) | Høj (høflighed) | S | badmintonplayer.dk, alle | ◐ Hentes stadig igen efter et døgn, men holdsedler for spillede kampe genbruges |
+| Regeltjek ud fra DH-reglementet: tæller til slutspil (§32), frist 20. oktober, papirhold (§38 stk. 7), reservekarantæne (§44). **Slå reglerne op igen, før de kodes.** Kredsens regler om fastlåsning er ikke gennemgået. | Høj for holdledere | M | Holdledere | ☐ Holdleder tjekker opstillinger, men ikke disse regler |
+| Spillerprofil på tværs af sæsoner (data ligger i cachen) | Høj | M | Trænere, spillere | ☐ |
+| Sammenligning af sæsoner for klubben | Middel | M | Bestyrelse | ☐ |
+| Excel/PDF-eksport til generalforsamlingen | Middel | S | Bestyrelse | ◐ CSV findes |
+| Genopfriskning om natten for de mest sete klubber | Middel | S | Alle | ☐ |
 
 ### Salgssider og provebillede.dk
-| Funktion | Værdi | Indsats | Hvem |
-|---|---|---|---|
-| **Prisafsnit** (meta siger "gratis", og teksten siger noget andet) | Høj | S | Klubbestyrelser |
-| **Referencer:** Lyngby som case, antal kampe og baner | Høj | S | Nye klubber |
-| **Krydshenvisninger** mellem badmintonapp.dk, statistik, planner og footballapp.dk | Middel | S | Alle |
-| Kom-i-gang-guide med hardware-tjekliste og FAQ | Høj | M | Frivillige |
-| Privatlivspolitik og databehandleraftale-skabelon (ingen findes i dag) | Høj | S–M | Klubber (GDPR) |
-| Rigtige `robots.txt` og `sitemap.xml` og 404 i stedet for forsiden (i dag "soft 404") | Middel | S | SEO |
-| Provebillede: billedet forsvinder på telefon på langs; korn ligger over PLUGE/døde-pixel-mønstre; pixel-vækkeren blinker 10 Hz | Middel | S | Brugere |
-| Provebillede: test af lyd/billede-sync og skarphed (1-px skakbræt), og en PWA der virker offline | Middel | S | AV-folk |
+| Funktion | Værdi | Indsats | Hvem | Status |
+|---|---|---|---|---|
+| **Prisafsnit** (meta siger "gratis", og teksten siger noget andet) | Høj | S | Klubbestyrelser | ☐ Siden siger "gratis på egen server", men ikke hvad den centrale løsning koster |
+| **Referencer:** Lyngby som case, antal kampe og baner | Høj | S | Nye klubber | ☐ |
+| **Krydshenvisninger** mellem badmintonapp.dk, statistik, planner og footballapp.dk | Middel | S | Alle | ☑ |
+| Kom-i-gang-guide med hardware-tjekliste og FAQ | Høj | M | Frivillige | ◐ Tre trin på forsiden; ingen hardware-liste eller FAQ |
+| Privatlivspolitik og databehandleraftale-skabelon (ingen findes i dag) | Høj | S–M | Klubber (GDPR) | ◐ Privatlivspolitikken er lavet; databehandleraftalen mangler |
+| Rigtige `robots.txt` og `sitemap.xml` og 404 i stedet for forsiden (i dag "soft 404") | Middel | S | SEO | ☑ 404 på begge salgssider. Statistik og planner svarer stadig med forsiden på ukendte adresser |
+| Provebillede: billedet forsvinder på telefon på langs; korn ligger over PLUGE/døde-pixel-mønstre; pixel-vækkeren blinker 10 Hz | Middel | S | Brugere | ☑ Nyt design. Pixel-vækkeren blinker stadig, men advarer først |
+| Provebillede: test af lyd/billede-sync og skarphed (1-px skakbræt), og en PWA der virker offline | Middel | S | AV-folk | ☐ |
 
 ---
 
@@ -269,22 +292,24 @@ Lavet efter at Pakke E var i prod. Fundet ved at måle på koden og kigge på ap
 
 ## Mindre ting (samlet)
 
-- Admin: `admin-script.js` er vokset til 4.639 linjer med ca. 190 hårdkodede farver. Delingen fra juli er stadig åben.
-- Admin: bekræftelsen "Slet turneringen ''" mangler navnet (`admin-script.js:3748,3758`). `court-count` accepterer "abc" via API'et (`settings.js:86`). `DELETE /api/sponsors/all` kan aldrig nås (`sponsors.js:337` før 369).
-- Admin: sletning af turnering eller holdkamp giver ikke besked til skærmene. Import er ikke atomar.
-- Tælleren: dobbelt genforsøgs-timer i `performSave` (`court-script-v3.js:1630-1641`). Hårdkodede farver i pause, resultattabel og QR-overlay.
-- Oversigten poller hvert 2. sekund, også når SSE virker (`oversigt-script.js:9, 1146`).
-- `batch/all` har et ubeskyttet `JSON.parse`, så én ødelagt række giver 500 på alle skærme (`gameStates.js:125-129`).
-- `match_end_time` rykker sig ved hver PUT efter kampslut (`gameStates.js:450, 500`).
-- Adgangstokens i sessionStorage, og PWA'ens `start_url` er landing: en genstartet tablet ender på login.
-- Android-appen: blokerende fejldialog ved ethvert ressource-blip (`MainActivity.kt:109`), skærmen slukker efter 10 min. **Forslag:** udfas appen, og brug bogmærke og skærmfastgørelse i Chrome.
-- Statistik: `/api/clubs` har ingen grænse, og `throttle()` er ikke en kø. Ingen afbrydelse efter gentagne 500-fejl. CSV-filnavn mister æøå.
-- Football: live-siden tegnes forfra hvert 5. sekund (bracket-scroll nulstilles), og en baggrundsopdatering kan overskrive et indtastet, ikke gemt resultat.
-- Marketing: billeder caches `immutable` i et år uden versionsnavn. Landingssiden låser zoom. Planneren har `noindex` og intet link fra de andre sites.
+Lavet siden september: navnet i "Slet turneringen", kontrol af baneantallet, "Slet alle" sponsorer, besked til skærmene
+ved sletning, import i én transaktion, oversigtens hyppige opslag, ødelagte rækker i `batch/all`, sluttiden efter
+kampslut, Android-appens fejldialog og skærmslukning, grænse og kø i statistikken, pause når badmintonplayer afviser,
+zoom på landingssiden og links mellem siderne.
+
+- ☐ `admin-script.js` er på 5.328 linjer, selv om historik, holdkamp, turnering, planner og udstyr har fået egne filer.
+  Opdeling er udskudt og tages kun op, hvis filen bliver et konkret problem.
+- ☐ Browser-tablets: adgangen ligger i fanen (sessionStorage), og PWA'en starter på landingssiden. Åbnes tælleren fra et
+  ikon på startskærmen i stedet for adgangslinket, mangler adgangen. Tablet-appen husker selv server og bane.
+- ☐ Statistik: æ, ø og å bliver til "_" i navnet på CSV-filen.
+- ☐ Football: den offentlige side tegnes forfra hvert 5. sekund. I admin venter opdateringen, mens et resultatfelt er
+  valgt, men et tal, der er tastet og forladt uden at gemme, kan stadig forsvinde.
+- ☐ Salgssidernes billeder gemmes et år i browseren. Et nyt billede skal have nyt navn eller `?v=`.
+- ☐ Planneren er skjult for Google (`noindex`). Det er et valg, ikke en fejl.
 
 ---
 
-## Forslag til rækkefølge
+## Forslag til rækkefølge (september 2026 — punkt 1–5 og 7 er lavet, se status ovenfor)
 
 1. **Pakke A1–A7** (sikkerhed), med tests. Tjek A10, A11 og C8 på serveren.
 2. **C1–C3** (overvågning og backup uden for serveren): lille indsats, stor tryghed.
