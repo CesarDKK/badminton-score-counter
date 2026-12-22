@@ -451,8 +451,8 @@ function overblikPunkter() {
     const y = overblik.youtube;
     if (y && y.ulaeselig) {
         punkter.push({ niveau: 'kritisk', side: 'youtube', titel: 'YouTube: den gemte secret kan ikke læses', tekst: 'Indtast Client ID og Client secret igen.' });
-    } else if (y && y.kilde && y.kvote && (y.kvote.opbrugt || y.kvote.enheder / y.kvote.graense >= 0.8)) {
-        punkter.push({ niveau: 'advarsel', side: 'youtube', titel: y.kvote.opbrugt ? 'YouTube: dagens kvote er brugt op' : 'YouTube: over 80 % af dagens kvote er brugt', tekst: `${ytTal(y.kvote.enheder)} af ${ytTal(y.kvote.graense)} enheder` });
+    } else if (y && y.kilde && y.kvote && (y.kvote.opbrugt || y.kvote.enheder / y.kvote.graense >= 0.7)) {
+        punkter.push({ niveau: 'advarsel', side: 'youtube', titel: y.kvote.opbrugt ? 'YouTube: dagens kvote er brugt op' : 'YouTube: over 70 % af dagens kvote er brugt', tekst: `${ytTal(y.kvote.enheder)} af ${ytTal(y.kvote.graense)} enheder` });
     }
     return punkter.sort((a, b) => (a.niveau === 'kritisk' ? 0 : 1) - (b.niveau === 'kritisk' ? 0 : 1));
 }
@@ -1561,7 +1561,7 @@ function renderYoutubeKvote(k) {
     document.getElementById('ytKvoteTal').textContent = `${ytTal(k.enheder)} af ${ytTal(k.graense)} enheder (${pct} %)`;
     const fyld = document.getElementById('ytKvoteFyld');
     fyld.style.width = `${pct}%`;
-    fyld.className = k.opbrugt ? 'yt-kvote--opbrugt' : pct >= 80 ? 'yt-kvote--hoej' : '';
+    fyld.className = k.opbrugt ? 'yt-kvote--opbrugt' : pct >= 70 ? 'yt-kvote--hoej' : '';
     const tilbage = Math.max(0, Math.floor((k.graense - k.enheder) / YT_ENHEDER_PR_UDSENDELSE));
     const kl = new Date(k.nulstilles).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' });
     const plads = k.opbrugt || tilbage === 0
@@ -1574,10 +1574,10 @@ function renderYoutubeKvote(k) {
     const formular = '<a href="https://support.google.com/youtube/contact/yt_api_form" target="_blank" rel="noopener">Googles formular</a>';
     if (k.opbrugt) {
         advarsel.innerHTML = `<strong>Kvoten blev brugt op i dag</strong> — der kunne ikke oprettes flere udsendelser, før den nulstilles. Baner med en egen stream-nøgle sendte videre med den. Søg om mere kvote med ${formular}.`;
-    } else if (pct >= 80) {
-        advarsel.innerHTML = `Over 80 % af dagens kvote er brugt. Sker det ofte, så søg om mere kvote med ${formular}.`;
+    } else if (pct >= 70) {
+        advarsel.innerHTML = `Over 70 % af dagens kvote er brugt. Sker det ofte, så søg om mere kvote med ${formular}.`;
     }
-    advarsel.style.display = k.opbrugt || pct >= 80 ? '' : 'none';
+    advarsel.style.display = k.opbrugt || pct >= 70 ? '' : 'none';
     const hist = (k.historik || []).map(h => {
         const [, m, d] = h.dag.split('-');
         return `${+d}/${+m}: ${ytTal(h.enheder)}${h.opbrugt ? ' (opbrugt)' : ''}`;

@@ -2704,6 +2704,7 @@ const LS_GRUND = {
     'stille': 'Sender ikke: kampen står stille — ingen har talt på kampen i 30 minutter. Tæl et point for at sende igen, eller afslut/nulstil banen',
     'holdkamp-stoppet': 'Holdkampen er stoppet for i dag — sendes ikke af sig selv',
     'holdkamp-ungdom': 'Klar — ungdomsholdkamp, sendes ikke af sig selv (kan startes på tabletten)',
+    'turneringskamp-sprunget-over': 'Klar — turneringskampen er stoppet på tabletten, den næste med "Stream kampen" sendes af sig selv',
     'holdkamp-sprunget-over': 'Klar — delkampen er stoppet på tabletten, den næste delkamp sendes af sig selv',
     'kamera-visning': 'Starter — kameravisningen på TV\'et lukkes, så udsendelsen kan få kameraet',
     'ingen-bane': 'Banen findes ikke'
@@ -2921,8 +2922,8 @@ function livestreamYoutubeHtml() {
                     </select></label>
                 <label class="ls-flueben"><input type="checkbox" id="lsYtBoern"${i.ytBoern ? ' checked' : ''} onchange="gemLivestreamYoutube()"> Lavet til børn</label>
             </div>
-            <p class="tekst-mindre tekst-daempet ls-hjaelp">En ny udsendelse oprettes, hver gang en bane begynder at sende — én pr. holdkamp,
-                pr. kamp startet på tabletten og pr. "Send hele dagen". Den går live af sig selv og afsluttes, når banen holder op; videoen
+            <p class="tekst-mindre tekst-daempet ls-hjaelp">En ny udsendelse oprettes, hver gang en bane begynder at sende — én pr. delkamp i en holdkamp,
+                pr. turneringskamp, pr. kamp startet på tabletten og pr. "Send hele dagen". Den går live af sig selv og afsluttes, når banen holder op; videoen
                 bliver liggende på kanalen. YouTube kræver, at udsendelser for børn markeres "Lavet til børn" — så er chat og kommentarer
                 slået fra. Ændringer gælder de næste udsendelser.</p>
             <p class="tekst-mindre ls-hjaelp">Udsendelser bliver automatisk "kun med linket" efter 60 dage.</p>
@@ -3158,7 +3159,7 @@ function livestreamStartHtml(b) {
     if (b.start === 'valgt') return `${holdkamp}<span class="tekst-mindre tekst-daempet">Startet på tabletten — kampen på banen sendes</span>${stop}`;
     if (b.start === 'klar') return `${holdkamp}<span class="tekst-mindre tekst-daempet">Startet på tabletten — den næste kamp sendes, hvis den starter inden kl. ${kl(b.til)}</span>${stop}`;
     return `${holdkamp}<button class="btn-secondary btn-sm" onclick="startLivestreamHeleDagen(${b.bane})">Send hele dagen</button>
-        <span class="tekst-mindre tekst-daempet">fx til en turnering: alt på banen, også mellem kampene, til TV-PC'en slukker kl. 23:59</span>`;
+        <span class="tekst-mindre tekst-daempet">alt på banen, også mellem kampene, til TV-PC'en slukker kl. 23:59 — kun når alle spillere har sagt ja</span>`;
 }
 
 // "Stop for i dag" (stop = true) eller "Send holdkampen igen"
@@ -3179,8 +3180,14 @@ async function stopLivestreamHoldkamp(bane, stop) {
 }
 
 async function startLivestreamHeleDagen(bane) {
+    // Hele dagen spørger ikke kampene: også ungdom og turneringskampe uden "Stream kampen" sendes
+    if (!await BadmintonUtils.confirmDialog('Har alle sagt ja?',
+        `Alle kampe på bane ${baneNavnAdmin(bane)} sendes resten af dagen — også ungdomskampe og turneringskampe, hvor "Stream kampen" ikke er sat. ` +
+        'Alle spillere, og forældre til spillere under 18, skal have sagt ja.\n\n' +
+        'Er det kun nogle af kampene? Så sæt "Stream kampen" på dem under Turnering — de sendes af sig selv.',
+        { okText: 'Alle har sagt ja — send' })) return;
     try {
-        await api.request(`/livestream/baner/${bane}/hele-dagen`, { method: 'POST' });
+        await api.request(`/livestream/baner/${bane}/hele-dagen`, { method: 'POST', body: JSON.stringify({ bekraeftet: true }) });
     } catch (e) {
         livestreamBesked(bane, e.message, true);
         return;
@@ -3221,8 +3228,9 @@ function renderLivestream(gemt = null) {
         <details class="ls-intro" data-husk="intro">
             <summary class="tekst-mindre tekst-daempet">Et kamera ved TV-PC'en sender banen til YouTube. Sådan virker det</summary>
             <p class="tekst-mindre tekst-daempet ls-hjaelp">
-            Kameraet er et USB-kamera i TV-PC'en eller et netværkskamera (AXIS) på hallens net. Holdkampe sendes af sig selv — uden afbrydelser, fra første delkamp
-            sættes på banen, til ${efter ? `${efter} ${efter === 1 ? 'minut' : 'minutter'} efter` : 'lige når'} den sidste delkamp er afgjort.
+            Kameraet er et USB-kamera i TV-PC'en eller et netværkskamera (AXIS) på hallens net. Holdkampe sendes af sig selv — én video pr. delkamp, fra den
+            sættes på banen, til ${efter ? `${efter} ${efter === 1 ? 'minut' : 'minutter'} efter` : 'lige når'} den er afgjort. Ungdomsholdkampe
+            sendes ikke af sig selv (fluebenet kan rettes under Holdkamp). Turneringskampe med "Stream kampen" sendes også af sig selv.
             Andre kampe startes på tabletten (Indstillinger → Start livestream) — én kamp ad gangen — eller her med "Send hele dagen".
             Badmintonplanner-kampe sendes ikke. ${yt
                 ? 'Udsendelserne og stream-nøglerne oprettes af sig selv på klubbens YouTube-kanal.'

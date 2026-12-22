@@ -46,6 +46,34 @@ async function ytForbindelse(req) {
 // Forbindelsen virker (ellers bruges den indtastede nøgle, hvis der er en)
 const ytBrugbar = (f) => !!(f && f.refresh && !f.fejl);
 
+// Adgangen udløb, mens banen sendte: stream-nøglen virker stadig, og udsendelsen
+// står åben — så PC'en sender kampen færdig på den i stedet for at stoppe midt i.
+// Kun til den kamp (og den dag), udsendelsen er til — en ny kamp kræver en ny.
+// → { url, noegle } eller null. f: forbindelsen, o: court_streams-rækken
+function ytNoedKilde(f, o, b = null, nu = Date.now()) {
+    if (!f || ytBrugbar(f) || !o || !o.yt_broadcast_id || !o.yt_stream_key || Number(o.yt_slet)) return null;
+    if (o.yt_broadcast_start && ls.danskDato(new Date(o.yt_broadcast_start).getTime()) !== ls.danskDato(nu)) return null;
+    if (b && ls.ytSkiftDelkamp(o, b)) return null;
+    return { url: o.yt_ingest_url, noegle: o.yt_stream_key };
+}
+
+// Afslut alle åbne udsendelser på kanalen (forbindelsen fjernes eller fornyes):
+// YouTube lukker dem ikke selv, og bagefter kender serveren dem ikke. En kamp, der
+// blev stoppet undervejs (yt_slet), slettes. Fejler én, fortsætter vi med resten.
+async function ytAfslutAabne(req, token) {
+    const aabne = await query('SELECT court_number, yt_broadcast_id, yt_slet FROM court_streams WHERE yt_broadcast_id IS NOT NULL');
+    for (const r of aabne) {
+        try {
+            if (!Number(r.yt_slet)) { await youtube.afslut(token, r.yt_broadcast_id); continue; }
+            await youtube.slet(token, r.yt_broadcast_id);
+            await query('DELETE FROM yt_udsendelser WHERE broadcast_id = ?', [r.yt_broadcast_id]);
+        } catch (e) {
+            if (!(e instanceof youtube.YoutubeFejl)) throw e;
+            console.warn(`[livestream] ${tenantKey(req)} bane ${r.court_number}: udsendelsen ${r.yt_broadcast_id} kunne ikke afsluttes — ${e.message}`);
+        }
+    }
+}
+
 // Adgang til kanalen. Udløbet/fjernet adgang skrives på forbindelsen, så
 // admin kan se, at kanalen skal forbindes igen
 async function ytToken(req, f) {
@@ -115,7 +143,10 @@ async function ytStyr(req, f, bane, o, b, { senderNu, tvingTjek, billede = null,
     // stream-nøgle (fx en ny kanal uden livestreaming slået til), blev den
     // forsøgt oprettet ved hver forespørgsel fra PC'en — 50 enheder hvert 3.
     // sekund af den kvote, alle klubber deler.
-    if (ls.ytIPause(o.yt_fejl_tid, _ytPauseTil.get(laas))) return gemt;
+    if (ls.ytIPause(o.yt_fejl_tid, _ytPauseTil.get(laas))) {
+        // Kvoten er brugt, og der er ingen udsendelse: PC'en skal ikke sende ud i det blå
+        return b.send && !o.yt_broadcast_id && youtubeKvote.opbrugtIDag() ? null : gemt;
+    }
     const handling = ls.ytHandling({ send: b.send, udsendelse: o.yt_broadcast_id,
         tjek: tvingTjek ? null : o.yt_broadcast_tjek, fejlTid: o.yt_fejl_tid, skift: ls.ytSkiftDelkamp(o, b) });
     if (!handling && (gemt || !b.send)) return gemt;
@@ -372,7 +403,7 @@ async function streamTurneringskamp(bane) {
 // Bruges af PC'ens forespørgsel (POST /pc) og af vagten over udsendelserne
 // (ytVagt), så de to aldrig dømmer forskelligt. court: null, når banen ikke
 // findes (eller er skjult) — så sendes der ikke ('ingen-bane').
-async function banensBeslutning(bane, { senderNu, indst, youtube: ytOk, nu = Date.now() }) {
+async function banensBeslutning(bane, { senderNu, indst, yt, nu = Date.now() }) {
     const court = await queryOne(`SELECT id, is_doubles FROM courts WHERE court_number = ? AND ${synligBane()}`, [bane]);
     const opsaetning = await queryOne('SELECT * FROM court_streams WHERE court_number = ?', [bane]);
     const gs = court && await queryOne('SELECT * FROM game_states WHERE court_id = ?', [court.id]);
@@ -381,7 +412,7 @@ async function banensBeslutning(bane, { senderNu, indst, youtube: ytOk, nu = Dat
     const b = court
         ? ls.beslutning({ opsaetning, gs, sidste, planner, holdkamp: await holdkampPaaBane(bane),
             turneringskamp: await streamTurneringskamp(bane),
-            senderNu, efterMs: indst.efterMin * 60 * 1000, youtube: ytOk, nu })
+            senderNu, efterMs: indst.efterMin * 60 * 1000, youtube: ytBrugbar(yt) || !!ytNoedKilde(yt, opsaetning, null, nu), nu })
         : { send: false, grund: 'ingen-bane' };
     return { court, opsaetning, gs, sidste, b };
 }
@@ -455,7 +486,7 @@ async function ytVagt(nu = Date.now()) {
         try {
             const pcSidst0 = ls.pcSidstPaaBane(tenant, bane);
             const senderNu = pcSidst0 !== null && nu - pcSidst0 < 60 * 1000 && ls.senderBane(tenant, bane, nu);
-            const { opsaetning, b } = await banensBeslutning(bane, { senderNu, indst, youtube: true, nu });
+            const { opsaetning, b } = await banensBeslutning(bane, { senderNu, indst, yt, nu });
             if (!opsaetning || !opsaetning.yt_broadcast_id) continue;   // afsluttet imens
             const grund = ls.ytVagtGrund({ send: b.send, grund: b.grund, pcSidst: pcSidstFor(tenant, bane, opsaetning, nu),
                 start: ytStartFor(tenant, bane, opsaetning, nu), nu });
@@ -624,13 +655,18 @@ async function baneStatus(req, bane) {
     const link = await queryOne(
         'SELECT id FROM device_tokens WHERE camera_court = ? AND is_active = 1 LIMIT 1', [bane]);
     const indst = await hentIndstillinger();
+    const yt = await ytForbindelse(req);
+    const gs = await queryOne(
+        `SELECT g.* FROM game_states g JOIN courts c ON c.id = g.court_id WHERE c.court_number = ? AND ${synligBane('c')}`, [bane]);
     return ls.tabletStatus({
         opsaetning,
         kamera: !!link,
         pc: link ? ls.statusFor(tenantKey(req))[link.id] : null,
         holdkamp: await holdkampPaaBane(bane),
+        turneringskamp: await streamTurneringskamp(bane),
+        kampIGang: ls.kampNu(gs, null, Date.now()).tilstand === 'kamp',
         planner: !!await plannerPaaBane(bane),
-        youtube: ytBrugbar(await ytForbindelse(req)),
+        youtube: ytBrugbar(yt) || !!ytNoedKilde(yt, opsaetning),
         efterMin: indst.efterMin,
         ytSynlighed: indst.ytSynlighed
     });
@@ -883,6 +919,14 @@ router.get('/youtube/svar', async (req, res, next) => {
             await youtube.tilbagekald(t.refresh_token);
             return tilAdmin('fejl', 'Google-kontoen har ingen YouTube-kanal. Opret kanalen på YouTube, eller vælg en anden konto');
         }
+        // Udsendelser fra den forrige forbindelse (fx udløbet midt i en kamp) lukkes,
+        // før de glemmes: med den nye adgang, når det er samme kanal — ellers med den gamle
+        const foer = await ytForbindelse(req);
+        if (foer) {
+            const token = foer.kanal_id === k.id ? t.access_token
+                : ytBrugbar(foer) ? await ytToken(req, foer).catch(() => null) : null;
+            if (token) await ytAfslutAabne(req, token);
+        }
         await query(
             `INSERT INTO livestream_youtube (id, refresh_token, kanal_id, kanal_navn, fejl) VALUES (1, ?, ?, ?, NULL)
              ON DUPLICATE KEY UPDATE refresh_token = VALUES(refresh_token), kanal_id = VALUES(kanal_id),
@@ -907,13 +951,8 @@ router.delete('/youtube', livestreamAdmin, async (req, res, next) => {
     try {
         const f = await ytForbindelse(req);
         if (f && f.refresh) {
-            const igang = await query('SELECT court_number, yt_broadcast_id FROM court_streams WHERE yt_broadcast_id IS NOT NULL');
-            if (igang.length) {
-                const token = await ytToken(req, f).catch(() => null);
-                for (const r of igang) {
-                    if (token) await youtube.afslut(token, r.yt_broadcast_id).catch(() => {});
-                }
-            }
+            const token = await ytToken(req, f).catch(() => null);
+            if (token) await ytAfslutAabne(req, token);
             await youtube.tilbagekald(f.refresh);
         }
         await query('DELETE FROM livestream_youtube WHERE id = 1');
@@ -1037,13 +1076,17 @@ router.get('/tv/kamera-visning', requireWriteAuthInClubMode, async (req, res, ne
 
 // POST/DELETE /api/livestream/baner/:bane/hele-dagen — admin starter banen
 // for resten af dagen (en turnering): alt sendes, også mellem kampene, til
-// TV-PC'en slukker kl. 23:59
+// TV-PC'en slukker kl. 23:59. Alle kampe sendes, også ungdom og turneringskampe
+// uden "Stream kampen" — så admin skal have bekræftet, at alle er spurgt
 router.post('/baner/:bane/hele-dagen', livestreamAdmin, async (req, res, next) => {
     try {
         const bane = baneNr(req.params.bane);
         const o = bane && await queryOne('SELECT enabled, stream_key FROM court_streams WHERE court_number = ?', [bane]);
         if (!o || !o.enabled || (!o.stream_key && !ytBrugbar(await ytForbindelse(req)))) {
             return res.status(400).json({ error: 'Banen skal have en stream-nøgle (eller en forbundet YouTube-kanal) og flueben i "Livestream slået til" først' });
+        }
+        if (!req.body || req.body.bekraeftet !== true) {
+            return res.status(400).json({ error: 'Bekræft, at alle spillere — og forældre til spillere under 18 — har sagt ja til at blive sendt. Genindlæs siden, hvis du ikke bliver spurgt' });
         }
         await query('UPDATE court_streams SET all_day_until = ? WHERE court_number = ?', [new Date(ls.dagensSlut()), bane]);
         console.log(`[livestream] ${tenantKey(req)} bane ${bane}: sendes hele dagen`);
@@ -1059,7 +1102,7 @@ router.delete('/baner/:bane/hele-dagen', livestreamAdmin, async (req, res, next)
         if (!bane) return res.status(404).json({ error: 'Bane ikke fundet' });
         // En kamp startet på tabletten, stoppet midt i: det sendte slettes på
         // YouTube (ls.sletVedStop). Hele dagen (en turnering) slettes aldrig
-        const o = await queryOne('SELECT yt_broadcast_id, yt_delkamp, manual_since, armed_until, all_day_until FROM court_streams WHERE court_number = ?', [bane]);
+        const o = await queryOne('SELECT * FROM court_streams WHERE court_number = ?', [bane]);
         const s = ls.startet(o);
         const slet = !!s && s.start === 'valgt' && ls.sletVedStop(o, { faerdig: await banensKampAfgjort(bane) });
         await query(`UPDATE court_streams SET all_day_until = NULL, armed_until = NULL, manual_since = NULL${slet ? ', yt_slet = 1' : ''} WHERE court_number = ?`, [bane]);
@@ -1125,7 +1168,10 @@ router.post('/bane/:bane/start', tablet, async (req, res, next) => {
         if (!bane) return res.status(404).json({ error: 'Bane ikke fundet' });
         const foer = await baneStatus(req, bane);
         if (!foer.kan) return res.status(409).json({ error: 'Livestream er ikke sat op til banen i admin' });
-        if (foer.start !== 'hele-dagen') {
+        // Sendes kampen allerede (af sig selv eller valgt), er der intet at starte —
+        // ellers ville trykket gælde den næste kamp, som ingen har sagt ja til
+        const sendes = foer.holdkamp || foer.turnering || (foer.start === 'valgt' && !await banensKampAfgjort(bane));
+        if (foer.start !== 'hele-dagen' && !sendes) {
             await query('UPDATE court_streams SET armed_until = ?, manual_since = NULL WHERE court_number = ?',
                 [new Date(Date.now() + ls.KLAR_MS), bane]);
             console.log(`[livestream] ${tenantKey(req)} bane ${bane}: startet på tabletten`);
@@ -1143,7 +1189,7 @@ router.post('/bane/:bane/stop', tablet, async (req, res, next) => {
         const bane = baneNr(req.params.bane);
         if (!bane) return res.status(404).json({ error: 'Bane ikke fundet' });
         // Stoppet midt i kampen: det sendte slettes på YouTube (ls.sletVedStop)
-        const o = await queryOne('SELECT yt_broadcast_id, yt_delkamp, manual_since, armed_until, all_day_until FROM court_streams WHERE court_number = ?', [bane]);
+        const o = await queryOne('SELECT * FROM court_streams WHERE court_number = ?', [bane]);
         const s = ls.startet(o);
         const slet = !!s && s.start === 'valgt' && ls.sletVedStop(o, { faerdig: await banensKampAfgjort(bane) });
         await query(`UPDATE court_streams SET armed_until = NULL, manual_since = NULL${slet ? ', yt_slet = 1' : ''} WHERE court_number = ?`, [bane]);
@@ -1156,13 +1202,16 @@ router.post('/bane/:bane/stop', tablet, async (req, res, next) => {
 
 // POST /api/livestream/bane/:bane/spring-over — "Stop for denne kamp" under en
 // holdkamp: delkampen på banen sendes ikke (migration 055). Den næste delkamp,
-// der sættes på banen, sendes igen af sig selv. DELETE: "Send kampen alligevel".
+// der sættes på banen, sendes igen af sig selv. Det samme gælder en
+// turneringskamp med "Stream kampen". DELETE: "Send kampen alligevel".
 router.post('/bane/:bane/spring-over', tablet, async (req, res, next) => {
     try {
         const bane = baneNr(req.params.bane);
         if (!bane) return res.status(404).json({ error: 'Bane ikke fundet' });
-        const h = await holdkampPaaBane(bane);
-        if (!h || !h.delkamp) return res.status(409).json({ error: 'Der står ingen holdkamp på banen' });
+        // Turneringskampen, der sendes, huskes som -id (som yt_delkamp)
+        const t = (await baneStatus(req, bane)).turnering ? await streamTurneringskamp(bane) : null;
+        const h = t ? { delkamp: -Number(t.id), delkampFaerdig: false } : await holdkampPaaBane(bane);
+        if (!h || !h.delkamp) return res.status(409).json({ error: 'Kampen på banen sendes ikke af sig selv' });
         const slet = await sletDelkampVedStop(bane, h);
         await query(`UPDATE court_streams SET holdkamp_spring_over = ?${slet ? ', yt_slet = 1' : ''} WHERE court_number = ?`, [h.delkamp, bane]);
         console.log(`[livestream] ${tenantKey(req)} bane ${bane}: delkamp ${h.delkamp} sprunget over på tabletten${slet ? ' — udsendelsen slettes' : ''}`);
@@ -1237,12 +1286,15 @@ router.post('/pc', async (req, res, next) => {
             const indst = await hentIndstillinger();
             const yt = await ytForbindelse(req);
             const { court, opsaetning, gs, sidste, b } = await banensBeslutning(bane, {
-                senderNu: !!(foer && foer.online && foer.sender), indst, youtube: ytBrugbar(yt) });
+                // Lige efter en genstart kender serveren ikke PC'en: så gælder det, den selv siger
+                senderNu: foer ? !!(foer.online && foer.sender) : !!pc.sender, indst, yt });
             // Tablettens "Start livestream" gælder nu kampen på banen — og kun den
             if (b.vaelg) {
                 await query('UPDATE court_streams SET manual_since = UTC_TIMESTAMP(), armed_until = NULL WHERE court_number = ?', [bane]);
             } else if (b.glem) {
                 await query('UPDATE court_streams SET manual_since = NULL WHERE court_number = ?', [bane]);
+            } else if (b.glemKlar) {
+                await query('UPDATE court_streams SET armed_until = NULL WHERE court_number = ?', [bane]);
             }
             // Hele dagen mellem kampene: et tomt scoreboard (gennemsigtigt billede)
             const rk = b.kilde === 'gs' ? gs : b.kilde === 'sidste' ? sidste : null;
@@ -1256,7 +1308,7 @@ router.post('/pc', async (req, res, next) => {
                     // Hvornår billedet kom (registrer() sætter senderSiden lidt efter)
                     billede: pc.sender ? (foer && foer.sender ? foer.senderSiden : Date.now()) : null })
                 : null;
-            const kilde = ytKilde ||
+            const kilde = ytKilde || (b.send ? ytNoedKilde(yt, opsaetning, b) : null) ||
                 (opsaetning && opsaetning.stream_key ? { url: opsaetning.stream_url, noegle: opsaetning.stream_key } : null);
             svar = { kamera: true, bane, send: b.send && !!kilde, grund: b.send && !kilde ? 'youtube-fejl' : b.grund };
             if (svar.send) {

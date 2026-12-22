@@ -31,8 +31,11 @@ under *IAM & Admin → IAM*, så projektet ikke hænger på én person.
 1. Menu → **APIs & Services → Library**.
 2. Søg efter **YouTube Data API v3** → **Enable**.
 
-Kvoten er 10.000 enheder om dagen. At oprette og koble en udsendelse koster
-1 enhed pr. kald, så det rækker langt — også med mange klubber.
+Kvoten er 10.000 enheder om dagen, fælles for alle klubber. Et opslag koster 1
+enhed, alt der opretter, ændrer eller sletter 50 — en udsendelse koster ca.
+165–215. Det rækker til ca. 45–60 kampe om dagen for alle klubber tilsammen
+(én video pr. delkamp). Super-admin viser forbruget og advarer fra 70 %; søg om
+mere kvote i god tid, før flere klubber sender samme dag.
 
 ## 3. Login-skærmen (Google Auth Platform)
 
@@ -162,9 +165,10 @@ test, søges auditten her:
   klubberne forbinde igen) og kan fjernes igen ("Fjern forbindelsen").
 - **Stream-nøglerne oprettes automatisk** pr. bane, første gang banen sender. En
   indtastet nøgle bruges som reserve, hvis kanalen ikke virker.
-- **En ny udsendelse oprettes**, når banen skal sende — én pr. holdkamp, pr.
-  "Send hele dagen" og pr. kamp startet på tabletten. Titel fx
-  "Lyngby 2 – Gentofte 2 (bane 3, 29. okt. 2026)". Den går live af sig selv, når
+- **En ny udsendelse oprettes**, når banen skal sende — én pr. delkamp i
+  en holdkamp, pr. turneringskamp med "Stream kampen", pr. "Send hele dagen" og
+  pr. kamp startet på tabletten. Titel fx
+  "HD1: Lyngby 2 – Gentofte 2 (bane 3, 29. okt. 2026)". Den går live af sig selv, når
   billedet kommer, og afsluttes, når banen holder op (eller af YouTube ca. et
   minut efter, at billedet er væk). Afsluttes den i YouTube Studio, mens banen
   stadig sender, oprettes en ny inden for 5 minutter.
@@ -172,6 +176,8 @@ test, søges auditten her:
   kan ændres pr. klub i admin.
 - En fejl hos YouTube (fx kvote eller livestreaming ikke slået til) stopper aldrig
   streamen: fejlen står ved banen i admin, og der prøves igen efter 2 minutter.
+  Udløber adgangen midt i en kamp, sendes den færdig på den åbne udsendelse;
+  den afsluttes, når kanalen forbindes igen. Nye kampe sendes først derefter.
 - Kun serveren ændres — TV-PC'erne sender som i dag, så der kræves ingen ny
   TV-USB-release. Deploy: backend + frontend (nginx-ruten `/youtube/callback` på
   badmintonapp.dk). Client ID og Client secret indtastes bagefter i super-admin

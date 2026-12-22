@@ -97,13 +97,14 @@ test('ytTitel: holdkampens hold, ellers klubben og banen — aldrig spillernavne
         timeZone: 'Europe/Copenhagen' }).format(NU);
     assert.equal(ls.ytTitel({ grund: 'holdkamp', bane: 3, hold: ['Lyngby 2', 'Gentofte 2'], navne: ['Ella / Bertram', 'Konrad / Yudan'], nu: NU }),
         `Lyngby 2 – Gentofte 2 (bane 3, ${dato})`);
-    // Kamp startet fra tabletten: som hele dagen — navnene i scoreboardet kommer ikke med
+    const kl = new Intl.DateTimeFormat('da-DK', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Copenhagen' }).format(NU);
+    // Kamp startet fra tabletten: med klokkeslæt, så dagens videoer kan kendes fra hinanden — navnene i scoreboardet kommer ikke med
     assert.equal(ls.ytTitel({ grund: 'valgt', bane: 1, navne: ['Hansen', 'Jensen'], klubnavn: 'Lyngby Badmintonklub', nu: NU }),
-        `Lyngby Badmintonklub – Bane 1 (${dato})`);
+        `Lyngby Badmintonklub – Bane 1 (${dato} kl. ${kl})`);
     assert.equal(ls.ytTitel({ grund: 'afgjort', bane: 1, navne: ['Hansen', 'Jensen'], nu: NU }), `Bane 1 (${dato})`);
     assert.equal(ls.ytTitel({ grund: 'hele-dagen', bane: 2, navne: ['Hansen', 'Jensen'], klubnavn: 'Lyngby Badmintonklub', nu: NU }),
         `Lyngby Badmintonklub – Bane 2 (${dato})`);
-    assert.equal(ls.ytTitel({ grund: 'valgt', bane: 2, nu: NU }), `Bane 2 (${dato})`);
+    assert.equal(ls.ytTitel({ grund: 'valgt', bane: 2, nu: NU }), `Bane 2 (${dato} kl. ${kl})`);
     // Holdkamp uden hold: klubben og banen
     assert.equal(ls.ytTitel({ grund: 'holdkamp', bane: 4, klubnavn: 'Lyngby', nu: NU }), `Lyngby – Bane 4 (${dato})`);
     // YouTube afviser < og > i titler

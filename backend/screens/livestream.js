@@ -5,10 +5,10 @@
 // camera_court). PC'en spørger hvert par sekunder med sit adgangslink, og
 // serveren afgør, om der skal sendes — så reglen ligger ét sted:
 //
-//   - holdkampe sendes af sig selv og uden afbrydelser (Jespers valg
-//     2026-10-29): fra første delkamp sættes på banen, også mellem
-//     delkampene, til 2 minutter efter holdkampens sidste delkamp er afgjort
-//     — også når den sidste spilles på en anden bane
+//   - holdkampe sendes af sig selv, én video pr. delkamp (Jespers valg
+//     2026-11-21): mens delkampen spilles på banen og 2 minutter efter, den er
+//     afgjort — ikke mellem delkampene. En anden kamp på banen, efter dens
+//     delkamp er færdig, er ikke holdkampens og sendes ikke af sig selv
 //   - en afgjort kamp sendes 2 minutter mere (admin: 0–10) — også hvis banen ryddes inden
 //     (sidste afsluttede kamp)
 //   - andre kampe kun, når nogen har trykket "Start livestream" på tabletten:
@@ -291,7 +291,9 @@ function holdkampNu(h, nu = Date.now()) {
 // youtube: klubbens YouTube-kanal er forbundet (nøglen kommer derfra).
 // Returnerer { send, grund, kilde } — kilde: hvis kamp der står i billedet
 // ('gs', 'sidste' eller null). vaelg: tablettens "klar" bliver til kampen på
-// banen; glem: den valgte kamp er forbi, så den næste ikke sendes.
+// banen; glem: den valgte kamp er forbi, så den næste ikke sendes; glemKlar:
+// tablettens start blev trykket, mens kampen allerede sendes af sig selv —
+// den må ikke gemme sig til den næste kamp, som ingen har sagt ja til.
 function beslutning({ opsaetning, gs, sidste, planner, holdkamp = null, turneringskamp = null, senderNu = false,
     efterMs = EFTER_MS, youtube = false, nu = Date.now() }) {
     if (!opsaetning || !opsaetning.enabled) return { send: false, grund: 'slaaet-fra' };
@@ -301,6 +303,8 @@ function beslutning({ opsaetning, gs, sidste, planner, holdkamp = null, turnerin
     const s = startet(opsaetning, nu);
     const hk = holdkampNu(holdkamp, nu);
     const glem = s && s.start === 'valgt' && k.tilstand !== 'kamp' ? { glem: true } : {};
+    // Kampen sendes af sig selv: tablettens start er brugt op
+    const brugt = s && s.start === 'valgt' ? { glem: true } : s && s.start === 'klar' ? { glemKlar: true } : {};
     // Sendes hele banen (også mellem kampene): kampen på banen i billedet,
     // ellers den ryddede i 5 minutter, ellers et tomt scoreboard
     const kilde = k.tilstand === 'kamp' || (k.tilstand === 'afgjort' && !k.ryddet) ? 'gs'
@@ -324,22 +328,28 @@ function beslutning({ opsaetning, gs, sidste, planner, holdkamp = null, turnerin
     // afgjort (som enhver kamp herunder). Mellem delkampene sendes der ikke, så
     // hver delkamp bliver sin egen video på YouTube. delkamp: team_match_games.id
     // — ytStyr afslutter udsendelsen og opretter en ny, når den skifter.
-    if (hk.koerer && !hkGrund && k.tilstand === 'kamp') {
-        return { send: true, grund: 'holdkamp', kilde: 'gs', delkamp: holdkamp.delkamp ?? null };
+    // Er banens delkamp færdig, er en kamp på banen ikke holdkampens (fx børn, der
+    // spiller, mens holdkampen fortsætter på de andre baner): den skal startes med vilje
+    if (hk.koerer && !hkGrund && k.tilstand === 'kamp' && !holdkamp.delkampFaerdig) {
+        return { send: true, grund: 'holdkamp', kilde: 'gs', delkamp: holdkamp.delkamp ?? null, ...brugt };
     }
     // En turneringskamp, der skal streames (tournament_matches.stream, migration
     // 059: begge spillere — og forældre til spillere under 18 — har sagt ja):
     // mens den spilles, som en delkamp. Én video pr. kamp: delkamp er kampens id
     // med minus foran, så den aldrig forveksles med en delkamps id (yt_delkamp)
-    if (turneringskamp && turneringskamp.id && k.tilstand === 'kamp' && !hk.koerer) {
-        return { send: true, grund: 'turneringskamp', kilde: 'gs', delkamp: -Number(turneringskamp.id) };
+    // Tablettens "Stop for denne kamp" gælder også den (holdkamp_spring_over = -id).
+    // Banens egen holdkamp-delkamp går forud, til den er færdig
+    const turn = turneringskamp && turneringskamp.id && k.tilstand === 'kamp' && (!hk.koerer || holdkamp.delkampFaerdig)
+        ? -Number(turneringskamp.id) : null;
+    if (turn !== null && !delkampSprungetOver(opsaetning, { delkamp: turn })) {
+        return { send: true, grund: 'turneringskamp', kilde: 'gs', delkamp: turn, ...brugt };
     }
     // Stoppet for denne kamp: heller ikke minutterne efter, den er afgjort
     if (hkGrund === 'holdkamp-sprunget-over' && !s) return { send: false, grund: hkGrund };
     if (k.tilstand === 'kamp') {
         if (s && s.start === 'valgt') return { send: true, grund: 'valgt', kilde: 'gs' };
         if (s && s.start === 'klar') return { send: true, grund: 'valgt', kilde: 'gs', vaelg: true };
-        return { send: false, grund: hkGrund || 'ikke-startet' };
+        return { send: false, grund: turn !== null ? 'turneringskamp-sprunget-over' : hkGrund || 'ikke-startet' };
     }
     if (k.tilstand === 'afgjort') {
         return senderNu && k.slut !== null && nu - k.slut < efterMs
@@ -367,9 +377,16 @@ function delkampSprungetOver(o, h) {
 // til. Skifter delkampen på banen, mens der sendes (den næste sættes på inden
 // for minutterne efter den forrige), afsluttes udsendelsen, og en ny oprettes
 // — to delkampe havner aldrig i samme video.
+// Det samme gælder en kamp startet på tabletten ('valgt'): er udsendelsen fra
+// før, kampen blev valgt (manual_since), hører den til kampen før. "Hele dagen"
+// er én lang video og skifter aldrig.
 function ytSkiftDelkamp(o, b) {
-    return !!(b && b.send && o && o.yt_broadcast_id) && b.delkamp != null && o.yt_delkamp != null
-        && Number(b.delkamp) !== Number(o.yt_delkamp);
+    if (!b || !b.send || !o || !o.yt_broadcast_id) return false;
+    if (b.delkamp != null) return o.yt_delkamp == null || Number(b.delkamp) !== Number(o.yt_delkamp);
+    if (b.grund !== 'valgt') return false;
+    const valgt = tid(o.manual_since);
+    const start = tid(o.yt_broadcast_start);
+    return !!b.vaelg || (valgt !== null && start !== null && valgt > start);
 }
 
 // Stoppes en kamp, mens den spilles (tablettens "Stop for denne kamp" eller
@@ -380,6 +397,8 @@ function ytSkiftDelkamp(o, b) {
 // Returnerer true, når court_streams.yt_slet skal sættes.
 function sletVedStop(o, { faerdig, delkamp = null }) {
     if (!o || !o.yt_broadcast_id || faerdig) return false;
+    // Den åbne video er stadig kampen før (skiftet er ikke nået): den er hel og bliver
+    if (delkamp == null && ytSkiftDelkamp(o, { send: true, grund: 'valgt' })) return false;
     return delkamp == null || (o.yt_delkamp != null && Number(o.yt_delkamp) === Number(delkamp));
 }
 
@@ -429,8 +448,15 @@ function holdkampTilAdmin({ holdkamp, info, opsaetning, nu = Date.now() }) {
 // synlighed: udsendelsens synlighed på YouTube (indstillingerne) — kun når
 // klubbens kanal er forbundet; med en indtastet nøgle ved serveren det ikke
 // (null). Tablettens bekræftelse før "Start livestream" siger det (nr. 12B).
-function tabletStatus({ opsaetning, kamera, pc, holdkamp = null, planner = false, youtube = false,
+// turneringskamp: kampen på banen med "Stream kampen" ({ id }) — den sendes af
+// sig selv. kampIGang: der spilles på banen (en kamp efter banens færdige
+// delkamp er ikke holdkampens).
+function tabletStatus({ opsaetning, kamera, pc, holdkamp = null, turneringskamp = null, kampIGang = false, planner = false, youtube = false,
     efterMin = EFTER_MS / 60000, ytSynlighed = null, nu = Date.now() }) {
+    const fremmed = !!(holdkamp && holdkamp.delkampFaerdig && kampIGang);
+    const hkSendes = holdkampNu(holdkamp, nu).koerer && !holdkampStoppet(opsaetning, nu) && !erUngdomsHoldkamp(holdkamp) && !fremmed;
+    const turn = turneringskamp && turneringskamp.id && kampIGang && (fremmed || !holdkampNu(holdkamp, nu).koerer)
+        ? { delkamp: -Number(turneringskamp.id) } : null;
     const kan = !!(opsaetning && opsaetning.enabled && (opsaetning.stream_key || youtube) && kamera);
     const s = kan ? startet(opsaetning, nu) : null;
     return {
@@ -439,12 +465,12 @@ function tabletStatus({ opsaetning, kamera, pc, holdkamp = null, planner = false
         til: s && s.til ? new Date(s.til).toISOString() : null,
         // "● Livestream: holdkampen sendes" på tabletten — ikke når admin har stoppet
         // den for i dag, og aldrig for en ungdomsholdkamp (sendes ikke af sig selv)
-        holdkamp: holdkampNu(holdkamp, nu).koerer && !holdkampStoppet(opsaetning, nu) && !erUngdomsHoldkamp(holdkamp)
-            && !delkampSprungetOver(opsaetning, holdkamp),
-        // Holdkampen ville sende, men tabletten har sprunget delkampen over
+        holdkamp: hkSendes && !delkampSprungetOver(opsaetning, holdkamp),
+        // Turneringskampen på banen sendes af sig selv ("Stream kampen" i Turnering)
+        turnering: !!turn && !delkampSprungetOver(opsaetning, turn),
+        // Holdkampen (eller turneringskampen) ville sende, men tabletten har sprunget delkampen over
         // ("Stop for denne kamp") — knappen tilbyder "Send kampen alligevel"
-        sprunget: holdkampNu(holdkamp, nu).koerer && !holdkampStoppet(opsaetning, nu) && !erUngdomsHoldkamp(holdkamp)
-            && delkampSprungetOver(opsaetning, holdkamp),
+        sprunget: (hkSendes && delkampSprungetOver(opsaetning, holdkamp)) || (!!turn && delkampSprungetOver(opsaetning, turn)),
         planner: !!planner,
         sender: !!(pc && pc.online && pc.sender),
         kameraKlar: !!(pc && pc.online && pc.kamera),
@@ -868,8 +894,8 @@ function liveBaner(status, udsendelser, { video = false, kanal = false, ytStatus
 // ---------- YouTube-udsendelserne (kanalen forbundet med API'et) ----------
 //
 // Én udsendelse pr. "send-periode": fra beslutning() siger send, til den ikke
-// gør længere — en hel holdkamp, en dag ("Send hele dagen") eller én kamp
-// startet på tabletten. Routes (routes/livestream.js) gør det, ytHandling siger.
+// gør længere — en delkamp, en turneringskamp, en dag ("Send hele dagen") eller
+// én kamp startet på tabletten. Routes (routes/livestream.js) gør det, ytHandling siger.
 
 const YT_TJEK_MS = 5 * 60 * 1000;        // udsendelsen tjekkes så tit, mens der sendes (afsluttet i Studio?)
 // Mens udsendelsen venter på at gå live, tjekkes den så tit (nr. 38) — men kun
@@ -911,7 +937,9 @@ const YT_FEJL_PAUSE_MS = 2 * 60 * 1000;  // efter en fejl hos YouTube prøves de
 const YT_VARIG_PAUSE_MS = 30 * 60 * 1000;
 const YT_KVOTE_PAUSE_MS = 60 * 60 * 1000;
 const YT_VARIGE_FEJL = new Set(['liveStreamingNotEnabled', 'livePermissionBlocked', 'insufficientLivePermissions',
-    'insufficientPermissions', 'forbidden']);
+    'insufficientPermissions', 'forbidden',
+    // For mange kald fra kanalen på kort tid — hvert nyt forsøg koster 50 enheder
+    'userRequestsExceedRateLimit']);
 const YT_KVOTE_FEJL = new Set(['quotaExceeded', 'dailyLimitExceeded', 'rateLimitExceeded', 'userRateLimitExceeded']);
 
 // Hvor længe der ventes efter en fejl fra YouTube med denne årsag (e.grund)
@@ -951,7 +979,7 @@ const datoTekst = (nu = Date.now()) => new Intl.DateTimeFormat('da-DK',
 // holdkampens hold, ellers klubben og banen. Spillernes navne kommer ikke i
 // titlen (nr. 12A): en kamp startet fra tabletten er ofte børn og unge, og
 // titlen er det, YouTube og søgemaskiner viser og finder videoen på — også når
-// den er gammel. Navnene står stadig i scoreboardet i billedet og på /live.
+// den er gammel. Kampene kendes i stedet på klokkeslættet. Navnene står stadig i scoreboardet i billedet og på /live.
 // delkamp: delkampens navn ("HD1", se delkampNavn) — først, så kampene er
 // lette at finde i kanalens liste bagefter (én video pr. delkamp, migration 056)
 // raekke: en turneringskamps række og runde ("U13 A HS — Semifinale") — heller
@@ -963,7 +991,11 @@ function ytTitel({ grund, bane, hold = null, delkamp = null, raekke = null, klub
         titel = `${delkamp ? `${ren(delkamp)}: ` : ''}${ren(hold[0])} – ${ren(hold[1])} (bane ${bane}, ${datoTekst(nu)})`;
     } else if (grund === 'turneringskamp' && raekke) {
         titel = `${ren(raekke)}${klubnavn ? ` – ${ren(klubnavn)}` : ''} (bane ${bane}, ${datoTekst(nu)})`;
-    } else titel = `${klubnavn ? `${ren(klubnavn)} – ` : ''}Bane ${bane} (${datoTekst(nu)})`;
+    } else {
+        const kl = grund === 'valgt' ? ` kl. ${new Intl.DateTimeFormat('da-DK',
+            { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Copenhagen' }).format(nu)}` : '';
+        titel = `${klubnavn ? `${ren(klubnavn)} – ` : ''}Bane ${bane} (${datoTekst(nu)}${kl})`;
+    }
     return titel.length > 100 ? titel.slice(0, 99) + '…' : titel;
 }
 
@@ -1094,7 +1126,7 @@ module.exports = {
     YT_KENDETEGN, YT_SYNLIG_DAGE, YT_SYNLIG_MAKS, erAppensUdsendelse, ytSynligFejlStopper, ytSynligHandling,
     gyldigUrl, gyldigNoegle, rensOpsaetning, noegleSlut,
     STANDARD_INDSTILLINGER, laesIndstillinger, rensIndstillinger, videoTilPc, sponsorNu, gyldigLogoFil,
-    beslutning, kampNu, startet, holdkampNu, holdkampStoppet, erUngdomsHoldkamp, delkampSprungetOver, ytSkiftDelkamp, sletVedStop, delkampNavn, holdkampTilAdmin, tabletStatus, dagensSlut, overlayTavle, overlayLinjer,
+    beslutning, kampNu, danskDato, startet, holdkampNu, holdkampStoppet, erUngdomsHoldkamp, delkampSprungetOver, ytSkiftDelkamp, sletVedStop, delkampNavn, holdkampTilAdmin, tabletStatus, dagensSlut, overlayTavle, overlayLinjer,
     spillerLogoer, klubLogoFraDatabase,
     rensStatus, rensKameraEnhed, rensNetKamera, rensNetListe, registrer, statusFor, senderBane, pcSidstPaaBane, liveBaner,
     pcNoegle, maaBrugeKamera, registrerAnden, svarTilAnden, autoKameraBane,

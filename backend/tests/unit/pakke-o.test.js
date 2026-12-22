@@ -82,7 +82,7 @@ function tabletSandkasse(l) {
 
 test('12B: teksten følger klubbens synlighed — "offentlig", når den er public eller ukendt (indtastet nøgle)', () => {
     const sb = tabletSandkasse(null);
-    const slut = ' og bliver liggende. Spillerne skal være indforstået.';
+    const slut = ' og bliver liggende. Spillerne skal have sagt ja — er de under 18, også deres forældre.';
     assert.equal(sb.livestreamBekraeftTekst({ synlighed: 'public' }), 'Udsendelsen er offentlig på klubbens YouTube-kanal' + slut);
     assert.equal(sb.livestreamBekraeftTekst({ synlighed: null }), 'Udsendelsen er offentlig på klubbens YouTube-kanal' + slut);
     assert.equal(sb.livestreamBekraeftTekst({ synlighed: 'unlisted' }), 'Udsendelsen lægges på klubbens YouTube-kanal (kun med linket)' + slut);

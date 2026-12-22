@@ -239,12 +239,34 @@ function hkStillingKort(tm, states) {
         ${holdkampStillingHtml(tm)}
         <div class="am-lille">${linje}</div>
         ${renderHoldkampAabenStatus(tm, states)}
+        <label class="toggle-label luft-over-12"><input type="checkbox"${tm.ungdom ? ' checked' : ''} onchange="skiftHoldkampUngdom(${tm.id}, this)">
+            <span class="toggle-text">Ungdomsholdkamp — sendes ikke af sig selv på livestream</span></label>
         <div class="raekke luft-over-12">
             <button onclick="finishHoldkamp(${tm.id})" class="btn-secondary btn-sm">Afslut holdkamp</button>
             ${t.faerdige ? `<button onclick="kopierHoldkamp(hkVist.get(${tm.id}), this)" class="btn-secondary btn-sm">Kopiér resultat</button>` : ''}
             <button onclick="editHoldkampLogos(${tm.id})" class="btn-secondary btn-sm">Logoer</button>
             <button onclick="deleteHoldkamp(${tm.id})" class="btn-danger btn-sm">Slet</button>
         </div>`;
+}
+
+// Fluebenet "Ungdomsholdkamp" rettet bagefter. Fjernes det, begynder kampene at
+// blive sendt af sig selv — så der spørges først
+async function skiftHoldkampUngdom(id, felt) {
+    const ungdom = felt.checked;
+    if (!ungdom && !await BadmintonUtils.confirmDialog('Er alle spillere over 18?',
+        'Uden fluebenet sendes holdkampen af sig selv på baner med livestream. Spillere under 18 og deres forældre skal have sagt ja.',
+        { okText: 'Ja, fjern fluebenet' })) {
+        felt.checked = true;
+        return;
+    }
+    try {
+        await api.setTeamMatchYouth(id, ungdom);
+    } catch (e) {
+        felt.checked = !ungdom;
+        showMessage('Fejl', e.message || 'Kunne ikke gemme — prøv igen');
+        return;
+    }
+    await loadActiveHoldkamp();
 }
 
 // Sættene fra holdenes side (hold 1 først), også når siderne er byttet på banen

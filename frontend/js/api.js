@@ -830,6 +830,10 @@ class BadmintonAPI {
         });
     }
 
+    async setTeamMatchYouth(id, ungdom) {
+        return this.request(`/team-matches/${id}/ungdom`, { method: 'PUT', body: JSON.stringify({ ungdom }) });
+    }
+
     /** Get all finished team matches with games */
     async getTeamMatchHistory() {
         return this.request('/team-matches/history?limit=200');

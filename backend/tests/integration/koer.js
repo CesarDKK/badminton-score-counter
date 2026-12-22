@@ -55,6 +55,9 @@ const MILJOE = {
     FOOTBALL_DB_USER: 'football_user',
     FOOTBALL_DB_PASSWORD: 'football-opdigtet',
     YOUTUBE_CLIENT_ID: '', YOUTUBE_CLIENT_SECRET: '',
+    // Aldrig det rigtige Google: 99l-livestream-youtube.test.js starter en efterligning på porten
+    YOUTUBE_API_URL: `http://127.0.0.1:${PORT - 2}/v3`, YOUTUBE_TOKEN_URL: `http://127.0.0.1:${PORT - 2}/token`,
+    YOUTUBE_REVOKE_URL: `http://127.0.0.1:${PORT - 2}/revoke`,
 };
 for (const d of ['UPLOAD_DIR', 'CLUB_BACKUP_DIR', 'FULD_BACKUP_DIR']) fs.mkdirSync(MILJOE[d], { recursive: true });
 

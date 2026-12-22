@@ -56,9 +56,9 @@ test('overblikket: fejl fra klubber, server og YouTube, de kritiske først', () 
     const s = script();
     assert.equal(s.overblikPunkter().length, 0);
     s.overblik.klubber = [KLUB, { ...KLUB, name: 'B', last_auto_backup_error: 'fuld disk' }, { ...KLUB, name: 'C', migrationsfejl: [{ fil: '063.sql', besked: 'x' }] }];
-    s.overblik.youtube = { kilde: 'admin', kvote: { enheder: 8000, graense: 10000 } };
+    s.overblik.youtube = { kilde: 'admin', kvote: { enheder: 7000, graense: 10000 } };
     const p = Array.from(s.overblikPunkter());
-    assert.deepEqual(p.map(x => x.titel), ['C: databasen er ikke opdateret', 'B: automatisk backup fejlede', 'YouTube: over 80 % af dagens kvote er brugt']);
+    assert.deepEqual(p.map(x => x.titel), ['C: databasen er ikke opdateret', 'B: automatisk backup fejlede', 'YouTube: over 70 % af dagens kvote er brugt']);
     s.overblik.fejl.server = 'timeout';
     assert.ok(s.overblikPunkter().some(x => x.titel === 'Serverens helbred: kunne ikke hentes'));
 });

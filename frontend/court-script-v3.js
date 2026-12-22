@@ -1054,14 +1054,15 @@ async function opdaterLivestreamKnap() {
 // forbundet (l.youtube) kun, når YouTube selv viser udsendelsen (nr. 40) —
 // før det "starter". Uden kanal (egen nøgle) som før: startet = live.
 function livestreamKnapTekst(l) {
-    const sendes = l.start === 'hele-dagen' || l.start === 'valgt' || (!l.start && l.holdkamp);
+    const sendes = l.start === 'hele-dagen' || l.start === 'valgt' || (!l.start && (l.holdkamp || l.turnering));
     const starter = !!sendes && l.youtube === 'starter';
-    const live = !!(l.start || l.holdkamp) && !starter;
+    const live = !!(l.start || l.holdkamp || l.turnering) && !starter;
     const tekst =
         l.start === 'hele-dagen' ? (starter ? 'Livestream starter (hele dagen) …' : '● Livestream kører hele dagen')
         : l.start === 'valgt' ? (starter ? 'Livestream starter … — stop' : '● Stop livestream')
         : l.start === 'klar' ? 'Livestream venter på kampen — fortryd'
         : l.holdkamp ? (starter ? 'Livestream: holdkampen starter …' : '● Livestream: holdkampen sendes — stop')
+        : l.turnering ? (starter ? 'Livestream: kampen starter …' : '● Livestream: kampen sendes — stop')
         : l.sprunget ? 'Livestream: kampen sendes ikke — send alligevel'
         : 'Start livestream';
     return { tekst, live };
@@ -1075,7 +1076,7 @@ function livestreamBekraeftTekst(l) {
     const hvor = l && l.synlighed === 'unlisted' ? 'lægges på klubbens YouTube-kanal (kun med linket)'
         : l && l.synlighed === 'private' ? 'lægges på klubbens YouTube-kanal (privat)'
         : 'er offentlig på klubbens YouTube-kanal';
-    return `Udsendelsen ${hvor} og bliver liggende. Spillerne skal være indforstået.`;
+    return `Udsendelsen ${hvor} og bliver liggende. Spillerne skal have sagt ja — er de under 18, også deres forældre.`;
 }
 
 async function livestreamKnap() {
@@ -1093,6 +1094,17 @@ async function livestreamKnap() {
             `Holdkampe sendes af sig selv og stopper ${livestreamStopTekst(l, 'delkampen')}.\n\n` +
             'Stopper du nu, sendes denne kamp ikke, og det, der er sendt af den, slettes på YouTube. ' +
             'Den næste delkamp, der sættes på banen, sendes igen af sig selv.', [
+            { text: 'Stop for denne kamp', style: 'danger', callback: () => livestreamSpringOver(true) },
+            { text: 'Fortsæt livestream', style: 'secondary', callback: null }
+        ], { spaerMs: 800 });
+        return;
+    }
+    // En turneringskamp med "Stream kampen" (admin) sendes også af sig selv
+    if (l.turnering && !l.start) {
+        closeSettingsMenu();
+        showMessage('Stop livestream for denne kamp?',
+            `Kampen sendes af sig selv og stopper ${livestreamStopTekst(l)}.\n\n` +
+            'Stopper du nu, sendes den ikke længere, og det, der er sendt af den, slettes på YouTube.', [
             { text: 'Stop for denne kamp', style: 'danger', callback: () => livestreamSpringOver(true) },
             { text: 'Fortsæt livestream', style: 'secondary', callback: null }
         ], { spaerMs: 800 });
@@ -1152,6 +1164,7 @@ async function livestreamSkift(handling, l) {
 async function livestreamSpringOver(over) {
     if (_livestreamIgang) return;
     _livestreamIgang = true;
+    const turnering = !!(livestream && livestream.turnering);
     try {
         livestream = await api.request(`/livestream/bane/${courtId}/spring-over`, { method: over ? 'POST' : 'DELETE' });
     } catch (e) {
@@ -1162,8 +1175,8 @@ async function livestreamSpringOver(over) {
     }
     opdaterLivestreamKnap();
     showMessage(over ? 'Livestream stoppet' : 'Livestream startet', over
-        ? 'Denne kamp sendes ikke, og det sendte slettes på YouTube. Den næste delkamp på banen sendes igen af sig selv.'
-        : `Kampen sendes igen og stopper ${livestreamStopTekst(livestream, 'delkampen')}.`);
+        ? 'Denne kamp sendes ikke, og det sendte slettes på YouTube.' + (turnering ? '' : ' Den næste delkamp på banen sendes igen af sig selv.')
+        : `Kampen sendes igen og stopper ${livestreamStopTekst(livestream)}.`);
 }
 
 function swapPlayers(team) {

@@ -20,6 +20,13 @@
     else rod.NYHEDER = nyheder;
 })(typeof self !== 'undefined' ? self : this, [
     {
+        id: 'livestream-samtykke',
+        dato: '2026-12-23',
+        titel: 'Livestream: bedre styr på, hvilke kampe der sendes',
+        tekst: '"Send hele dagen" spørger nu, om alle har sagt ja. Turneringskampe, der sendes, kan stoppes på tabletten, og hver kamp får sin egen video. Glemte I fluebenet "Ungdomsholdkamp", kan det rettes under Holdkamp, også mens der spilles.',
+        hvor: { tekst: 'Livestream i menuen', href: 'admin.html#livestream' }
+    },
+    {
         id: 'skade-wo-baneforbrug',
         dato: '2026-12-22',
         titel: 'Skade og W.O. på tabletten, og se, hvor meget banerne bruges',

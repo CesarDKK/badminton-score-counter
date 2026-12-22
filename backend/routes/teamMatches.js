@@ -228,7 +228,7 @@ router.get('/active', async (req, res, next) => {
 router.get('/active-all', async (req, res, next) => {
     try {
         const teamMatches = await query(
-            `SELECT id, format, team1_name, team2_name, team1_logo_id, team2_logo_id, status, created_at
+            `SELECT id, format, team1_name, team2_name, team1_logo_id, team2_logo_id, status, created_at, ungdom
              FROM team_matches WHERE status = 'active'
              ORDER BY created_at ASC`
         );
@@ -367,6 +367,24 @@ router.put('/:id/logos', authMiddleware, requirePage('holdkamp'), async (req, re
         );
         if (result.affectedRows === 0) return res.status(404).json({ error: 'Holdkamp ikke fundet' });
         res.json({ success: true });
+    } catch (error) { next(error); }
+});
+
+// PUT /api/team-matches/:id/ungdom { ungdom } — ret fluebenet "Ungdomsholdkamp"
+// bagefter. Sættes det, mens delkampe sendes, stopper de, og det, der er sendt af
+// dem, slettes på YouTube, som når en delkamp stoppes (afgjorte bliver liggende)
+router.put('/:id/ungdom', authMiddleware, requirePage('holdkamp'), async (req, res, next) => {
+    try {
+        const { ungdom } = req.body || {};
+        if (typeof ungdom !== 'boolean') return res.status(400).json({ error: 'Ugyldigt valg for ungdomsholdkamp' });
+        const tm = await queryOne("SELECT id FROM team_matches WHERE id = ? AND status = 'active'", [req.params.id]);
+        if (!tm) return res.status(404).json({ error: 'Holdkampen findes ikke eller er afsluttet' });
+        await query('UPDATE team_matches SET ungdom = ? WHERE id = ?', [ungdom ? 1 : 0, tm.id]);
+        await query(
+            `UPDATE court_streams SET yt_slet = ?
+              WHERE yt_broadcast_id IS NOT NULL AND yt_delkamp IN
+                (SELECT id FROM team_match_games WHERE team_match_id = ? AND status <> 'finished')`, [ungdom ? 1 : 0, tm.id]);
+        res.json({ success: true, ungdom });
     } catch (error) { next(error); }
 });
 

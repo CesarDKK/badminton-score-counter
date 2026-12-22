@@ -30,9 +30,10 @@ test('beslutningen bærer delkampen med — og udsendelsen skifter, når en ny d
     // Udsendelsen til delkamp 41 er stadig åben (minutterne efter den): afslut, så en ny oprettes
     assert.equal(ls.ytSkiftDelkamp({ yt_broadcast_id: 'b1', yt_delkamp: 41 }, b), true);
     assert.equal(ls.ytSkiftDelkamp({ yt_broadcast_id: 'b1', yt_delkamp: '42' }, b), false);
-    // Ingen udsendelse, en udsendelse uden delkamp (tabletten, før migrationen) eller send ikke: intet skift
+    // Udsendelsen er til en kamp uden for holdkampen (startet på tabletten): også skift
+    assert.equal(ls.ytSkiftDelkamp({ yt_broadcast_id: 'b1', yt_delkamp: null }, b), true);
+    // Ingen udsendelse eller send ikke: intet skift
     assert.equal(ls.ytSkiftDelkamp({ yt_broadcast_id: null, yt_delkamp: 41 }, b), false);
-    assert.equal(ls.ytSkiftDelkamp({ yt_broadcast_id: 'b1', yt_delkamp: null }, b), false);
     assert.equal(ls.ytSkiftDelkamp({ yt_broadcast_id: 'b1', yt_delkamp: 41 }, { send: false, delkamp: 42 }), false);
     assert.equal(ls.ytSkiftDelkamp({ yt_broadcast_id: 'b1', yt_delkamp: 41 }, { send: true, grund: 'afgjort' }), false);
     // ytHandling: skiftet afslutter den gamle; den nye oprettes ved næste forespørgsel

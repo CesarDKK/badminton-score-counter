@@ -201,7 +201,7 @@ test('tabletten: knappen kun når banen er sat op med nøgle og kamera', () => {
     assert.equal(ls.tabletStatus({ opsaetning: { ...OPS, enabled: 0 }, kamera: true, nu: NU }).kan, false);
     assert.deepEqual(ls.tabletStatus({ opsaetning: { ...OPS, armed_until: new Date(NU + MIN) }, kamera: true,
         pc: { online: true, sender: false, kamera: 'Lenovo 500' }, efterMin: 5, nu: NU }),
-        { kan: true, start: 'klar', til: new Date(NU + MIN).toISOString(), holdkamp: false, sprunget: false, planner: false, sender: false,
+        { kan: true, start: 'klar', til: new Date(NU + MIN).toISOString(), holdkamp: false, turnering: false, sprunget: false, planner: false, sender: false,
           kameraKlar: true, efterMin: 5, synlighed: null, youtube: null });
     // PC'en finder intet kamera, er slukket eller har ikke meldt sig: tabletten skjuler knappen
     assert.equal(ls.tabletStatus({ opsaetning: OPS, kamera: true, pc: { online: true, kamera: null }, nu: NU }).kameraKlar, false);

@@ -61,6 +61,7 @@ const BESKEDER = {
     invalid_grant: 'Adgangen til YouTube er udløbet eller fjernet — forbind kanalen igen',
     liveStreamingNotEnabled: 'Kanalen har ikke livestreaming slået til. Slå det til i YouTube Studio → Gå live (første gang tager det op til 24 timer)',
     livePermissionBlocked: 'YouTube har spærret livestreaming på kanalen',
+    authError: 'YouTube afviste adgangen — virker den ikke igen om lidt, så forbind kanalen igen',
     quotaExceeded: 'YouTube-API\'ets kvote for i dag er brugt op — prøv igen i morgen',
     insufficientPermissions: 'Badmintonapp har ikke adgang til at oprette udsendelser på kanalen — forbind kanalen igen',
     forbidden: 'YouTube afviste — Badmintonapp har ikke adgang til kanalen'
@@ -107,6 +108,9 @@ async function api(sti, params, opts = {}) {
         // Svarede Google (også med en fejl), er kaldet talt — kvoten opbrugt koster intet
         const opbrugt = e.grund === 'quotaExceeded' || e.grund === 'dailyLimitExceeded';
         if (e.status) kvote.tael(opbrugt ? 0 : enheder, { opbrugt, klub });
+        // Adgangen er fjernet: glem det huskede token, så næste forsøg spørger Google
+        // og får det sande svar ("forbind kanalen igen") i stedet for at vente op til en time
+        if (e.status === 401) glemAdgang(klub);
         throw e;
     }
 }
