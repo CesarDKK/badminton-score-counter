@@ -1,6 +1,6 @@
 # Salgssidens skærmbilleder
 
-Billederne på badmintonapp.dk (`marketing/*-skifer.jpg`) er taget af den rigtige app med
+Billederne på badmintonapp.dk (`marketing/*-skifer.jpg` og `taeller-double.jpg`) er taget af den rigtige app med
 eksempeldata i det nye Standard-tema (skifer). Kampene spilles til 15.
 
 ## Sådan tages de igen
@@ -31,6 +31,13 @@ eksempeldata i det nye Standard-tema (skifer). Kampene spilles til 15.
    ```
 
 5. Ryd op: `docker exec badminton-frontend rm -rf /usr/share/nginx/html/_wt` og slet PNG/qr.b64 her.
+
+## Billeder, der ikke tages af værktøjet
+
+- `holdleder.jpg`, `holdkamp-telefon.jpg` og `tv-u9.jpg` er skærmbilleder fra testinstallationen med opdigtede
+  navne. QR-koden på `tv-u9.jpg` er skiftet til badmintonapp.dk.
+- `deling-forside.jpg` og `deling-tael.jpg` (1200 × 630) vises, når siderne deles på Facebook og Messenger. De er sat
+  sammen af `tv-kamp-skifer.jpg` og `taeller-double.jpg`. Skift dem, når de to billeder skiftes.
 
 ## Hvordan det virker
 

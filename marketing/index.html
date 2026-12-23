@@ -3,9 +3,21 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="BadmintonApp.dk — Gratis pointtælling til badmintonklubber. Tæl på tablet eller telefon, vis kampen live på TV og følg hele hallen på én skærm. Holdkamp, turnering og klubbens egne farver.">
+    <meta name="description" content="Pointtælling til badmintonklubber. Tæl på tablet eller telefon, vis kampen live på TV, styr holdkampen fra telefonen, og sæt ungdomsholdene ét sted.">
     <title>BadmintonApp.dk — Pointtælling til din klub</title>
     <link rel="canonical" href="https://badmintonapp.dk/">
+    <!-- Når siden deles på Facebook, Messenger m.m. -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="BadmintonApp.dk">
+    <meta property="og:locale" content="da_DK">
+    <meta property="og:url" content="https://badmintonapp.dk/">
+    <meta property="og:title" content="BadmintonApp.dk — Pointtælling til din klub">
+    <meta property="og:description" content="Tæl på tablet eller telefon, vis kampen live på TV, og følg hele hallen på én skærm.">
+    <meta property="og:image" content="https://badmintonapp.dk/deling-forside.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="TV og tablet med samme kamp: stillingen er 11–9 i 2. sæt">
+    <meta name="twitter:card" content="summary_large_image">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='%23e94560' transform='translate(0 1.2)'%3E%3Cellipse cx='12' cy='7.7' rx='1.5' ry='6.8' transform='rotate(-33 12 14.5)'/%3E%3Cellipse cx='12' cy='7.7' rx='1.5' ry='6.8' transform='rotate(-14 12 14.5)'/%3E%3Cellipse cx='12' cy='7.7' rx='1.5' ry='6.8'/%3E%3Cellipse cx='12' cy='7.7' rx='1.5' ry='6.8' transform='rotate(14 12 14.5)'/%3E%3Cellipse cx='12' cy='7.7' rx='1.5' ry='6.8' transform='rotate(33 12 14.5)'/%3E%3Crect x='9.4' y='14.3' width='5.2' height='1.7' rx='0.85'/%3E%3Cpath d='M9.7 16.6h4.6v0.5a2.3 2.3 0 0 1-4.6 0z'/%3E%3C/g%3E%3C/svg%3E">
     <link rel="stylesheet" href="fonts.css">
     <link rel="stylesheet" href="fundament.css?v=4">
@@ -339,9 +351,9 @@
         /* ── Sektioner ── */
         section { position: relative; z-index: 1; }
 
-        .section-pad { padding: 100px 0; }
+        .section-pad { padding: 84px 0; }
 
-        .section-header { text-align: center; margin-bottom: 64px; }
+        .section-header { text-align: center; margin-bottom: 48px; }
 
         .section-tag {
             display: inline-block;
@@ -381,7 +393,7 @@
             grid-template-columns: 5fr 7fr;
             gap: 56px;
             align-items: center;
-            margin-bottom: 104px;
+            margin-bottom: 72px;
         }
 
         .show-row.flip { grid-template-columns: 7fr 5fr; }
@@ -412,56 +424,36 @@
 
         .show-text p + p { margin-top: 10px; }
 
-        .show-wide { margin-bottom: 104px; }
-        .show-wide:last-child { margin-bottom: 0; }
+        /* Mindre skærme side om side */
+        .show-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 36px 28px; }
+        .show-grid.to { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 64px; }
+        .show-grid .tv { margin-bottom: 34px; }
+        .show-grid h3, .show-grid p { position: relative; z-index: 1; }   /* over skyggen fra skærmen nedenunder */
+        .show-grid h3 { color: #fff; font-family: 'Bebas Neue', sans-serif; font-size: 1.6em; font-weight: 400; letter-spacing: 1px; line-height: 1.1; margin-bottom: 8px; }
+        .show-grid p { color: var(--muted); font-size: 0.95em; line-height: 1.65; }
 
-        .show-wide .show-text { text-align: center; max-width: 640px; margin: 0 auto 40px; }
+        .show-row.tilholdet { margin-bottom: 0; grid-template-columns: 7fr 5fr; align-items: start; gap: 56px; }
+        .tilholdet .show-text { margin-top: 30px; }
+        .skaerm { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid rgba(255,255,255,0.14); box-shadow: 0 26px 70px rgba(0,0,0,0.5); }
+        .telefon { width: 250px; margin: 0 auto; padding: 8px; background: #030a0e; border-radius: 32px; border: 1px solid rgba(255,255,255,0.16); box-shadow: 0 26px 70px rgba(0,0,0,0.6); }
+        .telefon img { display: block; width: 100%; height: auto; border-radius: 24px; }
 
-        /* ── Feature-grupper ── */
-        .feature-group { margin-bottom: 64px; }
-        .feature-group:last-child { margin-bottom: 0; }
-
-        .feature-group-title {
-            display: flex;
-            align-items: center;
-            gap: 14px;
-            margin-bottom: 22px;
-        }
-
-        .feature-group-title h3 {
-            font-family: 'Bebas Neue', sans-serif;
-            font-size: 1.5em;
-            letter-spacing: 1.5px;
-            color: #fff;
-            white-space: nowrap;
-        }
-
-        .feature-group-title::after {
-            content: '';
-            flex: 1;
-            height: 1px;
-            background: var(--border-soft);
-        }
-
+        /* ── Funktioner: ét kort pr. emne ── */
         .feature-grid {
             display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
+            grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 18px;
         }
 
         .feature-card {
             background: var(--card);
             border: 1px solid var(--border-soft);
-            border-radius: 14px;
-            padding: 24px;
-            transition: border-color 0.2s, transform 0.2s, background 0.2s;
+            border-radius: var(--radius);
+            padding: 28px;
         }
 
-        .feature-card:hover {
-            border-color: var(--border);
-            background: rgba(74, 92, 106, 0.2);
-            transform: translateY(-3px);
-        }
+        .feature-head { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+        .feature-head h3 { color: #fff; font-family: 'Bebas Neue', sans-serif; font-size: 1.6em; font-weight: 400; letter-spacing: 1px; line-height: 1.1; }
 
         .feature-icon {
             width: 42px;
@@ -472,27 +464,34 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            margin-bottom: 14px;
+            flex-shrink: 0;
             color: #f2879a;
         }
 
         .feature-icon svg { width: 22px; height: 22px; }
 
-        .feature-card h4 {
-            font-size: 1.02em;
-            font-weight: 600;
-            margin-bottom: 7px;
-            color: #fff;
-        }
+        .feature-card ul { list-style: none; }
+        .feature-card li { color: var(--muted); font-size: 0.94em; line-height: 1.6; }
+        .feature-card li + li { margin-top: 10px; }
+        .feature-card strong { color: #fff; font-weight: 600; }
+        .feature-card a, .faq a, .pris a { color: var(--primary-soft); text-decoration: underline; text-underline-offset: 3px; }
+        .feature-card a:hover, .faq a:hover, .pris a:hover { color: #fff; }
 
-        .feature-card p {
-            font-size: 0.9em;
-            color: var(--muted);
-            line-height: 1.65;
-        }
+        /* ── Pris ── */
+        .pris { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+        .pris > div { background: linear-gradient(135deg, rgba(74,92,106,0.42) 0%, rgba(233,69,96,0.14) 100%); border: 1px solid var(--border); border-radius: var(--radius); padding: 26px; }
+        .pris > div + div { background: var(--card); border-color: var(--border-soft); }
+        .pris h3 { color: #fff; font-family: 'Bebas Neue', sans-serif; font-size: 1.6em; font-weight: 400; letter-spacing: 1px; line-height: 1.1; margin-bottom: 8px; }
+        .pris p { color: var(--muted); font-size: 0.95em; line-height: 1.65; }
 
-        .feature-card a { color: var(--primary-soft); text-decoration: underline; text-underline-offset: 3px; }
-        .feature-card a:hover { color: #fff; }
+        /* ── Spørgsmål og svar ── */
+        .faq { max-width: 760px; margin: 0 auto; border-top: 1px solid var(--border-soft); }
+        .faq details { border-bottom: 1px solid var(--border-soft); }
+        .faq summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 4px; font-weight: 600; cursor: pointer; list-style: none; }
+        .faq summary::-webkit-details-marker { display: none; }
+        .faq summary::after { content: '+'; color: #f2879a; font-size: 1.5em; font-weight: 400; line-height: 1; }
+        .faq details[open] summary::after { content: '–'; }
+        .faq p { color: var(--muted); line-height: 1.7; padding: 0 4px 18px; }
 
         /* ── Kom i gang ── */
         .steps {
@@ -534,24 +533,15 @@
             line-height: 1.65;
         }
 
-        .step-card a, .selfhost-note a, .cta-mail a, footer a { color: var(--primary-soft); text-decoration: underline; text-underline-offset: 3px; }
-        .step-card a:hover, .selfhost-note a:hover, .cta-mail a:hover, footer a:hover { color: #fff; }
-
-        .selfhost-note {
-            text-align: center;
-            color: var(--muted);
-            font-size: 0.92em;
-            line-height: 1.7;
-            max-width: 600px;
-            margin: 0 auto;
-        }
+        .step-card a, .cta-mail a, footer a { color: var(--primary-soft); text-decoration: underline; text-underline-offset: 3px; }
+        .step-card a:hover:hover, .cta-mail a:hover, footer a:hover { color: #fff; }
 
         /* ── CTA ── */
         .cta-box {
             background: linear-gradient(135deg, rgba(74,92,106,0.42) 0%, rgba(233,69,96,0.14) 100%);
             border: 1px solid var(--border);
             border-radius: 22px;
-            padding: 64px 40px;
+            padding: 48px 40px;
             text-align: center;
             position: relative;
             overflow: hidden;
@@ -601,34 +591,43 @@
         }
 
         /* ── Responsivt ── */
-        @media (max-width: 900px) {
-            .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        }
-
         @media (max-width: 400px) {
             nav { padding-left: 16px; padding-right: 16px; }
             .nav-brand .wordmark { font-size: 1.3em; }
             .nav-cta { padding: 8px 10px; font-size: 0.8em; white-space: nowrap; }
         }
 
-        @media (max-width: 760px) {
+        @media (max-width: 900px) {
             .nav-links { display: none; }
+        }
+
+        @media (max-width: 760px) {
             .sitebar span { display: none; }
             .sitebar-inner { justify-content: center; gap: 6px 14px; padding: 9px 12px; }
             .hero { padding: 44px 0 64px; }
             .hero-scene { margin-top: 48px; }
             .tael-kort { flex-direction: column; align-items: stretch; margin-top: 30px; }
-            .section-pad { padding: 68px 0; }
-            .section-header { margin-bottom: 44px; }
+            .section-pad { padding: 56px 0; }
+            .section-header { margin-bottom: 32px; }
             .show-row, .show-row.flip {
                 grid-template-columns: 1fr;
                 gap: 26px;
-                margin-bottom: 68px;
+                margin-bottom: 52px;
             }
             .show-row.flip .show-text { order: 1; }
             .show-row.flip .show-media { order: 2; }
-            .show-wide { margin-bottom: 68px; }
-            .feature-grid, .steps { grid-template-columns: 1fr; }
+            .feature-grid, .steps, .pris, .show-grid, .show-grid.to, .show-row.tilholdet { grid-template-columns: 1fr; }
+            .show-grid { gap: 48px; }
+            /* De tre små: billedet til venstre, teksten til højre */
+            .show-grid:not(.to) { gap: 28px; }
+            .show-grid:not(.to) > div { display: grid; grid-template-columns: 44% 1fr; column-gap: 16px; align-items: start; }
+            .show-grid:not(.to) .tv { grid-row: 1 / 3; margin-bottom: 14px; }
+            .show-grid:not(.to) h3 { font-size: 1.35em; margin-bottom: 4px; }
+            .show-grid:not(.to) p { font-size: 0.9em; line-height: 1.5; }
+            .show-grid .tv { margin-bottom: 30px; }
+            .feature-card { padding: 22px; }
+            .step-card { display: grid; grid-template-columns: 34px 1fr; column-gap: 12px; padding: 20px; }
+            .step-num { grid-row: 1 / 3; margin: 0; }
             .cta-box { padding: 44px 24px; }
         }
     </style>
@@ -664,8 +663,10 @@
     </a>
     <div class="nav-links">
         <a href="#ihallen">I hallen</a>
+        <a href="#holdet">Holdet</a>
         <a href="#funktioner">Funktioner</a>
         <a href="#igang">Kom i gang</a>
+        <a href="#spoergsmaal">Spørgsmål</a>
         <a href="/tael/">Tæl en kamp</a>
     </div>
     <a class="btn-secondary nav-cta" href="https://app.badmintonapp.dk">Åben demo →</a>
@@ -684,7 +685,7 @@
         <ul class="hero-fakta">
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Kører i browseren — ingen app</li>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Live på TV, oversigt og telefon</li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Gratis på jeres egen server</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Til kostpris</li>
         </ul>
 
         <div class="tael-kort">
@@ -700,7 +701,7 @@
                 <img src="tv-kamp-skifer.jpg" alt="TV ved banen: Mathilde og Freja mod Line og Katrine, 2. sæt, 11–9" width="1600" height="900">
             </div>
             <div class="tablet">
-                <img src="taeller-skifer.jpg" alt="Tælleren på tabletten: Mathilde mod Freja, 11–9 i 2. sæt" width="960" height="525">
+                <img src="taeller-double.jpg" alt="Tælleren på tabletten med samme kamp: Mathilde og Freja mod Line og Katrine, 11–9 i 2. sæt" width="960" height="525">
             </div>
         </figure>
     </div>
@@ -729,46 +730,65 @@
             </div>
         </div>
 
-        <div class="show-row flip">
-            <div class="show-text">
-                <div class="kicker">Pauser</div>
-                <h3>Pausen står på selve tavlen</h3>
-                <p>Navne og sæt bliver stående, og en stor nedtælling tager pointfeltets plads — så alle kan se, hvornår næste sæt går i gang.</p>
-                <p>Tælleren fortsætter selv kampen, når pausen er slut.</p>
-            </div>
-            <div class="show-media">
-                <div class="tv"><img src="tv-pausen-skifer.jpg" alt="Pause mellem sæt: 1:22 tilbage af 2 minutter, sætstilling 1–1" width="1600" height="900" loading="lazy"></div>
-            </div>
-        </div>
-
-        <div class="show-row">
-            <div class="show-text">
-                <div class="kicker">Ledig bane</div>
-                <h3>Scan og tæl med telefonen</h3>
-                <p>Står banen ledig, viser TV'et en QR-kode. Spillerne scanner den og tæller kampen på deres egen telefon — ingen app og intet login.</p>
-                <p>Har klubben sponsorbilleder, kører de som diasshow imens, med QR-koden i hjørnet.</p>
-            </div>
-            <div class="show-media">
-                <div class="tv"><img src="tv-ledig-skifer.jpg" alt="Ledig bane: Bane 3 med QR-kode til at tælle kampen på telefonen" width="1600" height="900" loading="lazy"></div>
-            </div>
-        </div>
-
-        <div class="show-wide">
-            <div class="show-text">
-                <div class="kicker">Oversigt</div>
+        <div class="show-grid to">
+            <div>
+                <div class="tv"><img src="oversigt-baner-skifer.jpg" alt="Kampstatus-oversigt med seks baner: kampe i gang, en pause og en afgjort kamp" width="1600" height="900" loading="lazy"></div>
                 <h3>Hele hallen på én skærm</h3>
-                <p>Hæng en skærm op i foyeren og følg alle baner live: stilling, sæt, kamptid, pauser og afgjorte kampe.</p>
+                <p>Hæng en skærm op i foyeren, og følg alle baner: stilling, kamptid, pauser og afgjorte kampe.</p>
             </div>
-            <div class="tv"><img src="oversigt-baner-skifer.jpg" alt="Kampstatus-oversigt med seks baner: kampe i gang, en pause og en afgjort kamp" width="1600" height="900" loading="lazy"></div>
+            <div>
+                <div class="tv"><img src="oversigt-holdkamp-skifer.jpg" alt="Holdkamp Lyngby BK mod Gentofte, 6–3, med fire delkampe i gang" width="1600" height="900" loading="lazy"></div>
+                <h3>Holdkampdag på storskærmen</h3>
+                <p>Holdstillingen øverst, kampene i gang i midten og alle delkampe nederst. Ved flere holdkampe skifter skærmen selv.</p>
+            </div>
         </div>
 
-        <div class="show-wide">
-            <div class="show-text">
-                <div class="kicker">Holdkamp</div>
-                <h3>Holdkampdag på storskærmen</h3>
-                <p>Holdstillingen øverst, delkampene der spilles nu som små tavler, og alle delkampe med hvert sæt nederst. Spilles der flere holdkampe på én gang, skifter skærmen selv mellem dem.</p>
+        <div class="show-grid">
+            <div>
+                <div class="tv"><img src="tv-ledig-skifer.jpg" alt="Ledig bane: Bane 3 med QR-kode til at tælle kampen på telefonen" width="1600" height="900" loading="lazy"></div>
+                <h3>Ledig bane: scan og tæl</h3>
+                <p>Spillerne scanner QR-koden og tæller på deres egen telefon. Ingen app og intet login.</p>
             </div>
-            <div class="tv"><img src="oversigt-holdkamp-skifer.jpg" alt="Holdkamp Lyngby BK mod Gentofte, 6–3, med fire delkampe i gang" width="1600" height="900" loading="lazy"></div>
+            <div>
+                <div class="tv"><img src="tv-pausen-skifer.jpg" alt="Pause mellem sæt: 1:22 tilbage af 2 minutter, sætstilling 1–1" width="1600" height="900" loading="lazy"></div>
+                <h3>Pausen står på tavlen</h3>
+                <p>En stor nedtælling viser, hvornår næste sæt går i gang. Navne og sæt bliver stående.</p>
+            </div>
+            <div>
+                <div class="tv"><img src="tv-u9.jpg" alt="Bane 3 delt i 3A og 3B med hver sin U9-kamp" width="1600" height="900" loading="lazy"></div>
+                <h3>U9: to kampe på én bane</h3>
+                <p>Del banen i to halvbaner med hver sin tæller. TV'et viser begge kampe.</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<hr class="section-divider">
+
+<!-- Holdet: holdopstilling og holdkamp på telefonen -->
+<section class="section-pad" id="holdet">
+    <div class="wrap">
+        <div class="section-header">
+            <div class="section-tag">Holdet</div>
+            <h2>Fra holdopstilling til holdkamp</h2>
+        </div>
+
+        <div class="show-row tilholdet">
+            <div>
+                <img class="skaerm" src="holdleder.jpg" alt="Holdleder: et U13-hold med forslag til opstilling og regeltjek" width="1435" height="1170" loading="lazy">
+                <div class="show-text">
+                    <h3>Sæt ungdomsholdene ét sted</h3>
+                    <p>Kryds af, hvem der kan spille, og få forslag til en opstilling, der er tjekket efter reglerne. Holdlederne deler afbud, kalender og opstillinger.</p>
+                    <p>Forældrene får et link til holdets kalender. De ser, hvem der er udtaget, og først selve opstillingen tæt på kampstart.</p>
+                </div>
+            </div>
+            <div>
+                <div class="telefon"><img src="holdkamp-telefon.jpg" alt="Holdkamp på telefonen: to holdkampe i gang, og hvilke delkampe der spilles på hvilke baner" width="780" height="1687" loading="lazy"></div>
+                <div class="show-text">
+                    <h3>Styr holdkampen fra telefonen</h3>
+                    <p>Hent holdkampen fra badmintonplayer.dk, og sæt den næste kamp på en ledig bane med to tryk.</p>
+                </div>
+            </div>
         </div>
     </div>
 </section>
@@ -783,195 +803,55 @@
             <h2>Bygget til klubbens hverdag</h2>
         </div>
 
-        <div class="feature-group">
-            <div class="feature-group-title"><h3>På banen</h3></div>
-            <div class="feature-grid">
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg>
-                    </div>
-                    <h4>Realtidssynk</h4>
-                    <p>Point opdateres øjeblikkeligt på alle enheder — tablet, telefon og storskærm — uden genindlæsning.</p>
+        <div class="feature-grid">
+            <div class="feature-card">
+                <div class="feature-head">
+                    <div class="feature-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6"/><circle cx="17" cy="9" r="3"/><path d="M12.5 20c0-3 2-5.5 4.5-5.5s4.5 2.5 4.5 5.5"/></svg></div>
+                    <h3>På banen</h3>
                 </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6"/><circle cx="17" cy="9" r="3"/><path d="M12.5 20c0-3 2-5.5 4.5-5.5s4.5 2.5 4.5 5.5"/></svg>
-                    </div>
-                    <h4>Single og double</h4>
-                    <p>Korrekt servetæller, spillerplacering og automatisk sideskift — også i tredje sæt. Reglerne passer sig selv.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14h1M14 20h1M18 18h3v3h-3z"/></svg>
-                    </div>
-                    <h4>Tæl med telefonen</h4>
-                    <p>Scan QR-koden på TV-skærmen og tæl kampen direkte fra din egen telefon. Ingen app, intet login.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
-                    </div>
-                    <h4>Fortryd alt</h4>
-                    <p>Et forkert tryk er aldrig et problem — fortryd-knappen ruller point, server og sideskift tilbage, skridt for skridt.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-                    </div>
-                    <h4>Turneringstilstand</h4>
-                    <p>Tælleren låses af sig selv under stævner, så knapper til nulstilling og opsætning er skjult for spillerne.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/><path d="M9 2h6"/></svg>
-                    </div>
-                    <h4>Kamptid og pauser</h4>
-                    <p>Kamptimeren kører på serverens ur, så TV, oversigt og tæller altid viser præcis samme tid.</p>
-                </div>
+                <ul>
+                    <li><strong>Reglerne passer sig selv.</strong> Serv, placering, sideskift og pauser i single og double.</li>
+                    <li><strong>Tæl med det, I har.</strong> Tablet, telefon eller Apple Watch.</li>
+                    <li><strong>Nettet falder ud?</strong> Tabletten tæller videre og sender resultatet, når det er tilbage.</li>
+                    <li><strong>Fortryd.</strong> Et forkert tryk rulles tilbage, skridt for skridt.</li>
+                    <li><strong>Dommerseddel.</strong> Se bagefter, hvem der vandt hvert point.</li>
+                </ul>
             </div>
-        </div>
-
-        <div class="feature-group">
-            <div class="feature-group-title"><h3>Holdkamp og stævner</h3></div>
-            <div class="feature-grid">
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v4a5 5 0 0 1-10 0z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg>
-                    </div>
-                    <h4>Holdkamp</h4>
-                    <p>Alle gængse formater — også ungdomsformaterne med golden set. Hent holdkampen fra badmintonplayer.dk, fordel delkampene på banerne og følg med i realtid.</p>
+            <div class="feature-card">
+                <div class="feature-head">
+                    <div class="feature-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v4a5 5 0 0 1-10 0z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg></div>
+                    <h3>Holdkamp og stævner</h3>
                 </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h5v4H3zM3 15h5v4H3zM16 10h5v4h-5zM8 7h3a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H8M13 12h3"/></svg>
-                    </div>
-                    <h4>Turnering</h4>
-                    <p>Importer stævnekampe fra tournamentsoftware.com og send dem ud på banerne — uden at taste ét navn selv.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-.5.5"/><path d="M14 10a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l.5-.5"/></svg>
-                    </div>
-                    <h4>Badmintonplanner.dk</h4>
-                    <p>Runderne fra badmintonplanner.dk kommer selv ud på banerne og TV'erne — og resultaterne sendes tilbage, uanset om kampen er talt eller tastet ind.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7 14h4M7 17h7"/></svg>
-                    </div>
-                    <h4>Tidsplanlægger</h4>
-                    <p>Lav spilleprogrammet til individuelle stævner ud fra jeres Tournament Planner-fil — og ret det med træk-og-slip på <a href="https://planner.badmintonapp.dk">planner.badmintonapp.dk</a>.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v4l3 3"/><path d="M3.5 12a8.5 8.5 0 1 0 2-5.5"/><path d="M3 4v4h4"/></svg>
-                    </div>
-                    <h4>Kamphistorik</h4>
-                    <p>Alle kampe gemmes automatisk — enkeltkampe, holdkampe og stævner kan søges frem med resultater og kamptid.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
-                    </div>
-                    <h4>Klubstatistik</h4>
-                    <p>Se hvilke spillere der har spillet for hvilke hold, og hvordan sæsonen har fordelt sig, på <a href="https://statistik.badmintonapp.dk">statistik.badmintonapp.dk</a>.</p>
-                </div>
+                <ul>
+                    <li><strong>Holdkamp.</strong> Alle gængse formater, også ungdom med golden set. Stillingen kan sendes direkte til badmintonplayer.dk.</li>
+                    <li><strong>Turnering.</strong> Hent kampene fra Tournament Software, og send dem ud på banerne. Spillerne finder deres egne kampe på telefonen.</li>
+                    <li><strong>Badmintonplanner.dk.</strong> Runderne kommer selv ud på banerne, og resultaterne sendes tilbage.</li>
+                    <li><strong>Tidsplanlægger.</strong> Lav spilleprogrammet ud fra jeres Tournament Planner-fil på <a href="https://planner.badmintonapp.dk">planner.badmintonapp.dk</a>.</li>
+                    <li><strong>Historik og statistik.</strong> Alle kampe gemmes. Se sæsonens hold og spillere på <a href="https://statistik.badmintonapp.dk">statistik.badmintonapp.dk</a>.</li>
+                </ul>
             </div>
-        </div>
-
-        <div class="feature-group" id="livestream">
-            <div class="feature-group-title"><h3>Livestream på YouTube</h3></div>
-            <div class="feature-grid">
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 11 6-3v8l-6-3"/></svg>
-                    </div>
-                    <h4>Live fra banen</h4>
-                    <p>Et USB-kamera i banens TV-PC sender banen direkte til YouTube — uden streaming-program eller ekstra computer i hallen.</p>
+            <div class="feature-card" id="livestream">
+                <div class="feature-head">
+                    <div class="feature-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="4"/><path d="m10 9 5 3-5 3z"/></svg></div>
+                    <h3>Livestream på YouTube</h3>
                 </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="5" y="7" width="8" height="4" rx="1"/></svg>
-                    </div>
-                    <h4>Stillingen på billedet</h4>
-                    <p>Navne, klublogoer, point og sæt ligger oven på billedet, så seerne altid kan følge kampen — med klubbens logo eller banens sponsor i hjørnet.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="4"/><path d="m10 9 5 3-5 3z"/></svg>
-                    </div>
-                    <h4>Klubbens egen kanal</h4>
-                    <p>Forbind klubbens YouTube-kanal én gang med Googles login. Derefter opretter BadmintonApp.dk selv en stream til hver bane og en udsendelse til hver kamp, med kampen som titel.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-                    </div>
-                    <h4>Starter og stopper selv</h4>
-                    <p>Holdkampe sendes automatisk. Andre kampe startes fra tabletten, eller banen sendes hele dagen fra admin — og udsendelsen afsluttes, når banen holder op.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1"/></svg>
-                    </div>
-                    <h4>Kun det, der skal til</h4>
-                    <p>Adgangen til kanalen bruges kun til banernes streams og udsendelser — andre videoer, kommentarer og abonnenter røres ikke. Forbindelsen kan fjernes når som helst. Læs mere i <a href="/privatliv.html">privatlivspolitikken</a>.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>
-                    </div>
-                    <h4>Billede og lyd</h4>
-                    <p>Vælg opløsning, billeder pr. sekund og lyd, så streamen passer til hallens internetforbindelse.</p>
-                </div>
+                <ul>
+                    <li><strong>Live fra banen.</strong> Et USB- eller netværkskamera og banens TV-PC er nok. Navne, point og sæt ligger oven på billedet.</li>
+                    <li><strong>Starter og stopper selv.</strong> Holdkampe kan sendes automatisk. Holdkampe, der er markeret som ungdom, sendes aldrig af sig selv.</li>
+                    <li><strong>Klubbens egen kanal.</strong> Forbind den én gang med Googles login. Adgangen bruges kun til banernes streams og udsendelser, og den kan fjernes når som helst. Læs mere i <a href="/privatliv.html">privatlivspolitikken</a>.</li>
+                </ul>
             </div>
-        </div>
-
-        <div class="feature-group">
-            <div class="feature-group-title"><h3>Jeres klub på skærmene</h3></div>
-            <div class="feature-grid">
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 1 9-9c0 2-1.5 3-3 3h-2.5a2.5 2.5 0 0 0-2 4c.5.7 0 2-1.5 2z"/><circle cx="7.5" cy="10.5" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16.5" cy="10.5" r="1"/></svg>
-                    </div>
-                    <h4>Klubbens farver og logoer</h4>
-                    <p>Vælg et af de færdige temaer eller sammensæt jeres egne klubfarver. Klublogoer matches automatisk på spillernes navne.</p>
+            <div class="feature-card">
+                <div class="feature-head">
+                    <div class="feature-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 1 9-9c0 2-1.5 3-3 3h-2.5a2.5 2.5 0 0 0-2 4c.5.7 0 2-1.5 2z"/><circle cx="7.5" cy="10.5" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16.5" cy="10.5" r="1"/></svg></div>
+                    <h3>Jeres klub på skærmene</h3>
                 </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m5 16 4.5-4.5L13 15l2.5-2.5L21 18"/></svg>
-                    </div>
-                    <h4>Sponsorvisning</h4>
-                    <p>Upload sponsorernes logoer og styr, hvornår de vises på TV-skærmene — med visningstid og udløbsdato pr. billede.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="9" rx="1"/><path d="M5 11h14v6a5 5 0 0 1-5 5h-4a5 5 0 0 1-5-5z"/><path d="M10 5h1M13 5h1"/></svg>
-                    </div>
-                    <h4>TV-nøglen</h4>
-                    <p>En USB-nøgle til en PC — eller et SD-kort til en Raspberry Pi — der starter skærmen direkte i TV-visningen og slukker den selv om aftenen.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v5c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V6z"/><path d="m9 12 2 2 4-4"/></svg>
-                    </div>
-                    <h4>Sikre adgangslinks</h4>
-                    <p>Giv tablets og TV-skærme deres egne links uden admin-adgang — låst til en bestemt bane, hvis I vil.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>
-                    </div>
-                    <h4>Flere administratorer</h4>
-                    <p>Opret logins til trænere og frivillige, og bestem hvem der har adgang til hvad — fra sponsorer til indstillinger.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3"/><path d="m15 19 2 2 4-4"/></svg>
-                    </div>
-                    <h4>Automatisk backup</h4>
-                    <p>Klubbens data sikkerhedskopieres hver uge, og en valgt backup kan lægges tilbage, hvis uheldet er ude.</p>
-                </div>
+                <ul>
+                    <li><strong>Farver, logoer og sponsorer.</strong> Vælg klubbens farver, og styr, hvornår sponsorerne vises.</li>
+                    <li><strong>TV-nøglen.</strong> En USB-nøgle til en PC eller et SD-kort til en Raspberry Pi starter skærmen direkte i TV-visningen.</li>
+                    <li><strong>Brugere.</strong> Trænere og frivillige får hver sit login og ser kun de sider, de skal bruge.</li>
+                    <li><strong>Backup og papirkurv.</strong> Klubbens data sikkerhedskopieres hver uge, og en slettet holdkamp eller turnering kan hentes tilbage i 30 dage.</li>
+                </ul>
             </div>
         </div>
     </div>
@@ -1006,7 +886,54 @@
             </div>
         </div>
 
-        <p class="selfhost-note">Løsningen er gratis at bruge, hvis I kører den på jeres egen server. Ønsker I fuld funktionalitet, skal I oprettes på vores centrale løsning. Vi hjælper også gerne med installation og valg af hardware — <a href="mailto:info@badmintonapp.dk">skriv til os</a>.</p>
+        <div class="pris" id="pris">
+            <div>
+                <h3>Hos os: til kostpris</h3>
+                <p>I betaler kun, hvad serveren koster. Vi tjener ikke på det. I får alle funktioner, og vi står for drift og opdateringer. <a href="mailto:info@badmintonapp.dk">Skriv til os</a>, så får I prisen.</p>
+            </div>
+            <div>
+                <h3>På jeres egen server: gratis</h3>
+                <p>I står selv for installation, drift og opdateringer. Ønsker I fuld funktionalitet, skal I oprettes på vores centrale løsning.</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<hr class="section-divider">
+
+<!-- Spørgsmål og svar -->
+<section class="section-pad" id="spoergsmaal">
+    <div class="wrap">
+        <div class="section-header">
+            <div class="section-tag">Spørgsmål og svar</div>
+            <h2>Godt at vide, før I går i gang</h2>
+        </div>
+        <div class="faq">
+            <details>
+                <summary>Hvad skal vi købe?</summary>
+                <p>Ikke noget for at prøve: en telefon er nok til at tælle. Til fast brug anbefaler vi en tablet ved banen. Vil I have TV på banen, skal I bruge en skærm med HDMI og enten en almindelig PC eller en Raspberry Pi 3, 4 eller 5. Start eventuelt med én bane. Vi hjælper gerne med at vælge.</p>
+            </details>
+            <details>
+                <summary>Skal der være internet i hallen?</summary>
+                <p>Ja, tablets og skærme skal på hallens WiFi. Falder nettet ud under en kamp, tæller tabletten videre og sender resultatet, når nettet er tilbage. TV'et opdateres først igen, når der er forbindelse.</p>
+            </details>
+            <details>
+                <summary>Skal spillerne hente en app eller logge ind?</summary>
+                <p>Nej. De scanner QR-koden på TV'et og tæller i telefonens browser.</p>
+            </details>
+            <details>
+                <summary>Kan vi spille både til 15 og 21?</summary>
+                <p>Ja. 15 er standard, og I kan skifte til 21.</p>
+            </details>
+            <details>
+                <summary>Virker det sammen med badmintonplayer.dk og Tournament Software?</summary>
+                <p>Ja. Holdkampe hentes fra badmintonplayer.dk, og stillingen kan sendes tilbage, mens der spilles. Turneringskampe hentes fra Tournament Software. Resultaterne derfra taster I selv ind i Tournament Software, og appen viser jer, hvilke der mangler.</p>
+            </details>
+            <details>
+                <summary>Hvem ejer vores data?</summary>
+                <p>Det gør klubben. Hver klub har sin egen database, og I kan selv rette og slette. Vi sælger ikke oplysninger og deler dem ikke med andre. Læs mere i <a href="/privatliv.html">privatlivspolitikken</a>.</p>
+            </details>
+        </div>
     </div>
 </section>
 

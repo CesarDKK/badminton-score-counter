@@ -22,7 +22,6 @@ ikke prøvet igen i drift. Beskrivelserne og linjenumrene er fra september; det 
 **Skal afsluttes**
 - CSP slås til (A12), når listen i super-admin er ren efter en dag med rigtige kampe.
 - Databehandleraftale til klubberne (Pakke D, salgssider). Holdleder gemmer navne, afbud og kontaktoplysninger.
-- Pris på den centrale løsning på forsiden (Pakke D, salgssider).
 
 **Nye funktioner, der giver mest for mindst**
 - Football: QR-kode og plakat, omdøb hold og direkte links.
@@ -213,10 +212,10 @@ Sorteret efter værdi i forhold til indsats. **Fed** = anbefalet først.
 ### Salgssider og provebillede.dk
 | Funktion | Værdi | Indsats | Hvem | Status |
 |---|---|---|---|---|
-| **Prisafsnit** (meta siger "gratis", og teksten siger noget andet) | Høj | S | Klubbestyrelser | ☐ Siden siger "gratis på egen server", men ikke hvad den centrale løsning koster |
+| **Prisafsnit** (meta siger "gratis", og teksten siger noget andet) | Høj | S | Klubbestyrelser | ☑ Kostpris for serveren uden fortjeneste (Jesper, 23/12) |
 | **Referencer:** Lyngby som case, antal kampe og baner | Høj | S | Nye klubber | ☐ |
 | **Krydshenvisninger** mellem badmintonapp.dk, statistik, planner og footballapp.dk | Middel | S | Alle | ☑ |
-| Kom-i-gang-guide med hardware-tjekliste og FAQ | Høj | M | Frivillige | ◐ Tre trin på forsiden; ingen hardware-liste eller FAQ |
+| Kom-i-gang-guide med hardware-tjekliste og FAQ | Høj | M | Frivillige | ☑ Tre trin og spørgsmål og svar, også om udstyr |
 | Privatlivspolitik og databehandleraftale-skabelon (ingen findes i dag) | Høj | S–M | Klubber (GDPR) | ◐ Privatlivspolitikken er lavet; databehandleraftalen mangler |
 | Rigtige `robots.txt` og `sitemap.xml` og 404 i stedet for forsiden (i dag "soft 404") | Middel | S | SEO | ☑ 404 på begge salgssider. Statistik og planner svarer stadig med forsiden på ukendte adresser |
 | Provebillede: billedet forsvinder på telefon på langs; korn ligger over PLUGE/døde-pixel-mønstre; pixel-vækkeren blinker 10 Hz | Middel | S | Brugere | ☑ Nyt design. Pixel-vækkeren blinker stadig, men advarer først |

@@ -15,6 +15,9 @@ Det, klubberne selv kan se og bruge, står også i appen på siden
 
 ## På vej
 
+- badmintonapp.dk: kortere forside med Holdleder, holdkamp på telefonen, U9, pris og spørgsmål
+  og svar, og et nyt billede af tabletten. Forsiden og Tæl en kamp får billede og tekst, når
+  de deles. Privatlivspolitikken passer nu med, hvornår forældre ser opstillingen.
 - Papirkurv: en slettet turnering eller holdkamp kan hentes tilbage i 30 dage med kampe,
   resultater og dommersedler — også efter "Slet historik". Enkelte kampe og
   testturneringer slettes stadig med det samme.
