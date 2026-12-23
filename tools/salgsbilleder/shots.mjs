@@ -31,9 +31,10 @@ const tvPause = gs({ min: sek(31, 5), d: { courtId: 3, isDoubles: true,
     setScoresHistory: hist('Mathilde', 'Freja', 'Line', 'Katrine', '12-15', '15-10') } });
 const tvLedig = gs({ d: { courtId: 3, isActive: false,
     player1: s('Spiller 1', 'Makker 1', 0, 0), player2: s('Spiller 2', 'Makker 2', 0, 0), setScoresHistory: [] } });
-const taeller = gs({ min: sek(20, 45), d: { courtId: 1, servingPlayer: 1,
-    player1: s('Mathilde', '', 11, 1), player2: s('Freja', '', 9, 0),
-    setScoresHistory: hist('Mathilde', '', 'Freja', '', '15-12') } });
+// Samme kamp som på TV'et øverst på siden. Det 11. point tælles på siden (setup), så Fortryd vises
+const taeller = gs({ min: sek(28, 30), d: { courtId: 1, isDoubles: true, servingPlayer: 1, servingTeam: 1, servingPlayerOnTeam: 1,
+    player1: { ...mf, score: 10, games: 1 }, player2: { ...lk, score: 9, games: 0 },
+    setScoresHistory: hist('Mathilde', 'Freja', 'Line', 'Katrine', '15-12') } });
 
 // Oversigten: seks baner
 const baner = [
@@ -73,7 +74,7 @@ const hkBaner = 'NU:[' + [
     { min: sek(38, 0), d: { courtId: 11, isDoubles: true, servingTeam: 1, player1: s('Ida', 'Sara', 13, 1), player2: s('Mia', 'Liv', 14, 1), setScoresHistory: hist('Ida', 'Sara', 'Mia', 'Liv', '11-15', '15-13') } },
 ].map(b => gs(b).slice(3)).join(',') + ']';
 
-const fælles = [['/sponsor', []], ['/player-logos', []], ['/logos', []], ['/player-clubs', []], ['/team-matches/court/', null]];
+const fælles = [['/api/settings', { courtCount: 13 }], ['/sponsor', []], ['/player-logos', []], ['/logos', []], ['/player-clubs', []], ['/team-matches/court/', null]];
 const tema = `window.applyTheme && window.applyTheme({ color_primary: '#4a5c6a', color_accent: '#e94560', color_bg_dark: '#11212d', color_bg_container: '#253745', color_bg_card: '#06141b' });`;
 
 export default {
@@ -81,7 +82,7 @@ export default {
     'tv-afgjort': { url: BASE + 'tv-v3.html?court=1', w: 1600, h: 900, stub: [['/game-states/1', tvAfgjort], ...fælles], setup: tema },
     'tv-pausen':  { url: BASE + 'tv-v3.html?court=3', w: 1600, h: 900, stub: [['/game-states/3', tvPause], ...fælles], setup: tema },
     'tv-ledig':   { url: BASE + 'tv-v3.html?court=3', w: 1600, h: 900, stub: [['/game-states/3', tvLedig], ...fælles], setup: tema, wait: 5000, efter: "for (let i = 1; i < 100000; i++) { clearInterval(i); clearTimeout(i); cancelAnimationFrame(i); } const t = document.querySelector('.screensaver-text'); const r = t.getBoundingClientRect(); t.style.left = Math.round(parseFloat(t.style.left || 0) + innerWidth / 2 - (r.left + r.width / 2)) + 'px'; t.style.top = Math.round(parseFloat(t.style.top || 0) + innerHeight / 2 - (r.top + r.height / 2)) + 'px';" },
-    'taeller':    { url: BASE + 'court-v3.html?court=1', w: 960, h: 525, stub: [['/taeller', { ejer: true }], ['/game-states/1', taeller], ...fælles], setup: tema },
+    'taeller':    { url: BASE + 'court-v3.html?court=1', w: 960, h: 525, stub: [['/taeller', { ejer: true }], ['/game-states/1', taeller], ...fælles], setup: tema, efter: 'addPoint(1); await new Promise(r => setTimeout(r, 400));' },
     'oversigt-baner':    { url: BASE + 'oversigt.html', w: 1600, h: 900, stub: [['/game-states/batch/all', alleBaner], ['/team-matches/active-all', []], ...fælles], setup: tema },
     'oversigt-holdkamp': { url: BASE + 'oversigt.html', w: 1600, h: 900, stub: [['/game-states/batch/all', hkBaner], ['/team-matches/active-all', holdkamp], ...fælles], setup: tema },
 };
