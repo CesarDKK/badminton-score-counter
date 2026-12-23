@@ -20,6 +20,13 @@
     else rod.NYHEDER = nyheder;
 })(typeof self !== 'undefined' ? self : this, [
     {
+        id: 'login-til-admin',
+        dato: '2026-12-24',
+        titel: 'Når I logger ind, lander I i admin',
+        tekst: 'Før kom I til banevalget og skulle videre derfra. Skal I vælge en bane eller en TV-skærm, står "Til banevalg" nederst i menuen. Links til tablets og TV virker som før.',
+        hvor: { tekst: 'Oversigt i menuen', href: 'admin.html#oversigt' }
+    },
+    {
         id: 'papirkurv',
         dato: '2026-12-24',
         titel: 'Slettede turneringer og holdkampe kan hentes tilbage',
