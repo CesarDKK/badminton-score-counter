@@ -16,6 +16,8 @@ const { historikSide } = require('../config/historikSide');
 const { banenErIGang, delkampAendringAfvist, forkertDelkamp, qrDelkampAfvist, sammeBane } = require('../config/delkampRegler');
 const turneringEnhed = require('../config/turneringEnhed'); // hvem er en tablet, og hvilken bane er dens
 const baneTildeling = require('../config/baneTildeling');
+const papirkurv = require('../config/papirkurv');
+const { erDemo } = require('../config/demo');
 
 // Banens stilling (point, sæt, ur) — til "er banen i gang?" i banenErIGang
 function banensStilling(courtNumber) {
@@ -666,17 +668,17 @@ async function autoAfslutHoldkampe() {
 // DELETE /api/team-matches - Slet alle AFSLUTTEDE holdkampe (kræver auth)
 // Knappen står under Kamphistorik, som kun viser afsluttede holdkampe — en
 // holdkamp, der spilles lige nu, må ikke forsvinde med historikken (som for
-// turneringer). CASCADE på team_match_games fjerner delkampene.
+// turneringer). De lægges i papirkurven (config/papirkurv.js).
 router.delete('/', authMiddleware, requirePage('history'), async (req, res, next) => {
     try {
-        const result = await query(`DELETE FROM team_matches WHERE status = 'finished'`);
-        res.json({ success: true, deleted: result.affectedRows || 0 });
+        const deleted = await papirkurv.sletAfsluttede('holdkamp', { demo: erDemo(req) });
+        res.json({ success: true, deleted });
     } catch (error) {
         next(error);
     }
 });
 
-// DELETE /api/team-matches/:id - Delete team match (requires auth).
+// DELETE /api/team-matches/:id - Læg holdkampen i papirkurven (kræver auth).
 // Banerne med holdkampens delkampe ryddes, så navnene ikke bliver stående
 router.delete('/:id', authMiddleware, requirePage('holdkamp'), async (req, res, next) => {
     try {
@@ -686,7 +688,7 @@ router.delete('/:id', authMiddleware, requirePage('holdkamp'), async (req, res, 
                     team2_player1 AS p3, team2_player2 AS p4
                FROM team_match_games WHERE team_match_id = ? AND court_number IS NOT NULL`,
             [id]);
-        await query(`DELETE FROM team_matches WHERE id = ?`, [id]);
+        await papirkurv.slet('holdkamp', id, { demo: erDemo(req) });
         const ryddet = await rydBanerForSlettedeKampe(Array.isArray(kampe) ? kampe : [], req);
         if (ryddet.length) publishHoldkampChange(req);
         res.json({ success: true, ryddet });
