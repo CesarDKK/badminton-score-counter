@@ -3,12 +3,17 @@ const api = window.BadmintonAPI;
 // Open redirect-værn: accepter kun interne stier ("/..."), aldrig "//evil.dk"
 // eller absolutte URL'er — ellers kan et phishing-link sende brugeren til et
 // fremmed site EFTER korrekt login.
+// Uden en bestemt side lander man i admin. Klubbens adresse åbner banevalget, som
+// sender hertil med redirect=/landing.html — det tæller derfor også som "ingen
+// bestemt side". Banevalget nås fra menuen i admin ("Til banevalg").
+const FORSIDER = ['/', '/index.html', '/landing.html'];
 function safeRedirectTarget() {
     const redirect = new URLSearchParams(window.location.search).get('redirect');
-    if (redirect && redirect.startsWith('/') && !redirect.startsWith('//') && !redirect.startsWith('/\\')) {
+    if (redirect && redirect.startsWith('/') && !redirect.startsWith('//') && !redirect.startsWith('/\\')
+        && !FORSIDER.includes(redirect.split(/[?#]/)[0])) {
         return redirect;
     }
-    return '/landing.html';
+    return '/admin.html';
 }
 
 // "Åbn klubbens admin" fra super-admin: club-login.html#super=<engangskode>.
@@ -18,7 +23,7 @@ const superKode = (window.location.hash.match(/^#super=([A-Za-z0-9_-]+)$/) || []
 if (superKode) {
     history.replaceState(null, '', window.location.pathname + window.location.search);
 } else if (api.isClubAdminSession()) {
-    // Allerede logget ind som klub admin — gå til redirect eller landing
+    // Allerede logget ind som klub admin — gå til redirect eller admin
     window.location.href = safeRedirectTarget();
 }
 
