@@ -19,6 +19,7 @@ const { historikSide } = require('../config/historikSide');
 const demo = require('../config/demo');
 const testTurnering = require('../config/testTurnering');
 const skaerme = require('../config/turneringSkaerme');
+const papirkurv = require('../config/papirkurv');
 
 // De to ruter, der tager imod alle kampe på én gang, må få 5 MB. Altid efter
 // login og side-rettighed, så en fremmed ikke kan få serveren til at læse den
@@ -1420,12 +1421,12 @@ router.put('/:id/finish', authMiddleware, requirePage('tournament'), async (req,
 
 // DELETE /api/tournaments - Slet alle AFSLUTTEDE turneringer (kræver auth)
 // Bevarer aktive turneringer — det er en "ryd historik"-handling, ikke en nuke.
-// CASCADE på tournament_matches.tournament_id fjerner deres kampe automatisk.
+// De lægges i papirkurven med deres kampe (config/papirkurv.js).
 // NB: skal stå FØR /:id-routen ellers fanger den ikke den tomme path.
 router.delete('/', authMiddleware, requirePage('history'), async (req, res, next) => {
     try {
-        const result = await query(`DELETE FROM tournaments WHERE status = 'finished'`);
-        res.json({ success: true, deleted: result.affectedRows || 0 });
+        const deleted = await papirkurv.sletAfsluttede('turnering', { demo: demo.erDemo(req) });
+        res.json({ success: true, deleted });
     } catch (error) {
         next(error);
     }
@@ -1455,14 +1456,14 @@ async function kampePaaBaner(tournamentId) {
     return Array.isArray(r) ? r : [];
 }
 
-// DELETE /api/tournaments/:id - Slet turnering (kræver auth, cascade fjerner matches).
+// DELETE /api/tournaments/:id - Læg turneringen i papirkurven (kræver auth).
 // Banerne med turneringens kampe ryddes, så navnene ikke bliver stående
 router.delete('/:id', authMiddleware, requirePage('tournament'), async (req, res, next) => {
     try {
         const { id } = req.params;
         const kampe = await kampePaaBaner(id);
         const foer = await queryOne("SELECT skaerm_tilstand FROM tournaments WHERE id = ? AND status = 'active'", [id]);
-        await query('DELETE FROM tournaments WHERE id = ?', [id]);
+        await papirkurv.slet('turnering', id, { demo: demo.erDemo(req) });
         const ryddet = await rydBanerForSlettedeKampe(kampe, req);
         const tilstandSlaaetFra = await skaerme.slut(req, foer && foer.skaerm_tilstand);
         res.json({ success: true, ryddet, tilstandSlaaetFra });

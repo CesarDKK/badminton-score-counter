@@ -155,6 +155,7 @@ app.use('/api/bp-livescore', require('./routes/bpLivescore'));
 app.use('/api/tournaments', require('./routes/tournaments'));
 app.use('/api/import', require('./routes/importHoldkamp'));
 app.use('/api/import/tournament', require('./routes/importTournament'));
+app.use('/api/papirkurv', require('./routes/papirkurv'));
 app.use('/api/backup', require('./routes/backup'));
 // badmintonplanner.dk: eksternt API (API-nøgle) + admin-opsætning (fanen Badmintonplanner)
 app.use('/api/integrations', require('./routes/plannerIntegration'));

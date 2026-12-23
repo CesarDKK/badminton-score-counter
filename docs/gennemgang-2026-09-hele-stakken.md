@@ -28,7 +28,6 @@ ikke prøvet igen i drift. Beskrivelserne og linjenumrene er fra september; det 
 - Football: QR-kode og plakat, omdøb hold og direkte links.
 - Planner: tidsprogram pr. dag til opslag, og kontrol af de tider, der er tastet ind i TP.
 - Nye klubber: ark med QR-koder til tablets og TV.
-- Papirkurv for slettede turneringer og holdkampe.
 
 **Små rester uden betydning i hallen:** B22, C9, C11 og punkterne uden flueben under "Mindre ting".
 
@@ -166,7 +165,7 @@ Sorteret efter værdi i forhold til indsats. **Fed** = anbefalet først.
 | **Klub-admins opretter selv brugere og roller** (fx "dommerbord") | Høj | M | Klubber, færre henvendelser til Jesper | ☑ |
 | **Onboarding af nye klubber:** tjekliste og printbart ark med QR-koder til alle tablets og TV'er | Høj | M | Nye klubber | ☐ |
 | Import af hele sæsonens holdkampe fra holdets side, med automatisk overvågning | Høj | M | Klubber med mange hold | ☐ |
-| Papirkurv: blød sletning af turneringer, holdkampe og historik i 30 dage | Høj | M | Alle admins | ◐ Kun for slettede klubber. En slettet turnering eller holdkamp kan kun hentes fra ugens backup |
+| Papirkurv: blød sletning af turneringer, holdkampe og historik i 30 dage | Høj | M | Alle admins | ☑ Turneringer og holdkampe i 30 dage, slettede klubber i 60. Enkelte kampe i historikken slettes stadig med det samme |
 | Status på enheder: hvilke TV'er og tablets er online nu (`last_used_at` findes) | Middel | S–M | Turneringsleder | ☑ |
 | Offentligt link til live-stilling for en holdkamp eller turnering | Middel | S | Medlemmer, forældre | ☑ Oversigten og `/live` er åbne |
 | Audit-log over sletning, gendannelse og rettigheder | Middel | S–M | Klubber med flere admins | ◐ Kun ændringer af brugere |

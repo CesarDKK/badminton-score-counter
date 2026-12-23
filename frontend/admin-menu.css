@@ -388,6 +388,12 @@ body.am-side [hidden] { display: none !important; }
 /* Kamphistorik: sletning står for sig selv nederst */
 .historik-slet { margin: 28px 0 0; text-align: right; }
 
+/* Papirkurven (admin-papirkurv.js) */
+.pk-linje { padding: 14px 0; border-top: 1px solid rgba(255, 255, 255, 0.07); overflow-wrap: anywhere; }
+.pk-linje:first-child { border-top: 0; }
+.pk-linje strong { color: #fff; }
+.pk-linje .am-knaprad { margin-top: 10px; }
+
 /* ── Kamphistorik: opsamling og baneforbrug (admin-historik.js) ── */
 .hi-opsamling { margin: 4px 0 14px; padding: 10px 14px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 10px; }
 .hi-opsamling > summary { cursor: pointer; font-weight: 600; font-size: 0.92em; }

@@ -15,6 +15,9 @@ Det, klubberne selv kan se og bruge, står også i appen på siden
 
 ## På vej
 
+- Papirkurv: en slettet turnering eller holdkamp kan hentes tilbage i 30 dage med kampe,
+  resultater og dommersedler — også efter "Slet historik". Enkelte kampe og
+  testturneringer slettes stadig med det samme.
 - Holdkamp på telefon: stillingen kort øverst, så kampene i gang og de ventende. Banen
   vælges i et ark med store knapper, en kamp, der ikke er begyndt, kan flyttes eller tages
   af banen igen, og flere holdkampe vælges øverst. Sætter to holdledere en kamp på samme

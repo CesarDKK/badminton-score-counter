@@ -14,6 +14,8 @@ let kald = [];
 db.query = async (sql, params) => { kald.push({ sql, params }); return svar(sql, params); };
 db.queryOne = async (sql, params) => { const r = await db.query(sql, params); return (Array.isArray(r) ? r[0] : r) || null; };
 
+db.transaktion = (fn) => fn({ query: db.query, queryOne: db.queryOne });
+
 const events = require('../../events/gameStateEvents');
 let haendelser = [];
 events.publishGameStateChange = (req, bane, type) => haendelser.push(`${bane}:${type}`);
@@ -30,6 +32,8 @@ function verden(baner, kampe) {
     svar = async (sql, params) => {
         if (/FROM tournament_matches WHERE tournament_id = \? AND court_number IS NOT NULL/.test(sql)
             || /FROM team_match_games WHERE team_match_id = \? AND court_number IS NOT NULL/.test(sql)) return kampe;
+        if (/SELECT \* FROM (tournaments|team_matches) WHERE id/.test(sql)) return [{ id: params[0], name: 'Stævne', team1_name: 'A', team2_name: 'B', status: 'active' }];
+        if (/^SELECT (\*|d\.\*) FROM/.test(sql) && !/game_states/.test(sql)) return [];
         if (/DELETE FROM (tournaments|team_matches) WHERE id/.test(sql)) { v.slettet = true; return { affectedRows: 1 }; }
         if (/SELECT id FROM courts WHERE court_number/.test(sql)) return [{ id: 10 + Number(params[0]) }];
         if (/SELECT is_doubles FROM courts/.test(sql)) return [{ is_doubles: 0 }];

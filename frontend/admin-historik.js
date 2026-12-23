@@ -26,12 +26,12 @@ const HISTORIK = {
     team: {
         hent: hentHoldkampHistorik, tegn: visHoldkampHistorik, antal: () => sidsteHoldkampHistorik.length,
         slet: () => api.deleteAllTeamMatches(),
-        sletTekst: 'alle afsluttede holdkampe og deres kampe', bevares: ' Holdkampe i gang bevares.', tom: 'Ingen afsluttede holdkampe endnu.'
+        sletTekst: 'alle afsluttede holdkampe og deres kampe', bevares: ' Holdkampe i gang bevares.', papirkurv: true, tom: 'Ingen afsluttede holdkampe endnu.'
     },
     tournament: {
         hent: hentTurneringHistorik, tegn: visTurneringHistorik, antal: () => historikTurneringer().length,
         slet: () => api.deleteAllTournaments(),
-        sletTekst: 'alle afsluttede turneringer og deres kampe', bevares: ' Turneringer i gang bevares.', tom: 'Ingen afsluttede turneringskampe endnu.'
+        sletTekst: 'alle afsluttede turneringer og deres kampe', bevares: ' Turneringer i gang bevares.', papirkurv: true, tom: 'Ingen afsluttede turneringskampe endnu.'
     },
     // Tal på tværs af de tre andre — har intet at søge i, eksportere eller slette
     baner: { hent: hentBaneforbrug, tegn: visBaneforbrug, antal: () => 0 }
@@ -82,6 +82,7 @@ async function showMatchHistory() {
     hideAllSections();
     document.getElementById('matchHistorySection').style.display = 'block';
     AdminMenu.saetAktiv('history');
+    Papirkurv.hent();
     history.replaceState(null, '', '#history');
     // Alle tre hentes, så fanerne viser, hvor der er noget
     await Promise.all(Object.keys(HISTORIK).filter((f) => f !== 'baner' || activeHistoryTab === 'baner').map(hentHistorikFane));
@@ -398,13 +399,16 @@ async function eksporterHistorik(type, knap) {
 // ---- Slet hele historikken på den valgte fane ----
 async function deleteAllMatchHistory() {
     const fane = activeHistoryTab;
-    const { slet, sletTekst, bevares } = HISTORIK[fane];
+    const { slet, sletTekst, bevares, papirkurv } = HISTORIK[fane];
     const ja = (titel, tekst, okText) => BadmintonUtils.confirmDialog(titel, tekst, { danger: true, okText });
-    if (!await ja('Slet historik?', `Du er ved at slette ${sletTekst}.${bevares} Det kan ikke fortrydes.`, 'Fortsæt')) return;
-    if (!await ja('Er du helt sikker?', `Nu slettes ${sletTekst} for altid — også fra statistikken.${bevares}`, 'Ja, slet')) return;
+    if (papirkurv) {
+        if (!await ja('Slet historik?', `Du er ved at slette ${sletTekst}.${bevares} De kan hentes tilbage fra papirkurven i 30 dage.`, 'Slet')) return;
+    } else if (!await ja('Slet historik?', `Du er ved at slette ${sletTekst}.${bevares} Det kan ikke fortrydes.`, 'Fortsæt')) return;
+    if (!papirkurv && !await ja('Er du helt sikker?', `Nu slettes ${sletTekst} for altid — også fra statistikken.${bevares}`, 'Ja, slet')) return;
     try {
         await slet();
-        AdminUI.kvittering('Historikken er slettet');
+        AdminUI.kvittering(papirkurv ? 'Historikken er lagt i papirkurven' : 'Historikken er slettet');
+        if (papirkurv) Papirkurv.hent();
     } catch (error) {
         console.error('Historikken kunne ikke slettes:', error);
         showMessage('Fejl', 'Historikken kunne ikke slettes. Tjek forbindelsen.');

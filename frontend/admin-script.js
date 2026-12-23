@@ -1336,6 +1336,7 @@ async function showHoldkamp() {
     hideAllSections();
     document.getElementById('holdkampSection').style.display = 'block';
     AdminMenu.saetAktiv('holdkamp');
+    Papirkurv.hent();
     history.replaceState(null, '', '#holdkamp');
     ensureAdminLogos().then(() => {
         const s1 = document.getElementById('holdkampTeam1Logo');
@@ -2278,7 +2279,7 @@ function finishHoldkamp(id) {
 function deleteHoldkamp(id) {
     showMessage(
         'Slet holdkamp',
-        `${holdkampBetegnelse(id)} og alle dens delkampe og resultater slettes permanent. Det kan ikke fortrydes.`,
+        `${holdkampBetegnelse(id)} og alle dens delkampe og resultater slettes. Holdkampen kan hentes tilbage fra papirkurven i 30 dage.`,
         [
             {
                 text: 'Slet',
@@ -2286,6 +2287,8 @@ function deleteHoldkamp(id) {
                 callback: async () => {
                     try {
                         await api.deleteTeamMatch(id);
+                        AdminUI.kvittering('Holdkampen er lagt i papirkurven');
+                        Papirkurv.hent();
                         await loadActiveHoldkamp();
                     } catch (error) {
                         showMessage('Fejl', 'Kunne ikke slette holdkampen: ' + (error.message || 'Ukendt fejl'));
@@ -4137,6 +4140,7 @@ async function showTournament() {
     hideAllSections();
     document.getElementById('tournamentSection').style.display = 'block';
     AdminMenu.saetAktiv('tournament');
+    Papirkurv.hent();
     history.replaceState(null, '', '#tournament');
     await loadActiveTournaments();
     if (!tournamentRefreshTimer) {
@@ -4731,10 +4735,14 @@ async function handleFinishTournament(tournamentId, name) {
 }
 
 async function handleDeleteTournament(tournamentId, name) {
-    if (!await BadmintonUtils.confirmDialog('Slet turnering', `Slet turneringen "${name}" og alle dens kampe? Dette kan ikke fortrydes.`, { danger: true, okText: 'Slet' })) return;
+    // Testturneringer kommer ikke i papirkurven
+    const test = kcErTest(sidsteTurneringer.find(t => t.id === tournamentId) || {});
+    const besked = test ? 'Testturneringen kan ikke hentes tilbage.' : 'Den kan hentes tilbage fra papirkurven i 30 dage.';
+    if (!await BadmintonUtils.confirmDialog('Slet turnering', `Slet turneringen "${name}" og alle dens kampe? ${besked}`, { danger: true, okText: 'Slet' })) return;
     try {
         const svar = await api.deleteTournament(tournamentId);
-        AdminUI.kvittering(`Turneringen er slettet${svar.tilstandSlaaetFra ? ', og turneringstilstand er slået fra' : ''}`);
+        AdminUI.kvittering(`Turneringen er ${test ? 'slettet' : 'lagt i papirkurven'}${svar.tilstandSlaaetFra ? ', og turneringstilstand er slået fra' : ''}`);
+        Papirkurv.hent();
         tournamentDraftState.delete(String(tournamentId));
         await loadActiveTournaments();
     } catch (err) {

@@ -8,10 +8,11 @@
 // simple direct-mode-login berøres ikke.
 const harBegrænsning = (u) => !!u && u.role === 'club_admin' && Array.isArray(u.permissions);
 
+const maaSide = (u, pageKey) => !harBegrænsning(u) || u.permissions.includes(pageKey);
+
 function requirePage(pageKey) {
     return (req, res, next) => {
-        const u = req.user;
-        if (harBegrænsning(u) && !u.permissions.includes(pageKey)) {
+        if (!maaSide(req.user, pageKey)) {
             return res.status(403).json({ error: 'Din adgang omfatter ikke denne side' });
         }
         next();
@@ -27,4 +28,4 @@ function requireFuldAdgang(req, res, next) {
     next();
 }
 
-module.exports = { requirePage, requireFuldAdgang };
+module.exports = { maaSide, requirePage, requireFuldAdgang };

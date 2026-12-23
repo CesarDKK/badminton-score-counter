@@ -20,6 +20,13 @@
     else rod.NYHEDER = nyheder;
 })(typeof self !== 'undefined' ? self : this, [
     {
+        id: 'papirkurv',
+        dato: '2026-12-24',
+        titel: 'Slettede turneringer og holdkampe kan hentes tilbage',
+        tekst: 'Sletter I en turnering eller holdkamp ved en fejl, ligger den i papirkurven i 30 dage med alle kampe og resultater. Knappen står nederst på Turnering, Holdkamp og Kamphistorik, når der ligger noget.',
+        hvor: { tekst: 'Kamphistorik i menuen', href: 'admin.html#history' }
+    },
+    {
         id: 'tv-to-wifi',
         dato: '2026-12-24',
         titel: 'TV-skærme kan have to WiFi-net og skifter selv',
