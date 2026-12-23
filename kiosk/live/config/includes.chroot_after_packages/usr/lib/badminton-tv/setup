@@ -11,7 +11,7 @@ set -u
 . /usr/lib/badminton-tv/conf.sh
 
 RUN=/run/badminton-tv
-WIFI_FIL=/etc/NetworkManager/system-connections/badminton-tv-wifi.nmconnection
+WIFI_MAPPE=/etc/NetworkManager/system-connections
 mkdir -p "$RUN"
 
 tilstand=normal
@@ -59,33 +59,48 @@ if [ -n "$BT_WIFI_NAVN" ]; then
         sed -i 's/^WirelessEnabled=false/WirelessEnabled=true/' "$NM_STATE"
     fi
     rfkill unblock wifi 2>/dev/null || true
+fi
+
+skriv_wifi() { # ID NAVN KODE SKJULT RETRIES [PRIORITET] — uden NAVN fjernes forbindelsen
+    local fil=$WIFI_MAPPE/$1.nmconnection
+    if [ -z "$2" ]; then rm -f "$fil"; return; fi
     umask 077
     {
-        printf '[connection]\nid=badminton-tv-wifi\ntype=wifi\nautoconnect=true\n'
-        printf 'autoconnect-retries=0\n\n'
-        printf '[wifi]\nmode=infrastructure\nssid=%s\n' "$(nm_escape "$BT_WIFI_NAVN")"
-        [ "$BT_WIFI_SKJULT" = ja ] && printf 'hidden=true\n'
+        printf '[connection]\nid=%s\ntype=wifi\nautoconnect=true\n' "$1"
+        [ -n "${6:-}" ] && printf 'autoconnect-priority=%s\n' "$6"
+        printf 'autoconnect-retries=%s\n\n' "$5"
+        printf '[wifi]\nmode=infrastructure\nssid=%s\n' "$(nm_escape "$2")"
+        [ "$4" = ja ] && printf 'hidden=true\n'
         printf '\n'
-        if [ -n "$BT_WIFI_KODE" ]; then
-            printf '[wifi-security]\nkey-mgmt=wpa-psk\npsk=%s\n\n' "$(nm_escape "$BT_WIFI_KODE")"
+        if [ -n "$3" ]; then
+            printf '[wifi-security]\nkey-mgmt=wpa-psk\npsk=%s\n\n' "$(nm_escape "$3")"
         fi
         printf '[ipv4]\nmethod=auto\n\n[ipv6]\nmethod=auto\naddr-gen-mode=default\n'
-    } > "$WIFI_FIL.ny"
-    if cmp -s "$WIFI_FIL.ny" "$WIFI_FIL"; then
-        rm -f "$WIFI_FIL.ny"
+    } > "$fil.ny"
+    if cmp -s "$fil.ny" "$fil"; then
+        rm -f "$fil.ny"
     else
-        mv "$WIFI_FIL.ny" "$WIFI_FIL"
+        mv "$fil.ny" "$fil"
     fi
     umask 022
-else
-    rm -f "$WIFI_FIL"
-fi
+}
+
+# To net: NetworkManager tager selv det første, der kan ses, og net 1 før net 2
+# (højest prioritet). Den prøver altid det højeste igen, så med uendelige forsøg
+# (0) på net 1 kom den aldrig til net 2, hvis net 1 kan ses, men ikke vil
+# forbinde (eller er skjult og derfor altid prøves). Derfor kun 2 forsøg på
+# net 1 — NetworkManager giver det nye forsøg efter 5 minutter.
+forsoeg=0
+[ -n "$BT_WIFI_NAVN_2" ] && forsoeg=2
+skriv_wifi badminton-tv-wifi "$BT_WIFI_NAVN" "$BT_WIFI_KODE" "$BT_WIFI_SKJULT" "$forsoeg"
+skriv_wifi badminton-tv-wifi-2 "$BT_WIFI_NAVN_2" "$BT_WIFI_KODE_2" "$BT_WIFI_SKJULT_2" 0 -1
 
 # ── Miljø til browseren ────────────────────────────────────
 {
     printf 'BT_TV_URL=%q\n' "$BT_TV_URL"
     printf 'BT_NAVN=%q\n' "$BT_NAVN"
     printf 'BT_WIFI_NAVN=%q\n' "$BT_WIFI_NAVN"
+    printf 'BT_WIFI_NAVN_2=%q\n' "$BT_WIFI_NAVN_2"
     printf 'BT_SKALERING=%q\n' "$BT_SKALERING"
     printf 'BT_SLUK_KL=%q\n' "$BT_SLUK_KL"
     printf 'BT_SLUK=%q\n' "$BT_SLUK"

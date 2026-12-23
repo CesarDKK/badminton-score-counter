@@ -78,6 +78,7 @@ bt_read_conf() {
     local fil=$1 linje noegle vaerdi nr=0 kendt
 
     BT_TV_URL='' BT_NAVN='' BT_WIFI_NAVN='' BT_WIFI_KODE='' BT_WIFI_SKJULT='' BT_SLUK_KL='' BT_SLUK=''
+    BT_WIFI_NAVN_2='' BT_WIFI_KODE_2='' BT_WIFI_SKJULT_2=''
     BT_CEC='' BT_SKALERING='' BT_DISK='' BT_OPDATERING=''
     BT_FEJL='' BT_ADVARSLER=''
 
@@ -87,8 +88,8 @@ bt_read_conf() {
         case "$linje" in ''|'#'*|';'*) continue ;; esac
         if [[ "$linje" != *=* ]]; then
             # Aldrig selve linjen: "WIFI_KODE: hemmelig" ville ende i loggen
-            kendt=$(grep -oiE '^(TV_URL|NAVN|WIFI_NAVN|WIFI_KODE|WIFI_SKJULT|SLUK_KL|SLUK|CEC|SKALERING|DISK|OPDATERING)([^A-Za-z_]|$)' \
-                <<<"$linje" | grep -oE '^[A-Za-z_]+' || true)
+            kendt=$(grep -oiE '^(TV_URL|NAVN|WIFI_(NAVN|KODE|SKJULT)(_2)?|SLUK_KL|SLUK|CEC|SKALERING|DISK|OPDATERING)([^A-Za-z_]|$)' \
+                <<<"$linje" | grep -oE '^[A-Za-z_]+(_2)?' || true)
             kendt=${kendt^^}
             BT_ADVARSLER+="Linje $nr${kendt:+ ($kendt)} mangler et lighedstegn og blev ignoreret${kendt:+ — skriv $kendt=…}."$'\n'
             continue
@@ -110,6 +111,9 @@ bt_read_conf() {
             WIFI_NAVN)  BT_WIFI_NAVN=$vaerdi ;;
             WIFI_KODE)  BT_WIFI_KODE=$vaerdi ;;
             WIFI_SKJULT) BT_WIFI_SKJULT=$vaerdi ;;
+            WIFI_NAVN_2)  BT_WIFI_NAVN_2=$vaerdi ;;
+            WIFI_KODE_2)  BT_WIFI_KODE_2=$vaerdi ;;
+            WIFI_SKJULT_2) BT_WIFI_SKJULT_2=$vaerdi ;;
             SLUK_KL)    BT_SLUK_KL=$vaerdi ;;
             SLUK)       BT_SLUK=$vaerdi ;;
             CEC)        BT_CEC=$vaerdi ;;
@@ -127,6 +131,33 @@ bt_read_conf() {
     done < <(bt_normaliser_conf "$fil")
 
     _bt_valider
+}
+
+# Ét WiFi-net: "" er WIFI_NAVN/WIFI_KODE/WIFI_SKJULT, "_2" er det andet net
+_bt_valider_wifi() {
+    local e=$1 laengde
+    local -n navn=BT_WIFI_NAVN$e kode=BT_WIFI_KODE$e skjult=BT_WIFI_SKJULT$e
+    if [ -n "$navn" ]; then
+        if [ "$(printf '%s' "$navn" | wc -c)" -gt 32 ]; then
+            BT_FEJL+="WIFI_NAVN$e er for langt (højst 32 tegn)."$'\n'
+        fi
+        if [ -n "$kode" ]; then
+            laengde=$(printf '%s' "$kode" | wc -c)
+            if ! { [ "$laengde" -ge 8 ] && [ "$laengde" -le 63 ]; } \
+               && ! [[ "$kode" =~ ^[0-9A-Fa-f]{64}$ ]]; then
+                BT_FEJL+="WIFI_KODE$e skal være mellem 8 og 63 tegn."$'\n'
+            fi
+        fi
+    elif [ -n "$kode" ]; then
+        BT_ADVARSLER+="WIFI_KODE$e er udfyldt, men WIFI_NAVN$e er tom — WiFi bliver ikke sat op."$'\n'
+    fi
+
+    # Et netværk, der ikke viser sit navn, skal PC'en selv spørge efter
+    case "${skjult,,}" in
+        ''|nej|fra) skjult=nej ;;
+        ja|til) skjult=ja ;;
+        *) BT_ADVARSLER+="WIFI_SKJULT$e skal være ja eller nej — bruger nej."$'\n'; skjult=nej ;;
+    esac
 }
 
 _bt_valider() {
@@ -149,29 +180,14 @@ _bt_valider() {
     navn=${navn%-}
     BT_NAVN=${navn:-badminton-tv}
 
-    # WiFi
-    if [ -n "$BT_WIFI_NAVN" ]; then
-        if [ "$(printf '%s' "$BT_WIFI_NAVN" | wc -c)" -gt 32 ]; then
-            BT_FEJL+="WIFI_NAVN er for langt (højst 32 tegn)."$'\n'
-        fi
-        if [ -n "$BT_WIFI_KODE" ]; then
-            local laengde
-            laengde=$(printf '%s' "$BT_WIFI_KODE" | wc -c)
-            if ! { [ "$laengde" -ge 8 ] && [ "$laengde" -le 63 ]; } \
-               && ! [[ "$BT_WIFI_KODE" =~ ^[0-9A-Fa-f]{64}$ ]]; then
-                BT_FEJL+="WIFI_KODE skal være mellem 8 og 63 tegn."$'\n'
-            fi
-        fi
-    elif [ -n "$BT_WIFI_KODE" ]; then
-        BT_ADVARSLER+="WIFI_KODE er udfyldt, men WIFI_NAVN er tom — WiFi bliver ikke sat op."$'\n'
+    # WiFi — er kun net 2 udfyldt, er det bare det eneste net
+    if [ -z "$BT_WIFI_NAVN$BT_WIFI_KODE" ] && [ -n "$BT_WIFI_NAVN_2" ]; then
+        # shellcheck disable=SC2034  # bruges af de scripts, der sourcer filen
+        BT_WIFI_NAVN=$BT_WIFI_NAVN_2 BT_WIFI_KODE=$BT_WIFI_KODE_2 BT_WIFI_SKJULT=$BT_WIFI_SKJULT_2
+        BT_WIFI_NAVN_2='' BT_WIFI_KODE_2='' BT_WIFI_SKJULT_2=''
     fi
-
-    # WIFI_SKJULT — et netværk, der ikke viser sit navn, skal PC'en selv spørge efter
-    case "${BT_WIFI_SKJULT,,}" in
-        ''|nej|fra) BT_WIFI_SKJULT=nej ;;
-        ja|til) BT_WIFI_SKJULT=ja ;;
-        *) BT_ADVARSLER+="WIFI_SKJULT skal være ja eller nej — bruger nej."$'\n'; BT_WIFI_SKJULT=nej ;;
-    esac
+    _bt_valider_wifi ''
+    _bt_valider_wifi _2
 
     # SLUK_KL — danskere skriver ofte 23.59, så punktum accepteres også.
     local sluk=${BT_SLUK_KL,,}

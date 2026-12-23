@@ -277,6 +277,6 @@ fejllog_rens() {
     find "$1" -type f -name '*.txt' -exec sed -i -E \
         -e 's#/t/[A-Za-z0-9_-]{8,128}#/t/<adgangslink>#g' \
         -e 's#(X-Adgangslink:)[[:space:]]*[A-Za-z0-9_-]+#\1 <adgangslink>#g' \
-        -e 's#(WIFI_KODE)[[:space:]]*[=:].*#\1=<fjernet>#I' \
+        -e 's#(WIFI_KODE(_2)?)[[:space:]]*[=:].*#\1=<fjernet>#I' \
         -e 's#(Linjen ").*(" mangler et lighedstegn)#\1<fjernet>\2#' {} +
 }

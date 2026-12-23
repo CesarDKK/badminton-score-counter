@@ -16,6 +16,7 @@ SÅDAN GØR DU
 2. Skriv adressen efter TV_URL= og, hvis hallen bruger WiFi, netværkets navn
    og kode efter WIFI_NAVN= og WIFI_KODE=. Gem filen. Er netværket skjult, så
    skriv også WIFI_SKJULT=ja.
+   Et andet WiFi kan skrives efter WIFI_NAVN_2= og WIFI_KODE_2= (se nedenfor).
 
 3. Sæt SD-kortet i Pi'en, sæt HDMI-kablet i TV'et, og tilslut strømmen.
    Pi 4: brug HDMI-porten nærmest strømstikket.
@@ -29,6 +30,18 @@ SÅDAN GØR DU
 Sluk Pi'en, tag SD-kortet ud, ret kiosk.conf på en PC, og sæt kortet i igen.
 Brug helst et adgangslink fra admin-siden som TV_URL — så skifter du bane fra
 admin-siden og behøver aldrig røre Pi'en.
+
+
+TO WIFI-NET
+-----------
+
+Skriver du to net i kiosk.conf, vælger Pi'en selv: Den bruger det første, når
+det virker, og går over på det andet, hvis det første ikke er der eller ikke
+vil forbinde. Bruges, når hallen skal skifte WiFi, eller når udstyret flyttes
+mellem to haller. Skifter kun koden, så skriv det samme navn begge steder med
+hver sin kode. Kommer det første net igen, bliver Pi'en på det andet, til den
+tændes næste gang. Har det første WiFi forbindelse, men intet internet, skifter
+Pi'en ikke.
 
 
 I DAGLIG BRUG

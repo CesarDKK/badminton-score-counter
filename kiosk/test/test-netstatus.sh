@@ -21,6 +21,7 @@ case "$*" in
     "-t -f DEVICE,TYPE device")  printf '%s' "${FAKE_DEVICE_TYPE:-}" ;;
     "-t -e no -m multiline -f SSID,SECURITY,SIGNAL device wifi list --rescan no") printf '%s' "${FAKE_SCAN:-}" ;;
     "-t -f GENERAL.STATE device show "*) printf 'GENERAL.STATE:%s\n' "${FAKE_STATE:-30 (disconnected)}" ;;
+    "-t -f GENERAL.CONNECTION device show "*) printf 'GENERAL.CONNECTION:%s\n' "${FAKE_FORBINDELSE:-}" ;;
     "-t -f IN-USE,SIGNAL device wifi list --rescan no") printf '*:72\n' ;;
 esac
 EOF
@@ -47,7 +48,7 @@ oppetid 600
 export BT_CONF_INSTALLERET="$TMP/kiosk.conf" BT_CONF_USB="$TMP/ingen.conf" BT_CONF_PI="$TMP/ingen-pi.conf"
 
 # Tomme værdier betyder "brug standardsvaret" i de falske kommandoer.
-export FAKE_TYPE_STATE="" FAKE_DEVICE_TYPE="" FAKE_SCAN="" FAKE_STATE="" FAKE_JOURNAL="" FAKE_RFKILL=""
+export FAKE_TYPE_STATE="" FAKE_DEVICE_TYPE="" FAKE_SCAN="" FAKE_STATE="" FAKE_FORBINDELSE="" FAKE_JOURNAL="" FAKE_RFKILL=""
 
 ok=0 fejl=0
 scenarie() { # navn forventet-niveau forventet-tekst-del
@@ -59,7 +60,7 @@ scenarie() { # navn forventet-niveau forventet-tekst-del
         fejl=$((fejl + 1))
         printf 'FEJL  %s\n      forventet (%s) med "%s"\n      fik: %s\n' "$1" "$2" "$3" "$ud"
     fi
-    FAKE_TYPE_STATE='' FAKE_DEVICE_TYPE='' FAKE_SCAN='' FAKE_STATE='' FAKE_JOURNAL='' FAKE_RFKILL=''
+    FAKE_TYPE_STATE='' FAKE_DEVICE_TYPE='' FAKE_SCAN='' FAKE_STATE='' FAKE_FORBINDELSE='' FAKE_JOURNAL='' FAKE_RFKILL=''
 }
 
 scan() { # "ssid|sikkerhed|signal" ...
@@ -157,6 +158,27 @@ scenarie "Ses ikke: nævner skjult netværk" fejl "WIFI_SKJULT=ja"
 printf 'TV_URL=https://a.dk/\nWIFI_NAVN=Hallen\nWIFI_KODE=hemmelig99\nWIFI_SKJULT=ja\n' > "$TMP/kiosk.conf"
 FAKE_DEVICE_TYPE="$KORT" FAKE_SCAN="$(scan 'Andet|WPA2|80')"
 scenarie "Skjult netværk findes ikke" fejl "Kan ikke finde det skjulte WiFi"
+
+# To net
+printf '%s\n' "$WIFI_CONF" 'WIFI_NAVN_2=Hal Ø' 'WIFI_KODE_2=kode til oe' > "$TMP/kiosk.conf"
+FAKE_DEVICE_TYPE="$KORT" FAKE_STATE='100 (connected)' FAKE_FORBINDELSE=badminton-tv-wifi-2 FAKE_SCAN="$(scan 'Hal Ø|WPA2|72')"
+scenarie "To net: forbundet til det andet" ok "Forbundet til WiFi \"Hal Ø\" (signal 72 %)"
+FAKE_DEVICE_TYPE="$KORT" FAKE_STATE='100 (connected)' FAKE_FORBINDELSE=badminton-tv-wifi FAKE_SCAN="$(scan 'Hallen|WPA2|72')"
+scenarie "To net: forbundet til det første" ok "Forbundet til WiFi \"Hallen\""
+FAKE_DEVICE_TYPE="$KORT" FAKE_SCAN="$(scan 'Naboen|WPA2|80')"
+scenarie "To net: ingen kan ses" fejl "Kan hverken se WiFi \"Hallen\" eller \"Hal Ø\""
+FAKE_DEVICE_TYPE="$KORT" FAKE_STATE='50 (connecting)' FAKE_FORBINDELSE=badminton-tv-wifi-2 FAKE_SCAN="$(scan 'Hal Ø|WPA2|80')"
+scenarie "To net: kun det andet kan ses" advarsel "Vurdering: Forbinder til WiFi \"Hal Ø\""
+FAKE_DEVICE_TYPE="$KORT" FAKE_SCAN="$(scan 'Hal Ø|WPA2|80' 'Hallen|WPA2|60')" FAKE_STATE='50 (connecting)' FAKE_FORBINDELSE=badminton-tv-wifi-2 \
+    FAKE_JOURNAL='wlp0s20f3: CTRL-EVENT-SSID-TEMP-DISABLED id=0 ssid="Hallen" auth_failures=1 duration=10 reason=WRONG_KEY'
+scenarie "To net: forkert kode til det første, forbinder til det andet" advarsel "Vurdering: Forbinder til WiFi \"Hal Ø\""
+FAKE_DEVICE_TYPE="$KORT" FAKE_SCAN="$(scan 'Hal Ø|WPA2|80')" \
+    FAKE_JOURNAL='wlp0s20f3: CTRL-EVENT-SSID-TEMP-DISABLED id=0 ssid="Hal \xc3\x98" auth_failures=1 duration=10 reason=WRONG_KEY'
+scenarie "To net: forkert kode til det andet (æøå i loggen)" fejl "\"Hal Ø\" afviser koden"
+oppetid 10
+FAKE_DEVICE_TYPE="$KORT" FAKE_SCAN="$(scan 'Naboen|WPA2|80')"
+scenarie "To net: lige efter opstart" advarsel "Leder efter WiFi \"Hallen\" eller \"Hal Ø\""
+oppetid 600
 
 # status.js er gyldig JavaScript med en JSON-værdi
 printf '%s\n' "$WIFI_CONF" > "$TMP/kiosk.conf"

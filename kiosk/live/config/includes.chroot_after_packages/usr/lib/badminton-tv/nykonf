@@ -109,7 +109,7 @@ okay
 # ── Færdig ─────────────────────────────────────────────────
 printf '\n  %sFærdig.%s PC'"'"'en bruger nu nøglens indstillinger:\n\n' "$G" "$N"
 printf '    Viser:  %s\n' "$(bt_vis_url "$BT_TV_URL")"
-printf '    WiFi:   %s\n' "${BT_WIFI_NAVN:-ikke sat op (netværkskabel)}"
+printf '    WiFi:   %s\n' "${BT_WIFI_NAVN:-ikke sat op (netværkskabel)}${BT_WIFI_NAVN_2:+ eller $BT_WIFI_NAVN_2}"
 printf '    Navn:   %s%s\n' "$BT_NAVN" \
     "$([ -z "$GAMMELT_NAVN" ] || [ "$GAMMELT_NAVN" = "$BT_NAVN" ] || printf ' (før: %s)' "$GAMMELT_NAVN")"
 printf '    Slukker: %s\n\n' "$BT_SLUK_KL"

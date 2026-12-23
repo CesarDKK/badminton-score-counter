@@ -531,29 +531,52 @@ def wifi_kort_svarer_ikke():
         return False
 
 
+def wifi_raekkefoelge(profiler, synlige):
+    """Hvilke net fra kiosk.conf (ét eller to: [(id, ssid)]) der skal prøves
+    efter hinanden: dem, der kan ses, i kiosk.confs rækkefølge. Kan ingen ses
+    (fx skjulte net), prøves alle."""
+    return [i for i, ssid in profiler if ssid in synlige] or [i for i, _ in profiler]
+
+
 def genforbind_wifi():
     """WiFi fra og til, og forbind igen (eller hele netværket, hvis der ikke
     er WiFi — fx et kabel)."""
     def nm(*args, timeout=15):
+        """(lykkedes, output)"""
         try:
-            subprocess.run(['nmcli', *args], capture_output=True, timeout=timeout)
+            p = subprocess.run(['nmcli', *args], capture_output=True, text=True, timeout=timeout)
+            return p.returncode == 0, p.stdout
         except (OSError, subprocess.SubprocessError):
-            pass
-    try:
-        wifi = 'badminton-tv-wifi' in subprocess.run(['nmcli', '-t', '-f', 'NAME', 'connection', 'show'],
-                                                     capture_output=True, text=True, timeout=10).stdout
-    except (OSError, subprocess.SubprocessError):
-        wifi = False
-    if wifi:
-        nm('radio', 'wifi', 'off')
-        time.sleep(3)
-        nm('radio', 'wifi', 'on')
-        time.sleep(3)
-        nm('connection', 'up', 'id', 'badminton-tv-wifi', timeout=45)
-    else:
+            return False, ''
+    findes = nm('-t', '-f', 'NAME', 'connection', 'show')[1].splitlines()
+    profiler = [i for i in ('badminton-tv-wifi', 'badminton-tv-wifi-2') if i in findes]
+    if not profiler:
         nm('networking', 'off')
         time.sleep(3)
         nm('networking', 'on')
+        return
+    nm('radio', 'wifi', 'off')
+    time.sleep(3)
+    nm('radio', 'wifi', 'on')
+    time.sleep(3)
+    if len(profiler) > 1:
+        # -e no: uden escaping, så kolon i et netværksnavn ikke forvirrer
+        navne = [(i, nm('-e', 'no', '-g', '802-11-wireless.ssid', 'connection', 'show', i)[1].rstrip('\n'))
+                 for i in profiler]
+        # Lige efter "til" er listen tom. Vent, til et af nettene kan ses — ellers
+        # bruges tiden på et net, der ikke er her, mens det andet står klar
+        for _ in range(10):
+            aktive = nm('-t', '-f', 'NAME,STATE', 'connection', 'show', '--active')[1].splitlines()
+            if any(f'{i}:activated' in aktive for i in profiler):
+                return                  # NetworkManager nåede det selv
+            synlige = nm('-e', 'no', '-g', 'SSID', 'device', 'wifi', 'list', '--rescan', 'auto')[1].splitlines()
+            if any(ssid in synlige for _, ssid in navne):
+                break
+            time.sleep(2)
+        profiler = wifi_raekkefoelge(navne, synlige)
+    for i in profiler:
+        if nm('connection', 'up', 'id', i, timeout=45)[0]:
+            return
 
 
 SLUK_ENHED = 'badminton-tv-sluk.service'
