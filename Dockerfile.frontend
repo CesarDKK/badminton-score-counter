@@ -59,6 +59,15 @@ COPY design/fundament.css /usr/share/nginx/html/hold/fundament.css
 COPY design/fundament.css /usr/share/nginx/marketing/fundament.css
 COPY design/fundament.css /usr/share/nginx/football-marketing/fundament.css
 
+# Tæl en kamp (badmintonapp.dk/tael): reglerne, banens stil og ikonet er appens egne.
+# Versionen er et fingeraftryk af alle filerne, så telefonerne henter en ny udgave,
+# når noget er ændret — og kun da (marketing/tael/sw.js)
+COPY frontend/js/taeller-regler.js frontend/styles.css frontend/court-v3-styles.css /usr/share/nginx/marketing/tael/
+COPY frontend/favicon.png /usr/share/nginx/marketing/tael/ikon.png
+RUN cd /usr/share/nginx/marketing \
+    && v=$(cat tael/* fundament.css fonts.css | sha256sum | cut -c1-12) \
+    && sed -i "s/__VERSION__/$v/g" tael/index.html tael/sw.js
+
 # Share fonts from app into marketing sites (fonts.css lives in marketing/ and is reused by football)
 RUN cp -r /usr/share/nginx/html/fonts /usr/share/nginx/marketing/fonts \
     && cp -r /usr/share/nginx/html/fonts /usr/share/nginx/football-marketing/fonts \

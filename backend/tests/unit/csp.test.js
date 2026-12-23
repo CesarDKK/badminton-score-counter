@@ -11,9 +11,9 @@ const path = require('path');
 const ROD = path.join(__dirname, '..', '..', '..');
 const laes = (f) => fs.readFileSync(path.join(ROD, f), 'utf8');
 const filer = (dir, slut) => fs.readdirSync(path.join(ROD, dir)).filter(f => slut.test(f)).map(f => `${dir}/${f}`);
-const SIDER = ['frontend', 'opstilling/frontend', 'stats/frontend', 'football-app/frontend', 'football-app/marketing', 'marketing']
+const SIDER = ['frontend', 'opstilling/frontend', 'stats/frontend', 'football-app/frontend', 'football-app/marketing', 'marketing', 'marketing/tael']
     .flatMap(d => filer(d, /\.html$/));
-const KODE = ['frontend', 'frontend/js', 'opstilling/frontend', 'stats/frontend', 'football-app/frontend', 'football-app/marketing']
+const KODE = ['frontend', 'frontend/js', 'opstilling/frontend', 'stats/frontend', 'football-app/frontend', 'football-app/marketing', 'marketing/tael']
     .flatMap(d => filer(d, /\.js$/));
 const klik = require(path.join(ROD, 'frontend/js/klik.js'));
 
@@ -31,7 +31,7 @@ test('ingen side har kode i selve HTML\'en', () => {
 });
 
 test('ingen side henter skrifter eller stil udefra', () => {
-    for (const d of ['frontend', 'opstilling/frontend', 'stats/frontend', 'football-app/frontend', 'football-app/marketing', 'marketing']) {
+    for (const d of ['frontend', 'opstilling/frontend', 'stats/frontend', 'football-app/frontend', 'football-app/marketing', 'marketing', 'marketing/tael']) {
         for (const f of filer(d, /\.(css|html)$/)) assert.doesNotMatch(laes(f), /@import[^;]*https?:|url\(['"]?https?:|<link[^>]*rel="stylesheet"[^>]*href="(https?:)?\/\//, f);
     }
 });

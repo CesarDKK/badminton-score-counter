@@ -20,6 +20,13 @@
     else rod.NYHEDER = nyheder;
 })(typeof self !== 'undefined' ? self : this, [
     {
+        id: 'tael-en-kamp',
+        dato: '2026-12-24',
+        titel: 'Tæl en kamp i en hal uden tæller',
+        tekst: 'Er I på udebane, hvor der ikke er en tæller, kan alle tælle kampen på deres egen telefon på badmintonapp.dk/tael. Skriv navnene og tæl — uden login, og den virker også, hvis nettet forsvinder. Resultatet gemmes ikke, men kan deles i en besked.',
+        hvor: { tekst: 'badmintonapp.dk/tael' }
+    },
+    {
         id: 'login-til-admin',
         dato: '2026-12-24',
         titel: 'Når I logger ind, lander I i admin',

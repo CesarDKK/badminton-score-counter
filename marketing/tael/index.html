@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="da" class="paa-start">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Tæl en badmintonkamp på din telefon. Gratis, uden login og uden app: skriv navnene og tæl. Siden holder styr på serv, pauser og sideskift.">
+    <meta name="theme-color" content="#11212d">
+    <title>Tæl en kamp — BadmintonApp.dk</title>
+    <link rel="canonical" href="https://badmintonapp.dk/tael/">
+    <link rel="icon" type="image/png" href="ikon.png?v=__VERSION__">
+    <link rel="apple-touch-icon" href="ikon.png?v=__VERSION__">
+    <link rel="manifest" href="manifest.json?v=__VERSION__">
+    <link rel="stylesheet" href="/fonts.css?v=__VERSION__">
+    <link rel="stylesheet" href="/fundament.css?v=__VERSION__">
+    <!-- Klubbernes tæller-stil. Slås til af tael.js, når der tælles: den drejer siden på
+         højkant, og det må den ikke, mens navnene skrives -->
+    <link rel="stylesheet" href="styles.css?v=__VERSION__" media="not all" data-taeller-stil>
+    <link rel="stylesheet" href="court-v3-styles.css?v=__VERSION__" media="not all" data-taeller-stil>
+    <link rel="stylesheet" href="tael.css?v=__VERSION__">
+</head>
+<body>
+    <div class="bg-glow"></div>
+
+    <main id="start">
+        <a class="maerke" href="/">
+            <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <g fill="#e94560" transform="translate(0 1.2)">
+                <ellipse cx="12" cy="7.7" rx="1.5" ry="6.8" transform="rotate(-33 12 14.5)"/>
+                <ellipse cx="12" cy="7.7" rx="1.5" ry="6.8" transform="rotate(-14 12 14.5)"/>
+                <ellipse cx="12" cy="7.7" rx="1.5" ry="6.8"/>
+                <ellipse cx="12" cy="7.7" rx="1.5" ry="6.8" transform="rotate(14 12 14.5)"/>
+                <ellipse cx="12" cy="7.7" rx="1.5" ry="6.8" transform="rotate(33 12 14.5)"/>
+                <rect x="9.4" y="14.3" width="5.2" height="1.7" rx="0.85"/>
+                <path d="M9.7 16.6h4.6v0.5a2.3 2.3 0 0 1-4.6 0z"/>
+            </g>
+        </svg>
+            <span>Badminton<b>App</b></span>
+        </a>
+        <h1 id="startTitel">Tæl en kamp</h1>
+        <p id="startTekst">Skriv navnene, vend telefonen, og tæl.</p>
+
+        <form id="navneForm" autocomplete="off">
+            <div class="valg" id="valgAntal" role="radiogroup" aria-label="Single eller double">
+                <label><input type="radio" name="antal" value="single" checked><span>Single</span></label>
+                <label><input type="radio" name="antal" value="double"><span>Double</span></label>
+            </div>
+            <div class="side">
+                <input type="text" id="p1" maxlength="40" placeholder="Spiller 1" aria-label="Spiller 1" autocapitalize="words" spellcheck="false" enterkeyhint="next">
+                <input type="text" id="p1b" maxlength="40" placeholder="Makker 1" aria-label="Makker 1" autocapitalize="words" spellcheck="false" enterkeyhint="next" hidden>
+            </div>
+            <div class="mod">mod</div>
+            <div class="side">
+                <input type="text" id="p2" maxlength="40" placeholder="Spiller 2" aria-label="Spiller 2" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+                <input type="text" id="p2b" maxlength="40" placeholder="Makker 2" aria-label="Makker 2" autocapitalize="words" spellcheck="false" enterkeyhint="done" hidden>
+            </div>
+            <div class="valg" id="valgPoint" role="radiogroup" aria-label="Point i et sæt">
+                <label><input type="radio" name="point" value="15" checked><span>Til 15</span></label>
+                <label><input type="radio" name="point" value="21"><span>Til 21</span></label>
+            </div>
+            <button type="submit" class="btn-primary" id="startKnap">Klar til kamp</button>
+        </form>
+        <p class="fod">Navne og point bliver på din telefon.<br><a href="/">Se BadmintonApp til din klub</a></p>
+    </main>
+
+    <!-- Tælleren: samme opbygning og klassenavne som klubbernes (frontend/court-v3.html) -->
+    <div class="container" id="taeller" hidden>
+        <div class="score-display-top">
+            <div class="scores-container">
+                <div class="player-score-section player-score-left">
+                    <div class="point-score" id="point1">0</div>
+                    <div class="boldpoint-label" id="bold1"></div>
+                </div>
+                <div class="set-score-section">
+                    <div class="set-label">Sæt Vundet</div>
+                    <div class="set-score"><span id="saet1">0</span><span class="set-separator">-</span><span id="saet2">0</span></div>
+                </div>
+                <div class="player-score-section player-score-right">
+                    <div class="point-score" id="point2">0</div>
+                    <div class="boldpoint-label" id="bold2"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="court-middle-row">
+            <button id="plus1" class="btn-add-point btn-add-left" disabled><span class="cv-label">+1</span></button>
+            <div class="court-view-container">
+                <div class="badminton-court">
+                    <div class="court-surface" id="flade">
+                        <div class="court-line line-outer"></div>
+                        <div class="court-line line-net"></div>
+                        <div class="court-line line-center-horizontal-left"></div>
+                        <div class="court-line line-center-horizontal-right"></div>
+                        <div class="court-line line-short-service-left"></div>
+                        <div class="court-line line-short-service-right"></div>
+                        <div class="court-line line-long-service-left"></div>
+                        <div class="court-line line-long-service-right"></div>
+                        <div class="court-line line-singles-sideline-top"></div>
+                        <div class="court-line line-singles-sideline-bottom"></div>
+
+                        <div class="player-name-box player-left-top"><div class="player-name" id="navnVT"></div></div>
+                        <div class="player-name-box player-left-bottom"><div class="player-name" id="navnVB"></div></div>
+                        <button id="byt1" class="btn-swap-players btn-swap-left" aria-label="Byt spillere"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21V7"/><path d="m4 11 4-4 4 4"/><path d="M16 3v14"/><path d="m20 13-4 4-4-4"/></svg></button>
+                        <div class="player-name-box player-right-top"><div class="player-name" id="navnHT"></div></div>
+                        <div class="player-name-box player-right-bottom"><div class="player-name" id="navnHB"></div></div>
+                        <button id="byt2" class="btn-swap-players btn-swap-right" aria-label="Byt spillere"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21V7"/><path d="m4 11 4-4 4 4"/><path d="M16 3v14"/><path d="m20 13-4 4-4-4"/></svg></button>
+
+                        <button id="skiftSide" class="btn-switch-sides">
+                            <span class="btn-switch-sides-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 4 4 4-4 4"/><path d="M21 8H7"/><path d="m7 12-4 4 4 4"/><path d="M3 16h14"/></svg></span>
+                            <span class="btn-switch-sides-label">Skift side</span>
+                        </button>
+                        <div class="court-center-overlay">
+                            <div class="start-row"><button id="startKamp" class="btn-start-match-center">Start kamp</button></div>
+                            <div class="start-hint">Vælg først hvem der server — tryk på "Start serv"</div>
+                            <div id="ur" class="timer-display-center">00:00</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <button id="plus2" class="btn-add-point btn-add-right" disabled><span class="cv-label">+1</span></button>
+        </div>
+
+        <div class="control-buttons-bottom">
+            <button id="serv1" class="btn-start-serv"><span class="cv-label">Start serv</span></button>
+            <div class="center-buttons">
+                <button id="fortryd" class="btn-undo"><span class="cv-label">Fortryd</span></button>
+                <button id="menuKnap" class="btn-settings" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+            </div>
+            <button id="serv2" class="btn-start-serv"><span class="cv-label">Start serv</span></button>
+        </div>
+
+        <div id="menu" class="settings-menu" hidden>
+            <div class="settings-menu-content">
+                <h3>Kampen</h3>
+                <button id="retNavne" class="menu-item">Ret navne</button>
+                <button id="stopKamp" class="menu-item menu-danger">Stop kampen</button>
+                <button id="lukMenu" class="menu-item menu-close">Luk</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="pause" class="court-overlay" hidden>
+        <div class="court-overlay-content">
+            <h1 id="pauseTitel" class="court-overlay-title">Pause</h1>
+            <p id="pauseInfo" class="court-overlay-info" hidden></p>
+            <div id="pauseTal" class="court-overlay-countdown">60</div>
+            <button id="pauseSlut" class="btn-primary court-overlay-btn">Fortsæt kamp</button>
+            <button id="pauseFortryd" class="btn-secondary court-overlay-undo">Fortryd sidste point</button>
+        </div>
+    </div>
+
+    <div id="resultat" class="kampslut" hidden></div>
+
+    <div id="besked" class="court-overlay court-overlay--message" hidden>
+        <div class="court-overlay-content">
+            <h1 id="beskedTitel" class="court-overlay-message-title"></h1>
+            <p id="beskedTekst" class="court-overlay-message-text"></p>
+            <div id="beskedKnapper" class="court-overlay-message-buttons"></div>
+        </div>
+    </div>
+
+    <script src="taeller-regler.js?v=__VERSION__"></script>
+    <script src="tael.js?v=__VERSION__"></script>
+</body>
+</html>

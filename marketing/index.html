@@ -243,6 +243,33 @@
             *, *::before, *::after { animation: none !important; transition: none !important; }
         }
 
+        /* ── Tæl en kamp (badmintonapp.dk/tael) ── */
+        .tael-kort {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 24px;
+            max-width: 760px;
+            margin: 44px auto 0;
+            padding: 22px 26px;
+            text-align: left;
+            background: linear-gradient(135deg, rgba(74,92,106,0.42) 0%, rgba(233,69,96,0.14) 100%);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            animation: rise 0.6s 0.33s ease-out both;
+        }
+
+        .tael-kort h2 {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 1.9em;
+            font-weight: 400;
+            letter-spacing: 1px;
+            line-height: 1.05;
+            margin-bottom: 4px;
+        }
+
+        .hero .tael-kort p { margin: 0; font-size: 0.98em; line-height: 1.55; animation: none; }
+
         /* ── Skærme: TV med fod og tablet ── */
         .tv {
             position: relative;
@@ -590,6 +617,7 @@
             .sitebar-inner { justify-content: center; gap: 6px 14px; padding: 9px 12px; }
             .hero { padding: 44px 0 64px; }
             .hero-scene { margin-top: 48px; }
+            .tael-kort { flex-direction: column; align-items: stretch; margin-top: 30px; }
             .section-pad { padding: 68px 0; }
             .section-header { margin-bottom: 44px; }
             .show-row, .show-row.flip {
@@ -638,6 +666,7 @@
         <a href="#ihallen">I hallen</a>
         <a href="#funktioner">Funktioner</a>
         <a href="#igang">Kom i gang</a>
+        <a href="/tael/">Tæl en kamp</a>
     </div>
     <a class="btn-secondary nav-cta" href="https://app.badmintonapp.dk">Åben demo →</a>
 </nav>
@@ -657,6 +686,14 @@
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Live på TV, oversigt og telefon</li>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Gratis på jeres egen server</li>
         </ul>
+
+        <div class="tael-kort">
+            <div>
+                <h2>Sidder du i en hal uden tæller?</h2>
+                <p>Tæl kampen på din telefon. Gratis og uden login.</p>
+            </div>
+            <a class="btn-primary btn-lg" href="/tael/">Tæl en kamp</a>
+        </div>
 
         <figure class="hero-scene">
             <div class="tv">
@@ -991,7 +1028,7 @@
 <footer>
     <div class="wrap">
         <p>© 2026 Jesper Brink Sørensen &nbsp;·&nbsp; <a href="mailto:info@badmintonapp.dk">info@badmintonapp.dk</a> &nbsp;·&nbsp; <a href="/privatliv.html">Privatlivspolitik</a></p>
-        <p><a href="https://app.badmintonapp.dk">Demo</a> &nbsp;·&nbsp; <a href="https://statistik.badmintonapp.dk">Klubstatistik</a> &nbsp;·&nbsp; <a href="https://planner.badmintonapp.dk">Tidsplanlægger</a> &nbsp;·&nbsp; <a href="https://footballapp.dk">FootballApp</a></p>
+        <p><a href="/tael/">Tæl en kamp</a> &nbsp;·&nbsp; <a href="https://app.badmintonapp.dk">Demo</a> &nbsp;·&nbsp; <a href="https://statistik.badmintonapp.dk">Klubstatistik</a> &nbsp;·&nbsp; <a href="https://planner.badmintonapp.dk">Tidsplanlægger</a> &nbsp;·&nbsp; <a href="https://footballapp.dk">FootballApp</a></p>
     </div>
 </footer>
 
