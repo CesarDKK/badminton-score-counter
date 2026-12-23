@@ -6,7 +6,7 @@
  *
  * Nyeste øverst. Hver nyhed:
  *   id       — unik, små bogstaver og bindestreger (ændres aldrig: "set" huskes på den)
- *   dato     — 'ÅÅÅÅ-MM-DD', den dag den kommer i drift
+ *   dato     — 'ÅÅÅÅ-MM-DD', dagens danske dato — aldrig en kommende dag. Ret den ved merge, hvis dagen er skiftet
  *   titel    — én linje, højst 80 tegn
  *   tekst    — 1–2 sætninger om, hvad det betyder for klubben (højst 320 tegn)
  *   hvor     — valgfri: { tekst: 'Indstillinger → TV-skærme', href: 'settings.html#tv-skaerme' }
@@ -21,28 +21,28 @@
 })(typeof self !== 'undefined' ? self : this, [
     {
         id: 'tael-en-kamp',
-        dato: '2026-12-24',
+        dato: '2026-12-23',
         titel: 'Tæl en kamp i en hal uden tæller',
         tekst: 'Er I på udebane, hvor der ikke er en tæller, kan alle tælle kampen på deres egen telefon på badmintonapp.dk/tael. Skriv navnene og tæl — uden login, og den virker også, hvis nettet forsvinder. Resultatet gemmes ikke, men kan deles i en besked.',
         hvor: { tekst: 'badmintonapp.dk/tael' }
     },
     {
         id: 'login-til-admin',
-        dato: '2026-12-24',
+        dato: '2026-12-23',
         titel: 'Når I logger ind, lander I i admin',
         tekst: 'Før kom I til banevalget og skulle videre derfra. Skal I vælge en bane eller en TV-skærm, står "Til banevalg" nederst i menuen. Links til tablets og TV virker som før.',
         hvor: { tekst: 'Oversigt i menuen', href: 'admin.html#oversigt' }
     },
     {
         id: 'papirkurv',
-        dato: '2026-12-24',
+        dato: '2026-12-23',
         titel: 'Slettede turneringer og holdkampe kan hentes tilbage',
         tekst: 'Sletter I en turnering eller holdkamp ved en fejl, ligger den i papirkurven i 30 dage med alle kampe og resultater. Knappen står nederst på Turnering, Holdkamp og Kamphistorik, når der ligger noget.',
         hvor: { tekst: 'Kamphistorik i menuen', href: 'admin.html#history' }
     },
     {
         id: 'tv-to-wifi',
-        dato: '2026-12-24',
+        dato: '2026-12-23',
         titel: 'TV-skærme kan have to WiFi-net og skifter selv',
         tekst: 'Skal hallen have nyt WiFi, eller flytter I skærmene mellem to haller, så skriv begge net, når I henter kiosk.conf. Skærmen bruger det andet, når det første ikke virker. En skærm, der allerede kører, skal have den nye fil fra USB-nøglen eller på SD-kortet.',
         hvor: { tekst: 'Tablets og TV i menuen', href: 'admin.html#device-tokens' }
@@ -56,21 +56,21 @@
     },
     {
         id: 'u9-halvbaner',
-        dato: '2026-12-23',
+        dato: '2026-12-22',
         titel: 'U9: del en bane i to, og spil to kampe på samme tid',
         tekst: 'Bane 3 bliver for eksempel til 3A og 3B med hver sin single. Tabletten tæller 3A, en telefon tæller 3B via QR-koden på TV\'et, og TV\'et viser begge kampe. Tryk på banen i Oversigt, eller brug tablettens menu. Banen bliver hel igen af sig selv efter 2 timer uden kampe.',
         hvor: { tekst: 'Oversigt i menuen', href: 'admin.html#oversigt' }
     },
     {
         id: 'dommerseddel',
-        dato: '2026-12-23',
+        dato: '2026-12-22',
         titel: 'Se kampen point for point på en dommerseddel',
         tekst: 'Kampe, der tælles på tablet, telefon eller ur, får nu en dommerseddel, der viser hvem der vandt hvert point, og hvem der servede. Den står i Kamphistorik og i tablettens menu og ses kun af klubben. Kampe fra før i dag og indtastede resultater har ingen.',
         hvor: { tekst: 'Kamphistorik i menuen', href: 'admin.html#history' }
     },
     {
         id: 'livestream-samtykke',
-        dato: '2026-12-23',
+        dato: '2026-12-22',
         titel: 'Livestream: bedre styr på, hvilke kampe der sendes',
         tekst: '"Send hele dagen" spørger nu, om alle har sagt ja. Turneringskampe, der sendes, kan stoppes på tabletten, og hver kamp får sin egen video. Glemte I fluebenet "Ungdomsholdkamp", kan det rettes under Holdkamp, også mens der spilles.',
         hvor: { tekst: 'Livestream i menuen', href: 'admin.html#livestream' }

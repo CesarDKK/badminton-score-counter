@@ -53,6 +53,13 @@ test('nyheder: nyeste øverst', () => {
     }
 });
 
+test('nyheder: ingen dato ude i fremtiden (dansk tid)', () => {
+    const iDag = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Copenhagen' }).format(new Date());
+    for (const n of nyheder) {
+        assert.ok(n.dato <= iDag, `${n.id}: ${n.dato} er efter i dag (${iDag}) — brug dagens danske dato`);
+    }
+});
+
 test('nyheder: deploy.sh kan læse den nyeste (scripts/seneste-nyhed.sh)', () => {
     const ud = execFileSync('sh', [path.join(REPO, 'scripts/seneste-nyhed.sh'), path.join(REPO, 'frontend/js/nyheder-data.js')],
         { encoding: 'utf8' }).trim();
