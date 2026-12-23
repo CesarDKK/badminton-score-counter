@@ -2,6 +2,7 @@
 const express = require('express');
 const router = express.Router();
 const { authMiddleware } = require('../middleware/auth');
+const { papirkurvLimiter } = require('../middleware/rateLimiter');
 const { maaSide } = require('../middleware/pagePermission');
 const { publishHoldkampChange } = require('../events/gameStateEvents');
 const papirkurv = require('../config/papirkurv');
@@ -16,7 +17,7 @@ const maa = (user) => (r) => maaSide(user, SIDE[r.type]) || (r.status === 'finis
 const svarFejl = (res, next) => (e) => (e.status ? res.status(e.status).json({ error: e.message }) : next(e));
 
 // GET /api/papirkurv
-router.get('/', authMiddleware, async (req, res, next) => {
+router.get('/', papirkurvLimiter, authMiddleware, async (req, res, next) => {
     try {
         res.json((await papirkurv.liste()).filter(maa(req.user)));
     } catch (error) {
@@ -25,7 +26,7 @@ router.get('/', authMiddleware, async (req, res, next) => {
 });
 
 // POST /api/papirkurv/:id/gendan
-router.post('/:id(\\d+)/gendan', authMiddleware, async (req, res, next) => {
+router.post('/:id(\\d+)/gendan', papirkurvLimiter, authMiddleware, async (req, res, next) => {
     try {
         const { skaerm, ...r } = await papirkurv.gendan(req.params.id, maa(req.user));
         // Var turneringstilstanden slået til, slås den til igen (eller venter til første kampdag)
@@ -38,7 +39,7 @@ router.post('/:id(\\d+)/gendan', authMiddleware, async (req, res, next) => {
 });
 
 // DELETE /api/papirkurv/:id - slet for altid
-router.delete('/:id(\\d+)', authMiddleware, async (req, res, next) => {
+router.delete('/:id(\\d+)', papirkurvLimiter, authMiddleware, async (req, res, next) => {
     try {
         await papirkurv.sletForAltid(req.params.id, maa(req.user));
         res.json({ success: true });

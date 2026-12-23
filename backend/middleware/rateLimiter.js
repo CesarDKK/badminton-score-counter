@@ -186,7 +186,19 @@ const cspLimiter = rateLimit({
     handler: (req, res) => res.status(204).end(),
 });
 
+// Papirkurven: at hente en stor turnering tilbage skriver tusinder af rækker. En hal
+// deler IP, og antallet hentes, hver gang en admin-side åbnes — derfor god plads
+const papirkurvLimiter = rateLimit({
+    ...FAELLES,
+    windowMs: 60 * 1000,
+    max: 120,
+    keyGenerator: (req) => 'papirkurv:' + graenseIp(req),
+    message: { error: 'For mange kald lige nu. Vent et minut, og prøv igen.' },
+    skip: erLokaltNet,
+});
+
 module.exports = {
+    papirkurvLimiter,
     cspLimiter,
     urKodeLimiter,
     urKodeKlubLimiter,
