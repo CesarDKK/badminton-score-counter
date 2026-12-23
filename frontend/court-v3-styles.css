@@ -1529,6 +1529,22 @@ html, body {
     opacity: 0.85;
 }
 
+/* Telefon: pausen og beskederne skal være på skærmen med alle knapper. Safaris
+   linjer og hakket i skærmen gør en iPhone på langs både lavere (ca. 330px) og
+   smallere (under 800px), så tablet-trinnene ovenfor ikke gælder. Målene følger
+   derfor skærmens korte side, og knapperne står ved siden af hinanden. */
+@media (orientation: landscape) and (max-height: 500px),
+       (orientation: portrait) and (max-width: 500px) {
+    .court-overlay-content { padding: 8px 16px; }
+    .court-overlay-title,
+    .court-overlay-message-title { font-size: clamp(1.3rem, calc(var(--app-h, 100dvh) * 0.085), 2rem) !important; margin-bottom: 4px !important; line-height: 1.15; }
+    .court-overlay-info { margin: 0; font-size: 1rem; line-height: 1.3; }
+    .court-overlay-countdown { font-size: calc(var(--app-h, 100dvh) * 0.27) !important; margin: calc(var(--app-h, 100dvh) * 0.03) 0 !important; }
+    .court-overlay-btn,
+    .court-overlay-undo { display: inline-block; margin: 4px; padding: 11px 22px !important; font-size: 1rem !important; vertical-align: middle; }
+    .court-overlay-message-text { font-size: 1rem !important; margin-bottom: 14px !important; line-height: 1.35; }
+}
+
 /* (Tandhjulets størrelser pr. breakpoint styres af --cv-ctrl-h /
    --cv-gear-pad / --cv-gear-icon tokens i media-blokkene ovenfor) */
 

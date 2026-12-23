@@ -373,7 +373,7 @@
         });
 
         const reklame = ny('div', 'ks-gemt');
-        const link = ny('a', '', 'I din klub kan alle følge kampen live på TV. Se hvordan på badmintonapp.dk');
+        const link = ny('a', '', 'I din klub kan alle følge kampen live på TV: badmintonapp.dk');
         link.href = '/';
         reklame.append(link);
 
