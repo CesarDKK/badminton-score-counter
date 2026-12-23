@@ -18,8 +18,88 @@ mkdir -p "$RUN"
 if conf=$(bt_find_conf); then
     bt_read_conf "$conf"
 else
-    BT_WIFI_NAVN='' BT_WIFI_SKJULT=nej
+    BT_WIFI_NAVN='' BT_WIFI_SKJULT=nej BT_WIFI_NAVN_2='' BT_WIFI_SKJULT_2=nej
 fi
+
+# Afviste netværket NAVN koden? wpa_supplicant melder WRONG_KEY med netværkets
+# navn (æøå som \xc3\xa6 …), NetworkManager "no-secrets" uden navn — det bruges
+# kun, når der er ét net at vælge imellem.
+forkert_kode() { # NAVN
+    local log
+    log=$(journalctl -b --since '-3min' -u wpa_supplicant -u NetworkManager -o cat --no-pager 2>/dev/null)
+    if [ -z "$BT_WIFI_NAVN_2" ]; then
+        grep -qE "WRONG_KEY|reason 'no-secrets'" <<<"$log"
+        return
+    fi
+    local kodet
+    kodet=$(printf '%s' "$1" | od -An -v -tu1 | awk '{ for (i = 1; i <= NF; i++) { c = $i + 0
+        if (c == 34 || c == 92) printf "\\%c", c
+        else if (c >= 32 && c <= 126) printf "%c", c
+        else printf "\\x%02x", c } }')
+    grep 'WRONG_KEY' <<<"$log" | grep -qF -e "ssid=\"$1\"" -e "ssid=\"$kodet\""
+}
+
+# Vurderer ét net, der ikke er forbundet. Sætter NIVEAU, TEKST og SES (kan det
+# ses i hallen?). Bruger wifi_dev, tilstand, aktiv og scan fra vurder.
+vurder_net() { # NAVN KODE SKJULT "_2" for det andet net
+    local navn=$1 kode=$2 skjult=$3 e=$4 fundet sik
+    NIVEAU=fejl TEKST='' SES=ja
+
+    # Er den i gang med at forbinde til det andet net, siger det intet om dette
+    local i_gang=''
+    if [ "${tilstand:-0}" -ge 40 ]; then
+        [ -z "$BT_WIFI_NAVN_2" ] || [ "$aktiv" = "badminton-tv-wifi${e/_/-}" ] && i_gang=ja
+    fi
+
+    if forkert_kode "$navn"; then
+        TEKST="Forkert WiFi-kode — netværket \"$navn\" afviser koden i kiosk.conf"
+        return
+    fi
+
+    fundet=$(printf '%s\n' "$scan" | awk -F'\t' -v s="$navn" '$2 == s { print; exit }')
+    if [ -z "$fundet" ]; then
+        SES=nej
+        local oppe
+        oppe=$(cut -d. -f1 "${BT_UPTIME:-/proc/uptime}")   # BT_UPTIME: testen
+        if [ "$oppe" -lt 30 ]; then
+            NIVEAU=advarsel TEKST="Leder efter WiFi \"$navn\" …"
+        else
+            # Samme navn med andre store/små bogstaver er en klassisk fejl.
+            local naesten
+            naesten=$(printf '%s\n' "$scan" | awk -F'\t' -v s="$navn" 'tolower($2) == tolower(s) { print $2; exit }')
+            if [ -n "$naesten" ]; then
+                SES=naesten
+                TEKST="Kan ikke se \"$navn\" — men \"$naesten\" findes. Store og små bogstaver skal passe"
+            elif [ "$skjult" = ja ]; then
+                TEKST="Kan ikke finde det skjulte WiFi \"$navn\". Tjek navnet, store og små bogstaver og afstanden. Synlige netværk: ${SYNLIGE:-ingen}"
+            else
+                TEKST="Kan ikke se WiFi \"$navn\". Er netværket skjult, så skriv WIFI_SKJULT$e=ja i kiosk.conf. Synlige netværk: ${SYNLIGE:-ingen}"
+            fi
+        fi
+        return
+    fi
+
+    sik=$(printf '%s\n' "$fundet" | cut -f3)
+    case "$sik" in
+        *802.1X*)
+            TEKST="\"$navn\" kræver brugernavn og adgangskode (WPA-Enterprise) — det understøttes ikke"
+            return ;;
+    esac
+    if [ -n "$sik" ] && [ -z "$kode" ]; then
+        TEKST="\"$navn\" kræver en kode ($sik), men WIFI_KODE$e er tom i kiosk.conf"
+        return
+    fi
+
+    if [ -n "$i_gang" ]; then
+        NIVEAU=advarsel TEKST="Forbinder til WiFi \"$navn\" …"
+        return
+    fi
+
+    local aarsag
+    aarsag=$(journalctl -b --since '-3min' -u NetworkManager -o cat --no-pager 2>/dev/null \
+        | grep "device ($wifi_dev)" | grep -o "reason '[^']*'" | tail -1)
+    NIVEAU=advarsel TEKST="Ikke forbundet til WiFi \"$navn\" ($sik)${aarsag:+ — $aarsag}"
+}
 
 # Udfylder NIVEAU (ok|advarsel|fejl), TEKST og SYNLIGE (synlige netværk).
 vurder() {
@@ -86,63 +166,46 @@ vurder() {
         return
     fi
 
+    # aktiv: hvilket af de to net, der er forbundet (eller ved at blive det)
+    local aktiv=''
     tilstand=$(nmcli -t -f GENERAL.STATE device show "$wifi_dev" 2>/dev/null | cut -d: -f2 | awk '{ print $1 }')
+    [ -n "$BT_WIFI_NAVN_2" ] && aktiv=$(nmcli -t -f GENERAL.CONNECTION device show "$wifi_dev" 2>/dev/null | cut -d: -f2-)
     if [ "${tilstand:-0}" -ge 100 ]; then
-        local signal
+        local signal navn=$BT_WIFI_NAVN
+        [ "$aktiv" = badminton-tv-wifi-2 ] && navn=$BT_WIFI_NAVN_2
         signal=$(nmcli -t -f IN-USE,SIGNAL device wifi list --rescan no 2>/dev/null | awk -F: '$1 == "*" { print $2; exit }')
-        NIVEAU=ok TEKST="Forbundet til WiFi \"$BT_WIFI_NAVN\"${signal:+ (signal $signal %)}"
+        NIVEAU=ok TEKST="Forbundet til WiFi \"$navn\"${signal:+ (signal $signal %)}"
         return
     fi
 
-    # Forkert kode: wpa_supplicant melder WRONG_KEY, NetworkManager "no-secrets".
-    if journalctl -b --since '-3min' -u wpa_supplicant -u NetworkManager -o cat --no-pager 2>/dev/null \
-        | grep -qE "WRONG_KEY|reason 'no-secrets'"; then
-        TEKST="Forkert WiFi-kode — netværket \"$BT_WIFI_NAVN\" afviser koden i kiosk.conf"
-        return
-    fi
+    local SES
+    vurder_net "$BT_WIFI_NAVN" "${BT_WIFI_KODE:-}" "$BT_WIFI_SKJULT" ''
+    [ -n "$BT_WIFI_NAVN_2" ] || return
 
-    local fundet sik
-    fundet=$(printf '%s\n' "$scan" | awk -F'\t' -v s="$BT_WIFI_NAVN" '$2 == s { print; exit }')
-    if [ -z "$fundet" ]; then
-        local oppe
-        oppe=$(cut -d. -f1 "${BT_UPTIME:-/proc/uptime}")   # BT_UPTIME: testen
-        if [ "$oppe" -lt 30 ]; then
-            NIVEAU=advarsel TEKST="Leder efter WiFi \"$BT_WIFI_NAVN\" …"
-        else
-            # Samme navn med andre store/små bogstaver er en klassisk fejl.
-            local naesten
-            naesten=$(printf '%s\n' "$scan" | awk -F'\t' -v s="$BT_WIFI_NAVN" 'tolower($2) == tolower(s) { print $2; exit }')
-            if [ -n "$naesten" ]; then
-                TEKST="Kan ikke se \"$BT_WIFI_NAVN\" — men \"$naesten\" findes. Store og små bogstaver skal passe"
-            elif [ "$BT_WIFI_SKJULT" = ja ]; then
-                TEKST="Kan ikke finde det skjulte WiFi \"$BT_WIFI_NAVN\". Tjek navnet, store og små bogstaver og afstanden. Synlige netværk: ${SYNLIGE:-ingen}"
+    # To net: det er normalt, at kun det ene kan ses (udstyret flyttes mellem
+    # haller), så fortæl kun om det andet, hvis begge — eller ingen — kan ses.
+    local n1=$NIVEAU t1=$TEKST s1=$SES
+    vurder_net "$BT_WIFI_NAVN_2" "${BT_WIFI_KODE_2:-}" "$BT_WIFI_SKJULT_2" _2
+    case "$s1 $SES" in
+        'nej nej')
+            if [ "$n1" = advarsel ]; then
+                TEKST="Leder efter WiFi \"$BT_WIFI_NAVN\" eller \"$BT_WIFI_NAVN_2\" …"
             else
-                TEKST="Kan ikke se WiFi \"$BT_WIFI_NAVN\". Er netværket skjult, så skriv WIFI_SKJULT=ja i kiosk.conf. Synlige netværk: ${SYNLIGE:-ingen}"
-            fi
-        fi
-        return
-    fi
-
-    sik=$(printf '%s\n' "$fundet" | cut -f3)
-    case "$sik" in
-        *802.1X*)
-            TEKST="\"$BT_WIFI_NAVN\" kræver brugernavn og adgangskode (WPA-Enterprise) — det understøttes ikke"
-            return ;;
+                TEKST="Kan hverken se WiFi \"$BT_WIFI_NAVN\" eller \"$BT_WIFI_NAVN_2\". Tjek navnene i kiosk.conf, store og små bogstaver og afstanden. Synlige netværk: ${SYNLIGE:-ingen}"
+            fi ;;
+        'nej '*) ;;                             # kun net 2 kan ses
+        *' nej') NIVEAU=$n1 TEKST=$t1 ;;        # kun net 1 kan ses
+        *)
+            # Er den ved at forbinde til det ene, er det den vigtige besked
+            case "$TEKST" in
+                'Forbinder til '*) ;;
+                *)  case "$t1" in
+                        'Forbinder til '*) TEKST=$t1 ;;
+                        *) TEKST="$t1. $TEKST" ;;
+                    esac ;;
+            esac
+            [ "$n1" = advarsel ] && NIVEAU=advarsel ;;
     esac
-    if [ -n "$sik" ] && [ -z "$BT_WIFI_KODE" ]; then
-        TEKST="\"$BT_WIFI_NAVN\" kræver en kode ($sik), men WIFI_KODE er tom i kiosk.conf"
-        return
-    fi
-
-    if [ "${tilstand:-0}" -ge 40 ]; then
-        NIVEAU=advarsel TEKST="Forbinder til WiFi \"$BT_WIFI_NAVN\" …"
-        return
-    fi
-
-    local aarsag
-    aarsag=$(journalctl -b --since '-3min' -u NetworkManager -o cat --no-pager 2>/dev/null \
-        | grep "device ($wifi_dev)" | grep -o "reason '[^']*'" | tail -1)
-    NIVEAU=advarsel TEKST="Ikke forbundet til WiFi \"$BT_WIFI_NAVN\" ($sik)${aarsag:+ — $aarsag}"
 }
 
 skriv_js() {

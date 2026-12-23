@@ -140,6 +140,26 @@ for par in "ja ja" "Ja ja" "nej nej" "måske nej"; do
     forvent "WIFI_SKJULT=${par% *}" "$BT_WIFI_SKJULT" "${par#* }"
 done
 
+# 14b. To WiFi-net
+printf 'TV_URL=https://a.dk/\nWIFI_NAVN=Hal A\nWIFI_KODE=kodetilA1\nWIFI_NAVN_2=Hal B\nWIFI_KODE_2=" kode til B "\nWIFI_SKJULT_2=ja\n' > "$TMP/to.conf"
+bt_read_conf "$TMP/to.conf"
+forvent "to net: det første" "$BT_WIFI_NAVN|$BT_WIFI_KODE|$BT_WIFI_SKJULT" "Hal A|kodetilA1|nej"
+forvent "to net: det andet" "$BT_WIFI_NAVN_2|$BT_WIFI_KODE_2|$BT_WIFI_SKJULT_2" "Hal B| kode til B |ja"
+forvent "to net: ingen fejl eller advarsler" "$BT_FEJL$BT_ADVARSLER" ""
+printf 'TV_URL=https://a.dk/\nWIFI_NAVN=Hal\nWIFI_KODE=hemmelig99\n' > "$TMP/to.conf"
+bt_read_conf "$TMP/to.conf"
+forvent "ét net: det andet er tomt (også efter en fil med to)" "$BT_WIFI_NAVN|$BT_WIFI_NAVN_2$BT_WIFI_KODE_2" "Hal|"
+printf 'TV_URL=https://a.dk/\nWIFI_NAVN_2=Hal B\nWIFI_KODE_2=kodetilB1\n' > "$TMP/to.conf"
+bt_read_conf "$TMP/to.conf"
+forvent "kun net 2 udfyldt: bruges som det eneste" "$BT_WIFI_NAVN|$BT_WIFI_KODE|$BT_WIFI_NAVN_2|$BT_ADVARSLER" "Hal B|kodetilB1||"
+printf 'TV_URL=https://a.dk/\nWIFI_NAVN=Hal\nWIFI_KODE=hemmelig99\nWIFI_NAVN_2=B\nWIFI_KODE_2=kort\n' > "$TMP/to.conf"
+bt_read_conf "$TMP/to.conf"
+forvent "for kort kode til net 2: siger hvilken" "$BT_FEJL" "WIFI_KODE_2 skal være mellem 8 og 63 tegn."
+printf 'TV_URL=https://a.dk/\nWIFI_NAVN=Hal\nWIFI_KODE=hemmelig99\nWIFI_KODE_2: hemmelig88\n' > "$TMP/to.conf"
+bt_read_conf "$TMP/to.conf"
+forvent "net 2 uden lighedstegn: siger hvilken, men ikke koden" "$BT_ADVARSLER" \
+    "Linje 4 (WIFI_KODE_2) mangler et lighedstegn og blev ignoreret — skriv WIFI_KODE_2=…."
+
 # 15. Adgangslinket vises kun med de to første tegn
 forvent "bt_vis_url: adgangslink" "$(bt_vis_url 'https://lyngby.badmintonapp.dk/t/AbC123xyz')" "https://lyngby.badmintonapp.dk/t/Ab…"
 forvent "bt_vis_url: med parametre" "$(bt_vis_url 'https://a.dk/t/AbC123xyz?x=1')" "https://a.dk/t/Ab…?x=1"

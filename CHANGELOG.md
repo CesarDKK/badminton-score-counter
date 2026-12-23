@@ -15,6 +15,10 @@ Det, klubberne selv kan se og bruge, står også i appen på siden
 
 ## På vej
 
+- TV-skærme (PC og Raspberry Pi): to WiFi-net i `kiosk.conf` (`WIFI_NAVN_2`,
+  `WIFI_KODE_2`, `WIFI_SKJULT_2`). Skærmen går selv over på det andet, når det første
+  ikke er der eller ikke vil forbinde. Med ét net er alt som før. Admin kan skrive
+  begge net i den hentede fil. Kræver et nyt TV-billede.
 - Rettet på U9-halvbaner: navnet på spiller 2 kan trykkes på overalt (et tomt navnefelt
   lå ovenpå), Kamphistorik og Oversigt viser 3B i stedet for et internt banenummer, og
   pausens nedtælling på det delte TV går ikke længere ud til kanten.

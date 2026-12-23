@@ -41,6 +41,14 @@ NAVN=tv-bane1
 SLUK_KL=23:59
 ```
 
+**To WiFi-net:** `WIFI_NAVN_2`, `WIFI_KODE_2` (og `WIFI_SKJULT_2`) er et andet
+net, som skærmen selv går over på, når det første ikke er der eller ikke vil
+forbinde — når hallen skifter WiFi, eller udstyret flyttes mellem haller. Skifter
+kun koden, så skriv samme navn to gange med hver sin kode. Net 1 har højest
+prioritet ved opstart; er skærmen først på net 2, bliver den der, til forbindelsen
+ryger, eller den tændes igen. Den skifter **ikke**, hvis net 1 har forbindelse, men
+intet internet. Et TV-billede uden denne funktion springer linjerne over.
+
 **Brug et adgangslink (`/t/…`) fra admin-siden som `TV_URL`.** Så skiftes bane
 og QR-kode fra admin-siden, og PC'en skal aldrig røres igen. Adgangslinket
 fornyer selv sin session ved hver opstart.

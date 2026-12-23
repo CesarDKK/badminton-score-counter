@@ -14,6 +14,7 @@ SÅDAN GØR DU
 
 2. Skriv adressen efter TV_URL= og, hvis hallen bruger WiFi, netværkets navn
    og kode efter WIFI_NAVN= og WIFI_KODE=. Gem filen.
+   Et andet WiFi kan skrives efter WIFI_NAVN_2= og WIFI_KODE_2= (se nedenfor).
 
 3. Sæt USB-nøglen i PC'en og tænd den. Tryk gentagne gange på F12, mens den
    starter (Lenovo — på andre PC'er ofte F11, F8 eller Esc), og vælg
@@ -61,6 +62,23 @@ I DAGLIG BRUG
 
 Ændre siden TV'et viser: Brug et adgangslink fra admin-siden som TV_URL, så
 skifter du bane derfra. Ellers: ret kiosk.conf, og følg afsnittet herunder.
+
+
+TO WIFI-NET
+-----------
+
+Skriver du to net i kiosk.conf, vælger PC'en selv: Den bruger det første, når
+det virker, og går over på det andet, hvis det første ikke er der eller ikke
+vil forbinde. Det tager normalt under et minut, højst et par minutter.
+
+  - Skal hallen skifte WiFi, så skriv det nye net som nr. 2 i god tid. Så
+    skifter skærmen selv den dag, det gamle bliver slukket.
+  - Flyttes udstyret mellem to haller, så skriv den ene hals net som nr. 1 og
+    den andens som nr. 2.
+  - Skifter kun koden, så skriv det samme navn begge steder med hver sin kode.
+  - Kommer det første net igen, bliver PC'en på det andet, til den tændes
+    næste gang. Så afbrydes TV-siden ikke midt i en kamp.
+  - Har det første WiFi forbindelse, men intet internet, skifter PC'en ikke.
 
 
 NY WIFI-KODE ELLER ANDRE INDSTILLINGER

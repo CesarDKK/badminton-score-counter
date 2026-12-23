@@ -16,6 +16,23 @@ UD=/run/badminton-tv/diagnose.txt
 
 afsnit() { printf '\n===== %s =====\n' "$1"; }
 
+# WiFi-indstillingerne uden selve koden. "" er det første net, "_2" det andet
+diagnose_wifi() {
+    local -n navn=BT_WIFI_NAVN$1 k=BT_WIFI_KODE$1 skjult=BT_WIFI_SKJULT$1
+    printf 'WIFI_NAVN%s=[%s] (%s bytes)\n' "$1" "$navn" "$(printf '%s' "$navn" | wc -c)"
+    if [ -n "$k" ]; then
+        printf 'WIFI_KODE%s: %s tegn' "$1" "$(printf '%s' "$k" | wc -m)"
+        [[ "$k" == *' '* ]] && printf ', indeholder mellemrum'
+        [[ "$k" == ' '* ]] && printf ', STARTER med mellemrum'
+        [[ "$k" == *' ' ]] && printf ', SLUTTER med mellemrum'
+        LC_ALL=C grep -q '[^ -~]' <<<"$k" && printf ', indeholder tegn uden for ASCII (fx æøå)'
+        printf '\n'
+    else
+        printf 'WIFI_KODE%s: tom\n' "$1"
+    fi
+    printf 'WIFI_SKJULT%s: %s\n' "$1" "$skjult"
+}
+
 rapport() {
     printf 'Badminton TV diagnose — %s\n' "$(date '+%Y-%m-%d %H:%M:%S')"
     printf 'Version: %s\n' "$(cat /usr/share/badminton-tv/version 2>/dev/null || echo ukendt)"
@@ -59,19 +76,9 @@ rapport() {
     afsnit 'kiosk.conf (WiFi-koden er skjult)'
     if conf=$(bt_find_conf); then
         bt_read_conf "$conf"
-        printf 'TV_URL=%s\nWIFI_NAVN=[%s] (%s bytes)\n' "$(bt_vis_url "$BT_TV_URL")" "$BT_WIFI_NAVN" "$(printf '%s' "$BT_WIFI_NAVN" | wc -c)"
-        if [ -n "$BT_WIFI_KODE" ]; then
-            local k=$BT_WIFI_KODE
-            printf 'WIFI_KODE: %s tegn' "$(printf '%s' "$k" | wc -m)"
-            [[ "$k" == *' '* ]] && printf ', indeholder mellemrum'
-            [[ "$k" == ' '* ]] && printf ', STARTER med mellemrum'
-            [[ "$k" == *' ' ]] && printf ', SLUTTER med mellemrum'
-            LC_ALL=C grep -q '[^ -~]' <<<"$k" && printf ', indeholder tegn uden for ASCII (fx æøå)'
-            printf '\n'
-        else
-            printf 'WIFI_KODE: tom\n'
-        fi
-        printf 'WIFI_SKJULT: %s\n' "$BT_WIFI_SKJULT"
+        printf 'TV_URL=%s\n' "$(bt_vis_url "$BT_TV_URL")"
+        diagnose_wifi ''
+        [ -n "$BT_WIFI_NAVN_2" ] && diagnose_wifi _2
         [ -n "$BT_FEJL" ] && printf 'Fejl: %s\n' "$BT_FEJL"
         [ -n "$BT_ADVARSLER" ] && printf 'Advarsler: %s\n' "$BT_ADVARSLER"
     else
@@ -94,6 +101,8 @@ rapport() {
     printf '\n-- Forbindelsen fra kiosk.conf --\n'
     nmcli -f connection.id,802-11-wireless.ssid,802-11-wireless.hidden,802-11-wireless-security.key-mgmt \
         connection show badminton-tv-wifi 2>&1
+    [ -n "${BT_WIFI_NAVN_2:-}" ] && nmcli -f connection.id,802-11-wireless.ssid,802-11-wireless.hidden,802-11-wireless-security.key-mgmt \
+        connection show badminton-tv-wifi-2 2>&1
     printf '\n-- IP --\n'
     ip -br addr 2>&1
     ip route 2>&1

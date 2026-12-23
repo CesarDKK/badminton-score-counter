@@ -206,6 +206,11 @@ forvent('lang grund: højst 300 tegn, WiFi\'en med, afkortet med …', (len(teks
 h = Hal(); h.wifi_nu = s; h.nede(); h.koer(100); h.wifi_nu = v.wifi_tolk(ANDEN, ''); h.oppe(); h.koer(20)
 forvent('net-wifi: WiFi\'en bagefter', 'WiFi bagefter: 2,4 GHz kanal 6' in h.haendelser[0][1], True)
 
+P = [('badminton-tv-wifi', 'Hal A'), ('badminton-tv-wifi-2', 'Hal: B')]
+forvent('to net: kun det, der kan ses, prøves', v.wifi_raekkefoelge(P, ['Naboen', 'Hal: B']), ['badminton-tv-wifi-2'])
+forvent('… begge kan ses: det første først', v.wifi_raekkefoelge(P, ['Hal: B', 'Hal A']), ['badminton-tv-wifi', 'badminton-tv-wifi-2'])
+forvent('… ingen kan ses (skjulte net): begge prøves', v.wifi_raekkefoelge(P, []), ['badminton-tv-wifi', 'badminton-tv-wifi-2'])
+
 def gaar_galt():
     raise OSError('iw mangler')
 h = Hal(); h.vagt.wifi_fn = gaar_galt; h.nede(router=True); h.koer(100); h.oppe(); h.koer(20)

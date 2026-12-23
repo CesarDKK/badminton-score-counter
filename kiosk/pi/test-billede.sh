@@ -173,10 +173,17 @@ chroot "$R" /usr/lib/badminton-tv/setup >/dev/null 2>&1
 NM=$R/etc/NetworkManager/system-connections/badminton-tv-wifi.nmconnection
 tjek "setup: WiFi-fil skrevet" grep -q '^ssid=Hal æ$' "$NM"
 tjek "setup: WiFi-kode med mellemrum" grep -q '^psk=min kode 1$' "$NM"
+tjek "setup: ét net prøves uendeligt" grep -qx 'autoconnect-retries=0' "$NM"
+tjek "setup: intet andet net" test ! -e "${NM%.nmconnection}-2.nmconnection"
 # Raspberry Pi OS leveres med WirelessEnabled=false — setup skal slå det til.
 tjek "setup: WiFi slået til i NetworkManager" grep -qx 'WirelessEnabled=true' "$R/var/lib/NetworkManager/NetworkManager.state"
 tjek "setup: værtsnavn" grep -qx 'tv-bane-oe' "$R/etc/hostname"
 tjek "setup: URL med & til browseren" grep -q "abc\\\\&qr=0" "$R/run/badminton-tv/kiosk.env"
+printf 'WIFI_NAVN_2=Hal B\r\nWIFI_KODE_2=kode til b\r\n' >> "$KC"
+chroot "$R" /usr/lib/badminton-tv/setup >/dev/null 2>&1
+tjek "setup: net 2 skrevet" grep -q '^ssid=Hal B$' "${NM%.nmconnection}-2.nmconnection"
+tjek "setup: net 1 før net 2" grep -qx 'autoconnect-priority=-1' "${NM%.nmconnection}-2.nmconnection"
+tjek "setup: net 1 giver plads til net 2" grep -qx 'autoconnect-retries=2' "$NM"
 mkdir -p "$R/tmp/gen"
 chroot "$R" /usr/lib/systemd/system-generators/badminton-tv-sluk-generator /tmp/gen >/dev/null 2>&1
 tjek "generator: sluk-timer kl. 22:30" grep -q 'OnCalendar=\*-\*-\* 22:30:00' "$R/tmp/gen/badminton-tv-sluk.timer"

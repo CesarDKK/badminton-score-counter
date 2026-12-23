@@ -42,7 +42,7 @@ enc() { jq -rn --arg v "$1" '$v | @uri'; }
 START="file:///usr/share/badminton-tv/start.html"
 START+="?url=$(enc "$BT_TV_URL")"
 START+="&navn=$(enc "$BT_NAVN")"
-START+="&wifi=$(enc "$BT_WIFI_NAVN")"
+START+="&wifi=$(enc "$BT_WIFI_NAVN${BT_WIFI_NAVN_2:+ eller $BT_WIFI_NAVN_2}")"
 START+="&tilstand=$(enc "$BT_TILSTAND")"
 START+="&cec=$(enc "$cec")"
 START+="&skaerm=$(enc "${bredde:-?} px, skalering $skala")"

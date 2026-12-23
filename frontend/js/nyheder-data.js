@@ -20,6 +20,13 @@
     else rod.NYHEDER = nyheder;
 })(typeof self !== 'undefined' ? self : this, [
     {
+        id: 'tv-to-wifi',
+        dato: '2026-12-24',
+        titel: 'TV-skærme kan have to WiFi-net og skifter selv',
+        tekst: 'Skal hallen have nyt WiFi, eller flytter I skærmene mellem to haller, så skriv begge net, når I henter kiosk.conf. Skærmen bruger det andet, når det første ikke virker. En skærm, der allerede kører, skal have den nye fil fra USB-nøglen eller på SD-kortet.',
+        hvor: { tekst: 'Tablets og TV i menuen', href: 'admin.html#device-tokens' }
+    },
+    {
         id: 'u9-halvbaner',
         dato: '2026-12-23',
         titel: 'U9: del en bane i to, og spil to kampe på samme tid',

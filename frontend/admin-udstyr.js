@@ -655,7 +655,7 @@ function kioskNavn(tekst) {
 
 // WiFi-koden må ikke blive stående, når man åbner et andet link eller lukker skuffen
 function toemKioskFelter() {
-    for (const id of ['kc-wifi', 'kc-kode']) dtEl(id).value = '';
+    for (const id of ['kc-wifi', 'kc-kode', 'kc-wifi2', 'kc-kode2']) dtEl(id).value = '';
     dtEl('kc-sluk').value = '23:59';
 }
 
@@ -666,6 +666,8 @@ function hentKioskConf() {
     const navn = kioskNavn(v('navn'));
     const wifi = v('wifi').trim();
     const kode = v('kode');
+    const wifi2 = v('wifi2').trim();
+    const kode2 = v('kode2');
     const sluk = v('sluk').trim() || '23:59';
     // Altid i anførselstegn: conf.sh fjerner ét ydre par, så mellemrum i
     // starten/slutningen og anførselstegn inde i koden overlever
@@ -690,6 +692,13 @@ function hentKioskConf() {
         '# WiFi. Begge tomme, hvis PC\'en bruger netværkskabel.',
         `WIFI_NAVN=${citer(wifi)}`,
         `WIFI_KODE=${citer(kode)}`,
+        // Kun når det er udfyldt: et ældre TV-billede advarer om ukendte linjer
+        ...(wifi2 ? [
+            '',
+            '# Det andet WiFi. Skærmen går selv over på det, når det første ikke virker.',
+            `WIFI_NAVN_2=${citer(wifi2)}`,
+            `WIFI_KODE_2=${citer(kode2)}`
+        ] : []),
         '',
         '# Skærmens navn — vises under Tablets og TV og i fejlloggen.',
         `NAVN=${navn}`,
