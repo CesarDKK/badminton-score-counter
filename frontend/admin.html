@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="admin-menu.css?v=5">
     <link rel="stylesheet" href="admin-styles.css?v=52">
     <link rel="stylesheet" href="admin-turnering.css?v=8">
-    <link rel="stylesheet" href="admin-oversigt.css?v=4">
+    <link rel="stylesheet" href="admin-oversigt.css?v=5">
     <link rel="stylesheet" href="dommerseddel.css?v=1">
     <link rel="stylesheet" href="admin-planner.css?v=1">
     <script src="js/theme-loader.js?v=16"></script>
@@ -75,7 +75,11 @@
                 <div id="holdkampBlokering" class="advarsel-boks" hidden></div>
 
                 <!-- De aktive holdkampe som tabel (admin-holdkamp.js) -->
+                <!-- Telefon: skift mellem flere holdkampe -->
+                <nav id="hkSkift" class="hk-skift" aria-label="Vælg holdkamp" hidden></nav>
                 <div id="activeHoldkampContainer" hidden></div>
+                <!-- Telefon: vælg bane til en delkamp -->
+                <dialog id="hkBaneArk" class="hk-ark" aria-label="Vælg bane"></dialog>
 
                 <!-- Kampe der venter på at holdsammensætningen bliver frigivet -->
                 <div id="bpWatchers" class="am-kort" style="display:none;"></div>
@@ -589,7 +593,7 @@
     <script src="js/logo-match.js?v=2"></script>
     <script src="js/admin-menu.js?v=3"></script>
     <script src="js/admin-ui.js?v=2"></script>
-    <script src="js/nyheder-data.js?v=13"></script>
+    <script src="js/nyheder-data.js?v=14"></script>
     <script src="js/nyheder.js?v=5"></script>
     <script src="js/session-vagt.js?v=2"></script>
     <script src="js/auth-guard.js?v=4"></script>
@@ -599,7 +603,7 @@
     <script src="js/turnering-estimat.js?v=1"></script>
     <script src="js/halvbaner.js?v=1"></script>
     <script src="js/admin-handling.js?v=1"></script>
-    <script src="admin-script.js?v=156"></script>
+    <script src="admin-script.js?v=157"></script>
     <script src="js/historik-opsamling.js?v=1"></script>
     <script src="js/dommerseddel.js?v=2"></script>
     <script src="admin-historik.js?v=6"></script>
@@ -608,6 +612,6 @@
     <script src="admin-planner.js?v=2"></script>
     <script src="admin-turnering.js?v=13"></script>
     <script src="admin-oversigt.js?v=4"></script>
-    <script src="admin-holdkamp.js?v=4"></script>
+    <script src="admin-holdkamp.js?v=5"></script>
 </body>
 </html>

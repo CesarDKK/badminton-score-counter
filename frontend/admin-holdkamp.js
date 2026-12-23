@@ -6,6 +6,10 @@
 // Siden hentes hvert 3. sekund (showHoldkamp i admin-script.js). Hver linje og
 // hvert kort tegnes kun forfra, når det er ændret, og en åben "Ret" røres aldrig —
 // så stillingen på de andre baner løber videre, mens man taster et resultat.
+// På telefon (holdlederen i hallen) er det samme tabel vist som kort: stillingen kort
+// øverst, så det, der er i gang, så det, der venter — og er der flere holdkampe, vælges
+// de øverst (hkTegnSkift). Banen vælges i arket nederst på skærmen (aabnBaneArk).
+// .hk-tlf vises kun på telefon og .hk-pc kun på større skærme (admin-oversigt.css).
 // Gem, tildel bane, hent resultat, livescore m.m. ligger stadig i admin-script.js.
 
 // Er "Ny holdkamp" foldet ud, mens der er en holdkamp i gang? null = afgøres af,
@@ -139,6 +143,14 @@ function kopierVistHoldkamp(id, knap) { return kopierHoldkamp(hkVist.get(id), kn
 const hkAaben = new Set();     // delkampe med "Ret" foldet ud
 
 const HK_ORDEN = { mangler: 0, venter: 1, igang: 2, faerdig: 3 };
+// Telefon: man følger kampene på banerne og sætter den næste på
+const HK_ORDEN_TLF = { mangler: 0, igang: 1, venter: 2, faerdig: 3 };
+const HK_GRUPPE = { mangler: 'Resultat mangler', igang: 'I gang', venter: 'Venter', faerdig: 'Færdige' };
+const hkTelefon = matchMedia('(max-width: 700px)');
+hkTelefon.addEventListener('change', () => { if (hkSidst.holdkampe.length) loadActiveHoldkamp(); });
+
+let hkSidst = { holdkampe: [], states: [], optaget: new Set(), courtCount: 0 };   // til banearket
+const hkMere = new Set();      // holdkampe med "Mere" foldet ud (telefon)
 
 function hkTilstand(g, states) {
     if (g.status === 'finished') return 'faerdig';
@@ -161,6 +173,9 @@ function hkTegn(teamMatches, states, courtCount, gameMode) {
         if (c.isActive && !c.matchCompleted && (AdminHandling.spilles(c) || c.timerSeconds > 0)) optaget.add(c.courtId);
     }
 
+    hkSidst = { holdkampe: teamMatches, states, optaget, courtCount };
+    hkTegnSkift(teamMatches, states);
+
     teamMatches.forEach((tm, i) => {
         let blok = container.querySelector(`:scope > [data-holdkamp-id="${tm.id}"]`);
         if (!blok) {
@@ -174,9 +189,54 @@ function hkTegn(teamMatches, states, courtCount, gameMode) {
                         <section class="am-kort" data-del="regler"></section><section class="am-kort" data-del="bp"></section></div>
                 </div>`;
         }
+        blok.classList.toggle('holdkamp-block--valgt', tm.id === hkValgtId(teamMatches));
         if (container.children[i] !== blok) container.insertBefore(blok, container.children[i] || null);
         hkTegnHoldkamp(blok, tm, states, optaget, courtCount, gameMode);
     });
+    hkTegnBaneArk();
+}
+
+// ---- Telefon: skift mellem flere holdkampe ----
+// Telefonen husker, hvilken holdkamp der er ens egen. Der vises én ad gangen; de
+// andre er kun skjult på telefon, så en stor skærm viser dem alle som før.
+
+const HK_VALGT = 'holdkampValgt';
+let hkValgt = null;
+try { hkValgt = Number(localStorage.getItem(HK_VALGT)) || null; } catch { /* privat vindue */ }
+
+function hkValgtId(teamMatches) {
+    return (teamMatches.find(tm => tm.id === hkValgt) || teamMatches[0] || {}).id;
+}
+
+function hkTegnSkift(teamMatches, states) {
+    const nav = document.getElementById('hkSkift');
+    const container = document.getElementById('activeHoldkampContainer');
+    const flere = teamMatches.length > 1;
+    // Den, man lige har oprettet, er den, man vil se
+    if (nyHoldkamp && !nyHoldkamp.vist && teamMatches.some(tm => tm.id === nyHoldkamp.id)) {
+        nyHoldkamp.vist = true;
+        hkValgt = nyHoldkamp.id;
+    }
+    const valgt = hkValgtId(teamMatches);
+    nav.hidden = !flere;
+    container.classList.toggle('hk-flere', flere);
+    saetHtml(nav, !flere ? '' : teamMatches.map(tm => {
+        const t = holdkampTal(tm);
+        const obs = HoldkampFormater.goldenSetStatus(tm).kraeves || (tm.games || []).some(g => hkTilstand(g, states) === 'mangler');
+        return `<button type="button" data-klik="vaelgHoldkamp(${tm.id})" aria-pressed="${tm.id === valgt}">
+            <span class="hk-skift__hold">${escapeHtml(tm.team1_name)}</span><b>${t.hold1}</b>
+            <span class="hk-skift__hold">${escapeHtml(tm.team2_name)}</span><b>${t.hold2}</b>
+            ${obs ? '<i class="hk-skift__obs" role="img" aria-label="Kræver handling"></i>' : ''}</button>`;
+    }).join(''));
+    for (const el of container.children) el.classList.toggle('holdkamp-block--valgt', el.dataset.holdkampId === String(valgt));
+}
+
+function vaelgHoldkamp(id) {
+    hkValgt = id;
+    try { localStorage.setItem(HK_VALGT, String(id)); } catch { /* privat vindue */ }
+    hkTegnSkift(hkSidst.holdkampe, hkSidst.states);
+    document.querySelector('#hkSkift [aria-pressed="true"]')?.focus({ preventScroll: true });
+    document.getElementById('holdkampSection').scrollIntoView({ block: 'start' });
 }
 
 function hkTegnHoldkamp(blok, tm, states, optaget, courtCount, gameMode) {
@@ -215,14 +275,30 @@ function hkTegnHoldkamp(blok, tm, states, optaget, courtCount, gameMode) {
     // gang med en linje — ellers ville den hoppe væk under fingrene.
     const iBrug = games.some(g => hkAaben.has(g.id)) || (tabel.contains(document.activeElement) && document.activeElement.matches('select, input'));
     if (!iBrug) {
-        const orden = games.map((g, i) => ({ id: g.id, i, o: HK_ORDEN[hkTilstand(g, states)] }))
+        const plads = hkTelefon.matches ? HK_ORDEN_TLF : HK_ORDEN;
+        const orden = games.map((g, i) => ({ id: g.id, i, o: plads[hkTilstand(g, states)] }))
             .sort((a, b) => a.o - b.o || a.i - b.i).map(x => raekker.get(x.id));
         if (orden.some((b, i) => tabel.tBodies[i] !== b)) tabel.append(...orden);
+    }
+
+    // Telefon: en overskrift over den første i hver gruppe (vises med CSS)
+    const ledige = Halvbaner.baneValg(adminSettings, courtCount).filter(b => !optaget.has(b.nr)).map(b => b.navn);
+    let forrige = null;
+    for (const b of tabel.tBodies) {
+        const tilstand = hkTilstand(b._g, states);
+        if (tilstand === forrige) b.removeAttribute('data-gruppe');
+        else b.dataset.gruppe = HK_GRUPPE[tilstand] + (tilstand !== 'venter' ? ''
+            : ledige.length ? ` · ${ledige.length === 1 ? 'ledig bane' : 'ledige baner'}: ${ledige.join(', ')}` : ' · ingen ledige baner');
+        forrige = tilstand;
     }
 
     saetHtml(del('stilling'), hkStillingKort(tm, states));
     const regler = renderHoldkampRegelBlok(tm);
     saetHtml(del('regler'), `<h2 class="am-kort__titel">Regeltjek</h2>${regler || `<div class="am-lille">${Ikon('flueben')} Ingen bemærkninger til opstillingen</div>`}`);
+    // Telefon: skal der vælges eller byttes spillere, står det før kampene; uden
+    // bemærkninger vises kortet ikke
+    del('regler').classList.toggle('hk-regler--foerst', regler.includes('data-klik'));
+    del('regler').classList.toggle('hk-regler--ingen', !regler);
     const bp = renderBpLivescoreBlok(tm);
     del('bp').hidden = !bp;
     saetHtml(del('bp'), bp && `<h2 class="am-kort__titel">badmintonplayer.dk</h2>${bp}`);
@@ -236,10 +312,14 @@ function hkStillingKort(tm, states) {
     const linje = [`${t.faerdige} af ${t.alle} færdige`, iGang && `${iGang} i gang`, mangler && `${mangler} mangler resultat`, t.venter && `${t.venter} venter`]
         .filter(Boolean).join(' · ');
     const format = HOLDKAMP_FORMATS[tm.format]?.name || tm.format || '';
-    return `<h2 class="am-kort__titel">Stilling<small>${escapeHtml(format)}</small></h2>
+    const aaben = hkMere.has(tm.id);
+    const status = renderHoldkampAabenStatus(tm, states);
+    return `<h2 class="am-kort__titel">Stilling<small>${escapeHtml(format)}</small>
+            <button type="button" class="btn-secondary btn-sm hk-tlf" data-klik="skiftHoldkampMere(${tm.id})" aria-expanded="${aaben}" aria-controls="hkMere_${tm.id}">${aaben ? 'Skjul' : 'Mere'}</button></h2>
         ${holdkampStillingHtml(tm)}
         <div class="am-lille">${linje}</div>
-        ${renderHoldkampAabenStatus(tm, states)}
+        ${t.venter || mangler ? `<div class="hk-pc">${status}</div>` : status}
+        <div id="hkMere_${tm.id}" class="hk-mere${aaben ? ' hk-mere--aaben' : ''}">
         <label class="toggle-label luft-over-12"><input type="checkbox"${tm.ungdom ? ' checked' : ''} data-skift="skiftHoldkampUngdom(${tm.id}, this)">
             <span class="toggle-text">Ungdomsholdkamp — sendes ikke af sig selv på livestream</span></label>
         <div class="raekke luft-over-12">
@@ -247,7 +327,16 @@ function hkStillingKort(tm, states) {
             ${t.faerdige ? `<button data-klik="kopierVistHoldkamp(${tm.id}, this)" class="btn-secondary btn-sm">Kopiér resultat</button>` : ''}
             <button data-klik="editHoldkampLogos(${tm.id})" class="btn-secondary btn-sm">Logoer</button>
             <button data-klik="deleteHoldkamp(${tm.id})" class="btn-danger btn-sm">Slet</button>
-        </div>`;
+        </div></div>`;
+}
+
+function skiftHoldkampMere(id) {
+    if (!hkMere.delete(id)) hkMere.add(id);
+    const tm = hkVist.get(id);
+    const kort = document.querySelector(`[data-holdkamp-id="${id}"] [data-del="stilling"]`);
+    if (!tm || !kort) return;
+    saetHtml(kort, hkStillingKort(tm, hkSidst.states));
+    kort.querySelector('.am-kort__titel button')?.focus({ preventScroll: true });
 }
 
 // Fluebenet "Ungdomsholdkamp" rettet bagefter. Fjernes det, begynder kampene at
@@ -270,19 +359,29 @@ async function skiftHoldkampUngdom(id, felt) {
     await loadActiveHoldkamp();
 }
 
-// Sættene fra holdenes side (hold 1 først), også når siderne er byttet på banen
-function hkSaet(g, state) {
+// Sættene fra holdenes side (hold 1 først), også når siderne er byttet på banen:
+// [['15', '11'], ['4', '6']]
+function hkSaetTal(g, state) {
     if (g.status === 'finished') {
-        if (g.set_scores === 'W.O.') return 'W.O.';
+        if (g.set_scores === 'W.O.') return [];
         const navn = g.team1_player2 ? `${g.team1_player1 || ''} / ${g.team1_player2}` : (g.team1_player1 || '');
-        return orientHistorySetScoreNumbers(g.set_scores, navn).map(s => s.replace('-', '–')).join('<i></i>');
+        return orientHistorySetScoreNumbers(g.set_scores, navn).map(s => s.split('-'));
     }
-    if (g.status !== 'active' || !state || !state.isActive) return '';
+    if (g.status !== 'active' || !state || !state.isActive) return [];
     const { saet, point } = AdminHandling.stilling(state);
-    if (!AdminHandling.spilles(state) && !state.matchCompleted) return '';
+    if (!AdminHandling.spilles(state) && !state.matchCompleted) return [];
     const hold1 = [g.team1_player1, g.team1_player2].filter(Boolean);
     const vend = !hold1.includes(state.player1.name) && hold1.includes(state.player2.name);
-    return [...saet, point].map(([a, b]) => (vend ? `${b}–${a}` : `${a}–${b}`)).join('<i></i>');
+    return [...saet, point].map(([a, b]) => (vend ? [b, a] : [a, b]));
+}
+
+// Kampens spillere, der står på en anden bane lige nu: [{ bane, navne }]
+function hkSpillerNu(tm, g) {
+    const ren = (n) => String(n || '').trim().toLowerCase();
+    const navne = (x) => [x.team1_player1, x.team1_player2, x.team2_player1, x.team2_player2].filter(n => ren(n));
+    return (tm.games || []).filter(x => x.id !== g.id && x.status === 'active' && x.court_number)
+        .map(x => ({ bane: x.court_number, navne: navne(g).filter(n => navne(x).some(m => ren(m) === ren(n))) }))
+        .filter(x => x.navne.length);
 }
 
 function hkRaekkeHtml(tm, g, tilstand, states, optaget, courtCount) {
@@ -291,36 +390,165 @@ function hkRaekkeHtml(tm, g, tilstand, states, optaget, courtCount) {
     const state = g.status === 'active' ? states.find(c => c.courtId === g.court_number) : null;
     const bane = g.court_number ? baneNavnAdmin(g.court_number) : '?';
     const ret = `<button type="button" data-klik="skiftRetDelkamp(${g.id})" aria-expanded="${hkAaben.has(g.id)}" class="btn-secondary btn-sm">${hkAaben.has(g.id) ? 'Luk' : 'Ret'}</button>`;
+    const begyndt = !!state && (AdminHandling.spilles(state) || state.matchCompleted);
     let status, knapper = ret;
 
     if (tilstand === 'mangler') {
         // Spillet færdigt på banen, men resultatet kom aldrig ind (fx mistede tabletten
         // forbindelsen) — så lukker holdkampen aldrig af sig selv
         status = `<span class="maerke maerke--fare">Bane ${bane} · resultat mangler</span>`;
-        knapper = `<button type="button" data-klik="meldResultatFraBane(${tm.id}, ${g.id})" class="btn-primary btn-sm">Hent resultat</button>${ret}`;
+        knapper = `<button type="button" data-klik="meldResultatFraBane(${tm.id}, ${g.id})" class="btn-primary btn-sm hk-vigtigst">Hent resultat</button>${ret}`;
     } else if (tilstand === 'venter') {
-        status = '<span class="maerke maerke--neutral">Afventer</span>';
+        const spiller = hkSpillerNu(tm, g);
+        status = `<span class="maerke maerke--neutral hk-pc">Afventer</span>${spiller.length
+            ? `<span class="hk-tlf hk-spiller-nu">Spillere på bane ${spiller.map(s => baneNavnAdmin(s.bane)).join(' og ')}</span>` : ''}`;
         // En delt U9-bane giver to valg: 3A og 3B (bane 103) — js/halvbaner.js
         const valg = Halvbaner.baneValg(adminSettings, courtCount).map(({ nr, navn }) =>
             `<option value="${nr}"${optaget.has(nr) ? ' disabled' : ''}>Bane ${navn}${optaget.has(nr) ? ' (optaget)' : ''}</option>`).join('');
-        knapper = `<select id="courtSelect_${g.id}" aria-label="Bane" class="admin-input admin-input--sm hk-bane">${valg}</select>
-            <button type="button" data-klik="assignCourtToGame(${tm.id}, ${g.id})" class="btn-primary btn-sm">Sæt på bane</button>${ret}`;
+        knapper = `<select id="courtSelect_${g.id}" aria-label="Bane" class="admin-input admin-input--sm hk-bane hk-pc">${valg}</select>
+            <button type="button" data-klik="assignCourtToGame(${tm.id}, ${g.id})" class="btn-primary btn-sm hk-pc">Sæt på bane</button>
+            <button type="button" data-klik="aabnBaneArk(${g.id})" class="btn-primary btn-sm hk-tlf hk-vigtigst">Sæt på bane</button>${ret}`;
     } else if (tilstand === 'igang') {
-        status = `<span class="maerke maerke--igang">Bane ${bane} · ${state && (AdminHandling.spilles(state) || state.matchCompleted) ? 'i gang' : 'ikke begyndt'}</span>`;
+        status = `<span class="maerke maerke--igang">Bane ${bane} · ${begyndt ? 'i gang' : 'ikke begyndt'}</span>`;
+        // Ramte man den forkerte bane, kan det rettes, til kampen begynder
+        if (!begyndt) knapper = `<button type="button" data-klik="aabnBaneArk(${g.id})" class="btn-secondary btn-sm hk-tlf hk-vigtigst">Flyt</button>${ret}`;
     } else {
         const wo = g.set_scores === 'W.O.';
         status = `<span class="maerke ${wo ? 'maerke--fare' : 'maerke--vundet'}">✓ ${escapeHtml(g.winner_team === 1 ? tm.team1_name : tm.team2_name)}${wo ? ' (W.O.)' : ''}</span>`;
     }
 
     const vinder = (hold) => (g.status !== 'finished' ? '' : g.winner_team === hold ? ' hk-vandt' : ' hk-tabte');
-    const ens = (tm.games || []).filter(x => x.category === g.category);
-    const navn = HoldkampFormater.kategoriNavn(g.category, ens.findIndex(x => x.id === g.id) + 1);
+    const saet = hkSaetTal(g, state);
+    // Telefon: hvert holds point ud for navnet, som på en stillingstavle
+    const point = (hold) => (saet.length ? `<span class="hk-point hk-tlf">${saet.map(s => `<span${Number(s[hold - 1]) > Number(s[2 - hold]) ? ' class="hk-point--foran"' : ''}>${s[hold - 1]}</span>`).join('')}</span>` : '');
+    const navn = delkampNavn(tm, g);
     return `<td class="hk-kamp"><span class="hk-kat${HoldkampFormater.erGoldenSet(g.category) ? ' hk-kat--golden' : ''}">${escapeHtml(navn)}</span></td>
-        <td class="hk-navne${vinder(1)}">${navne(g.team1_player1, g.team1_player2)}</td>
-        <td class="hk-navne${vinder(2)}">${navne(g.team2_player1, g.team2_player2)}</td>
-        <td class="am-tal hk-saet">${hkSaet(g, state)}</td>
+        <td class="hk-navne${vinder(1)}"><span>${navne(g.team1_player1, g.team1_player2)}</span>${point(1)}</td>
+        <td class="hk-navne${vinder(2)}"><span>${navne(g.team2_player1, g.team2_player2)}</span>${point(2)}</td>
+        <td class="am-tal hk-saet">${g.set_scores === 'W.O.' ? 'W.O.' : saet.map(s => s.join('–')).join('<i></i>')}</td>
         <td class="hk-status">${status}</td>
         <td class="am-knapper">${knapper}</td>`;
+}
+
+// ---- Telefon: vælg bane i arket nederst på skærmen ----
+// Ét tryk på en ledig bane sætter kampen på. En kamp, der ikke er begyndt, kan flyttes
+// eller tages af igen samme sted. Arket følger med, mens det er åbent.
+
+let hkArkKamp = null;          // delkampen, der vælges bane til
+const hkUndervejs = new Set(); // delkampe, hvor svaret fra serveren mangler
+
+function hkFind(gameId) {
+    for (const tm of hkSidst.holdkampe) {
+        const g = (tm.games || []).find(x => x.id === gameId);
+        if (g) return { tm, g };
+    }
+    return null;
+}
+
+function aabnBaneArk(gameId) {
+    if (hkUndervejs.has(gameId)) return;
+    hkArkKamp = gameId;
+    const ark = document.getElementById('hkBaneArk');
+    if (!ark.dataset.klar) {
+        ark.dataset.klar = '1';
+        ark.addEventListener('close', () => { hkArkKamp = null; });
+        ark.addEventListener('click', (e) => { if (e.target === ark) ark.close(); });   // ved siden af arket
+    }
+    hkTegnBaneArk();
+    if (hkArkKamp != null && !ark.open) ark.showModal();
+}
+
+function lukBaneArk() { document.getElementById('hkBaneArk').close(); }
+
+function hkTegnBaneArk() {
+    if (hkArkKamp == null) return;
+    const ark = document.getElementById('hkBaneArk');
+    const fundet = hkFind(hkArkKamp);
+    const state = fundet && hkSidst.states.find(c => c.courtId === fundet.g.court_number);
+    // Kampen er begyndt, færdig eller slettet imens
+    if (!fundet || fundet.g.status === 'finished'
+        || (fundet.g.status === 'active' && state && (AdminHandling.spilles(state) || state.matchCompleted))) {
+        hkArkKamp = null;
+        if (ark.open) ark.close();
+        return;
+    }
+    const { tm, g } = fundet;
+    const flyt = g.status === 'active';
+    const side = (a, b) => escapeHtml([a, b].filter(Boolean).join(' / ') || '?');
+    const spiller = hkSpillerNu(tm, g);
+    const baner = Halvbaner.baneValg(adminSettings, hkSidst.courtCount).map(({ nr, navn }) => {
+        const her = flyt && nr === g.court_number;
+        const optaget = her || hkSidst.optaget.has(nr);
+        return `<button type="button" class="hk-ark__bane"${optaget ? ' disabled' : ''} data-klik="saetPaaBane(${g.id}, ${nr})">
+            <b>Bane ${navn}</b><small>${her ? 'Står her nu' : optaget ? hkHvemPaaBane(nr, tm) : 'Ledig'}</small></button>`;
+    }).join('');
+    saetHtml(ark, `<div class="hk-ark__top"><h2>${flyt ? 'Flyt' : 'Sæt'} ${escapeHtml(delkampNavn(tm, g))} ${flyt ? 'til en anden bane' : 'på bane'}</h2>
+            <button type="button" class="btn-secondary btn-sm" data-klik="lukBaneArk()">Luk</button></div>
+        <p class="hk-ark__navne">${side(g.team1_player1, g.team1_player2)}<br>${side(g.team2_player1, g.team2_player2)}</p>
+        ${spiller.map(s => `<p class="hk-spiller-nu">${escapeHtml(s.navne.join(' og '))} er på bane ${baneNavnAdmin(s.bane)} lige nu</p>`).join('')}
+        <div class="hk-ark__baner">${baner}</div>
+        ${flyt ? `<button type="button" class="btn-secondary hk-ark__af" data-klik="tagAfBane(${g.id})">Tag kampen af banen</button>` : ''}`);
+}
+
+// Hvad optager banen? Delkampen (og holdkampen, hvis det er en anden) eller en fri kamp
+function hkHvemPaaBane(nr, egen) {
+    for (const tm of hkSidst.holdkampe) {
+        const g = (tm.games || []).find(x => x.status === 'active' && x.court_number === nr);
+        if (g) return escapeHtml(delkampNavn(tm, g) + (tm.id === egen.id ? '' : ` · ${tm.team1_name} – ${tm.team2_name}`));
+    }
+    return 'Optaget';
+}
+
+async function saetPaaBane(gameId, bane) {
+    const fundet = hkFind(gameId);
+    if (!fundet || hkUndervejs.has(gameId)) return;
+    const { tm, g } = fundet;
+    const fra = g.status === 'active' ? g.court_number : null;
+    hkUndervejs.add(gameId);
+    lukBaneArk();
+    try {
+        if (fra && await hkErBegyndt(fra)) return;
+        if (!await assignCourtToGame(tm.id, gameId, bane)) return;
+        // Den gamle bane ryddes, så dens tablet og TV ikke står med navnene
+        if (fra) {
+            await api.resetGameState(fra);
+            await loadActiveHoldkamp();
+        }
+        AdminUI.kvittering(`${delkampNavn(tm, g)} er sat på bane ${baneNavnAdmin(bane)}`);
+    } catch (error) {
+        console.error('Failed to move game:', error);
+        showMessage('Fejl', `Kampen er flyttet, men bane ${baneNavnAdmin(fra)} blev ikke ryddet. Tryk "Ryd banen" på dens tablet.`);
+    } finally {
+        hkUndervejs.delete(gameId);
+    }
+}
+
+async function tagAfBane(gameId) {
+    const fundet = hkFind(gameId);
+    if (!fundet || hkUndervejs.has(gameId) || fundet.g.status !== 'active') return;
+    const { tm, g } = fundet;
+    hkUndervejs.add(gameId);
+    lukBaneArk();
+    try {
+        if (await hkErBegyndt(g.court_number)) return;
+        await api.resetGameState(g.court_number);   // sætter også delkampen tilbage til "venter"
+        await loadActiveHoldkamp();
+        AdminUI.kvittering(`${delkampNavn(tm, g)} er taget af banen`);
+    } catch (error) {
+        console.error('Failed to release game:', error);
+        showMessage('Fejl', 'Kunne ikke tage kampen af banen. Prøv igen.');
+    } finally {
+        hkUndervejs.delete(gameId);
+    }
+}
+
+// Det, telefonen viser, kan være nogle sekunder gammelt: spørg serveren, før en bane ryddes
+async function hkErBegyndt(bane) {
+    const state = await api.getGameState(bane);
+    if (!state || !(AdminHandling.spilles(state) || state.matchCompleted)) return false;
+    showMessage('Kampen er begyndt', `Der tælles allerede på bane ${baneNavnAdmin(bane)}, så kampen kan ikke flyttes herfra.`);
+    await loadActiveHoldkamp();
+    return true;
 }
 
 // ---- "Ret": spillere og resultat foldet ud under linjen ----

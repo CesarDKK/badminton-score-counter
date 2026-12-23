@@ -1661,9 +1661,11 @@ function delkampPaaBaneKrop(game, teamMatch, currentState) {
     return krop;
 }
 
-async function assignCourtToGame(teamMatchId, gameId) {
-    const select = document.getElementById(`courtSelect_${gameId}`);
-    const courtNumber = parseInt(select?.value);
+// bane: valgt i telefonens ark (admin-holdkamp.js) — ellers står den i linjens liste.
+// Svarer true, når kampen er sat på banen
+async function assignCourtToGame(teamMatchId, gameId, bane = null) {
+    const select = bane ? null : document.getElementById(`courtSelect_${gameId}`);
+    const courtNumber = bane || parseInt(select?.value);
     if (!courtNumber) return;
     if (select?.options[select.selectedIndex]?.disabled) {
         showMessage('Bane optaget', 'Denne bane er allerede i brug. Vælg en ledig bane.');
@@ -1673,6 +1675,7 @@ async function assignCourtToGame(teamMatchId, gameId) {
         const svar = await medBaneBekraeftelse((force, ekstra) => api.updateTeamMatchGame(teamMatchId, gameId, {
             courtNumber,
             status: 'active',
+            kunLedig: true,   // en anden holdleder kan have taget banen, siden listen blev hentet
             ...(force ? { force: true } : {}),
             ...ekstra
         }));
@@ -1696,10 +1699,12 @@ async function assignCourtToGame(teamMatchId, gameId) {
         }
 
         await loadActiveHoldkamp();
+        return true;
     } catch (error) {
         console.error('Failed to assign court:', error);
         const msg = error.status === 409 ? error.message : 'Kunne ikke tildele bane. Prøv igen.';
         showMessage(error.status === 409 ? 'Bane optaget' : 'Fejl', msg);
+        if (error.status === 409) await loadActiveHoldkamp();
     }
 }
 
