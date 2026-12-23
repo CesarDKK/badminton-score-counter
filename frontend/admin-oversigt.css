@@ -112,7 +112,7 @@
 .hk-tabel .maerke { padding: 3px 10px; border-radius: var(--r-pill); border-color: transparent; font-size: 0.84em; }
 .hk-tabel .maerke--igang { background: rgba(var(--color-info-rgb), 0.2); color: var(--color-info-text); }
 .hk-tabel .hk-bane { display: inline-block; width: auto; max-width: 11em; margin: 0; padding: 5px 8px; }
-.hk-delkamp > tr:first-child:hover > td { background: rgba(255, 255, 255, 0.03); }
+@media (hover: hover) { .hk-delkamp > tr:first-child:hover > td { background: rgba(255, 255, 255, 0.03); } }
 .hk-ret > td { padding: 0 8px 14px !important; }
 .hk-ret__bokse { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 10px; align-items: start; }
 .hk-ret .formular-boks { margin: 0; padding: 14px; border-radius: 10px; }
@@ -120,6 +120,23 @@
 .hk-ret .saet-felter { gap: 12px 24px; }
 .hk-ret .saet-felt { width: 52px; padding: 8px 4px; font-size: 1.2em; }
 .hk-side .regel-boks:last-child { margin-bottom: 0; }
+
+/* Kun på telefon (se nederst): vælgeren, banearket og de store knapper */
+.hk-tlf, .hk-skift { display: none; }
+
+.hk-ark { width: 100%; max-width: 560px; max-height: 88vh; margin: auto auto 0; padding: 16px 16px calc(20px + env(safe-area-inset-bottom)); border: 1px solid rgba(255, 255, 255, 0.12); border-bottom: 0; border-radius: 16px 16px 0 0; background: var(--color-bg-container); color: var(--text-primary); color-scheme: dark; overflow-y: auto; overscroll-behavior: contain; }
+.hk-ark::backdrop { background: rgba(0, 0, 0, 0.6); }
+.hk-ark__top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hk-ark__top h2 { margin: 0; font-family: var(--font-display); font-size: 1.6em; font-weight: 400; line-height: 1.2; letter-spacing: 0.04em; color: #fff; }
+.hk-ark__navne { margin: 6px 0 0; line-height: 1.45; color: var(--text-secondary); }
+.hk-ark .hk-spiller-nu { margin: 8px 0 0; color: var(--color-warning); }
+.hk-ark__baner { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.hk-ark__bane { min-width: 0; min-height: 68px; padding: 10px 12px; border: 1px solid rgba(var(--color-win-rgb), 0.6); border-radius: 12px; background: rgba(var(--color-win-rgb), 0.14); color: #fff; font: inherit; text-align: left; cursor: pointer; }
+.hk-ark__bane b { display: block; font-size: 1.15em; }
+.hk-ark__bane small { display: block; margin-top: 2px; font-size: 0.86em; line-height: 1.3; color: var(--text-secondary); overflow-wrap: anywhere; }
+.hk-ark__bane:disabled { border-color: rgba(255, 255, 255, 0.1); background: none; color: var(--text-muted); cursor: not-allowed; }
+.hk-ark__bane:disabled small { color: var(--text-muted); }
+.hk-ark__af { width: 100%; min-height: 48px; margin-top: 14px; }
 
 .regel-boks { margin: 12px 0; padding: 10px 14px; border: 1px solid rgba(var(--boks), 0.35); border-radius: 8px; background: rgba(var(--boks), 0.1); font-size: 0.88em; line-height: 1.5; color: var(--text-primary); }
 .am-kort__titel + .regel-boks { margin-top: 0; }
@@ -133,17 +150,51 @@
     .hk-ny { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 700px) {
-    /* Delkampen som kort: kategori og status øverst, holdene under hinanden */
+    /* Holdkamp på telefon: stillingen kort, så kampene, resten nederst */
+    .hk-pc { display: none !important; }
+    .hk-tlf { display: revert; }
+    .hk-flere > .holdkamp-block:not(.holdkamp-block--valgt) { display: none; }
+    .holdkamp-block > .am-spalter { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+    .holdkamp-block > .am-spalter .am-kort { margin: 0; }
+    .holdkamp-block .hk-side { display: contents; }
+    .holdkamp-block .hk-side > .am-kort { order: 1; }
+    .holdkamp-block .hk-side > [data-del="stilling"] { order: -2; }
+    .holdkamp-block .hk-side > .hk-regler--foerst { order: -1; }
+    .holdkamp-block [data-del="stilling"] > .am-kort__titel { flex-wrap: nowrap; }
+    .hk-regler--ingen { display: none; }
+    .hk-mere:not(.hk-mere--aaben) { display: none; }
+    .hk-flere [data-del="stilling"] .am-stilling { display: none; }   /* står i vælgeren øverst */
+
+    .hk-skift { position: sticky; top: var(--am-bar); z-index: 20; display: flex; gap: 8px; margin: 0 -16px 12px; padding: 4px 16px 8px; overflow-x: auto; background: var(--color-bg-dark); scrollbar-width: none; }
+    .hk-skift button { position: relative; flex: 1 0 148px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 8px; padding: 7px 11px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 10px; background: none; color: var(--text-secondary); font: inherit; font-size: 0.86em; line-height: 1.35; text-align: left; }
+    .hk-skift button[aria-pressed="true"] { border-color: var(--color-accent); background: var(--color-bg-container); color: #fff; }
+    .hk-skift__hold { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hk-skift b { font-variant-numeric: tabular-nums; }
+    .hk-skift__obs { position: absolute; top: -4px; right: -4px; width: 12px; height: 12px; border: 2px solid var(--color-bg-dark); border-radius: 50%; background: var(--color-warning); }
+
+    /* Delkampen: kategori, status og "Ret" øverst, holdene under hinanden med
+       deres point, og den vigtigste knap til højre */
     .hk-tabel-kort { padding: 4px 14px; }
-    .hk-tabel > tbody.hk-delkamp > tr:first-child { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: center; border: 0; padding: 12px 0; }
+    .hk-tabel > tbody.hk-delkamp > tr:first-child { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; border: 0; padding: 10px 0 12px; }
     .hk-tabel > tbody.hk-delkamp + tbody.hk-delkamp { border-top: 1px solid rgba(255, 255, 255, 0.08); }
-    .hk-tabel .hk-status { order: -1; grid-column: 2; grid-row: 1; justify-self: end; }
-    .hk-tabel .hk-kamp { order: -2; grid-column: 1; grid-row: 1; }
-    .hk-tabel .hk-navne, .hk-tabel .hk-saet, .hk-tabel .am-knapper { grid-column: 1 / -1; }
-    .hk-tabel .am-knapper { display: flex !important; align-items: center; gap: 8px; padding-top: 6px !important; white-space: normal; }
-    .hk-tabel .am-knapper > * { margin: 0 !important; }
-    .hk-tabel .hk-bane { flex: 1; }
+    .hk-tabel > tbody[data-gruppe]::before { content: attr(data-gruppe); display: block; padding: 12px 0 0; font-size: 0.92em; font-weight: 600; color: var(--text-secondary); }
+    .hk-tabel .hk-kamp { grid-area: 1 / 1; }
+    .hk-tabel .hk-status { grid-area: 1 / 2; }
+    .hk-tabel .hk-navne { grid-column: 1 / 3; display: flex !important; align-items: center; justify-content: space-between; gap: 10px; font-size: 1.08em; line-height: 1.3; overflow-wrap: anywhere; }
+    .hk-tabel .hk-navne + .hk-navne { grid-row: 3; }
+    .hk-tabel .hk-saet { display: none !important; }
+    .hk-tabel .am-knapper { display: contents !important; }
+    .hk-tabel .am-knapper > * { grid-area: 1 / 3; margin: 0 !important; min-height: 44px; justify-self: end; }
+    .hk-tabel .am-knapper > .hk-vigtigst { grid-area: 2 / 3 / span 2; align-self: center; }
+    .hk-point { display: flex; flex: none; gap: 6px; font-variant-numeric: tabular-nums; }
+    .hk-point > span { min-width: 1.5em; text-align: right; color: var(--text-muted); }
+    .hk-point > .hk-point--foran { font-weight: 700; color: #fff; }
+    .hk-spiller-nu { font-size: 0.88em; line-height: 1.3; color: var(--color-warning); }
     .hk-ret > td { padding: 0 0 8px !important; }
+    .hk-ret .admin-input, .holdkamp-block select, .hk-ny .admin-input { font-size: 16px; }   /* under 16 px zoomer iPhone ind */
+    .hk-ret .admin-input, .hk-ret .saet-felt { min-height: 46px; }
+    .hk-ret .formular-boks > .btn-primary { width: 100%; min-height: 46px; }
+    .am-kvittering { width: max-content; }
     .ov-bane { min-height: 0; }
     .ov-bane__ledig { padding-top: 10px; flex-direction: row; align-items: center; justify-content: space-between; }
 }

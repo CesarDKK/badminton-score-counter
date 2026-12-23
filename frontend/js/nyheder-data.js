@@ -20,6 +20,13 @@
     else rod.NYHEDER = nyheder;
 })(typeof self !== 'undefined' ? self : this, [
     {
+        id: 'holdkamp-telefon',
+        dato: '2026-12-23',
+        titel: 'Styr holdkampen fra telefonen',
+        tekst: 'Holdkamp-siden er lavet om til telefon: følg kampene, og sæt den næste på en ledig bane med to tryk. Rammer I forkert, kan kampen flyttes, til den begynder. Er der flere holdkampe i gang, skifter I mellem dem øverst.',
+        hvor: { tekst: 'Holdkamp i menuen', href: 'admin.html#holdkamp' }
+    },
+    {
         id: 'u9-halvbaner',
         dato: '2026-12-23',
         titel: 'U9: del en bane i to, og spil to kampe på samme tid',

@@ -476,6 +476,15 @@ router.put('/:id/games/:gameId', requireWriteAuthInClubMode, requirePage('holdka
                             error: 'Bane optaget — der spilles allerede en kamp på denne bane.'
                         });
                     }
+                    // Admin sætter kun kampe på ledige baner: er banen taget, siden siden
+                    // blev hentet (to holdledere med hver sin telefon), må den anden
+                    // holdkamps delkamp ikke skubbes væk
+                    if (req.body.kunLedig === true) {
+                        return res.status(409).json({
+                            error: 'Banen er lige blevet taget af en anden kamp. Vælg en anden bane.',
+                            code: 'bane_taget'
+                        });
+                    }
                     // Ikke startet: frigør den siddende delkamp (uanset holdkamp).
                     await query(
                         `UPDATE team_match_games SET court_number = NULL, status = 'pending'

@@ -15,6 +15,10 @@ Det, klubberne selv kan se og bruge, står også i appen på siden
 
 ## På vej
 
+- Holdkamp på telefon: stillingen kort øverst, så kampene i gang og de ventende. Banen
+  vælges i et ark med store knapper, en kamp, der ikke er begyndt, kan flyttes eller tages
+  af banen igen, og flere holdkampe vælges øverst. Sætter to holdledere en kamp på samme
+  bane samtidig, får den sidste besked i stedet for at skubbe den første væk (`kunLedig`).
 - Rettet på U9-halvbaner: navnet på spiller 2 kan trykkes på overalt (et tomt navnefelt
   lå ovenpå), Kamphistorik og Oversigt viser 3B i stedet for et internt banenummer, og
   pausens nedtælling på det delte TV går ikke længere ud til kanten.
