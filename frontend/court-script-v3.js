@@ -739,6 +739,22 @@ async function toggleU9() {
     ]);
 }
 
+// På en halvbane spilles der single. Stod tabletten på double, da banen blev
+// delt, skal den selv skifte: serveren har slået banens double fra (delBane),
+// men navnene lå oven i hinanden, til siden blev genindlæst. Som på serveren
+// røres en kamp, der er i gang, ikke — og heller ikke en tildelt kamp.
+function slaaDoubleFraPaaHalvbane() {
+    if (!erHalvbane() || !gameState.isDoubles || gameState.matchStartTime) return false;
+    if (assignedHoldkampGameId || assignedTournamentMatchId || gameState.planner) return false;
+    gameState.isDoubles = false;
+    // Serven var valgt for et hold — den vælges igen for en spiller
+    gameState.servingPlayer = null;
+    gameState.initialServer = null;
+    gameState.servingTeam = null;
+    gameState.servingPlayerOnTeam = null;
+    return true;
+}
+
 // Banen er delt eller gjort hel (config-event 'settings'): hent indstillingerne igen
 async function genlaesIndstillinger() {
     try {
@@ -746,7 +762,8 @@ async function genlaesIndstillinger() {
         const varHalv = erHalvbane();
         try { localStorage.setItem(INDSTILLINGER_NOEGLE, JSON.stringify(settings)); } catch (e) { /* privat tilstand */ }
         if (anvendIndstillinger(settings, { fraServeren: true }) === false) return;
-        if (varHalv !== erHalvbane()) updateDisplay();
+        const blevSingle = slaaDoubleFraPaaHalvbane();
+        if (blevSingle || varHalv !== erHalvbane()) updateDisplay();
     } catch (e) { /* næste config-event eller genindlæsning */ }
 }
 
@@ -1734,9 +1751,10 @@ async function loadGameState() {
 // Én måde at begynde en kamp på: reglernes nyKamp giver hele kamptilstanden
 // (point, sæt, serv, pladser, pause, fortryd), og tabletten lægger kun det
 // oveni, som ikke er kamp — det indtastede resultat og timeren. Spilletype og
-// single/double er banens og beholdes, medmindre andet gives. version og
+// single/double er banens og beholdes, medmindre andet gives (en U9-halvbane er
+// altid single). version og
 // planner-blokken rører den ikke: dem bestemmer den, der kalder.
-function nulstilKamp({ navne, isDoubles = gameState.isDoubles, gameMode = gameState.gameMode } = {}) {
+function nulstilKamp({ navne, isDoubles = gameState.isDoubles && !erHalvbane(), gameMode = gameState.gameMode } = {}) {
     if (gameState.timerInterval) {
         clearInterval(gameState.timerInterval);
         gameState.timerInterval = null;
