@@ -1,0 +1,97 @@
+/* Tæl en kamp (badmintonapp.dk/tael). Selve tælleren bruger klubbernes stil
+   (court-v3-styles.css); her ligger kun startsiden og få tilføjelser. */
+[hidden] { display: none !important; }
+
+:root {
+    --color-knap: #d23e57;          /* som theme-loader.js giver standardtemaet */
+    --color-knap-hover: #b9374d;
+}
+
+.court-overlay:not([hidden]), .settings-menu:not([hidden]) { display: flex; }
+
+/* ── Startsiden ── */
+.paa-start * { box-sizing: border-box; margin: 0; padding: 0; }
+
+.paa-start body {
+    min-height: 100vh;
+    font-family: var(--font-body);
+    color: var(--text-primary);
+    background: var(--color-bg-card) linear-gradient(var(--color-bg-container), var(--color-bg-dark) 45%, var(--color-bg-card)) no-repeat;
+    -webkit-text-size-adjust: 100%;
+}
+
+.paa-start body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+        linear-gradient(var(--gitter-linje) 1px, transparent 1px),
+        linear-gradient(90deg, var(--gitter-linje) 1px, transparent 1px);
+    background-size: var(--gitter-stoerrelse) var(--gitter-stoerrelse);
+    pointer-events: none;
+}
+
+.paa-start #start {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    max-width: 460px;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0 auto;
+    padding: 16px 20px;
+}
+
+.maerke { display: inline-flex; align-items: center; align-self: flex-start; gap: 8px; color: #fff; text-decoration: none; }
+.maerke svg { width: 26px; height: 26px; }
+.maerke span { font-family: var(--font-display); font-size: 1.35em; letter-spacing: 1.5px; }
+.maerke b { font-weight: 400; color: var(--color-accent); }
+
+#start h1 { margin: 16px 0 4px; font: 400 46px/1 var(--font-display); letter-spacing: 1.5px; }
+#start p { color: var(--text-secondary); line-height: 1.5; }
+
+.valg {
+    display: flex;
+    margin-top: 12px;
+    padding: 4px;
+    background: var(--color-bg-card);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: var(--r-pill);
+}
+.valg label { position: relative; flex: 1; cursor: pointer; }
+.valg input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.valg span { display: block; padding: 12px; border-radius: var(--r-pill); text-align: center; font-weight: 600; color: var(--text-secondary); }
+.valg input:checked + span { background: var(--color-primary); color: #fff; }
+.valg input:focus-visible + span { outline: 2px solid #fff; outline-offset: 2px; }
+
+.side {
+    display: grid;
+    gap: 8px;
+    margin-top: 12px;
+    padding: 10px;
+    background: rgba(var(--color-bg-card-rgb), 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: var(--r-lg);
+}
+.paa-start .side input {
+    width: 100%;
+    padding: 11px 14px;
+    font: 500 17px var(--font-body);
+    color: #fff;
+    background: var(--color-bg-dark);
+    border: 1px solid rgba(155, 168, 171, 0.35);
+    border-radius: var(--r-md);
+}
+.side input::placeholder { color: var(--text-muted); }
+#start .mod { margin: 8px 0 -6px; text-align: center; font: 20px var(--font-display); letter-spacing: 2px; color: var(--color-accent); }
+#startKnap { width: 100%; margin-top: 14px; padding: 15px; font-size: 18px; }
+#start .fod { margin-top: auto; padding-top: 24px; text-align: center; font-size: 14px; }
+.fod a { display: inline-block; padding: 6px; color: #fff; text-underline-offset: 3px; }
+
+/* ── Resultatet ── */
+.kampslut .ks-gemt a { color: var(--text-secondary); text-underline-offset: 3px; }
+/* Tre knapper på række, der aldrig rammer hinanden på en lille telefon */
+.ks-handling { flex-direction: row; gap: 1.6cqw; }
+.ks-handling .ks-holdknap--ny { flex: 1 1 0; width: auto; min-width: 0; }
+.ks-handling .ks-fortryd { position: static; flex: none; order: -1; transform: none; }
+.ks-handling .ks-seddel { order: 1; }

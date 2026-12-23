@@ -1,0 +1,14 @@
+{
+    "name": "Tæl en kamp",
+    "short_name": "Tæl en kamp",
+    "description": "Tæl en badmintonkamp på din telefon",
+    "lang": "da",
+    "start_url": "/tael/",
+    "scope": "/tael/",
+    "display": "standalone",
+    "background_color": "#11212d",
+    "theme_color": "#11212d",
+    "icons": [
+        { "src": "ikon.png", "sizes": "256x256", "type": "image/png", "purpose": "any" }
+    ]
+}
