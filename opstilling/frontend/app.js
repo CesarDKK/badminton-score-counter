@@ -1995,6 +1995,11 @@
     // ── Holdliste ───────────────────────────────────────────────────────────
     const erUngdom = (h) => /^U\d/.test(h.aargang);
     const holdRaekke = (h) => R.laesRaekke(h.raekker[h.raekker.length - 1] || '', h.aargang);
+    /** "U13 A 6400" — årgang, række og tallet i rækkens navn, som klubberne kender rækken på */
+    const holdRaekkeKort = (h) => { const r = holdRaekke(h); return [r.alder || h.aargang, r.bogstav, r.holdMax || r.faellesMax].filter(Boolean).join(' '); };
+    /** "U13 A 6400 Lyngby 2" — en klub kan have mange hold i samme årgang */
+    const holdFuldt = (h) => `${holdRaekkeKort(h)} ${h.hold}`;
+    const holdFuldtNoegle = (noegle) => { const h = data.hold.find((x) => x.noegle === noegle); return h ? holdFuldt(h) : noegle; };
 
     function naesteKamp(h) {
         const nu = new Date().toISOString().slice(0, 16);
@@ -3364,7 +3369,7 @@
                 const andre = liste.filter((o) => o.x.h.noegle !== e.x.h.noegle);
                 const sammeDag = andre.filter((o) => o.d.dag === e.d.dag);
                 const erReserve = !!(e.x.gemt && (e.x.gemt.reserver || {})[e.id]);
-                const hvor = [...new Set(andre.map((o) => `${o.x.h.aargang} ${o.x.h.hold}`))].join(' og ');
+                const hvor = [...new Set(andre.map((o) => holdFuldt(o.x.h)))].join(' og ');
                 e.x.tvaers.push({
                     niveau: erReserve && !sammeDag.length ? 'info' : 'advarsel',
                     tekst: `${e.x.navne.get(e.id) || e.id} er også sat på ${hvor} i samme runde`
@@ -3381,11 +3386,11 @@
         el.trupper.innerHTML = `<summary>Trupper — hvem hører til hvilket hold${tildelt.size ? ` · ${tildelt.size} flyttet` : ''}</summary>
             <p class="panel-sub">Hver spiller regnes med på ét hold: det, vedkommende har spillet flest holdkampe for. Flyt en spiller, hvis det ikke passer — fx til et hold, hvor ingen har spillet endnu. Det, du flytter, huskes i linket og på denne enhed. Spillere, der aldrig har spillet holdkamp for klubben, tilføjes under "Åbn og ret".</p>
             ${holdMed.map((h) => `<div class="trup-raekke">
-                <h4>${esc(h.aargang)} ${esc(h.hold)}</h4>
+                <h4>${esc(holdFuldt(h))}</h4>
                 <div class="chips">${fast(h).map((x) => `<span class="chip${tildelt.has(x.id) ? ' chip--flyttet' : ''}">${esc(x.navn)}<button type="button" data-ud="${esc(x.id)}" aria-label="Tag ${esc(x.navn)} af ${esc(h.hold)}">✕</button></span>`).join('') || '<span class="ingen">Ingen spillere</span>'}</div>
                 <select data-til="${esc(h.noegle)}" aria-label="Flyt en spiller til ${esc(h.hold)}">
                     <option value="">Flyt spiller hertil …</option>
-                    ${unge.filter((x) => holdFor(x.id) !== h.noegle).map((x) => `<option value="${esc(x.id)}">${esc(x.navn)} (${esc(holdFor(x.id) || 'intet hold')})</option>`).join('')}
+                    ${unge.filter((x) => holdFor(x.id) !== h.noegle).map((x) => `<option value="${esc(x.id)}">${esc(x.navn)} (${esc(holdFor(x.id) ? holdFuldtNoegle(holdFor(x.id)) : 'intet hold')})</option>`).join('')}
                 </select></div>`).join('')}
             ${tildelt.size ? '<button type="button" class="knap knap--sekundaer" id="trupNulstil">Nulstil det, jeg har flyttet</button>' : ''}`;
     }
@@ -3510,7 +3515,7 @@
         el.overblikKalender.disabled = false;
 
         const flere = [...alle.entries()].filter(([, l]) => l.length > 1)
-            .map(([id, l]) => `${esc(l[0].navn)}: ${l.sort((a, b) => b.kampe - a.kampe).map((x) => `${esc(x.noegle)} (${x.kampe})`).join(', ')} — regnes med på ${esc(bedst.get(id).noegle)}`);
+            .map(([id, l]) => `${esc(l[0].navn)}: ${l.sort((a, b) => b.kampe - a.kampe).map((x) => `${esc(holdFuldtNoegle(x.noegle))} (${x.kampe})`).join(', ')} — regnes med på ${esc(holdFuldtNoegle(bedst.get(id).noegle))}`);
 
         const uge = (dag) => mandag(dag);
         let sidsteUge = null;
@@ -3529,7 +3534,7 @@
                         : adv.length ? `<p class="ob-linje ob-linje--advarsel">Lovlig med ${adv.length} forbehold: ${esc(adv[0].tekst)}</p>`
                         : `<p class="ob-linje ob-linje--ok">Lovlig opstilling${x.tjek && x.tjek.tomme ? ` — ${x.tjek.tomme} ${x.tjek.tomme === 1 ? 'kamp' : 'kampe'} uden spillere` : ''}</p>`;
                     return `<div class="forslagskort ob-kort">
-                        <h3>${esc(x.h.aargang)} ${esc(x.h.hold)} <small>${esc([x.r.bogstav, x.r.typeNavn].filter(Boolean).join(' · '))}</small></h3>
+                        <h3>${esc(holdFuldt(x.h))} <small>${esc(x.r.typeNavn || '')}</small></h3>
                         <ul class="ob-kampe">${x.kampe.map((k) => `<li><span>${esc((/\d{1,2}:\d{2}$/.exec(k.tid) || [''])[0])}</span> ${esc(k.hjemme)} – ${esc(k.ude)} <span>· ${k.hjemme === x.h.hold ? 'hjemme' : 'ude'}${k.sted ? ' · ' + esc(k.sted) : ''}</span></li>`).join('')}</ul>
                         ${x.forslag ? `<ol class="forslag-liste">${linjerFor(x.fmt, x.forslag.ops, x.navne).map((l) => `<li><span>${esc(l.plads)}</span>${esc(l.navne)}</li>`).join('')}</ol>` : ''}
                         ${x.gemt ? (egen()
