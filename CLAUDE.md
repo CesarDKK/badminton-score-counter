@@ -7,7 +7,9 @@ Klubberne får at vide, hvad der er nyt, på siden **Nyheder** i adminmenuen
 
 - En ændring, som klubberne kan **se, bruge eller skal gøre noget ved**, får en
   nyhed i `nyheder-data.js` **på samme branch** som ændringen (øverst, med
-  datoen for, hvornår den forventes i drift).
+  dagens danske dato: `TZ=Europe/Copenhagen date +%F`). Skriv aldrig en kommende
+  dag; testen i `nyheder.test.js` fejler på det. Er dagen skiftet ved merge, så
+  ret datoen til mergedagen, før branchen merges.
 - Ikke med: interne rettelser, sikkerhed, serverdrift, super-admin, CI/tests og
   småjusteringer. Flere små ting fra samme uge samles til én nyhed.
 - Kort: én linje titel, 1–2 sætninger om, hvad det betyder for klubben (ikke
