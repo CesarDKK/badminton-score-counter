@@ -217,7 +217,7 @@ Sorteret efter værdi i forhold til indsats. **Fed** = anbefalet først.
 | **Krydshenvisninger** mellem badmintonapp.dk, statistik, planner og footballapp.dk | Middel | S | Alle | ☑ |
 | Kom-i-gang-guide med hardware-tjekliste og FAQ | Høj | M | Frivillige | ☑ Tre trin og spørgsmål og svar, også om udstyr |
 | Privatlivspolitik og databehandleraftale-skabelon (ingen findes i dag) | Høj | S–M | Klubber (GDPR) | ◐ Privatlivspolitikken er lavet; databehandleraftalen mangler |
-| Rigtige `robots.txt` og `sitemap.xml` og 404 i stedet for forsiden (i dag "soft 404") | Middel | S | SEO | ☑ 404 på begge salgssider. Statistik og planner svarer stadig med forsiden på ukendte adresser |
+| Rigtige `robots.txt` og `sitemap.xml` og 404 i stedet for forsiden (i dag "soft 404") | Middel | S | SEO | ☑ 404 på begge salgssider og klubbernes sider (som også er skjult for Google, undtagen `/live`). Statistik og planner svarer stadig med forsiden på ukendte adresser |
 | Provebillede: billedet forsvinder på telefon på langs; korn ligger over PLUGE/døde-pixel-mønstre; pixel-vækkeren blinker 10 Hz | Middel | S | Brugere | ☑ Nyt design. Pixel-vækkeren blinker stadig, men advarer først |
 | Provebillede: test af lyd/billede-sync og skarphed (1-px skakbræt), og en PWA der virker offline | Middel | S | AV-folk | ☐ |
 
