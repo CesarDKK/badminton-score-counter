@@ -1,0 +1,4 @@
+# Google må gerne hente siderne: det er headeren X-Robots-Tag (nginx.conf), der holder dem ude af søgningen.
+# Skriv ikke Disallow her — så ser Google aldrig headeren.
+User-agent: *
+Allow: /
