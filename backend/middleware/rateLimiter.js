@@ -197,7 +197,19 @@ const papirkurvLimiter = rateLimit({
     skip: erLokaltNet,
 });
 
+// Dommertilstanden: hver tablet henter den, når den åbnes eller overtager tællingen,
+// og en hal deler IP — derfor god plads
+const dommerLimiter = rateLimit({
+    ...FAELLES,
+    windowMs: 60 * 1000,
+    max: 240,
+    keyGenerator: (req) => 'dommer:' + graenseIp(req),
+    message: { error: 'For mange kald lige nu. Vent et minut, og prøv igen.' },
+    skip: erLokaltNet,
+});
+
 module.exports = {
+    dommerLimiter,
     papirkurvLimiter,
     cspLimiter,
     urKodeLimiter,

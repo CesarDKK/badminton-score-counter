@@ -5,6 +5,7 @@ const { brugerTekst } = require('../config/brugerTekst');
 const { query, queryOne, transaktion } = require('../config/database');
 const { authMiddleware, requireWriteAuthInClubMode } = require('../middleware/auth');
 const { requirePage } = require('../middleware/pagePermission');
+const { dommerLimiter } = require('../middleware/rateLimiter');
 const { ikkeQrSession } = require('../middleware/qrSession');
 const { publishGameStateChange } = require('../events/gameStateEvents');
 const { invalidateCourtTokens } = require('./matchSessionTokens');
@@ -1400,7 +1401,7 @@ router.put('/skaerme', authMiddleware, requirePage('tournament'), async (req, re
 
 // PUT /api/tournaments/:id/dommer { dommer, matchId? } — dommerknapper på tabletten:
 // for hele turneringen (så følger alle kampe med igen) eller kun for én kamp
-router.put('/:id/dommer', authMiddleware, requirePage('tournament'), async (req, res, next) => {
+router.put('/:id/dommer', dommerLimiter, authMiddleware, requirePage('tournament'), async (req, res, next) => {
     try {
         const { dommer, matchId } = req.body || {};
         if (typeof dommer !== 'boolean') return res.status(400).json({ error: 'Ugyldigt valg for dommer' });

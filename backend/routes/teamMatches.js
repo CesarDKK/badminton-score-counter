@@ -4,6 +4,7 @@ const router = express.Router();
 const { query, queryOne, transaktion } = require('../config/database');
 const { authMiddleware, requireWriteAuthInClubMode } = require('../middleware/auth');
 const { requirePage } = require('../middleware/pagePermission');
+const { dommerLimiter } = require('../middleware/rateLimiter');
 const { erQrSession, baneFraDestination } = require('../middleware/qrSession');
 const { currentTenant } = require('../config/tenantPools');
 const { banensStartTid } = require('../config/matchTiming');
@@ -394,7 +395,7 @@ router.put('/:id/ungdom', authMiddleware, requirePage('holdkamp'), async (req, r
 
 // PUT /api/team-matches/:id/dommer { dommer, gameId? } — dommerknapper på tabletten:
 // for hele holdkampen (så følger alle delkampe med igen) eller kun for én delkamp
-router.put('/:id/dommer', authMiddleware, requirePage('holdkamp'), async (req, res, next) => {
+router.put('/:id/dommer', dommerLimiter, authMiddleware, requirePage('holdkamp'), async (req, res, next) => {
     try {
         const { dommer, gameId } = req.body || {};
         if (typeof dommer !== 'boolean') return res.status(400).json({ error: 'Ugyldigt valg for dommer' });

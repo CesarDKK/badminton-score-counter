@@ -1,4 +1,5 @@
 const express = require('express');
+const { dommerLimiter } = require('../middleware/rateLimiter');
 const router = express.Router();
 const { query, queryOne } = require('../config/database');
 const { synligBane } = require('../config/baner');
@@ -491,7 +492,7 @@ router.get('/:courtId/seddel', requireWriteAuthInClubMode, async (req, res, next
 
 // GET /api/game-states/:courtId/dommer — kort, bolde og skade i kampen på banen, når
 // tabletten er genindlæst eller har overtaget tællingen. Samme adgang som sedlen
-router.get('/:courtId/dommer', requireWriteAuthInClubMode, async (req, res, next) => {
+router.get('/:courtId/dommer', dommerLimiter, requireWriteAuthInClubMode, async (req, res, next) => {
     try {
         if (erQrSession(req.user) || erSkaermLink(req.user)) return res.status(403).json({ error: 'Dommertilstanden er kun for klubben' });
         const gs = await queryOne(
