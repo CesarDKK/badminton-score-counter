@@ -68,17 +68,6 @@ test('turnering: W.O. meldes ind, står ikke i historikken, og banen kan ryddes 
     assert.deepEqual([r.status, r.winner_team, r.set_scores], ['finished', 2, 'W.O.']);
 });
 
-test('baneforbrug: tal pr. dag for dem med adgang til historikken', async () => {
-    assert.equal((await kald('/api/match-history/baneforbrug', { host: K.host })).status, 401);
-    assert.equal((await admin('/api/match-history/baneforbrug?fra=x')).status, 400);
-    await rodQuery(K.db, "UPDATE match_history SET duration = '30:00'");
-    const r = await admin('/api/match-history/baneforbrug');
-    assert.equal(r.status, 200, JSON.stringify(r.body));
-    assert.equal(r.body.kampe, 1);          // W.O. fylder ingen bane
-    assert.equal(r.body.dage[0].baner, 1);
-    assert.doesNotMatch(JSON.stringify(r.body), /Berit|Anna/);
-});
-
 test('står der andre navne på banen, gemmes intet', async () => {
     const id = (await admin('/api/tournaments', 'POST', { name: 'T2' })).body.id;
     await admin(`/api/tournaments/${id}/matches`, 'POST', { label: 'HS B', doubles: false, side1Player1: 'Emma', side2Player1: 'Freja' });

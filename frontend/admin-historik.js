@@ -32,9 +32,7 @@ const HISTORIK = {
         hent: hentTurneringHistorik, tegn: visTurneringHistorik, antal: () => historikTurneringer().length,
         slet: () => api.deleteAllTournaments(),
         sletTekst: 'alle afsluttede turneringer og deres kampe', bevares: ' Turneringer i gang bevares.', papirkurv: true, tom: 'Ingen afsluttede turneringskampe endnu.'
-    },
-    // Tal på tværs af de tre andre — har intet at søge i, eksportere eller slette
-    baner: { hent: hentBaneforbrug, tegn: visBaneforbrug, antal: () => 0 }
+    }
 };
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -69,9 +67,6 @@ document.addEventListener('DOMContentLoaded', () => {
         else if (knap.dataset.hi === 'kopier-opsamling') kopierOpsamling(id, knap);
         else if (knap.dataset.hi === 'flere') { historikVis += HISTORIK_SIDE; visEnkelteKampe(); }
     });
-    liste.addEventListener('change', (e) => {
-        if (e.target.id === 'bfFra' || e.target.id === 'bfTil') { baneforbrugPeriode[e.target.id === 'bfFra' ? 'fra' : 'til'] = e.target.value; hentHistorikFane('baner'); }
-    });
     // toggle bobler ikke — capture
     liste.addEventListener('toggle', (e) => {
         if (e.target.dataset && e.target.dataset.gruppe) historikFoldet.set(e.target.dataset.gruppe, e.target.open);
@@ -85,12 +80,12 @@ async function showMatchHistory() {
     Papirkurv.hent();
     history.replaceState(null, '', '#history');
     // Alle tre hentes, så fanerne viser, hvor der er noget
-    await Promise.all(Object.keys(HISTORIK).filter((f) => f !== 'baner' || activeHistoryTab === 'baner').map(hentHistorikFane));
+    await Promise.all(Object.keys(HISTORIK).map(hentHistorikFane));
 }
 
 async function hentHistorikFane(fane) {
     try {
-        await Promise.all([HISTORIK[fane].hent(), fane === 'baner' ? null : hentSedler()]);
+        await Promise.all([HISTORIK[fane].hent(), hentSedler()]);
         const antal = document.querySelector(`#historikFaner [data-fane="${fane}"] .am-antal`);
         if (antal) antal.textContent = HISTORIK[fane].antal().toLocaleString('da-DK');
         if (fane === activeHistoryTab) HISTORIK[fane].tegn();
@@ -141,7 +136,6 @@ function switchHistoryTab(fane) {
     activeHistoryTab = fane;
     AdminUI.vaelgFane(document.getElementById('historikFaner'), fane);
     document.getElementById('courtFilterSelect').hidden = fane !== 'single';
-    for (const id of ['historikFiltre', 'historikSlet', 'historikEksportBtn']) document.getElementById(id).hidden = fane === 'baner';
     document.getElementById('matchSearchInput').placeholder = fane === 'single' ? 'Søg efter spiller'
         : fane === 'team' ? 'Søg efter hold eller spiller' : 'Søg efter spiller, række eller turnering';
     HISTORIK[fane].tegn();
@@ -585,49 +579,4 @@ function opsamlingHtml(t) {
 function kopierOpsamling(id, knap) {
     const t = sidsteTurneringHistorik.find(x => x.id === id);
     if (t) kopierTilUdklip(HistorikOpsamling.opsamlingTekst(t.name, HistorikOpsamling.turneringOpsamling(t.matches)), knap);
-}
-
-// ==================== Baneforbrug ====================
-
-let baneforbrug = null;
-const baneforbrugPeriode = { fra: '', til: '' };   // tom = serverens standard, de seneste 90 dage
-const UGEDAGE = ['', 'Mandag', 'Tirsdag', 'Onsdag', 'Torsdag', 'Fredag', 'Lørdag', 'Søndag'];
-
-async function hentBaneforbrug() {
-    baneforbrug = await api.getBaneforbrug(baneforbrugPeriode);
-}
-
-function visBaneforbrug() {
-    if (activeHistoryTab !== 'baner') return;
-    if (!baneforbrug) return historikBesked('Henter …');
-    const b = baneforbrug;
-    const tal = (x) => x.toLocaleString('da-DK', { maximumFractionDigits: 1 });
-    const kl = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}.${String(min % 60).padStart(2, '0')}`;
-    const felter = `<div class="hi-periode">
-        <label>Fra <input type="date" id="bfFra" value="${escapeHtml(b.fra)}"></label>
-        <label>Til <input type="date" id="bfTil" value="${escapeHtml(b.til)}"></label></div>`;
-    const boks = document.getElementById('historikListe');
-    if (!b.kampe) {
-        boks.innerHTML = `${felter}<p class="am-lille">Der er ikke talt kampe i perioden.</p>`;
-        return;
-    }
-    // Kun de timer på dagen, hvor der er spillet
-    const brugt = [...Array(24).keys()].filter(t => b.ugedage.some(u => u.timer[t] > 0));
-    const timer = []; for (let t = brugt[0]; t <= brugt[brugt.length - 1]; t++) timer.push(t);
-    const maks = Math.max(...b.ugedage.flatMap(u => u.timer));
-    boks.innerHTML = `${felter}
-        <p>${b.kampe.toLocaleString('da-DK')} kampe · ${tal(b.banetimer)} banetimer</p>
-        <h2 class="am-kort__titel">Baner i brug i gennemsnit<small>pr. ugedag og time</small></h2>
-        <div class="hi-varme-rul"><table class="hi-varme">
-            <thead><tr><th scope="col">Dag</th>${timer.map(t => `<th scope="col">${t}</th>`).join('')}<th scope="col">Banetimer i alt</th></tr></thead>
-            <tbody>${b.ugedage.map(u => `<tr><th scope="row">${UGEDAGE[u.ugedag]}</th>${timer.map(t => {
-                const v = u.timer[t];
-                return `<td style="--styrke:${maks ? (v / maks).toFixed(2) : 0}" title="${UGEDAGE[u.ugedag]} kl. ${t}–${t + 1}: ${tal(v)} baner i gennemsnit">${v ? tal(v) : ''}</td>`;
-            }).join('')}<td class="hi-varme-sum">${u.banetimer ? tal(u.banetimer) : ''}</td></tr>`).join('')}</tbody></table></div>
-        <p class="am-lille">2 betyder, at to baner i gennemsnit var i brug den time. Gennemsnittet tager alle dage i perioden med, også dem uden kampe. Kun kampe, der er talt eller tastet på banerne, tæller — træning uden tæller er ikke med.</p>
-        <h2 class="am-kort__titel">Dag for dag</h2>
-        <table class="am-tabel am-tabel--taet am-tabel--kort">
-            <thead><tr><th>Dato</th><th>Kampe</th><th>Baner</th><th>Banetimer</th><th>Tidsrum</th></tr></thead>
-            <tbody>${b.dage.slice(0, 200).map(d => `<tr><td data-navn="Dato">${UGEDAGE[((new Date(d.dato + 'T12:00:00').getDay() + 6) % 7) + 1].slice(0, 3)} ${historikDato(d.dato + 'T12:00:00')}</td>
-                <td data-navn="Kampe" class="am-tal">${d.kampe}</td><td data-navn="Baner" class="am-tal">${d.baner}</td><td data-navn="Banetimer" class="am-tal">${tal(d.banetimer)}</td><td data-navn="Tidsrum" class="am-tal">${kl(d.fra)}–${kl(d.til)}</td></tr>`).join('')}</tbody></table>`;
 }
