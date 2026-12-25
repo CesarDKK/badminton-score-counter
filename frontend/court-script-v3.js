@@ -167,6 +167,7 @@ function gaaTilSerMed(s) {
     _genskabt = false;
     lager.sletKopi();
     slipUbekraeftede();
+    gameState.dommer = undefined;   // den anden enhed noterer; hentes igen, hvis vi overtager
     assignedHoldkampGameId = null;
     activeTeamMatch = null;
     assignedTournamentMatchId = null;
@@ -275,6 +276,7 @@ function genoptagEfterSerMed() {
     }
     genoptagPause();
     refreshCourtLogos();
+    hentDommer();
     // Bind holdkamp/turneringskamp igen (navnene beholdes, hvor de står)
     runServerSync('poll');
 }
@@ -456,7 +458,7 @@ const KOPI_FELTER = ['player1', 'player2', 'timerSeconds', 'isActive', 'isDouble
     'matchStartTime', 'matchEndTime', 'setScoresHistory', 'matchCompleted', 'resultOutcome', 'resultWinner', 'planner',
     'restBreakActive', 'restBreakSecondsLeft', 'restBreakTitle', 'restBreakTaken', 'restBreakStartedAt', 'restBreakDuration',
     'sidesManuallySwitched', 'sidesSwapped', 'setsToWin', 'servingPlayer', 'initialServer', 'servingTeam',
-    'servingPlayerOnTeam', 'team1RightCourt', 'team2RightCourt', 'betweenSets', 'pointLog', 'version'];
+    'servingPlayerOnTeam', 'team1RightCourt', 'team2RightCourt', 'betweenSets', 'pointLog', 'dommer', 'version'];
 
 // Tæl videre fra kopien. server: banens tilstand, eller null uden forbindelse
 function genskabKamp(kopi, server) {
@@ -485,6 +487,7 @@ function genskabKamp(kopi, server) {
 // Banens tilstand er hentet ved indlæsning: serverens, eller kopien, hvis
 // serveren mangler det seneste
 function tagBanenIBrug(loaded, kopi) {
+    gameState.dommer = undefined;   // kopien kender dommerens noter, ellers hentes de (hentDommer)
     if (TabletLager.kopiGaelder(kopi, loaded, TAELLER_ID.slice(0, 8))) {
         genskabKamp(kopi, loaded);
         return;
@@ -783,6 +786,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     setupEventListeners();
     byggSerMedVisning();
     await taellerPing();
+    hentDommer();
     startTaellerPing();
     genoptagPause();
 
@@ -997,6 +1001,7 @@ function setStanding(on) {
 function openSettingsMenu() {
     document.getElementById('settingsMenu').style.display = 'flex';
     updateResultButtons();
+    opdaterDommerMenu();
     document.getElementById('seddelMenuBtn').style.display = kanViseSeddel() ? 'block' : 'none';
     opdaterU9Knap();
     opdaterLivestreamKnap();
@@ -1246,6 +1251,7 @@ let _lastPointTime = 0;
 let _lastPointPlayer = null;
 
 function addPoint(player) {
+    if (skadeIGang()) return;   // først "Spil videre"
     const now = Date.now();
     if (player === _lastPointPlayer && (now - _lastPointTime) < 250) {
         return;
@@ -1763,6 +1769,8 @@ function nulstilKamp({ navne, isDoubles = gameState.isDoubles && !erHalvbane(), 
     Object.assign(gameState, TaellerRegler.nyKamp({ navne, isDoubles, gameMode }));
     gameState.resultOutcome = null;
     gameState.resultWinner = null;
+    gameState.dommer = null;            // dommertilstand gælder kun den ene kamp
+    gameState._dommerValg = undefined;
 }
 
 // Overtag banens tilstand fra serveren (GET, eller svaret på et indtastet resultat)
@@ -1824,6 +1832,9 @@ function applyLoadedState(loaded) {
     gameState.history = [];
     // Fra tablettens egen kopi, ellers kun antallet: serveren har de tidligere point
     gameState.pointLog = loaded.pointLog || TaellerRegler.nyPointLog(gameState);
+    // Serveren svarer aldrig med dommerens noter: dem, tabletten har, passes til stillingen
+    if ('dommer' in loaded) gameState.dommer = loaded.dommer;
+    TaellerRegler.afkortDommer(gameState);
     _usendt = false;
 }
 
@@ -1897,6 +1908,7 @@ function updateDisplay() {
 
     // Update player name positions based on serve
     updatePlayerNamePositions();
+    opdaterDommer();
     fitPlayerNames();
 
     // Show/hide swap players buttons (in doubles: before match starts OR between sets)
@@ -2297,6 +2309,7 @@ function fitPlayerNames() {
 
 // Undo last action
 async function undoLastAction() {
+    if (skadeIGang()) return;
     // TaellerRegler.fortryd: kun serveren valgt → valget fortrydes, ellers
     // tilbage til før seneste point (højst 20)
     const varPause = gameState.restBreakActive;
@@ -2513,6 +2526,7 @@ function buildSavePayload() {
         team2RightCourt: gameState.team2RightCourt,
         betweenSets: gameState.betweenSets,
         pointLog: gameState.pointLog,
+        dommer: gameState.dommer,   // undefined (ikke hentet endnu) sendes ikke
         // Optimistic concurrency: serveren afviser med 409 hvis en anden
         // enhed har skrevet siden vores seneste læsning — i stedet for at
         // vi stiltiende overskriver dens ændring
@@ -2688,8 +2702,10 @@ async function handleSaveConflict(conflict) {
         slipUbekraeftede();
         assignedHoldkampGameId = null;
         assignedTournamentMatchId = null;
+        gameState.dommer = undefined;
         applyLoadedState(server);
         updateDisplay();
+        hentDommer();
         showMessage('Banen er ændret', 'Banen er brugt på en anden måde, mens enheden var uden forbindelse. Her vises nu banens kamp.');
         return;
     }
@@ -3657,9 +3673,9 @@ function setupResultForm() {
     document.getElementById('resultCancelBtn').addEventListener('click', closeResultForm);
 }
 
-function openResultForm() {
-    // Forudfyld med det, der er talt eller tastet: sættene vendes til banens
-    // nuværende sider (player1 til venstre), og et igangværende sæt tages med
+// Det, der er talt eller tastet: sættene vendt til banens nuværende sider (player1
+// til venstre), og et igangværende sæt tages med
+function taltSaet() {
     const saet = [];
     for (const set of (gameState.setScoresHistory || [])) {
         const raw = typeof set === 'string' ? set : set.score;
@@ -3673,6 +3689,12 @@ function openResultForm() {
     if (!gameState.matchCompleted && (gameState.player1.score > 0 || gameState.player2.score > 0)) {
         saet.push([gameState.player1.score, gameState.player2.score]);
     }
+    return saet;
+}
+
+function openResultForm() {
+    // Forudfyld med det, der er talt eller tastet
+    const saet = taltSaet();
     const values = ['', '', '', '', '', ''];
     saet.slice(0, 3).forEach(([a, b], i) => { values[i * 2] = String(a); values[i * 2 + 1] = String(b); });
 
@@ -4110,6 +4132,7 @@ async function serverSyncTick(reason) {
             }
 
             // Planner-blokken følger banen (ny runde, runden slut) — styrer "Indtast resultat"
+            hentDommer();   // fejlede den ved indlæsningen (intet net), prøves der igen
             const hadPlanner = !!gameState.planner;
             gameState.planner = loaded.planner || null;
             if (hadPlanner !== !!gameState.planner) updateResultButtons();
@@ -4188,6 +4211,7 @@ async function serverSyncTick(reason) {
                 } else {
                     activeTeamMatch = byCourt;
                     const myGame = byCourt.game;
+                    if (brugDommerValg(myGame.dommer)) { updateDisplay(); saveGameState(); }
 
                     // Håndhæv at banen står i samme single/double-tilstand som delkampen.
                     // Game-state-synken kan ellers kortvarigt læse en stale server-tilstand
@@ -4293,6 +4317,7 @@ async function serverSyncTick(reason) {
                     // Allerede tildelt — opdatér state-referencen så reportTournamentResult
                     // har frisk data, og sync navne ind hvis admin har redigeret dem.
                     activeTournament = parentTournament;
+                    if (myMatch.id === assignedTournamentMatchId && brugDommerValg(myMatch.dommer)) { updateDisplay(); saveGameState(); }
                     const sidesHaveBeenSwitched = gameState.sidesManuallySwitched || gameState.player1.games > 0 || gameState.player2.games > 0;
                     // Kun kampens egne navne — en anden kamp på banen (byttet, mens
                     // der tælles) må ikke skrive sine navne over den igangværende
@@ -4579,6 +4604,7 @@ function applyHoldkampGameToState(game) {
     }
     gameState.isDoubles = isDoubles;
     gameState.setsToWin = HoldkampFormater.saetForSejr(game.category); // golden set = 1 sæt
+    brugDommerValg(game.dommer);
     // Tildeling betragtes som aktiv — uden dette ville saveGameState saa langt
     // herefter sende isActive=false og overskrive courts.is_active i DB, saa
     // admin baneoversigt straks tabte navnene.
@@ -4842,6 +4868,7 @@ function applyTournamentMatchToCourt(match) {
     }
     gameState.isDoubles = isDoubles;
     gameState.setsToWin = 2; // turneringskampe er altid bedst af 3
+    brugDommerValg(match.dommer);
     // Tildeling betragtes som aktiv — saa saveGameState ikke nedgraderer
     // courts.is_active til false naar admin lige har aktiveret banen.
     gameState.isActive = true;

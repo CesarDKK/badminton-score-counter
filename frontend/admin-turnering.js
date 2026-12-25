@@ -287,9 +287,12 @@ function kcSkaermeHtml(t) {
             <small>Skjuler ${SKJULTE_KNAPPER} på alle tablets.${s.foelger ? ' Slås fra af sig selv, når turneringen afsluttes eller slettes.' : ''}</small></span>
             <input type="checkbox" ${s.tilstand ? 'checked' : ''} data-skift="kcSkaerme(this, this.checked, ${!!qr}, true)"></label>
         ${s.tilstand ? qrKontakt : ''}`;
+    const dommer = `<label class="am-kontakt"><span>Dommer på alle kampe
+            <small>Tabletten får knapper til kort, bolde og skade. Gælder kun denne turnering.</small></span>
+            <input type="checkbox" ${t.dommer ? 'checked' : ''} data-skift="kcDommer(${t.id}, this.checked)"></label>`;
     return `<details class="kc-menu kc-skaerme">
         <summary class="kc-skaerme__knap${s.tilstand ? ' kc-skaerme__knap--til' : ''}" title="Tabletternes knapper og QR-koden på TV'et">${Ikon('laas')} ${status}</summary>
-        <div class="kc-menu__liste">${indhold}</div>
+        <div class="kc-menu__liste">${indhold}${dommer}</div>
     </details>`;
 }
 
@@ -553,6 +556,7 @@ function kcBaneMenuHtml(t, b) {
     } else if (m) {
         punkter.push(`<button class="kc-menu__punkt" type="button" data-klik="kcAabnRet(${t.id}, ${m.id})">Ret navne</button>`);
         punkter.push(`<button class="kc-menu__punkt" type="button" data-klik="kcAabnResultat(${t.id}, ${m.id})">Indtast resultat / W.O.</button>`);
+        punkter.push(kcDommerPunkt(t, m));
         if (kcKameraBaner && kcKameraBaner.size) {
             punkter.push(`<button class="kc-menu__punkt" type="button" data-klik="kcStream(${t.id}, ${m.id}, ${!m.stream})">${Ikon('kamera')} ${m.stream ? 'Stop streamen af kampen' : 'Stream kampen'}${!kcKameraBaner.has(b.n) ? '<small>intet kamera</small>' : ''}</button>`);
         }
@@ -617,6 +621,7 @@ function kcKampHtml(t, m, iGang, ledig) {
     // Navnene kan rettes hele tiden; advarslen kommer først 30 min før start
     if (kcManglerNavneSnart(m)) maerker.push(`<span class="maerke maerke--afventer">${Ikon('advarsel')} Mangler navn</span>`);
     if (kcManglerNavne(m)) maerker.push(`<button class="kc-link" type="button" data-klik="kcAabnRet(${t.id}, ${m.id})">Ret navne</button>`);
+    if (m.dommer) maerker.push('<span class="maerke maerke--info">Dommer</span>');
     if (m.stream) maerker.push(`<span class="maerke maerke--info">${Ikon('kamera')} Streames</span>`);
 
     let valg = '';
@@ -659,6 +664,8 @@ function kcKampHtml(t, m, iGang, ledig) {
     </div>`;
 }
 
+const kcDommerPunkt = (t, m) => `<button class="kc-menu__punkt" type="button" data-klik="kcDommer(${t.id}, ${!m.dommer}, ${m.id})">${m.dommer ? 'Ingen dommer på kampen' : 'Dommer på kampen'}</button>`;
+
 function kcKampMenuHtml(t, m) {
     const raekke = turneringRaekke(m.label);
     const p = [];
@@ -667,6 +674,7 @@ function kcKampMenuHtml(t, m) {
     if (!m.skjult && kcKameraBaner && kcKameraBaner.size) {
         p.push(`<button class="kc-menu__punkt" type="button" data-klik="kcStream(${t.id}, ${m.id}, ${!m.stream})">${Ikon('kamera')} ${m.stream ? 'Stream ikke kampen' : 'Stream kampen …'}</button>`);
     }
+    if (!m.skjult && m.status !== 'finished') p.push(kcDommerPunkt(t, m));
     p.push('<div class="kc-menu__streg"></div>');
     if (m.skjult) {
         p.push(`<button class="kc-menu__punkt" type="button" data-klik="kcSkjul(${t.id}, [${m.id}], false)">Vis kampen igen</button>`);
@@ -1105,6 +1113,12 @@ async function kcSkjulRaekke(tid, mid, skjult) {
         if (!ok) return;
     }
     return kcSkjul(tid, ids, skjult);
+}
+
+// Dommerknapper på tabletten: hele turneringen, eller kun én kamp (mid)
+function kcDommer(tid, til, mid) {
+    kcLukMenuer();
+    return kcGoer(() => api.setTurneringDommer(tid, til, mid), 'Kunne ikke gemme. Prøv igen.');
 }
 
 // Stream én kamp: kun når begge spillere (og forældre til spillere under 18) har sagt ja

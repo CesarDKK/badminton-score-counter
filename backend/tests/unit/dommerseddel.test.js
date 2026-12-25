@@ -104,3 +104,85 @@ test('loggen kommer ikke med i banens offentlige tilstand eller urets', () => {
     const ud = JSON.stringify(formatStateRow(raekke(st), { is_doubles: 0, game_mode: '15' }));
     assert.ok(!/pointLog|point_log/.test(ud));
 });
+
+// ---- Dommertilstand: kort, bolde og skade ----
+
+const medDommer = (o) => Object.assign(start(kamp(o)), { dommer: R.nyDommer() });
+const noter = (st) => st.dommer.h.map(x => `${x[1]}${x[2]}${x[3]}@${x[4]}`);
+// Rødt kort til siden, der står på plads n nu: noteres, og modstanderen får pointet
+const roedt = (st, n) => R.dommerNoter(st, 'R', n, 1, ur) && R.point(st, n === 1 ? 2 : 1, ur += 1000).ok;
+
+test('dommer: kort og skade får deres egen kolonne på sedlen, og bolde tælles med', () => {
+    const st = spil(medDommer(), '001');
+    assert.ok(R.dommerNoter(st, 'G', 2, 1, ur));          // Bo
+    assert.ok(roedt(st, 2));                              // Bo igen: point til Asta
+    assert.ok(R.dommerNoter(st, 'S', 1, 1, ur));          // Asta
+    assert.ok(!R.dommerNoter(st, 'S', 2, 1, ur), 'kun én skade ad gangen');
+    assert.ok(!R.dommerNoter(st, 'R', 2, 1, ur), 'intet point, mens kampen står stille');
+    R.dommerSkadeSlut(st, ur + 100000);
+    st.dommer.bolde = 4;
+    spil(st, '1');
+    const s = R.bygSeddel(st);
+    assert.equal(s.bolde, 4);
+    assert.deepEqual(V.opstil(s)[0].felter.map(f => [f.raekke, f.tekst]),
+        [[0, '1'], [0, '2'], [1, '1'], [1, 'W'], [1, 'F'], [0, '3'], [0, 'I'], [1, '2']]);
+    assert.deepEqual(V.noteListe(s).map(n => n.tekst), ['Gult kort til Bo', 'Rødt kort til Bo. Point til Asta',
+        'Skade, Asta. Kampen stod stille i 1 min. 40 sek.']);
+    assert.deepEqual(D.rensSeddel(s), s, 'fra tabletten til databasen uden tab');
+    const fraBane = D.seddelFraBane(raekke(st, { dommer_log: JSON.stringify(st.dommer) }), { erDouble: false, gameMode: '15' });
+    assert.deepEqual(fraBane, s);
+});
+
+test('dommer: Fortryd tager det røde kort med pointet, men lader det gule stå', () => {
+    const st = spil(medDommer(), '0');
+    R.dommerNoter(st, 'G', 2, 1, ur);
+    roedt(st, 2);
+    assert.deepEqual(noter(st), ['G11@1', 'R11@1']);
+    R.fortryd(st);
+    assert.deepEqual(noter(st), ['G11@1']);
+    assert.equal(st.player1.score, 1);
+    spil(st, '0');
+    R.dommerNoter(st, 'G', 1, 1, ur);
+    R.fortryd(st);
+    assert.deepEqual(noter(st), ['G11@1', 'G01@1'], 'kortet flytter med tilbage til stillingen');
+});
+
+test('dommer: siderne følger spillerne efter sideskift, og sættene deles rigtigt', () => {
+    const st = spil(medDommer(), '0'.repeat(15));
+    assert.ok(R.dommerNoter(st, 'G', 1, 1, ur), 'gult i sætpausen');
+    assert.ok(!R.dommerNoter(st, 'R', 1, 1, ur), 'rødt kræver, at næste sæt er begyndt');
+    R.afslutPause(st);
+    assert.equal(st.player1.name, 'Bo');
+    assert.ok(roedt(st, 1));                              // Bo står nu på plads 1
+    const s = R.bygSeddel(st);
+    assert.deepEqual(V.noteListe(s), [{ saet: 1, tekst: 'Gult kort til Asta' }, { saet: 2, tekst: 'Rødt kort til Bo. Point til Asta' }]);
+    const [et, to] = V.opstil(s);
+    assert.deepEqual([et.felter.at(-1).tekst, et.felter.at(-1).raekke], ['W', 0]);
+    assert.deepEqual(to.felter.map(f => [f.raekke, f.tekst]), [[1, 'F'], [0, '1']]);
+});
+
+test('dommer: stregen ved forlænget sæt følger med kolonnerne', () => {
+    const st = spil(medDommer(), '0');
+    R.dommerNoter(st, 'G', 1, 1, ur);
+    spil(st, '1' + '01'.repeat(13) + '0');
+    const [x] = V.opstil(R.bygSeddel(st));
+    assert.equal(x.forlaenget, 29);                       // 28 dueller og ét kort
+    assert.equal(x.felter[29].tekst, '15');
+});
+
+test('dommer: kun det kendte format gemmes, og intet kommer med i den offentlige tilstand', () => {
+    const d = { ...R.nyDommer(), h: [[1, 'G', 0, 1, 3, 0]] };
+    assert.deepEqual(D.rensDommer(JSON.stringify(d)), d);
+    assert.equal(D.rensDommer(null), null);
+    assert.equal(D.rensDommer('ikke json'), null);
+    for (const h of [[[1, '<b>', 0, 1, 3, 0]], [[1, 'G', 5, 1, 3, 0]], [[1, 'G', 0, 1]], 'x', Array(500).fill(d.h[0])]) assert.equal(D.rensDommer({ ...d, h }), null);
+    assert.equal(D.rensDommer({ ...d, bolde: 0 }), null);
+    const { formatStateRow } = require('../../routes/gameStates');
+    const ud = JSON.stringify(formatStateRow(raekke(spil(start(kamp()), '01'), { dommer_log: JSON.stringify(d) }), { is_doubles: 0, game_mode: '15' }));
+    assert.ok(!/dommer/i.test(ud));
+});
+
+test('uden dommer er sedlen som før', () => {
+    const s = R.bygSeddel(spil(start(kamp()), '01'));
+    assert.ok(!('bolde' in s) && !('noter' in s));
+});

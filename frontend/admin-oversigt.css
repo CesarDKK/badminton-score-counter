@@ -116,6 +116,9 @@
 .hk-ret > td { padding: 0 8px 14px !important; }
 .hk-ret__bokse { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 10px; align-items: start; }
 .hk-ret .formular-boks { margin: 0; padding: 14px; border-radius: 10px; }
+.hk-ret__dommer { margin: 4px 0 12px; }
+.hk-mere .toggle-label input { flex: none; }
+.hk-kamp .maerke--info { margin: 4px 0 2px; background: rgba(var(--color-info-rgb), 0.15); color: var(--color-info-text, #7fc7f0); border-color: rgba(var(--color-info-rgb), 0.4); }
 .hk-ret__titel { margin-bottom: 10px; font-weight: 600; }
 .hk-ret .saet-felter { gap: 12px 24px; }
 .hk-ret .saet-felt { width: 52px; padding: 8px 4px; font-size: 1.2em; }

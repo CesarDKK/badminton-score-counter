@@ -16,7 +16,7 @@ const { validerIndtastning, vundneSaet } = require('../config/kampResultat');
 const { varighedTekst } = require('../config/matchTiming');
 const { gemSidsteAfsluttedeKamp } = require('../config/banerydning');
 const { glemFrigivetKamp } = require('../config/frigivneKampe');
-const { fletLog, seddelFraBane, gemSeddel } = require('../config/dommerseddel');
+const { fletLog, rensDommer, seddelFraBane, gemSeddel } = require('../config/dommerseddel');
 const { saetNaesteKampPaa } = require('../config/turneringKoe');
 // Kun én tæller ad gangen pr. bane (se taeller/ejerskab.js og migration 031)
 const ejerskab = require('../taeller/ejerskab');
@@ -489,6 +489,20 @@ router.get('/:courtId/seddel', requireWriteAuthInClubMode, async (req, res, next
     }
 });
 
+// GET /api/game-states/:courtId/dommer — kort, bolde og skade i kampen på banen, når
+// tabletten er genindlæst eller har overtaget tællingen. Samme adgang som sedlen
+router.get('/:courtId/dommer', requireWriteAuthInClubMode, async (req, res, next) => {
+    try {
+        if (erQrSession(req.user) || erSkaermLink(req.user)) return res.status(403).json({ error: 'Dommertilstanden er kun for klubben' });
+        const gs = await queryOne(
+            `SELECT gs.dommer_log FROM game_states gs JOIN courts c ON c.id = gs.court_id
+              WHERE c.court_number = ? AND ${synligBane('c')}`, [req.params.courtId]);
+        res.json({ dommer: rensDommer(gs && gs.dommer_log) });
+    } catch (error) {
+        next(error);
+    }
+});
+
 // PUT /api/game-states/:courtId - Update/create game state
 // Kræver et gyldigt adgangslink i club-mode; åben i direct-mode (se middleware)
 //
@@ -613,6 +627,10 @@ async function gemTilstand(req, courtId, body, { skipAutoActive = false, tryk = 
     // Hvert point til dommersedlen — svares aldrig ud igen (config/dommerseddel.js)
     const nyPointLog = has('pointLog') ? fletLog(existing && existing.point_log, body.pointLog) : undefined;
 
+    // Kort, bolde og skade (dommertilstand) — heller aldrig i den offentlige tilstand.
+    // Kun tabletten kender dem: uret og QR-telefonen sender dem ikke, så de bliver stående
+    const nyDommer = has('dommer') ? rensDommer(body.dommer) : undefined;
+
     // Check if frontend explicitly provided matchStartTime
     const hasExplicitStartTime = has('matchStartTime') && !!body.matchStartTime;
 
@@ -677,6 +695,9 @@ async function gemTilstand(req, courtId, body, { skipAutoActive = false, tryk = 
     const nyVersion = (existing ? (existing.version || 0) : 0) + 1;
     const trykHistorik = tryk && tryk.historik ? JSON.stringify({ version: nyVersion, historik: tryk.historik }) : null;
     const pointLog = nyPointLog !== undefined ? nyPointLog : (isReset || !existing ? null : existing.point_log ?? null);
+    // En nulstilling af en kamp, der var begyndt, tager dommerens noter med
+    const dommerLog = nyDommer !== undefined ? (nyDommer && JSON.stringify(nyDommer))
+        : (!existing || (isReset && existing.match_start_time) ? null : existing.dommer_log ?? null);
     const trykSet = tryk ? ', tryk_taeller = ?, tryk_nr = ?, tryk_at = NOW(), fortryd_historik = ?' : '';
     const trykKolonner = tryk ? ', tryk_taeller, tryk_nr, tryk_at, fortryd_historik' : '';
     const trykVaerdier = tryk ? ', ?, ?, NOW(), ?' : '';
@@ -693,7 +714,7 @@ async function gemTilstand(req, courtId, body, { skipAutoActive = false, tryk = 
         restBreakTaken, restBreakStartedAt, restBreakDuration, sidesManuallySwitched, sidesSwapped, setsToWin,
         setScoresHistoryJson, matchCompleted,
         servingPlayer, initialServer, servingTeam, servingPlayerOnTeam,
-        team1RightCourt, team2RightCourt, betweenSets, pointLog
+        team1RightCourt, team2RightCourt, betweenSets, pointLog, dommerLog
     ];
 
     if (existing) {
@@ -739,7 +760,7 @@ async function gemTilstand(req, courtId, body, { skipAutoActive = false, tryk = 
                 rest_break_taken = ?, rest_break_started_at = ?, rest_break_duration = ?, sides_manually_switched = ?, sides_swapped = ?, sets_to_win = ?,
                 set_scores_history = ?, match_completed = ?,
                 serving_player = ?, initial_server = ?, serving_team = ?, serving_player_on_team = ?,
-                team1_right_court = ?, team2_right_court = ?, between_sets = ?, point_log = ?,
+                team1_right_court = ?, team2_right_court = ?, between_sets = ?, point_log = ?, dommer_log = ?,
                 match_start_time = ${startExpr},
                 match_end_time = ${endExpr},
                 version = version + 1${trykSet}
@@ -767,9 +788,9 @@ async function gemTilstand(req, courtId, body, { skipAutoActive = false, tryk = 
                     rest_break_taken, rest_break_started_at, rest_break_duration, sides_manually_switched, sides_swapped, sets_to_win,
                     set_scores_history, match_completed,
                     serving_player, initial_server, serving_team, serving_player_on_team,
-                    team1_right_court, team2_right_court, between_sets, point_log,
+                    team1_right_court, team2_right_court, between_sets, point_log, dommer_log,
                     match_start_time, match_end_time, version${trykKolonner}
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${startExprInsert}, NULL, 1${trykVaerdier})`,
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${startExprInsert}, NULL, 1${trykVaerdier})`,
                 [court.id, ...columnValues, ...startParamsInsert, ...trykParams]
             );
         } catch (error) {
@@ -991,7 +1012,10 @@ router.post('/:courtId/result', requireWriteAuthInClubMode, kunEgenBane('courtId
                 `SELECT 1 FROM team_match_games g JOIN team_matches tm ON tm.id = g.team_match_id
                   WHERE g.court_number = ? AND g.status = 'active' AND tm.status = 'active' LIMIT 1`, [courtNumber])
                 ? 'holdkamp' : await turneringPaaBane(courtNumber) ? 'turnering' : null;
-            if (!kampType) {
+            // En almindelig kamp med dommer: en spiller, der trækker sig, afslutter kampen
+            const medDommer = !kampType && !erQrSession(req.user)
+                && rensDommer((await queryOne('SELECT dommer_log FROM game_states WHERE court_id = ?', [court.id]))?.dommer_log)?.til;
+            if (!kampType && !medDommer) {
                 return res.status(409).json({ error: 'Der er ingen holdkamp eller turneringskamp i gang på banen', code: 'not_planner_court' });
             }
         }

@@ -230,7 +230,7 @@ router.get('/active', async (req, res, next) => {
 router.get('/active-all', async (req, res, next) => {
     try {
         const teamMatches = await query(
-            `SELECT id, format, team1_name, team2_name, team1_logo_id, team2_logo_id, status, created_at, ungdom
+            `SELECT id, format, team1_name, team2_name, team1_logo_id, team2_logo_id, status, created_at, ungdom, dommer
              FROM team_matches WHERE status = 'active'
              ORDER BY created_at ASC`
         );
@@ -242,11 +242,12 @@ router.get('/active-all', async (req, res, next) => {
             const games = await query(
                 `SELECT id, game_number, category,
                         team1_player1, team1_player2, team2_player1, team2_player2,
-                        court_number, status, winner_team, set_scores, finished_at
+                        court_number, status, winner_team, set_scores, finished_at,
+                        COALESCE(dommer, ?) AS dommer
                  FROM team_match_games
                  WHERE team_match_id = ?
                  ORDER BY game_number ASC`,
-                [tm.id]
+                [tm.dommer, tm.id]
             );
             result.push({ ...tm, games });
         }
@@ -266,7 +267,8 @@ router.get('/by-court/:courtId', async (req, res, next) => {
         const game = await queryOne(
             `SELECT g.id, g.team_match_id, g.game_number, g.category,
                     g.team1_player1, g.team1_player2, g.team2_player1, g.team2_player2,
-                    g.court_number, g.status, g.winner_team, g.set_scores
+                    g.court_number, g.status, g.winner_team, g.set_scores,
+                    COALESCE(g.dommer, tm.dommer) AS dommer
              FROM team_match_games g
              JOIN team_matches tm ON tm.id = g.team_match_id
              WHERE g.court_number = ? AND g.status = 'active' AND tm.status = 'active'
@@ -387,6 +389,31 @@ router.put('/:id/ungdom', authMiddleware, requirePage('holdkamp'), async (req, r
               WHERE yt_broadcast_id IS NOT NULL AND yt_delkamp IN
                 (SELECT id FROM team_match_games WHERE team_match_id = ? AND status <> 'finished')`, [ungdom ? 1 : 0, tm.id]);
         res.json({ success: true, ungdom });
+    } catch (error) { next(error); }
+});
+
+// PUT /api/team-matches/:id/dommer { dommer, gameId? } — dommerknapper på tabletten:
+// for hele holdkampen (så følger alle delkampe med igen) eller kun for én delkamp
+router.put('/:id/dommer', authMiddleware, requirePage('holdkamp'), async (req, res, next) => {
+    try {
+        const { dommer, gameId } = req.body || {};
+        if (typeof dommer !== 'boolean') return res.status(400).json({ error: 'Ugyldigt valg for dommer' });
+        const tm = await queryOne("SELECT id FROM team_matches WHERE id = ? AND status = 'active'", [req.params.id]);
+        if (!tm) return res.status(404).json({ error: 'Holdkampen findes ikke eller er afsluttet' });
+        const enKamp = gameId !== undefined;
+        if (enKamp) {
+            const r = await query('UPDATE team_match_games SET dommer = ? WHERE id = ? AND team_match_id = ?', [dommer ? 1 : 0, gameId, tm.id]);
+            if (!r.affectedRows) return res.status(404).json({ error: 'Delkamp ikke fundet' });
+        } else {
+            await query('UPDATE team_matches SET dommer = ? WHERE id = ?', [dommer ? 1 : 0, tm.id]);
+            await query('UPDATE team_match_games SET dommer = NULL WHERE team_match_id = ?', [tm.id]);
+        }
+        const baner = await query(
+            `SELECT court_number FROM team_match_games
+              WHERE team_match_id = ? AND status = 'active' AND court_number IS NOT NULL${enKamp ? ' AND id = ?' : ''}`,
+            enKamp ? [tm.id, gameId] : [tm.id]);
+        for (const b of baner) publishGameStateChange(req, b.court_number, 'assignment');
+        res.json({ success: true, dommer });
     } catch (error) { next(error); }
 });
 
