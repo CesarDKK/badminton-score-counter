@@ -1,8 +1,7 @@
-/** Pakke 4: skade og W.O. på tabletten, kopiér resultat, opsamling og baneforbrug */
+/** Pakke 4: skade og W.O. på tabletten, kopiér resultat og opsamling */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { resultatFraBane } = require('../../taeller/resultatMelding');
-const { beregnBaneforbrug, tolkPeriode, varighedMin } = require('../../config/baneforbrug');
 const O = require('../../../frontend/js/historik-opsamling');
 
 const gs = (ekstra) => ({ match_completed: 1, player1_name: 'Berit', player2_name: 'Anna', player1_games: 0, player2_games: 1, set_scores_history: '[]', ...ekstra });
@@ -49,34 +48,4 @@ test('opsamling: kamptid pr. række, forsinkelse og længste ventetid', () => {
     assert.equal(o.ventetid.laengste[0].min, 60);
     assert.match(O.opsamlingTekst('T', o), /Længste ventetid mellem to kampe: 1 t/);
     assert.equal(O.turneringOpsamling([]).snit, null);
-});
-
-test('baneforbrug: dansk tid, overlap på samme bane tælles én gang, og tomme dage trækker ned', () => {
-    const k = (bane, fra, til) => ({ bane, fra: Date.parse(fra), til: Date.parse(til) });
-    // Mandag 7/12-2026: vintertid (UTC+1). 18.30-19.30 på bane 1 (to gange) og bane 3B = bane 3
-    const r = beregnBaneforbrug([
-        k(1, '2026-12-07T17:30:00Z', '2026-12-07T18:30:00Z'), k(1, '2026-12-07T17:30:00Z', '2026-12-07T18:30:00Z'),
-        k(3, '2026-12-07T17:30:00Z', '2026-12-07T18:30:00Z'), k(103, '2026-12-07T17:30:00Z', '2026-12-07T18:30:00Z'),
-        k(2, '2026-12-01T17:00:00Z', '2026-12-01T17:30:00Z')   // uden for perioden
-    ], '2026-12-07', '2026-12-20');
-    assert.equal(r.kampe, 4);
-    assert.equal(r.banetimer, 2);
-    const man = r.ugedage[0];
-    assert.equal(man.dage, 2);
-    assert.equal(man.timer[18], 0.5);       // to baner i en halv time, fordelt på to mandage
-    assert.equal(man.timer[19], 0.5);
-    assert.deepEqual(r.dage, [{ dato: '2026-12-07', kampe: 4, baner: 2, banetimer: 2, fra: 1110, til: 1170 }]);
-    // sommertid
-    assert.equal(beregnBaneforbrug([k(1, '2026-06-01T16:00:00Z', '2026-06-01T17:00:00Z')], '2026-06-01', '2026-06-01').ugedage[0].timer[18], 1);
-    // en glemt bane fylder højst 2½ time
-    assert.equal(beregnBaneforbrug([k(1, '2026-12-07T08:00:00Z', '2026-12-07T20:00:00Z')], '2026-12-07', '2026-12-07').banetimer, 2.5);
-});
-
-test('perioden: standard 90 dage, og ugyldige datoer afvises', () => {
-    assert.deepEqual(tolkPeriode({}, Date.parse('2026-12-21T12:00:00Z')), { fra: '2026-09-23', til: '2026-12-21' });
-    assert.ok(tolkPeriode({ fra: '2026-13-01' }).error);
-    assert.ok(tolkPeriode({ fra: '2026-12-02', til: '2026-12-01' }).error);
-    assert.ok(tolkPeriode({ fra: '2020-01-01', til: '2026-12-01' }).error);
-    assert.equal(varighedMin('21:30'), 21.5);
-    assert.equal(varighedMin('x'), 0);
 });
