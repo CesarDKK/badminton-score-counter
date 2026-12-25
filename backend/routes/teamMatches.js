@@ -549,7 +549,7 @@ router.put('/:id/games/:gameId', requireWriteAuthInClubMode, requirePage('holdka
             // match_history, team_match_games og tournament_matches — og saa
             // Kamphistorik kan vise varighed (finished_at - started_at).
             // En rettelse af en kamp, der allerede er færdig, flytter ikke dens tider
-            // (som turneringskampe, nr. 106) — varighed, rækkefølge og baneforbrug
+            // (som turneringskampe, nr. 106) — varighed og rækkefølge
             // blev ellers forkerte
             if (status === 'finished' && game.status !== 'finished') {
                 fields.push('finished_at = CURRENT_TIMESTAMP');
