@@ -16,6 +16,13 @@
 .ds-tabel td.ds-start { font-weight: 700; }
 .ds-tabel tr.ds-ny-side > * { border-top-width: 3px; }
 .ds-tabel td.ds-streg { border-left: 3px solid currentColor; }
+/* Dommerens noter: W = gult kort, F = rødt kort, I = skade */
+.ds-tabel td.ds-w, .ds-tabel td.ds-f, .ds-tabel td.ds-i { font-weight: 700; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.ds-tabel td.ds-w { background: #ffd23c; color: #241c00; }
+.ds-tabel td.ds-f { background: #d81b2a; color: #fff; }
+.ds-tabel td.ds-i { background: #fff; color: #111; }
+.ds-noter { margin: 16px 0 0; padding: 0; list-style: none; font-size: .95rem; line-height: 1.7; }
+.ds-noter b { display: inline-block; min-width: 56px; }
 .ds-forklaring { margin: 16px 0 0; }
 
 @media (max-width: 700px) {

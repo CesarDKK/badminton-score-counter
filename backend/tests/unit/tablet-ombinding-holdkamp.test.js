@@ -61,6 +61,7 @@ function tablet({ bundet, nu, server = tomBane() }) {
         function isMatchSessionToken() { return qr; }
         function updateDisplay() {}
         function saveGameState() { gemt++; }
+        function brugDommerValg() { return false; }
         function showHoldkampAssigned(g) { kald.push('vist:' + g.id); }
         function runServerSync(grund) { kald.push('sync:' + grund); }
         async function adoptServerReset(l) {

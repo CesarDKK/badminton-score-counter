@@ -320,6 +320,8 @@ function hkStillingKort(tm, states) {
         <div class="am-lille">${linje}</div>
         ${t.venter || mangler ? `<div class="hk-pc">${status}</div>` : status}
         <div id="hkMere_${tm.id}" class="hk-mere${aaben ? ' hk-mere--aaben' : ''}">
+        <label class="toggle-label luft-over-12"><input type="checkbox"${tm.dommer ? ' checked' : ''} data-skift="skiftHoldkampDommer(${tm.id}, this)">
+            <span class="toggle-text">Dommer på alle kampe — tabletten får knapper til kort, bolde og skade</span></label>
         <label class="toggle-label luft-over-12"><input type="checkbox"${tm.ungdom ? ' checked' : ''} data-skift="skiftHoldkampUngdom(${tm.id}, this)">
             <span class="toggle-text">Ungdomsholdkamp — sendes ikke af sig selv på livestream</span></label>
         <div class="raekke luft-over-12">
@@ -353,6 +355,18 @@ async function skiftHoldkampUngdom(id, felt) {
         await api.setTeamMatchYouth(id, ungdom);
     } catch (e) {
         felt.checked = !ungdom;
+        showMessage('Fejl', e.message || 'Kunne ikke gemme — prøv igen');
+        return;
+    }
+    await loadActiveHoldkamp();
+}
+
+// Dommerknapper på tabletten: hele holdkampen, eller kun én delkamp (gameId)
+async function skiftHoldkampDommer(id, felt, gameId) {
+    try {
+        await api.setHoldkampDommer(id, felt.checked, gameId);
+    } catch (e) {
+        felt.checked = !felt.checked;
         showMessage('Fejl', e.message || 'Kunne ikke gemme — prøv igen');
         return;
     }
@@ -422,7 +436,7 @@ function hkRaekkeHtml(tm, g, tilstand, states, optaget, courtCount) {
     // Telefon: hvert holds point ud for navnet, som på en stillingstavle
     const point = (hold) => (saet.length ? `<span class="hk-point hk-tlf">${saet.map(s => `<span${Number(s[hold - 1]) > Number(s[2 - hold]) ? ' class="hk-point--foran"' : ''}>${s[hold - 1]}</span>`).join('')}</span>` : '');
     const navn = delkampNavn(tm, g);
-    return `<td class="hk-kamp"><span class="hk-kat${HoldkampFormater.erGoldenSet(g.category) ? ' hk-kat--golden' : ''}">${escapeHtml(navn)}</span></td>
+    return `<td class="hk-kamp"><span class="hk-kat${HoldkampFormater.erGoldenSet(g.category) ? ' hk-kat--golden' : ''}">${escapeHtml(navn)}</span>${g.dommer && g.status !== 'finished' ? ' <span class="maerke maerke--info">Dommer</span>' : ''}</td>
         <td class="hk-navne${vinder(1)}"><span>${navne(g.team1_player1, g.team1_player2)}</span>${point(1)}</td>
         <td class="hk-navne${vinder(2)}"><span>${navne(g.team2_player1, g.team2_player2)}</span>${point(2)}</td>
         <td class="am-tal hk-saet">${g.set_scores === 'W.O.' ? 'W.O.' : saet.map(s => s.join('–')).join('<i></i>')}</td>
@@ -621,5 +635,7 @@ function hkRetHtml(tm, g, gameMode) {
                 <button type="button" id="woToggle_${g.id}" data-klik="toggleWO(${g.id})" class="btn-secondary btn-sm${wo ? ' er-valgt' : ''}" title="Walkover: kampen blev ikke spillet">W.O.</button></div>
             <button type="button" data-klik="saveManualResult(${tm.id}, ${g.id}, '${gameMode}')" class="btn-primary btn-sm">Gem resultat</button>
         </div>`;
-    return `<div class="hk-ret__bokse">${spillere}${resultat}</div>`;
+    const dommer = g.status === 'finished' ? '' : `<label class="toggle-label hk-ret__dommer"><input type="checkbox"${g.dommer ? ' checked' : ''} data-skift="skiftHoldkampDommer(${tm.id}, this, ${g.id})">
+        <span class="toggle-text">Dommer på kampen</span></label>`;
+    return `${dommer}<div class="hk-ret__bokse">${spillere}${resultat}</div>`;
 }

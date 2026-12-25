@@ -829,6 +829,16 @@ class BadmintonAPI {
         return this.request(`/team-matches/${id}/ungdom`, { method: 'PUT', body: JSON.stringify({ ungdom }) });
     }
 
+    /** Dommerknapper på tabletten: hele holdkampen, eller én delkamp med gameId */
+    async setHoldkampDommer(id, dommer, gameId) {
+        return this.request(`/team-matches/${id}/dommer`, { method: 'PUT', body: JSON.stringify({ dommer, gameId }) });
+    }
+
+    /** Dommerknapper på tabletten: hele turneringen, eller én kamp med matchId */
+    async setTurneringDommer(id, dommer, matchId) {
+        return this.request(`/tournaments/${id}/dommer`, { method: 'PUT', body: JSON.stringify({ dommer, matchId }) });
+    }
+
     /** Get all finished team matches with games */
     async getTeamMatchHistory() {
         return this.request('/team-matches/history?limit=200');

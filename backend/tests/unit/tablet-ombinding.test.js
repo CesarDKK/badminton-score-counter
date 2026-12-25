@@ -68,6 +68,7 @@ function tablet({ bundet = null, paaBanen = [], server = tomBane() } = {}) {
         function isMatchSessionToken() { return qr; }
         function updateDisplay() { vist++; }
         function saveGameState() { gemt++; }
+        function brugDommerValg() { return false; }
         function runServerSync(grund) { kald.push('sync:' + grund); }
         async function adoptServerReset(loaded) {
             kald.push('reset');

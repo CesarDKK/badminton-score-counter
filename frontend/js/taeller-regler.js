@@ -109,9 +109,53 @@
         st.pointLog = { fra, p: st.pointLog.p.slice(0, n - fra) };
     }
 
+    // ---- Dommertilstand (kort, bolde og skade) ----
+    //
+    // st.dommer findes kun, når tilstanden har været slået til i kampen:
+    //   { til, srv, bolde, h, skade }
+    // srv: det, admin har valgt for holdkampen/turneringskampen (null = intet).
+    // bolde: brugte bolde, den første talt med. skade: seneste skade er i gang.
+    // h: det, dommeren har noteret, i rækkefølge:
+    //   [tid (sek.), 'G' gult | 'R' rødt | 'S' skade | 'T' trækker sig,
+    //    side (som i pointloggen), spiller 1/2 på holdet,
+    //    antal dueller i kampen før det, skadens længde i sek. (ellers 0)]
+    // Et rødt kort giver modstanderen næste point, så duellen lige efter hører til det.
+    const MAKS_BOLDE = 199, MAKS_NOTER = 60;
+    const nyDommer = (til = true, srv = null) => ({ til, srv, bolde: 1, h: [], skade: false });
+
+    function dommerNoter(st, type, n, spiller, nu = Date.now()) {
+        const d = st.dommer;
+        if (!d || !d.til || !st.matchStartTime || st.matchCompleted || d.h.length >= MAKS_NOTER) return false;
+        if (type === 'S' && d.skade) return false;
+        // Sættet er vundet: pointet for et rødt kort kan først gives i næste sæt
+        if (type === 'R' && (d.skade || erSaetAfgjort(st) || !st.servingPlayer)) return false;
+        d.h.push([Math.floor(nu / 1000), type, sideNr(st, n), spiller === 2 ? 2 : 1, antalDueller(st), 0]);
+        if (type === 'S') d.skade = true;
+        return true;
+    }
+
+    const igangSkade = (d) => (d && d.skade ? [...d.h].reverse().find(x => x[1] === 'S') || null : null);
+
+    function dommerSkadeSlut(st, nu = Date.now()) {
+        const x = igangSkade(st.dommer);
+        if (st.dommer) st.dommer.skade = false;
+        if (x) x[5] = Math.max(1, Math.floor(nu / 1000) - x[0]);
+        return !!x;
+    }
+
+    // Efter Fortryd: er et rødt korts point fortrudt, er kortet det også
+    function afkortDommer(st) {
+        const d = st.dommer;
+        if (!d) return;
+        const n = antalDueller(st);
+        d.h = d.h.filter(x => x[1] !== 'R' || x[4] < n)
+            .map(x => (x[4] > n ? [...x.slice(0, 4), n, x[5]] : x));
+    }
+
     /**
      * Sedlen for kampen, som st står: { v, double, type, navne: [[navn, makker], [..]],
      * saet: [{ s: servende side, server, modtager, p: [[tid, side, server], ...] }] }.
+     * Med dommer desuden bolde og noter (som st.dommer.h).
      * null, når loggen ikke er hel eller ikke passer til stillingen.
      */
     function bygSeddel(st) {
@@ -134,7 +178,14 @@
         const navne = [st.player1, st.player2].map(p => [p.name || '?',
             st.isDoubles && p.name2 && !/^Makker [12]$/.test(p.name2) ? p.name2 : null]);
         if (st.sidesSwapped) navne.reverse();
-        return { v: 1, double: !!st.isDoubles, type: st.gameMode === '21' ? '21' : '15', navne, saet };
+        const seddel = { v: 1, double: !!st.isDoubles, type: st.gameMode === '21' ? '21' : '15', navne, saet };
+        const d = st.dommer;
+        if (d && (d.til || d.h.length)) {
+            seddel.bolde = d.bolde;
+            seddel.noter = d.h.filter(x => x[1] !== 'R' || x[4] < log.p.length)
+                .map(x => [...x.slice(0, 4), Math.min(x[4], log.p.length), x[5]]);
+        }
+        return seddel;
     }
 
     const vend = (n) => (n === 1 ? 2 : 1);
@@ -457,6 +508,7 @@
         st.matchEndTime = f.matchEndTime || null;
         if (Array.isArray(f.setScoresHistory)) st.setScoresHistory = f.setScoresHistory;
         afkortLog(st);
+        afkortDommer(st);
         return { ok: true, haendelser: ['fortrudt'] };
     }
 
@@ -556,6 +608,7 @@
         HISTORIK_MAKS, PAUSE_11, PAUSE_SAET,
         saetGraense, midtpunkt, erSaetAfgjort, boldpoint,
         nyKamp, vaelgServer, startKamp, point, afslutPause, nytSaet, skiftSide, skiftSider,
-        bytPladser, fortryd, kanFortryde, signatur, nyPointLog, bygSeddel
+        bytPladser, fortryd, kanFortryde, signatur, nyPointLog, bygSeddel,
+        MAKS_BOLDE, MAKS_NOTER, nyDommer, dommerNoter, dommerSkadeSlut, igangSkade, afkortDommer, antalDueller, sideNr
     };
 });

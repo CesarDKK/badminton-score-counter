@@ -161,7 +161,7 @@ function bindDelkamp(gameState) {
     const sb = {
         gameState, activeTeamMatch: { team1_name: 'Lyngby', team2_name: 'Holte' },
         HoldkampFormater: { erDouble: (k) => /D|GS/.test(k), saetForSejr: (k) => (k === 'GS' ? 1 : 2) },
-        updateDisplay: () => {}, saveGameState: () => gemt.push(JSON.parse(JSON.stringify(gameState)))
+        updateDisplay: () => {}, brugDommerValg: () => false, saveGameState: () => gemt.push(JSON.parse(JSON.stringify(gameState)))
     };
     vm.createContext(sb);
     vm.runInContext(kode + '\nthis.bind = applyHoldkampGameToState;', sb);

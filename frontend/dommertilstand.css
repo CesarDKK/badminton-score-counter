@@ -1,0 +1,60 @@
+/* Dommertilstand på tabletten (js/dommertilstand.js): knapper, kort, skade og vinduet "Dommer" */
+.btn-undo:disabled, .btn-dommer:disabled { opacity: .4; cursor: default; transform: none; }
+.btn-dommer { gap: 10px; white-space: nowrap; }
+.btn-dommer b { font: 400 1.45em/1 'Bebas Neue', sans-serif; letter-spacing: .04em; }
+
+/* Kortet ved navnet er ikke tekst, så navnet kan rettes og forkortes som ellers */
+.player-name[data-kort]::after { content: ''; display: inline-block; width: .62em; height: .9em; margin-inline-start: .35em; border-radius: .12em; vertical-align: -.06em; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .6)); background: #ffd23c; }
+.player-name[data-kort="r"]::after { background: #e5202e; }
+.player-name[data-kort="gr"]::after { width: 1.5em; border-radius: 0; background: linear-gradient(90deg, #ffd23c .62em, transparent .62em .88em, #e5202e .88em); }
+
+.skade-boks { position: absolute; left: 50%; top: 50%; z-index: 120; padding: 18px 32px 22px; transform: translate(-50%, -50%); text-align: center; color: #fff; font-family: 'DM Sans', sans-serif; background: #0a0c18; border: 1px solid rgba(255, 255, 255, .18); border-radius: 16px; box-shadow: 0 18px 50px rgba(0, 0, 0, .6); }
+.skade-boks[hidden] { display: none; }
+.skade-boks p { margin: 0; font-size: 1.15em; font-weight: 600; white-space: nowrap; }
+.skade-boks strong { display: block; font: 400 min(5em, 16vh)/1.1 'Bebas Neue', sans-serif; letter-spacing: .05em; color: var(--color-accent); }
+.skade-boks button { padding: 12px 30px; font-size: 1.15em; white-space: nowrap; }
+
+.dm-vindue { width: min(980px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 22px 28px 24px; box-sizing: border-box; overflow: auto; color: #fff; font-family: 'DM Sans', sans-serif; background: rgba(15, 15, 30, .97); border: 1px solid rgba(255, 255, 255, .12); border-radius: 16px; box-shadow: 0 24px 80px rgba(0, 0, 0, .6); }
+.dm-vindue::backdrop { background: rgba(0, 0, 0, .7); }
+.dm-kort { display: inline-block; width: 1.05em; height: 1.5em; border-radius: .2em; }
+.dm-kort--g { background: #ffd23c; }
+.dm-kort--r { background: #e5202e; }
+.dm-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.dm-top h3 { margin: 0; font: 400 2.2em/1 'Bebas Neue', sans-serif; letter-spacing: .06em; color: var(--color-accent); }
+.dm-vindue button { color: #fff; font: 600 1.05em 'DM Sans', sans-serif; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .14); border-radius: 10px; cursor: pointer; touch-action: manipulation; }
+.dm-vindue button:disabled { opacity: .4; cursor: default; }
+.dm-vindue .dm-luk { min-width: 110px; min-height: 48px; background: none; border: 2px solid rgba(255, 255, 255, .22); border-radius: 999px; }
+.dm-gitter { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 28px; }
+.dm-gitter h4 { margin: 0 0 8px; overflow: hidden; font-size: 1.25em; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.dm-knapper { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.dm-knapper button { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 60px; padding: 6px; }
+.dm-gitter--single .dm-knapper button { min-height: 84px; }
+.dm-bund { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 10px 28px; margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, .12); }
+.dm-bolde { display: flex; align-items: center; gap: 12px; font-weight: 600; }
+.dm-bolde span { margin-right: auto; }
+.dm-bolde b { min-width: 1.4em; text-align: center; font: 400 1.9em/1 'Bebas Neue', sans-serif; }
+.dm-vindue .dm-bolde button { width: 52px; height: 48px; font-size: 1.4em; }
+.dm-noter { margin: 0; padding: 0; list-style: none; }
+.dm-noter li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
+.dm-noter span { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.dm-noter .dm-kort { flex: none; font-size: .75em; }
+.dm-vindue .dm-noter button { flex: none; min-height: 42px; padding: 0 16px; font-size: .95em; }
+
+@media (max-height: 640px) {
+    .dm-vindue { padding: 14px 20px 16px; font-size: .92em; }
+    .dm-top { margin-bottom: 8px; }
+    .dm-gitter { gap: 10px 24px; }
+    .dm-knapper { gap: 8px; }
+    .dm-knapper button { min-height: 52px; }
+    .dm-gitter--single .dm-knapper button { min-height: 72px; }
+    .dm-bund { margin-top: 12px; padding-top: 10px; }
+    .skade-boks { padding: 10px 24px 14px; }
+}
+
+/* Stående visning: vinduet og skadens ur drejes som menuen */
+.cv-standing .skade-boks { transform: translate(-50%, -50%) rotate(-90deg); }
+.cv-standing .dm-vindue { position: fixed; inset: auto; left: 50%; top: 50%; margin: 0; width: min(980px, calc(var(--app-h, 100dvh) * 0.94)); max-height: calc(var(--app-w, 100vw) * 0.94); transform: translate(-50%, -50%) rotate(-90deg); }
+.cv-standing .btn-dommer .cv-label { inline-size: auto; }
+.cv-standing .player-name[data-kort]::after { width: .9em; height: .62em; background: #ffd23c; }
+.cv-standing .player-name[data-kort="r"]::after { background: #e5202e; }
+.cv-standing .player-name[data-kort="gr"]::after { height: 1.5em; background: linear-gradient(180deg, #ffd23c .62em, transparent .62em .88em, #e5202e .88em); }

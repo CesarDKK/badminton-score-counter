@@ -38,6 +38,21 @@ function fletLog(gemt, ny) {
     return JSON.stringify([...foer.slice(0, ny.fra), ...p]);
 }
 
+// Det, dommeren har noteret (h i st.dommer, se taeller-regler.js)
+const rensNote = (x) => Array.isArray(x) && x.length === 6
+    && heltal(x[0], 0, 1e11) && ['G', 'R', 'S', 'T'].includes(x[1]) && heltal(x[2], 0, 1) && heltal(x[3], 1, 2)
+    && heltal(x[4], 0, MAKS_DUELLER) && heltal(x[5], 0, 86400);
+const rensNoter = (h) => (Array.isArray(h) && h.length <= regler.MAKS_NOTER && h.every(rensNote) ? h : null);
+
+/** Kampens dommertilstand (migration 077) fra tabletten eller databasen, eller null */
+function rensDommer(d) {
+    if (typeof d === 'string') { try { d = JSON.parse(d); } catch { return null; } }
+    if (!d || typeof d !== 'object') return null;
+    const h = rensNoter(d.h);
+    if (!h || !heltal(d.bolde, 1, regler.MAKS_BOLDE)) return null;
+    return { til: !!d.til, srv: typeof d.srv === 'boolean' ? d.srv : null, bolde: d.bolde, h, skade: !!d.skade };
+}
+
 /** Sedlen ud fra banens række (game_states), eller null */
 function seddelFraBane(gs, { erDouble, gameMode }) {
     const p = gs && gs.point_log ? laes(gs.point_log) : null;
@@ -50,7 +65,7 @@ function seddelFraBane(gs, { erDouble, gameMode }) {
         player1: { name: gs.player1_name, name2: gs.player1_name2, score: gs.player1_score || 0 },
         player2: { name: gs.player2_name, name2: gs.player2_name2, score: gs.player2_score || 0 },
         isDoubles: !!erDouble, gameMode, sidesSwapped: !!gs.sides_swapped,
-        setScoresHistory: saet, pointLog: { fra: 0, p }
+        setScoresHistory: saet, pointLog: { fra: 0, p }, dommer: rensDommer(gs.dommer_log)
     });
 }
 
@@ -66,7 +81,9 @@ function rensSeddel(s) {
         return heltal(x.s, 0, 1) && heltal(x.server, 1, 2) && heltal(x.modtager, 1, 2) ? { s: x.s, server: x.server, modtager: x.modtager, p } : null;
     });
     if (saet.includes(null) || saet.reduce((n, x) => n + x.p.length, 0) > MAKS_DUELLER) return null;
-    return { v: 1, double: !!s.double, type: s.type === '21' ? '21' : '15', navne, saet };
+    const noter = rensNoter(s.noter);
+    return { v: 1, double: !!s.double, type: s.type === '21' ? '21' : '15', navne, saet,
+        ...(noter && heltal(s.bolde, 1, regler.MAKS_BOLDE) ? { bolde: s.bolde, noter } : {}) };
 }
 
 /** Gem sedlen ved kampens række. En fejl her må aldrig koste selve resultatet */
@@ -88,4 +105,4 @@ async function sletSeddel(kilde, kampId) {
     catch (e) { console.error('Dommersedlen kunne ikke slettes:', e.message); }
 }
 
-module.exports = { KILDER, MAKS_DUELLER, fletLog, seddelFraBane, rensSeddel, gemSeddel, sletSeddel };
+module.exports = { KILDER, MAKS_DUELLER, fletLog, rensDommer, seddelFraBane, rensSeddel, gemSeddel, sletSeddel };

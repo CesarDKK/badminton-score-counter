@@ -5,6 +5,7 @@ const { brugerTekst } = require('../config/brugerTekst');
 const { query, queryOne, transaktion } = require('../config/database');
 const { authMiddleware, requireWriteAuthInClubMode } = require('../middleware/auth');
 const { requirePage } = require('../middleware/pagePermission');
+const { dommerLimiter } = require('../middleware/rateLimiter');
 const { ikkeQrSession } = require('../middleware/qrSession');
 const { publishGameStateChange } = require('../events/gameStateEvents');
 const { invalidateCourtTokens } = require('./matchSessionTokens');
@@ -342,7 +343,7 @@ async function getMatchesForTournament(tournamentId) {
         `SELECT id, match_order, label, planned_time, doubles, source_match_id,
                 side1_player1, side1_player2, side2_player1, side2_player2,
                 court_number, status, winner_team, set_scores, created_at,
-                started_at, finished_at, naeste_bane, ts_tastet, kaldt_op, skjult, stream
+                started_at, finished_at, naeste_bane, ts_tastet, kaldt_op, skjult, stream, dommer
          FROM tournament_matches
          WHERE tournament_id = ?
          ORDER BY planned_time IS NULL, planned_time, match_order ASC`,
@@ -376,7 +377,7 @@ function nyKampRaekke(tournamentId, matchOrder, m, kilde) {
 router.get('/active', async (req, res, next) => {
     try {
         const tournaments = await query(
-            `SELECT id, name, status, source_tournament_id, source_locations, auto_sync, created_at, skaerm_tilstand, skaerm_qr
+            `SELECT id, name, status, source_tournament_id, source_locations, auto_sync, created_at, skaerm_tilstand, skaerm_qr, dommer
              FROM tournaments WHERE status = 'active'
              ORDER BY created_at DESC`
         );
@@ -388,8 +389,11 @@ router.get('/active', async (req, res, next) => {
         const result = [];
         for (const t of tournaments) {
             const matches = await getMatchesForTournament(t.id);
+            // Kampens eget valg, ellers turneringens
+            for (const m of matches) m.dommer = m.dommer == null ? !!t.dommer : !!m.dommer;
             result.push({
                 ...t,
+                dommer: !!t.dommer,
                 auto_sync: !!t.auto_sync,
                 source_locations: laesSpillesteder(t.source_locations),
                 skaerme: {
@@ -483,7 +487,7 @@ router.get('/court/:courtNumber', async (req, res, next) => {
             `SELECT m.id, m.tournament_id, m.match_order, m.label, m.planned_time, m.doubles, m.source_match_id,
                     m.side1_player1, m.side1_player2, m.side2_player1, m.side2_player2,
                     m.court_number, m.status, m.winner_team, m.set_scores, m.created_at,
-                    m.started_at, m.finished_at, t.name AS tournament_name
+                    m.started_at, m.finished_at, COALESCE(m.dommer, t.dommer) AS dommer, t.name AS tournament_name
              FROM tournament_matches m JOIN tournaments t ON t.id = m.tournament_id
              WHERE t.status = 'active' AND m.court_number = ? AND m.status = 'active'
              ORDER BY t.created_at DESC LIMIT 1`,
@@ -1393,6 +1397,31 @@ router.put('/skaerme', authMiddleware, requirePage('tournament'), async (req, re
     } catch (error) {
         next(error);
     }
+});
+
+// PUT /api/tournaments/:id/dommer { dommer, matchId? } — dommerknapper på tabletten:
+// for hele turneringen (så følger alle kampe med igen) eller kun for én kamp
+router.put('/:id/dommer', dommerLimiter, authMiddleware, requirePage('tournament'), async (req, res, next) => {
+    try {
+        const { dommer, matchId } = req.body || {};
+        if (typeof dommer !== 'boolean') return res.status(400).json({ error: 'Ugyldigt valg for dommer' });
+        const t = await queryOne("SELECT id FROM tournaments WHERE id = ? AND status = 'active'", [req.params.id]);
+        if (!t) return res.status(404).json({ error: 'Turneringen findes ikke eller er afsluttet' });
+        const enKamp = matchId !== undefined;
+        if (enKamp) {
+            const r = await query('UPDATE tournament_matches SET dommer = ? WHERE id = ? AND tournament_id = ?', [dommer ? 1 : 0, matchId, t.id]);
+            if (!r.affectedRows) return res.status(404).json({ error: 'Kamp ikke fundet' });
+        } else {
+            await query('UPDATE tournaments SET dommer = ? WHERE id = ?', [dommer ? 1 : 0, t.id]);
+            await query('UPDATE tournament_matches SET dommer = NULL WHERE tournament_id = ?', [t.id]);
+        }
+        const baner = await query(
+            `SELECT court_number FROM tournament_matches
+              WHERE tournament_id = ? AND status = 'active' AND court_number IS NOT NULL${enKamp ? ' AND id = ?' : ''}`,
+            enKamp ? [t.id, matchId] : [t.id]);
+        for (const b of baner) publishGameStateChange(req, b.court_number, 'assignment');
+        res.json({ success: true, dommer });
+    } catch (error) { next(error); }
 });
 
 // PUT /api/tournaments/:id/finish - Marker turnering som afsluttet (kræver auth)
