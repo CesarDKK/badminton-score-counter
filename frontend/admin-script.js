@@ -4705,8 +4705,7 @@ async function addTournamentMatchFromForm(tournamentId) {
         await api.addTournamentMatch(tournamentId, {
             label, doubles, side1Player1, side1Player2, side2Player1, side2Player2
         });
-        tournamentDraftState.delete(String(tournamentId));
-        kcEfterTilfoej(tournamentId);        // kontrolcenterets dialog lukker
+        kcLukTilfoej(tournamentId);        // kontrolcenterets dialog lukker, og kladden glemmes
         await loadActiveTournaments();
     } catch (err) {
         showMessage('Fejl', 'Kunne ikke tilføje kamp: ' + (err.message || err));

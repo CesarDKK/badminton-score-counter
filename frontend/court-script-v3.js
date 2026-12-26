@@ -81,6 +81,7 @@ const TAELLER_NAVN = (() => {
 })();
 let serMed = false;          // en anden enhed tæller — her vises kun stillingen
 let _taellerPingTimer = null;
+let adgangSlut = false;      // QR-sessionen eller adgangslinket er slut — siden spørger ikke serveren mere
 
 function minTaeller(t) {
     return !!t && t.kort === TAELLER_ID.slice(0, 8);
@@ -108,6 +109,7 @@ function batteriNu() {
 }
 
 async function taellerPing(handling = 'ping') {
+    if (adgangSlut) return null;
     try {
         const svar = await api.taeller(courtId, TAELLER_ID, TAELLER_NAVN, handling, batteriNu());
         taellerStatus(svar);
@@ -4091,6 +4093,7 @@ function handleCourtEvent(event) {
 let _syncRunning = false;
 let _syncPending = false;
 async function runServerSync(reason) {
+    if (adgangSlut) return;
     if (_syncRunning) {
         _syncPending = true;
         return;
@@ -4814,6 +4817,7 @@ function showQrSessionExpired(titel = 'Kamp Afsluttet', tekst = 'Banen er ryddet
     // Fjern eksisterende overlay hvis det allerede vises
     const existing = document.getElementById('qrSessionExpiredOverlay');
     if (existing) return;
+    adgangSlut = true;
 
     const overlay = document.createElement('div');
     overlay.id = 'qrSessionExpiredOverlay';

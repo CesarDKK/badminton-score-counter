@@ -1,6 +1,6 @@
 /* Badmintonplanner i admin (admin-planner.js). Resten kommer fra admin-menu.css. */
 .pl-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
-.pl-status .am-kontakt { flex: none; padding: 0; border: 0; gap: 12px; align-items: center; color: #fff; font-weight: 600; }
+.pl-status .am-kontakt { flex: 0 1 auto; min-width: 0; padding: 0; border: 0; gap: 12px; align-items: center; color: #fff; font-weight: 600; }
 .pl-status p { flex: 1 1 300px; margin: 0; }
 
 /* Tidsrum og testrunde: felter i en tabel */

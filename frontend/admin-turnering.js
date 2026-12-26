@@ -1009,9 +1009,15 @@ function kcSkiftOpret() {
     if (kcOpretAaben) window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 function kcAabnTilfoej(tid) { kcLukMenuer(); kcTilfoejAaben.add(tid); kcTegnNu(); document.getElementById(`t${tid}_label`)?.focus(); }
-function kcLukTilfoej(tid) { kcTilfoejAaben.delete(tid); tournamentDraftState.delete(String(tid)); kcTegnNu(); }
-// addTournamentMatchFromForm (admin-script.js) melder tilbage, når kampen er tilføjet
-function kcEfterTilfoej(tid) { kcTilfoejAaben.delete(tid); }
+// Lukkes også, når kampen er tilføjet (addTournamentMatchFromForm i admin-script.js).
+// Formularen fjernes før genoptegningen: ellers gemte captureTournamentDrafts den som
+// kladde igen, og næste kamp startede med den forriges navne og Double
+function kcLukTilfoej(tid) {
+    kcTilfoejAaben.delete(tid);
+    document.querySelector(`[data-tournament-add-form="${tid}"]`)?.remove();
+    tournamentDraftState.delete(String(tid));
+    kcTegnNu();
+}
 function kcAabnRet(tid, mid) { kcLukMenuer(); editingTournamentMatchIds.clear(); editingTournamentMatchIds.add(mid); kcTegnNu(); }
 function kcAabnResultat(tid, mid) {
     kcLukMenuer();
