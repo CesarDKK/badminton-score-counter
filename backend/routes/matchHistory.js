@@ -430,7 +430,10 @@ router.put('/:id', authMiddleware, requirePage('history'), async (req, res, next
         );
         if (!svar.affectedRows) return res.status(404).json({ error: 'Kampen findes ikke længere' });
         const kamp = await queryOne(
-            'SELECT id, court_id, winner_name, loser_name, games_won, duration, set_scores, match_date FROM match_history WHERE id = ?',
+            // Samme felter som listen (/all): admin sætter rækken ind i den i stedet for den gamle
+            `SELECT mh.id, c.court_number, mh.winner_name, mh.loser_name,
+                    mh.games_won, mh.duration, mh.set_scores, mh.match_date
+             FROM match_history mh JOIN courts c ON c.id = mh.court_id WHERE mh.id = ?`,
             [id]
         );
         res.json({ success: true, match: kamp });

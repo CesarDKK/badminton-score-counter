@@ -24,4 +24,12 @@ test('kamphistorikken viser banens nummer, også for halvbane B', async () => {
     const { status, body } = await kald('/api/match-history/all', { host: K.host, token: K.adminToken });
     assert.equal(status, 200);
     assert.deepEqual(Object.fromEntries(body.map(m => [m.winner_name, m.court_number])), { Alma: 3, Ditlev: 103 });
+
+    // "Ret resultat" svarer med samme felter som listen — admin viste "NaN" som bane
+    const ditlev = body.find(m => m.winner_name === 'Ditlev');
+    const rettet = await kald(`/api/match-history/${ditlev.id}`, { method: 'PUT', host: K.host, token: K.adminToken, body: {
+        side1: 'Ditlev', side2: 'Berit', gameMode: '15', winner: 1, walkover: false, sets: [[15, 9], [15, 7]] } });
+    assert.equal(rettet.status, 200, JSON.stringify(rettet.body));
+    assert.equal(rettet.body.match.court_number, 103);
+    assert.deepEqual(Object.keys(rettet.body.match).sort(), Object.keys(ditlev).sort());
 });
