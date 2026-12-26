@@ -116,22 +116,46 @@
     // srv: det, admin har valgt for holdkampen/turneringskampen (null = intet).
     // bolde: brugte bolde, den første talt med. skade: seneste skade er i gang.
     // h: det, dommeren har noteret, i rækkefølge:
-    //   [tid (sek.), 'G' gult | 'R' rødt | 'S' skade | 'T' trækker sig,
+    //   [tid (sek.), 'G' gult | 'R' rødt | 'V' rødt, hvor pointet venter |
+    //    'F' rødt før kampen, uden point | 'S' skade | 'T' trækker sig,
     //    side (som i pointloggen), spiller 1/2 på holdet,
     //    antal dueller i kampen før det, skadens længde i sek. (ellers 0)]
     // Et rødt kort giver modstanderen næste point, så duellen lige efter hører til det.
+    //
+    // Reglerne: Spilleregler for badminton § 16.7 og dommerinstruksen (ITTO) 5.17.
+    // - Siden (i double parret) får højst én advarsel i kampen; derefter dømmes fejl.
+    //   Et groft brud giver fejl med det samme.
+    // - Kort i en pause gælder som i et sæt, men pointet gives først, når pausen er slut
+    //   (5.17.6-8). Det samme gør vi, mens kampen står stille for en skade.
+    // - Kort på banen, før kampen er begyndt, giver ikke point, men tæller med (5.17.10).
     const MAKS_BOLDE = 199, MAKS_NOTER = 60;
     const nyDommer = (til = true, srv = null) => ({ til, srv, bolde: 1, h: [], skade: false });
 
     function dommerNoter(st, type, n, spiller, nu = Date.now()) {
         const d = st.dommer;
-        if (!d || !d.til || !st.matchStartTime || st.matchCompleted || d.h.length >= MAKS_NOTER) return false;
-        if (type === 'S' && d.skade) return false;
-        // Sættet er vundet: pointet for et rødt kort kan først gives i næste sæt
-        if (type === 'R' && (d.skade || erSaetAfgjort(st) || !st.servingPlayer)) return false;
+        if (!d || !d.til || st.matchCompleted || d.h.length >= MAKS_NOTER) return false;
+        if (!st.matchStartTime && type !== 'G' && type !== 'R') return false;
+        if (type === 'S' && (d.skade || st.restBreakActive)) return false;
+        if (type === 'G' && harAdvarsel(st, n)) return false;
+        if (type === 'R') type = !st.matchStartTime ? 'F' : spilletStaarStille(st) ? 'V' : 'R';
         d.h.push([Math.floor(nu / 1000), type, sideNr(st, n), spiller === 2 ? 2 : 1, antalDueller(st), 0]);
         if (type === 'S') d.skade = true;
         return true;
+    }
+
+    const erRoedt = (type) => type === 'R' || type === 'V' || type === 'F';
+    const harAdvarsel = (st, n) => !!st.dommer && st.dommer.h.some(x => x[1] === 'G' && x[2] === sideNr(st, n));
+    const spilletStaarStille = (st) => !!(st.restBreakActive || erSaetAfgjort(st) || (st.dommer && st.dommer.skade));
+
+    // Spillet går i gang igen: det næste røde kort, der venter på sit point, bliver til et
+    // almindeligt. Svaret er den side (1/2), der skal have pointet, eller null
+    function naesteVentendeRoede(st) {
+        const x = st.dommer && !st.matchCompleted && st.matchStartTime && st.servingPlayer
+            && !spilletStaarStille(st) && st.dommer.h.find(y => y[1] === 'V');
+        if (!x) return null;
+        x[1] = 'R';
+        x[4] = antalDueller(st);
+        return sideNr(st, 1) === x[2] ? 2 : 1;
     }
 
     const igangSkade = (d) => (d && d.skade ? [...d.h].reverse().find(x => x[1] === 'S') || null : null);
@@ -609,6 +633,7 @@
         saetGraense, midtpunkt, erSaetAfgjort, boldpoint,
         nyKamp, vaelgServer, startKamp, point, afslutPause, nytSaet, skiftSide, skiftSider,
         bytPladser, fortryd, kanFortryde, signatur, nyPointLog, bygSeddel,
-        MAKS_BOLDE, MAKS_NOTER, nyDommer, dommerNoter, dommerSkadeSlut, igangSkade, afkortDommer, antalDueller, sideNr
+        MAKS_BOLDE, MAKS_NOTER, nyDommer, dommerNoter, dommerSkadeSlut, igangSkade, afkortDommer, antalDueller, sideNr,
+        erRoedt, harAdvarsel, spilletStaarStille, naesteVentendeRoede
     };
 });

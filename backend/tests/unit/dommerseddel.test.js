@@ -118,7 +118,6 @@ test('dommer: kort og skade får deres egen kolonne på sedlen, og bolde tælles
     assert.ok(roedt(st, 2));                              // Bo igen: point til Asta
     assert.ok(R.dommerNoter(st, 'S', 1, 1, ur));          // Asta
     assert.ok(!R.dommerNoter(st, 'S', 2, 1, ur), 'kun én skade ad gangen');
-    assert.ok(!R.dommerNoter(st, 'R', 2, 1, ur), 'intet point, mens kampen står stille');
     R.dommerSkadeSlut(st, ur + 100000);
     st.dommer.bolde = 4;
     spil(st, '1');
@@ -150,7 +149,6 @@ test('dommer: Fortryd tager det røde kort med pointet, men lader det gule stå'
 test('dommer: siderne følger spillerne efter sideskift, og sættene deles rigtigt', () => {
     const st = spil(medDommer(), '0'.repeat(15));
     assert.ok(R.dommerNoter(st, 'G', 1, 1, ur), 'gult i sætpausen');
-    assert.ok(!R.dommerNoter(st, 'R', 1, 1, ur), 'rødt kræver, at næste sæt er begyndt');
     R.afslutPause(st);
     assert.equal(st.player1.name, 'Bo');
     assert.ok(roedt(st, 1));                              // Bo står nu på plads 1
@@ -180,6 +178,70 @@ test('dommer: kun det kendte format gemmes, og intet kommer med i den offentlige
     const { formatStateRow } = require('../../routes/gameStates');
     const ud = JSON.stringify(formatStateRow(raekke(spil(start(kamp()), '01'), { dommer_log: JSON.stringify(d) }), { is_doubles: 0, game_mode: '15' }));
     assert.ok(!/dommer/i.test(ud));
+});
+
+// Spilleregler for badminton § 16.7.1 og dommerinstruksen 5.17
+test('dommer: en side får højst ét gult kort i kampen, derefter kun rødt', () => {
+    const st = spil(medDommer(), '01');
+    assert.ok(R.dommerNoter(st, 'G', 1, 1, ur));
+    assert.ok(R.harAdvarsel(st, 1) && !R.harAdvarsel(st, 2));
+    assert.ok(!R.dommerNoter(st, 'G', 1, 1, ur), 'intet andet gult');
+    assert.ok(R.dommerNoter(st, 'G', 2, 1, ur), 'modstanderen har sin egen advarsel');
+    spil(st, '0'.repeat(14));
+    R.afslutPause(st);                                    // 2. sæt: siderne er byttet
+    assert.ok(!R.dommerNoter(st, 'G', 2, 1, ur) && !R.dommerNoter(st, 'G', 1, 1, ur), 'gælder hele kampen');
+    assert.ok(roedt(st, 2) && roedt(st, 2), 'flere røde kan gives');
+    assert.equal(st.player1.score, 2);
+});
+
+test('dommer: i double gælder advarslen parret', () => {
+    const st = spil(medDommer({ isDoubles: true }), '01');
+    assert.ok(R.dommerNoter(st, 'G', 2, 1, ur));
+    assert.ok(!R.dommerNoter(st, 'G', 2, 2, ur), 'makkeren kan ikke få gult');
+    assert.ok(R.dommerNoter(st, 'G', 1, 2, ur));
+});
+
+test('dommer: rødt i en pause eller under en skade giver først point, når spillet går i gang', () => {
+    const st = spil(medDommer(), '0'.repeat(8));          // pausen ved 8
+    assert.ok(st.restBreakActive);
+    assert.ok(R.dommerNoter(st, 'R', 1, 1, ur) && R.dommerNoter(st, 'R', 2, 1, ur));
+    assert.deepEqual(noter(st), ['V01@8', 'V11@8']);
+    assert.deepEqual(D.rensDommer(JSON.stringify(st.dommer)), st.dommer);
+    assert.equal(R.naesteVentendeRoede(st), null, 'ikke i pausen');
+    R.afslutPause(st);
+    for (const n of [2, 1]) { assert.equal(R.naesteVentendeRoede(st), n); R.point(st, n, ur += 1000); }
+    assert.equal(R.naesteVentendeRoede(st), null);
+    assert.deepEqual([st.player1.score, st.player2.score, ...noter(st)], [9, 1, 'R01@8', 'R11@9']);
+    R.dommerNoter(st, 'S', 1, 1, ur);
+    R.dommerNoter(st, 'R', 1, 1, ur);
+    assert.equal(R.naesteVentendeRoede(st), null, 'ikke under en skade');
+    R.dommerSkadeSlut(st, ur);
+    assert.equal(R.naesteVentendeRoede(st), 2);
+    R.point(st, 2, ur += 1000);
+    // I sætpausen hører pointet til næste sæt, og siderne er byttet
+    spil(st, '0'.repeat(6));
+    assert.ok(R.erSaetAfgjort(st) && R.dommerNoter(st, 'R', 1, 1, ur));   // Asta
+    R.afslutPause(st);
+    assert.equal(R.naesteVentendeRoede(st), 1);           // Bo står nu på plads 1
+    R.point(st, 1, ur += 1000);
+    assert.equal(`${st.player1.name} ${st.player1.score}-${st.player2.score} ${st.servingPlayer}`, 'Bo 1-0 1');
+    assert.deepEqual(V.noteListe(R.bygSeddel(st)).at(-1), { saet: 2, tekst: 'Rødt kort til Asta. Point til Bo' });
+});
+
+test('dommer: kort før kampen giver ikke point, men tæller med', () => {
+    const st = Object.assign(kamp(), { dommer: R.nyDommer() });
+    assert.ok(R.dommerNoter(st, 'G', 1, 1, ur) && R.dommerNoter(st, 'R', 2, 1, ur));
+    assert.ok(!R.dommerNoter(st, 'S', 1, 1, ur) && !R.dommerNoter(st, 'T', 1, 1, ur));
+    start(st);
+    assert.equal(R.naesteVentendeRoede(st), null);
+    assert.ok(!R.dommerNoter(st, 'G', 1, 1, ur), 'advarslen er brugt');
+    spil(st, '0');
+    R.fortryd(st);
+    assert.deepEqual(noter(st), ['G01@0', 'F11@0'], 'Fortryd rører dem ikke');
+    spil(st, '0');
+    const s = R.bygSeddel(st);
+    assert.deepEqual(V.noteListe(s).map(n => n.tekst), ['Gult kort til Asta', 'Rødt kort til Bo før kampen. Giver ikke point']);
+    assert.deepEqual(D.rensSeddel(s), s);
 });
 
 test('uden dommer er sedlen som før', () => {

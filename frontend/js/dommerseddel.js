@@ -16,8 +16,8 @@
     const KOLONNER = 32;   // point pr. blok; et længere sæt fortsætter på nye rækker
 
     // Bogstaverne fra Badminton Danmarks vejledning: Warning, Fault, Injury
-    const TEGN = { G: 'W', R: 'F', S: 'I' };
-    const FARVE = { G: 'w', R: 'f', S: 'i' };
+    const TEGN = { G: 'W', R: 'F', V: 'F', F: 'F', S: 'I' };
+    const FARVE = { G: 'w', R: 'f', V: 'f', F: 'f', S: 'i' };
 
     // Noterne med sæt og plads i sættet. Mellem to sæt hører et rødt kort til det
     // næste (dér gives pointet), resten til det, der lige er spillet
@@ -36,6 +36,8 @@
     function noteTekst(n, navn, modstander) {
         if (n.type === 'G') return `Gult kort til ${navn}`;
         if (n.type === 'R') return `Rødt kort til ${navn}. Point til ${modstander}`;
+        if (n.type === 'F') return `Rødt kort til ${navn} før kampen. Giver ikke point`;
+        if (n.type === 'V') return `Rødt kort til ${navn}`;   // kampen sluttede, før pointet blev givet
         if (n.type === 'S') return `Skade, ${navn}${n.sek ? `. Kampen stod stille i ${MIN_SEK(n.sek)}` : ''}`;
         return `${navn} trak sig`;
     }

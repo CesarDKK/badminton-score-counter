@@ -1470,6 +1470,7 @@ function genoptagPause() {
         startRestBreak(tilbage, titel, setVundet ? naesteSaet : null, true);
     } else {
         if (setVundet) naesteSaet();
+        givVentendePoint();
         performSave();
     }
 }
@@ -2309,7 +2310,7 @@ function fitPlayerNames() {
 
 // Undo last action
 async function undoLastAction() {
-    if (skadeIGang()) return;
+    if (skadeIGang() || roedtVenter()) return;
     // TaellerRegler.fortryd: kun serveren valgt → valget fortrydes, ellers
     // tilbage til før seneste point (højst 20)
     const varPause = gameState.restBreakActive;
@@ -3077,6 +3078,7 @@ async function endRestBreak() {
         gameState.restBreakCallback();
         gameState.restBreakCallback = null;
     }
+    givVentendePoint();   // røde kort fra pausen
 
     // Immediately save to database so TV page sees it ended right away
     await performSave();
@@ -3686,7 +3688,8 @@ function taltSaet() {
             : (typeof set === 'object' && set.player1Name && set.player1Name !== gameState.player1.name);
         saet.push(vendt ? [b, a] : [a, b]);
     }
-    if (!gameState.matchCompleted && (gameState.player1.score > 0 || gameState.player2.score > 0)) {
+    // I sætpausen står det vundne sæt både i historikken og på tavlen
+    if (!gameState.matchCompleted && !erSaetAfgjort() && (gameState.player1.score > 0 || gameState.player2.score > 0)) {
         saet.push([gameState.player1.score, gameState.player2.score]);
     }
     return saet;

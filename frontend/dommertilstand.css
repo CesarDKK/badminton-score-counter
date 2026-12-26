@@ -1,5 +1,5 @@
 /* Dommertilstand på tabletten (js/dommertilstand.js): knapper, kort, skade og vinduet "Dommer" */
-.btn-undo:disabled, .btn-dommer:disabled { opacity: .4; cursor: default; transform: none; }
+.btn-undo:disabled, .btn-dommer:disabled, .court-overlay-undo:disabled { opacity: .4; cursor: default; transform: none; }
 .btn-dommer { gap: 10px; white-space: nowrap; }
 .btn-dommer b { font: 400 1.45em/1 'Bebas Neue', sans-serif; letter-spacing: .04em; }
 
@@ -29,6 +29,9 @@
 .dm-knapper { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .dm-knapper button { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 60px; padding: 6px; }
 .dm-gitter--single .dm-knapper button { min-height: 84px; }
+.dm-vindue .dm-brugt:disabled { opacity: 1; color: rgba(255, 255, 255, .75); text-align: left; background: none; border-style: dashed; }
+.dm-brugt .dm-kort { flex: none; opacity: .5; }
+.dm-brugt small { display: block; font-size: .85em; font-weight: 700; color: #ff8a92; }
 .dm-bund { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 10px 28px; margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, .12); }
 .dm-bolde { display: flex; align-items: center; gap: 12px; font-weight: 600; }
 .dm-bolde span { margin-right: auto; }
