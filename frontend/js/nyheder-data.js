@@ -23,7 +23,7 @@
         id: 'dommertilstand',
         dato: '2026-12-26',
         titel: 'Kort, bolde og skader, når der er dommer på kampen',
-        tekst: 'Slå dommer til for en hel holdkamp eller turnering, eller kun for én kamp. Så får tabletten knapper til gult og rødt kort, brugte bolde, skade og en spiller, der trækker sig, og det hele står på dommersedlen. Ved andre kampe slås det til under tandhjulet på tabletten.',
+        tekst: 'Slå dommer til for en holdkamp, en turnering eller kun én kamp. Tabletten får knapper til gult og rødt kort, bolde, skade og en spiller, der trækker sig, og alt står på dommersedlen. Efter ét gult kort er det næste rødt, som i reglerne. Ved andre kampe slås det til under tandhjulet på tabletten.',
         hvor: { tekst: 'Holdkamp', href: 'admin.html#holdkamp' }
     },
     {

@@ -40,7 +40,7 @@ function fletLog(gemt, ny) {
 
 // Det, dommeren har noteret (h i st.dommer, se taeller-regler.js)
 const rensNote = (x) => Array.isArray(x) && x.length === 6
-    && heltal(x[0], 0, 1e11) && ['G', 'R', 'S', 'T'].includes(x[1]) && heltal(x[2], 0, 1) && heltal(x[3], 1, 2)
+    && heltal(x[0], 0, 1e11) && ['G', 'R', 'V', 'F', 'S', 'T'].includes(x[1]) && heltal(x[2], 0, 1) && heltal(x[3], 1, 2)
     && heltal(x[4], 0, MAKS_DUELLER) && heltal(x[5], 0, 86400);
 const rensNoter = (h) => (Array.isArray(h) && h.length <= regler.MAKS_NOTER && h.every(rensNote) ? h : null);
 

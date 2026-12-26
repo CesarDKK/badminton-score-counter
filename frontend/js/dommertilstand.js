@@ -15,6 +15,8 @@
 // QR-telefonen er spillernes egen: den dømmer ikke
 const kanDoemme = () => !isMatchSessionToken();
 const dommerTil = () => kanDoemme() && !serMed && !!(gameState.dommer && gameState.dommer.til);
+// Et rødt kort givet i en pause eller under en skade: pointet gives, når spillet går i gang
+const roedtVenter = () => !!(gameState.dommer && gameState.dommer.h.some(x => x[1] === 'V'));
 const skadeIGang = () => !!(gameState.dommer && gameState.dommer.skade);
 
 // ===== Til og fra =====
@@ -41,7 +43,10 @@ function brugDommerValg(valg) {
 function saetDommerTil(til) {
     if (!gameState.dommer) gameState.dommer = TaellerRegler.nyDommer(true, gameState._dommerValg ?? null);
     gameState.dommer.til = til;
-    if (!til && gameState.dommer.skade) TaellerRegler.dommerSkadeSlut(gameState);
+    if (!til && gameState.dommer.skade) {
+        TaellerRegler.dommerSkadeSlut(gameState);
+        givVentendePoint();
+    }
 }
 
 function skiftDommertilstand() {
@@ -74,6 +79,7 @@ async function hentDommer() {
         gameState.dommer = dommer || null;
         TaellerRegler.afkortDommer(gameState);
         if (brugDommerValg(gameState._dommerValg)) saveGameState();
+        givVentendePoint();   // pausen sluttede, før noterne var hentet
         updateDisplay();
     } finally {
         _henterDommer = false;
@@ -92,7 +98,10 @@ function opdaterDommer() {
     document.getElementById('dommerBtn').style.display = til ? '' : 'none';
     if (til) document.getElementById('boldAntal').textContent = d.bolde;
     document.getElementById('boldBtn').disabled = gameState.matchCompleted;
-    document.getElementById('dommerBtn').disabled = !gameState.matchStartTime || gameState.matchCompleted;
+    document.getElementById('dommerBtn').disabled = gameState.matchCompleted;
+    // I pausen ligger knapperne under nedtællingen, så dér er der en til
+    document.getElementById('dommerIPause').style.display = til ? '' : 'none';
+    document.getElementById('undoInRestBreak').disabled = roedtVenter();
     visKortVedNavne(til ? d.h : []);
 
     const skade = til && skadeIGang();
@@ -138,7 +147,7 @@ function visKortVedNavne(noter) {
     ];
     for (const [id, side, spiller] of felter) {
         const el = document.getElementById(id);
-        const har = (type) => noter.some(x => x[1] === type && String(dommerPlads(x)) === String([side, spiller]));
+        const har = (type) => noter.some(x => (type === 'R' ? TaellerRegler.erRoedt(x[1]) : x[1] === type) && String(dommerPlads(x)) === String([side, spiller]));
         const kort = el.textContent.trim() ? (har('G') ? 'g' : '') + (har('R') ? 'r' : '') : '';
         if (kort) el.dataset.kort = kort;
         else delete el.dataset.kort;
@@ -165,11 +174,23 @@ function dommerNoter(type, side, spiller) {
 function givRoedtKort(side, spiller) {
     const modstander = side === 1 ? 2 : 1;
     const hold = modstander === 1 ? gameState.player1 : gameState.player2;
+    const navne = formatPlayerNames(hold.name, hold.name2);
+    const foelge = !gameState.matchStartTime ? 'Kampen er ikke begyndt, så kortet giver ikke point. Det tæller med resten af kampen.'
+        : skadeIGang() ? `${navne} får 1 point og server, når spillet går i gang igen.`
+        : TaellerRegler.spilletStaarStille(gameState) ? `${navne} får 1 point og server, når pausen er slut.`
+        : `${navne} får 1 point og server næste gang.`;
+    const grov = TaellerRegler.harAdvarsel(gameState, side) ? ''
+        : `\n${gameState.isDoubles ? 'Parret' : 'Spilleren'} har ikke fået gult kort. Giv kun rødt med det samme, hvis det er groft.`;
     showMessage(`Rødt kort til ${spillerNavn(side, spiller)}?`,
-        `${formatPlayerNames(hold.name, hold.name2)} får 1 point og server næste gang.`,
+        `${foelge}${grov}\nTilkald referee med det samme.`,
         [
             { text: 'Giv rødt kort', style: 'danger', callback: () => {
                 if (!dommerTil() || !TaellerRegler.dommerNoter(gameState, 'R', side, spiller)) return;
+                if (gameState.dommer.h[gameState.dommer.h.length - 1][1] !== 'R') {
+                    updateDisplay();
+                    saveGameState();
+                    return;
+                }
                 _lastPointTime = 0;   // et rigtigt point, ikke et dobbelttryk
                 addPoint(modstander);
                 // Blev pointet ikke givet, er kortet heller ikke
@@ -180,8 +201,19 @@ function givRoedtKort(side, spiller) {
         ]);
 }
 
+// Spillet går i gang igen efter en pause eller en skade: giv de point, der venter
+function givVentendePoint() {
+    if (serMed || !kanDoemme()) return;
+    let side;
+    while ((side = TaellerRegler.naesteVentendeRoede(gameState))) {
+        _lastPointTime = 0;
+        addPoint(side);
+    }
+}
+
 function spilVidereEfterSkade() {
     if (!TaellerRegler.dommerSkadeSlut(gameState)) return;
+    givVentendePoint();
     updateDisplay();
     saveGameState();
 }
@@ -239,9 +271,11 @@ async function altErGemt() {
 // ===== Vinduet "Dommer" =====
 
 const KORT_IKON = { G: '<i class="dm-kort dm-kort--g"></i>', R: '<i class="dm-kort dm-kort--r"></i>' };
+KORT_IKON.V = KORT_IKON.F = KORT_IKON.R;
 
 function aabnDommer() {
-    if (!dommerTil() || !gameState.matchStartTime || gameState.matchCompleted) return;
+    if (!dommerTil() || gameState.matchCompleted) return;
+    const foer = !gameState.matchStartTime, dbl = gameState.isDoubles;
     const v = document.createElement('dialog');
     v.className = 'dm-vindue';
     v.setAttribute('aria-labelledby', 'dmTitel');
@@ -250,10 +284,12 @@ function aabnDommer() {
         <div class="dm-top"><h3 id="dmTitel">Dommer</h3><button type="button" class="dm-luk" data-dm="luk">Luk</button></div>
         <div class="dm-gitter${gameState.isDoubles ? '' : ' dm-gitter--single'}">${valg.map(([side, spiller]) => `
             <section data-side="${side}" data-spiller="${spiller}"><h4></h4><div class="dm-knapper">
-                <button type="button" data-dm="G">${KORT_IKON.G}Gult kort</button>
+                ${TaellerRegler.harAdvarsel(gameState, side)
+                    ? `<button type="button" class="dm-brugt" disabled>${KORT_IKON.G}<span>${dbl ? 'Parret har' : 'Har'} fået gult<small>Næste kort er rødt</small></span></button>`
+                    : `<button type="button" data-dm="G">${KORT_IKON.G}Gult kort</button>`}
                 <button type="button" data-dm="R">${KORT_IKON.R}Rødt kort</button>
-                <button type="button" data-dm="S"${skadeIGang() ? ' disabled' : ''}>Skade</button>
-                <button type="button" data-dm="T">Trækker sig</button>
+                <button type="button" data-dm="S"${foer || gameState.restBreakActive || skadeIGang() ? ' disabled' : ''}>Skade</button>
+                <button type="button" data-dm="T"${foer ? ' disabled' : ''}>Trækker sig</button>
             </div></section>`).join('')}</div>
         <div class="dm-bund">
             <div class="dm-bolde"><span>Brugte bolde</span>
@@ -291,7 +327,7 @@ function aabnDommer() {
 function tegnNoter(liste, tegn) {
     liste.innerHTML = '';
     const d = gameState.dommer;
-    const tekst = { G: 'Gult kort', R: 'Rødt kort', S: 'Skade' };
+    const tekst = { G: 'Gult kort', R: 'Rødt kort', V: 'Rødt kort, point venter', F: 'Rødt kort før kampen', S: 'Skade' };
     [...d.h].reverse().forEach((x) => {
         const seneste = x[1] === 'R' && x[4] === TaellerRegler.antalDueller(gameState) - 1 && TaellerRegler.kanFortryde(gameState);
         const li = document.createElement('li');
@@ -311,9 +347,12 @@ function tegnNoter(liste, tegn) {
                 }
                 if (x === TaellerRegler.igangSkade(d)) d.skade = false;
                 d.h = d.h.filter(y => y !== x);
+                givVentendePoint();
                 updateDisplay();
                 saveGameState();
-                tegn();
+                // Knapperne i vinduet følger kortene (højst ét gult pr. side)
+                liste.closest('dialog').close();
+                aabnDommer();
             });
             li.append(knap);
         }
@@ -332,6 +371,7 @@ function byggDommer() {
     document.getElementById('skadeVidere').addEventListener('click', spilVidereEfterSkade);
     document.getElementById('boldBtn').addEventListener('click', () => nyBold());
     document.getElementById('dommerBtn').addEventListener('click', aabnDommer);
+    document.getElementById('dommerIPause').addEventListener('click', aabnDommer);
     document.getElementById('dommerMenuBtn').addEventListener('click', skiftDommertilstand);
 }
 document.addEventListener('DOMContentLoaded', byggDommer);
