@@ -220,6 +220,27 @@ const klubstyringLimiter = rateLimit({
 });
 
 // Medlemmer (klubstyring): listen hentes sjældent, og en import er ét kald
+// Min side (medlemmer og forældre). Login, koder på mail og ny adgangskode er
+// åbne for alle på klubbens adresse, så de får en snæver grænse pr. IP; grænserne
+// pr. mail og pr. login står i databasen (routes/minside.js), fordi de også skal
+// gælde på tværs af IP'er.
+const minsideLoginLimiter = rateLimit({
+    ...FAELLES,
+    windowMs: 10 * 60 * 1000,
+    max: 30,
+    keyGenerator: (req) => 'minside-login:' + graenseIp(req),
+    message: { error: 'For mange forsøg lige nu. Vent ti minutter, og prøv igen.' },
+    skip: erLokaltNet,
+});
+const minsideLimiter = rateLimit({
+    ...FAELLES,
+    windowMs: 60 * 1000,
+    max: 120,
+    keyGenerator: (req) => 'minside:' + graenseIp(req),
+    message: { error: 'For mange kald lige nu. Vent et minut, og prøv igen.' },
+    skip: erLokaltNet,
+});
+
 const medlemLimiter = rateLimit({
     ...FAELLES,
     windowMs: 60 * 1000,
@@ -240,6 +261,8 @@ const dommerLimiter = rateLimit({
 
 module.exports = {
     medlemLimiter,
+    minsideLoginLimiter,
+    minsideLimiter,
     traeningLimiter,
     klubstyringLimiter,
     dommerLimiter,

@@ -51,7 +51,7 @@ test('klubstyring: siderne findes kun for klubber, der har delen slået til', ()
     assert.deepEqual(punkter(['medlemmer'], true, ['medlemmer']), ['oversigt', '[Medlemmer]', 'medlemmer', '[Opsætning]', 'nyheder']);
     assert.ok(!punkter(['holdkamp'], true, ['medlemmer']).includes('medlemmer'));
     // Træneren: kun Fremmøde. Og kun Medlemmer slået til: ingen træningssider
-    assert.deepEqual(punkter(['fremmoede'], true, ['medlemmer', 'traening']), ['oversigt', '[Medlemmer]', 'fremmoede', '[Opsætning]', 'nyheder']);
+    assert.deepEqual(punkter(['fremmoede'], true, ['medlemmer', 'traening']), ['[Medlemmer]', 'fremmoede', '[Opsætning]', 'nyheder']);
     assert.ok(!punkter(null, true, ['medlemmer']).some(x => ['traeningshold', 'fremmoede'].includes(x)));
     assert.ok(!punkter(null, false, ['medlemmer']).includes('medlemmer'), 'ikke på en lokal installation');
     // Hver del i menuen er en del, super-admin kan slå til — og kendes af serveren

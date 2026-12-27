@@ -28,7 +28,7 @@ test('klokkeslæt læses, som de bliver skrevet', () => {
 
 test('et hold: navn kræves, tider sorteres, og fejl siges på dansk', () => {
     const v = hold({ pladser: '16', traener: ' Ida  Friis ' }).value;
-    assert.deepEqual(v.hold, { navn: 'U11 øvede', gruppe: 'ungdom', saeson_start: '2026-08-17', saeson_slut: '2027-06-30', pladser: 16, traener: 'Ida Friis', note: '' });
+    assert.deepEqual(v.hold, { navn: 'U11 øvede', gruppe: 'ungdom', saeson_start: '2026-08-17', saeson_slut: '2027-06-30', pladser: 16, traener: 'Ida Friis', note: '', tilmelding: false });
     assert.deepEqual(v.tider.map(x => x.ugedag), [1, 3]);
     assert.equal(t.tiderTekst(v.tider), 'Mandag og onsdag 17.00–18.30 · bane 1–4');
     assert.equal(hold({ pladser: '' }).value.hold.pladser, null, 'tomt = ingen grænse');

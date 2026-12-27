@@ -12,7 +12,9 @@
 const DELE = [
     { key: 'medlemmer', navn: 'Medlemmer', tekst: 'Kartotek, familier og import fra fil' },
     // Træningshold bygger på medlemmerne: kraever slås til sammen med delen (normaliser)
-    { key: 'traening', navn: 'Træningshold', tekst: 'Hold, venteliste, ferier og trænerens fremmøde', kraever: 'medlemmer' }
+    { key: 'traening', navn: 'Træningshold', tekst: 'Hold, venteliste, ferier og trænerens fremmøde', kraever: 'medlemmer' },
+    // Min side: medlemmer og forældre logger selv ind (routes/minside.js). Ingen side i admin.
+    { key: 'minside', navn: 'Min side', tekst: 'Login for medlemmer og forældre, og tilmelding til hold', kraever: 'medlemmer' }
 ];
 const NOEGLER = DELE.map(d => d.key);
 

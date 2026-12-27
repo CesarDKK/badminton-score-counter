@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>Min side</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=5">
+    <link rel="icon" type="image/png" href="/favicon.png?v=5">
+    <link rel="stylesheet" href="fonts.css?v=2">
+    <link rel="stylesheet" href="fundament.css?v=4">
+    <link rel="stylesheet" href="styles.css?v=13">
+    <link rel="stylesheet" href="admin-menu.css?v=11">
+    <link rel="stylesheet" href="admin-styles.css?v=52">
+    <script src="js/theme-loader.js?v=16"></script>
+</head>
+<body class="am-side">
+    <div class="bg-glow"></div>
+    <div class="container">
+        <!-- Klubstyring: Min side for medlemmer og forældre (minside.js, backend/routes/minside.js).
+             Lavet til telefonen. Ikke en del af admin: eget login, ingen adminmenu. -->
+        <main class="am-indhold ms">
+            <div class="ms-top">
+                <div><p class="ms-klub" id="msKlub"></p><h1 class="am-titel">Min side</h1></div>
+                <button type="button" class="btn-secondary btn-sm" id="msLogud" hidden>Log ud</button>
+            </div>
+            <p class="ms-status" id="msStatus" role="status" hidden></p>
+
+            <!-- Log ind -->
+            <section class="am-kort" id="msLogin" hidden>
+                <form id="msLoginForm">
+                    <label class="am-felt">Mail<input type="email" name="mail" autocomplete="username" maxlength="150" required></label>
+                    <label class="am-felt">Adgangskode<input type="password" name="adgangskode" autocomplete="current-password" maxlength="200" required></label>
+                    <div class="am-knaprad"><button type="submit" class="btn-primary">Log ind</button></div>
+                </form>
+                <p class="ms-links" id="msLoginLinks"><button type="button" class="ms-link" data-vis="opret">Opret login</button> · <button type="button" class="ms-link" data-vis="glemt">Glemt adgangskode</button></p>
+                <p class="am-lille" id="msUdenMail" hidden>Der kan ikke oprettes login endnu. Klubben åbner for det snart.</p>
+            </section>
+
+            <!-- Opret login / glemt adgangskode: kode på mail, så ny adgangskode -->
+            <section class="am-kort" id="msKode" hidden>
+                <h2 class="ms-h2" id="msKodeTitel"></h2>
+                <form id="msKodeForm1">
+                    <p class="am-lille" id="msKodeTekst"></p>
+                    <label class="am-felt">Mail<input type="email" name="mail" autocomplete="username" maxlength="150" required></label>
+                    <div class="am-knaprad"><button type="submit" class="btn-primary">Send kode</button></div>
+                </form>
+                <form id="msKodeForm2" hidden>
+                    <p class="am-lille" id="msKodeSendt"></p>
+                    <label class="am-felt">Koden fra mailen<input type="text" name="kode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></label>
+                    <label class="am-felt">Vælg en adgangskode<input type="password" name="adgangskode" autocomplete="new-password" minlength="8" maxlength="200" required><small>Mindst 8 tegn.</small></label>
+                    <div class="am-knaprad"><button type="submit" class="btn-primary">Gem og log ind</button></div>
+                </form>
+                <p class="ms-links"><button type="button" class="ms-link" data-vis="login">Tilbage til log ind</button></p>
+            </section>
+
+            <!-- Første gang: hvem er du? -->
+            <section class="am-kort" id="msProfil" hidden>
+                <h2 class="ms-h2" id="msProfilTitel">Hvem er du?</h2>
+                <form id="msProfilForm">
+                    <label class="am-felt">Dit navn<input type="text" name="navn" autocomplete="name" maxlength="120" required></label>
+                    <label class="am-felt">Telefon<input type="tel" name="telefon" autocomplete="tel" maxlength="25"><small>Så træneren kan ringe, hvis der sker noget til træning.</small></label>
+                    <div class="am-knaprad"><button type="submit" class="btn-primary">Gem</button> <button type="button" class="btn-secondary" id="msProfilFortryd" hidden>Fortryd</button></div>
+                </form>
+            </section>
+
+            <!-- Min side -->
+            <div id="msInde" hidden>
+                <h2 class="ms-h2">Medlemmer</h2>
+                <div id="msMedlemmer"></div>
+                <div class="am-knaprad" id="msNyKnapper">
+                    <button type="button" class="btn-primary" data-ny="barn">Tilføj et barn</button>
+                    <button type="button" class="btn-secondary" data-ny="mig" id="msNyMig">Jeg spiller selv</button>
+                </div>
+                <section class="am-kort" id="msNy" hidden>
+                    <h3 class="ms-h3" id="msNyTitel"></h3>
+                    <form id="msNyForm">
+                        <div class="am-felter">
+                            <label class="am-felt">Fornavn<input type="text" name="fornavn" maxlength="80" required></label>
+                            <label class="am-felt">Efternavn<input type="text" name="efternavn" maxlength="80" required></label>
+                        </div>
+                        <div class="am-felter">
+                            <label class="am-felt">Fødselsdato<input type="date" name="foedselsdato" required></label>
+                            <label class="am-felt">Køn<select name="koen"><option value="">Vælg ikke</option><option value="k">Pige / kvinde</option><option value="m">Dreng / mand</option></select></label>
+                        </div>
+                        <div class="am-knaprad"><button type="submit" class="btn-primary">Opret</button> <button type="button" class="btn-secondary" id="msNyFortryd">Fortryd</button></div>
+                    </form>
+                </section>
+
+                <h2 class="ms-h2">Voksne i familien</h2>
+                <section class="am-kort" id="msVoksne"></section>
+
+                <p class="ms-links"><button type="button" class="ms-link" id="msLogudAlle">Log ud alle steder</button></p>
+            </div>
+        </main>
+    </div>
+
+    <!-- Message Overlay -->
+    <div id="messageOverlay" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.9); z-index: 10000; justify-content: center; align-items: center;">
+        <div style="text-align: center; color: white; max-width: 600px; padding: 40px;">
+            <h1 id="messageTitle" style="font-size: 2.5em; margin-bottom: 30px; color: var(--color-accent);"></h1>
+            <p id="messageText" style="font-size: 1.5em; margin-bottom: 40px; line-height: 1.5;"></p>
+            <div id="messageButtons" style="display: flex; flex-wrap: wrap; gap: 20px; justify-content: center;"></div>
+        </div>
+    </div>
+
+    <script src="js/utils.js?v=4"></script>
+    <script src="minside.js?v=1"></script>
+</body>
+</html>

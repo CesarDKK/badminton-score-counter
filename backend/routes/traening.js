@@ -26,7 +26,7 @@ const se = (req, res, next) => (maaSide(req.user, 'traeningshold') || maaSide(re
 
 const D = (felt) => `DATE_FORMAT(${felt}, '%Y-%m-%d')`;
 const T = (felt) => `TIME_FORMAT(${felt}, '%H:%i')`;
-const HOLD = `id, navn, gruppe, ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut, pladser, traener, note`;
+const HOLD = `id, navn, gruppe, ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut, pladser, traener, note, tilmelding`;
 const TIDER = `hold_id, ugedag, ${T('fra')} AS fra, ${T('til')} AS til, baner`;
 const hvem = (req) => String((req.user && req.user.username) || '').slice(0, 100);
 const fejl = (status, tekst) => Object.assign(new Error(tekst), { status });
@@ -85,7 +85,7 @@ router.get('/', se, async (req, res, next) => {
         const tal = new Map(moedt.map(r => [`${r.hold_id}:${r.medlem_id}`, r]));
         res.json({
             idag, standard: traening.standardSaeson(idag), fridage,
-            maaStyre: styrer,
+            maaStyre: styrer, medMinside: (req.klubstyring || []).includes('minside'),
             // Til valget af trænere på et hold (kun for den, der styrer holdene)
             ...(styrer ? { brugere: brugere.map(b => ({ id: b.id, navn: b.username })) } : {}),
             hold: hold.map(h => {
@@ -95,7 +95,7 @@ router.get('/', se, async (req, res, next) => {
                     return { medlem_id: p.medlem_id, navn: navn(p), aldersgruppe: aldersgruppe(p.foedselsdato, idag), status: p.status,
                         moedt: f ? Number(f.moedt) : 0, gange: f ? Number(f.gange) : 0 };
                 });
-                return { ...h, ...(styrer ? { traenere: traenere.filter(t => t.hold_id === h.id).map(t => t.bruger_id) } : {}), tider: mine, tidTekst: traening.tiderTekst(mine), slut: h.saeson_slut < idag,
+                return { ...h, iDag: traening.tiderIDag(h, mine, fridage, idag), tilmelding: !!h.tilmelding, ...(styrer ? { traenere: traenere.filter(t => t.hold_id === h.id).map(t => t.bruger_id) } : {}), tider: mine, tidTekst: traening.tiderTekst(mine), slut: h.saeson_slut < idag,
                     spillere: spillere.filter(s => s.status === 'plads'), venteliste: spillere.filter(s => s.status === 'venteliste') };
             })
         });
@@ -130,8 +130,8 @@ router.post('/hold', styr, async (req, res, next) => {
         if (v.error) return res.status(400).json({ error: v.error });
         const h = v.value.hold;
         const id = await transaktion(async ({ query: q }) => {
-            const r = await q('INSERT INTO traeningshold (navn, gruppe, saeson_start, saeson_slut, pladser, traener, note) VALUES (?, ?, ?, ?, ?, ?, ?)',
-                [h.navn, h.gruppe, h.saeson_start, h.saeson_slut, h.pladser, h.traener, h.note]);
+            const r = await q('INSERT INTO traeningshold (navn, gruppe, saeson_start, saeson_slut, pladser, traener, note, tilmelding) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                [h.navn, h.gruppe, h.saeson_start, h.saeson_slut, h.pladser, h.traener, h.note, h.tilmelding]);
             await gemTider(q, r.insertId, v.value.tider);
             await gemTraenere(q, r.insertId, v.value.traenere);
             return r.insertId;
@@ -150,8 +150,8 @@ router.put('/hold/:id(\\d+)', styr, async (req, res, next) => {
         const h = v.value.hold;
         await transaktion(async ({ query: q, queryOne: qOne }) => {
             await findHold(req.params.id, qOne);
-            await q('UPDATE traeningshold SET navn = ?, gruppe = ?, saeson_start = ?, saeson_slut = ?, pladser = ?, traener = ?, note = ? WHERE id = ?',
-                [h.navn, h.gruppe, h.saeson_start, h.saeson_slut, h.pladser, h.traener, h.note, req.params.id]);
+            await q('UPDATE traeningshold SET navn = ?, gruppe = ?, saeson_start = ?, saeson_slut = ?, pladser = ?, traener = ?, note = ?, tilmelding = ? WHERE id = ?',
+                [h.navn, h.gruppe, h.saeson_start, h.saeson_slut, h.pladser, h.traener, h.note, h.tilmelding, req.params.id]);
             await gemTider(q, req.params.id, v.value.tider);
             await gemTraenere(q, req.params.id, v.value.traenere);
         });

@@ -22,6 +22,7 @@ const MAKS_FORAELDRE = 2;   // felter i skuffen (serveren tager op til fire fra 
 let medlemmer = [];
 let familier = [];
 let medHold = false;   // klubben har Træningshold: listen viser holdene
+let medMinside = false;   // klubben har Min side: medlemmer og forældre logger selv ind
 let filter = 'alle';
 let aaben = null;      // id på medlemmet i skuffen, 'ny' eller null
 let gemmer = false;
@@ -53,6 +54,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     el('medlemUdmeld').addEventListener('click', udmeld);
     el('medlemSlet').addEventListener('click', slet);
     el('medlemEksport').addEventListener('click', eksporter);
+    el('medlemAdgangListe').addEventListener('click', (e) => {
+        const k = e.target.closest('[data-goer]');
+        if (k && k.dataset.goer === 'sammen') slaaSammen(Number(k.dataset.med));
+        if (k && k.dataset.goer === 'fjern') fjernAdgang(Number(k.dataset.login));
+    });
+    el('medlemMinside').addEventListener('click', async (e) => {
+        if (!e.target.closest('#medlemMinsideKopier')) return;
+        try { await navigator.clipboard.writeText(minsideAdresse()); AdminUI.kvittering('Linket er kopieret'); } catch { /* vises som tekst */ }
+    });
 
     el('medlemImport').addEventListener('click', aabnImport);
     el('importVaelg').addEventListener('click', () => el('importFil').click());
@@ -77,11 +87,14 @@ async function hent() {
         medlemmer = svar.medlemmer || [];
         familier = svar.familier || [];
         medHold = !!svar.medHold;
+        medMinside = !!svar.medMinside;
         tegn();
     } catch (e) {
         el('medlemListe').innerHTML = `<p class="tekst-fare">Medlemmerne kunne ikke hentes: ${escapeHtml(e.message)}</p>`;
     }
 }
+
+const minsideAdresse = () => `${location.origin}/minside.html`;
 
 const familieAf = (m) => (m.familie_id ? familier.find(f => f.id === m.familie_id) : null);
 
@@ -91,6 +104,13 @@ function tegn() {
     el('medlemAntal').textContent = medlemmer.length
         ? `${aktive.length} ${aktive.length === 1 ? 'aktiv' : 'aktive'}${iBrug ? ` · ${iBrug} ${iBrug === 1 ? 'familie' : 'familier'}` : ''}` : '';
     el('medlemEksport').hidden = !medlemmer.length;
+    el('medlemMinside').hidden = !medMinside;
+    if (medMinside) {
+        const nye = medlemmer.filter(m => m.selvoprettet && (m.ligner || []).length && !m.udmeldt).length;
+        el('medlemMinside').innerHTML = `Medlemmer og forældre logger ind på <a href="${escapeHtml(minsideAdresse())}" target="_blank" rel="noopener">${escapeHtml(minsideAdresse().replace(/^https?:\/\//, ''))}</a>
+            <button type="button" class="btn-secondary btn-sm" id="medlemMinsideKopier">Kopiér link</button>
+            ${nye ? `<br><strong>${nye} ${nye === 1 ? 'nyt medlem ligner' : 'nye medlemmer ligner'} et, I har i forvejen.</strong> Åbn ${nye === 1 ? 'det' : 'dem'} for at slå dem sammen.` : ''}`;
+    }
 
     // Filteret har ikke flere (fx den sidste udmeldte er meldt ind igen): vis alle
     if (!medlemmer.some(FILTRE.find(f => f[0] === filter)[2])) filter = 'alle';
@@ -130,6 +150,7 @@ function tegn() {
                 <td><button type="button" class="am-tabel__navn">${escapeHtml(navn(m))}</button>
                     <span class="maerke maerke--kategori">${escapeHtml(gruppe)}</span>
                     ${m.udmeldt ? `<span class="maerke maerke--neutral">Udmeldt ${dato(m.udmeldt)}</span>` : ''}
+                    ${m.selvoprettet ? `<span class="maerke ${(m.ligner || []).length ? 'maerke--afventer' : 'maerke--neutral'}">${(m.ligner || []).length ? 'Ligner et medlem' : 'Oprettet selv'}</span>` : ''}
                     ${under ? `<div class="am-lille">${escapeHtml(under)}</div>` : ''}</td>
                 ${medHold ? `<td data-navn="Hold">${(m.hold || []).map(h => escapeHtml(h.navn) + (h.venteliste ? ' <span class="am-lille">· venteliste</span>' : '')).join('<br>')}</td>` : ''}
                 <td data-navn="Telefon">${escapeHtml(kontakt.telefon || '')}</td>
@@ -166,6 +187,7 @@ function aabn(id) {
     el('medlemFamilie').value = m && m.familie_id ? String(m.familie_id) : '';
     visFamilie(m);
     el('medlemHandlinger').hidden = !m;
+    visAdgang(m);
     if (m) el('medlemUdmeld').textContent = m.udmeldt ? 'Meld ind igen' : 'Meld ud';
     AdminUI.aabnSkuffe(el('medlemSkuffe'), { vedLuk: () => { aaben = null; } });
     if (!m) form.elements.fornavn.focus();
@@ -189,6 +211,68 @@ function visFamilie() {
         </div>`).join('');
     const andre = f ? medlemmer.filter(x => x.familie_id === f.id && x.id !== aaben).map(navn) : [];
     el('medlemSoeskende').textContent = andre.length ? `Også i familien: ${andre.join(', ')}. Ændringer her gælder hele familien.` : '';
+}
+
+// Min side: hvem har login til medlemmets familie, og ligner et selvoprettet
+// medlem et, klubben har i forvejen?
+function visAdgang(m) {
+    const f = m && familieAf(m);
+    const logins = f ? f.logins || [] : [];
+    const ens = m ? (m.ligner || []).map(id => medlemmer.find(x => x.id === id)).filter(Boolean) : [];
+    el('medlemAdgang').hidden = !m || !medMinside;
+    if (!m || !medMinside) return;
+    el('medlemAdgangListe').innerHTML = `
+        ${ens.map(x => `
+        <div class="medlem-ens">
+            <p><strong>${escapeHtml(navn(m))} er oprettet fra Min side og ligner ${escapeHtml(navn(x))}${x.foedselsdato ? `, født ${dato(x.foedselsdato)}` : ''}</strong>, som I selv har oprettet.</p>
+            <p class="am-lille">Er det samme person, så slå dem sammen. Så får ${escapeHtml(logins.map(l => l.navn || l.mail).join(' og ') || 'familien')} adgang til ${escapeHtml(navn(x))}. Er I i tvivl, så ring til familien først.</p>
+            <button type="button" class="btn-secondary btn-sm" data-goer="sammen" data-med="${x.id}">Slå sammen med ${escapeHtml(navn(x))}</button>
+        </div>`).join('')}
+        ${logins.length ? `<p class="am-lille">Har adgang til familien på Min side:</p>` + logins.map(l => `
+        <div class="medlem-login"><span>${escapeHtml(l.navn || l.mail)}${l.navn ? ` <span class="am-lille">${escapeHtml(l.mail)}</span>` : ''}</span>
+            <button type="button" class="btn-secondary btn-sm" data-goer="fjern" data-login="${l.id}">Fjern adgang</button></div>`).join('')
+        : `<p class="am-lille">Ingen har login til ${f ? 'familien' : 'medlemmet'} endnu. ${f && f.kontakter.some(k => k.mail) || m.mail ? 'Den, der opretter login med en mail, der står her, kommer selv ind.' : 'Skriv en forælders eller medlemmets mail her, så kommer vedkommende selv ind ved at oprette login med den.'}</p>`}`;
+}
+
+async function slaaSammen(medId) {
+    const m = medlemmer.find(x => x.id === aaben);
+    const x = medlemmer.find(y => y.id === medId);
+    if (!m || !x || gemmer) return;
+    const f = familieAf(m);
+    const hvem = f ? (f.logins || []).map(l => l.navn ? `${l.navn} (${l.mail})` : l.mail).join(' og ') : '';
+    if (!await confirmDialog(`Slå ${navn(m)} sammen med ${navn(x)}?`,
+        `${hvem || 'Familien fra Min side'} får adgang til ${navn(x)} og resten af familien, og de to familier bliver til én. Hold og fremmøde samles på ${navn(x)}. Det kan ikke fortrydes.`, { okText: 'Slå sammen' })) return;
+    gemmer = true;
+    try {
+        await api.slaaMedlemSammen(m.id, x.id);
+        AdminUI.lukSkuffe(el('medlemSkuffe'));
+        AdminUI.kvittering('Slået sammen');
+        await hent();
+    } catch (e) {
+        fejl('De blev ikke slået sammen', e);
+    } finally {
+        gemmer = false;
+    }
+}
+
+async function fjernAdgang(loginId) {
+    const m = medlemmer.find(x => x.id === aaben);
+    const f = m && familieAf(m);
+    const l = f && (f.logins || []).find(x => x.id === loginId);
+    if (!l || gemmer) return;
+    if (!await confirmDialog(`Fjern adgangen for ${l.navn || l.mail}?`,
+        `${l.mail} kan ikke længere se familien på Min side. Står mailen stadig på familien, kan personen oprette login igen, så fjern den også dér.`, { okText: 'Fjern adgang' })) return;
+    gemmer = true;
+    try {
+        await api.fjernMedlemLogin(l.id);
+        AdminUI.kvittering('Adgangen er fjernet');
+        await hent();
+        visAdgang(medlemmer.find(x => x.id === aaben));
+    } catch (e) {
+        fejl('Adgangen blev ikke fjernet', e);
+    } finally {
+        gemmer = false;
+    }
 }
 
 function laesForm() {
