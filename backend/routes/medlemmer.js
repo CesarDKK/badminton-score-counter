@@ -9,13 +9,14 @@ const { requirePage } = require('../middleware/pagePermission');
 const { medlemLimiter } = require('../middleware/rateLimiter');
 const { kraevDel } = require('../config/klubstyring');
 const medlemmer = require('../config/medlemmer');
+const minside = require('../config/minside');
 const { koebenhavnNu } = require('./tournaments');
 
 router.use(medlemLimiter, clubAdminAuth, kraevDel('medlemmer'), requirePage('medlemmer'));
 
 const D = (felt) => `DATE_FORMAT(${felt}, '%Y-%m-%d')`;
 const FELTER = `id, familie_id, fornavn, efternavn, ${D('foedselsdato')} AS foedselsdato, koen, type, mail, telefon,
-    adresse, postnr, bynavn, ${D('indmeldt')} AS indmeldt, ${D('udmeldt')} AS udmeldt, bp_spiller_id, note`;
+    adresse, postnr, bynavn, ${D('indmeldt')} AS indmeldt, ${D('udmeldt')} AS udmeldt, bp_spiller_id, note, selvoprettet`;
 const KOLONNER = ['fornavn', 'efternavn', 'foedselsdato', 'koen', 'type', 'mail', 'telefon', 'adresse', 'postnr',
     'bynavn', 'indmeldt', 'bp_spiller_id', 'note'];
 const hvem = (req) => String((req.user && (req.user.username || req.user.navn)) || '').slice(0, 100);
@@ -67,6 +68,9 @@ async function gemFamilie(q, qOne, f) {
 async function rydTommeFamilier(q) {
     await q('DELETE FROM medlem_familier WHERE id NOT IN (SELECT familie_id FROM medlemmer WHERE familie_id IS NOT NULL)');
     await q('DELETE FROM medlem_kontakter WHERE familie_id NOT IN (SELECT id FROM medlem_familier)');
+    // Min side: et login til en familie, der er væk, har ingen familie mere
+    await q('UPDATE medlem_logins SET familie_id = NULL WHERE familie_id IS NOT NULL AND familie_id NOT IN (SELECT id FROM medlem_familier)');
+    await q('DELETE FROM medlem_invitationer WHERE familie_id NOT IN (SELECT id FROM medlem_familier)');
 }
 
 // Importen sender hele filen på én gang: kroppen læses her, efter login (se server.js)
@@ -79,22 +83,28 @@ router.get('/', async (req, res, next) => {
     try {
         const idag = koebenhavnNu().dato;
         const medHold = (req.klubstyring || []).includes('traening');
-        const [liste, familier, kontakter, paaHold] = await Promise.all([
+        const medMinside = (req.klubstyring || []).includes('minside');
+        const [liste, familier, kontakter, paaHold, logins] = await Promise.all([
             query(`SELECT ${FELTER} FROM medlemmer ORDER BY fornavn, efternavn, id`),
             query('SELECT id, navn FROM medlem_familier ORDER BY navn, id'),
             query('SELECT id, familie_id, navn, mail, telefon FROM medlem_kontakter ORDER BY id'),
             // Klubber med Træningshold: holdene ud for hvert medlem (ikke afsluttede sæsoner)
             medHold ? query(`SELECT hm.medlem_id, h.navn, hm.status FROM traeningshold_medlemmer hm
-                             JOIN traeningshold h ON h.id = hm.hold_id WHERE h.saeson_slut >= ? ORDER BY h.navn`, [idag]) : []
+                             JOIN traeningshold h ON h.id = hm.hold_id WHERE h.saeson_slut >= ? ORDER BY h.navn`, [idag]) : [],
+            // Klubber med Min side: hvem der har login til familien
+            medMinside ? query('SELECT id, familie_id, mail, navn FROM medlem_logins WHERE familie_id IS NOT NULL ORDER BY id') : []
         ]);
         res.json({
-            idag, medHold,
+            idag, medHold, medMinside,
             medlemmer: liste.map(m => ({
-                ...m, aldersgruppe: medlemmer.aldersgruppe(m.foedselsdato, idag),
+                ...m, selvoprettet: !!m.selvoprettet, aldersgruppe: medlemmer.aldersgruppe(m.foedselsdato, idag),
+                // Et selvoprettet medlem, der ligner et, klubben har i forvejen (kun et vink)
+                ligner: m.selvoprettet ? minside.ligner(m, liste) : [],
                 hold: paaHold.filter(p => p.medlem_id === m.id).map(p => ({ navn: p.navn, venteliste: p.status === 'venteliste' }))
             })),
             familier: familier.map(f => ({
-                ...f, kontakter: kontakter.filter(k => k.familie_id === f.id).map(({ familie_id, ...k }) => k)
+                ...f, kontakter: kontakter.filter(k => k.familie_id === f.id).map(({ familie_id, ...k }) => k),
+                logins: logins.filter(l => l.familie_id === f.id).map(({ familie_id, ...l }) => l)
             }))
         });
     } catch (error) {
@@ -167,6 +177,64 @@ router.delete('/:id(\\d+)', async (req, res, next) => {
         res.json({ success: true });
     } catch (error) {
         svarFejl(res, next)(error);
+    }
+});
+
+// POST /api/medlemmer/:id/slaa-sammen  { med } — et selvoprettet medlem (:id) er
+// det samme som et, klubben har i forvejen (med). Klubbens medlem bliver stående
+// og overtager hold og fremmøde; familien fra Min side flytter med, så dens
+// logins får adgang til klubbens medlem. Det er her, og kun her, at nogen får
+// adgang til et medlem på navnet: fordi klubben har set på det og sagt ja.
+router.post('/:id(\\d+)/slaa-sammen', async (req, res, next) => {
+    try {
+        const til = Number(req.body && req.body.med) || 0;
+        await transaktion(async ({ query: q, queryOne: qOne }) => {
+            const fra = await qOne('SELECT * FROM medlemmer WHERE id = ? FOR UPDATE', [req.params.id]);
+            const behold = await qOne('SELECT * FROM medlemmer WHERE id = ? FOR UPDATE', [til]);
+            if (!fra || !behold) throw Object.assign(new Error('Medlemmet findes ikke længere'), { status: 404 });
+            if (!fra.selvoprettet || behold.selvoprettet || fra.id === behold.id) {
+                throw Object.assign(new Error('Kun et medlem oprettet fra Min side kan slås sammen med et, klubben selv har oprettet'), { status: 400 });
+            }
+            // Familierne bliver til én: klubbens, hvis medlemmet har en, ellers den fra Min side
+            const familieId = behold.familie_id || fra.familie_id;
+            if (fra.familie_id && fra.familie_id !== familieId) {
+                await q('UPDATE medlemmer SET familie_id = ? WHERE familie_id = ?', [familieId, fra.familie_id]);
+                await q('UPDATE medlem_logins SET familie_id = ? WHERE familie_id = ?', [familieId, fra.familie_id]);
+                await q(`DELETE k FROM medlem_kontakter k JOIN medlem_kontakter b ON b.familie_id = ? AND b.mail = k.mail AND b.mail <> ''
+                         WHERE k.familie_id = ?`, [familieId, fra.familie_id]);
+                await q('UPDATE medlem_kontakter SET familie_id = ? WHERE familie_id = ?', [familieId, fra.familie_id]);
+                await q('DELETE FROM medlem_invitationer WHERE familie_id = ?', [fra.familie_id]);
+            }
+            // Hold og fremmøde: det, klubbens medlem ikke allerede har
+            await q(`DELETE f FROM traeningshold_medlemmer f JOIN traeningshold_medlemmer b ON b.hold_id = f.hold_id AND b.medlem_id = ?
+                     WHERE f.medlem_id = ?`, [behold.id, fra.id]);
+            await q('UPDATE traeningshold_medlemmer SET medlem_id = ? WHERE medlem_id = ?', [behold.id, fra.id]);
+            await q(`DELETE f FROM traening_fremmoede f JOIN traening_fremmoede b ON b.hold_id = f.hold_id AND b.dato = f.dato AND b.medlem_id = ?
+                     WHERE f.medlem_id = ?`, [behold.id, fra.id]);
+            await q('UPDATE traening_fremmoede SET medlem_id = ? WHERE medlem_id = ?', [behold.id, fra.id]);
+            // Tomme felter hos klubbens medlem udfyldes fra det selvoprettede
+            const felter = ['mail', 'telefon', 'adresse', 'postnr', 'bynavn', 'koen'].filter(f => !behold[f] && fra[f]);
+            await q(`UPDATE medlemmer SET familie_id = ?, aendret_af = ?${felter.map(f => `, ${f} = ?`).join('')} WHERE id = ?`,
+                [familieId, hvem(req), ...felter.map(f => fra[f]), behold.id]);
+            await q('DELETE FROM medlemmer WHERE id = ?', [fra.id]);
+            await rydTommeFamilier(q);
+        });
+        res.json({ success: true });
+    } catch (error) {
+        svarFejl(res, next)(error);
+    }
+});
+
+// DELETE /api/medlemmer/logins/:id — fjern en persons adgang til Min side
+// (loginnet slettes; personen kan oprette et nyt, men kommer kun ind i en
+// familie igen efter reglerne i config/minside.js)
+router.delete('/logins/:id(\\d+)', async (req, res, next) => {
+    try {
+        const r = await query('DELETE FROM medlem_logins WHERE id = ?', [req.params.id]);
+        if (!r.affectedRows) return res.status(404).json({ error: 'Loginnet findes ikke længere' });
+        res.json({ success: true });
+    } catch (error) {
+        next(error);
     }
 });
 

@@ -55,6 +55,8 @@ const MILJOE = {
     FOOTBALL_DB_USER: 'football_user',
     FOOTBALL_DB_PASSWORD: 'football-opdigtet',
     YOUTUBE_CLIENT_ID: '', YOUTUBE_CLIENT_SECRET: '',
+    // Ingen rigtig mail: config/mail.js skriver mailene i filen, og testene læser koderne dér
+    MAIL_FIL: path.join(tmp, 'mail.jsonl'), SMTP_HOST: '',
     // Aldrig det rigtige Google: 99l-livestream-youtube.test.js starter en efterligning på porten
     YOUTUBE_API_URL: `http://127.0.0.1:${PORT - 2}/v3`, YOUTUBE_TOKEN_URL: `http://127.0.0.1:${PORT - 2}/token`,
     YOUTUBE_REVOKE_URL: `http://127.0.0.1:${PORT - 2}/revoke`,

@@ -51,7 +51,7 @@ function normaliserHold(ind, idag) {
     }
     if (tider.length > MAKS_TIDER) return { error: `Et hold kan højst have ${MAKS_TIDER} træningstider` };
     tider.sort((a, c) => a.ugedag - c.ugedag || a.fra.localeCompare(c.fra));
-    return { value: { hold: { navn, gruppe, saeson_start: start, saeson_slut: slut, pladser, traener: tekst(b.traener, 120), note: tekst(b.note, 300) }, tider,
+    return { value: { hold: { navn, gruppe, saeson_start: start, saeson_slut: slut, pladser, traener: tekst(b.traener, 120), note: tekst(b.note, 300), tilmelding: b.tilmelding === true }, tider,
         // Brugernes id'er; om de findes i klubben, tjekker ruten
         traenere: [...new Set((Array.isArray(b.traenere) ? b.traenere : []).map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, 50) } };
 }
@@ -101,6 +101,14 @@ function fremmoedeDage(hold, tider, fridage, idag) {
     return { dage, valgt: foer.length ? foer[foer.length - 1] : (efter[0] || null) };
 }
 
+// Træner holdet i dag? → dagens tider efter klokkeslæt (tom, hvis ikke). Til
+// trænerens liste: en træner kan have flere hold samme dag og skal se dem i rækkefølge.
+function tiderIDag(hold, tider, fridage, idag) {
+    if (!traeningsdage(hold, tider, fridage, idag, idag).length) return [];
+    const u = ugedagAf(idag);
+    return tider.filter(t => t.ugedag === u).sort((a, b) => a.fra.localeCompare(b.fra)).map(({ fra, til, baner }) => ({ fra, til, baner }));
+}
+
 // "Mandag og onsdag 17.00–18.30 · bane 1–4" — samme tid på flere dage samles
 function tiderTekst(tider) {
     const grupper = new Map();
@@ -123,5 +131,5 @@ const nyStatus = (pladser, optaget) => (pladser === null || pladser === undefine
 
 module.exports = {
     GRUPPER, UGEDAGE, tolkTid, standardSaeson, normaliserHold, normaliserFridage,
-    ugedagAf, traeningsdage, fremmoedeDage, tiderTekst, nyStatus
+    ugedagAf, traeningsdage, fremmoedeDage, tiderIDag, tiderTekst, nyStatus
 };

@@ -8,6 +8,10 @@ const { escapeHtml, showMessage } = window.BadmintonUtils;
 const el = (id) => document.getElementById(id);
 
 let liste = null;     // svaret for det åbne hold og den valgte dag
+let alleHold = null;  // holdene, brugeren må se (til "i dag" øverst)
+const kl = (t) => t.replace(':', '.');
+// Dagens hold efter klokkeslæt: en træner kan have flere hold samme dag
+const iDag = () => (alleHold || []).filter(h => !h.slut && h.iDag && h.iDag.length).sort((a, b) => a.iDag[0].fra.localeCompare(b.iDag[0].fra) || a.navn.localeCompare(b.navn, 'da'));
 const DAGE = ['søn', 'man', 'tir', 'ons', 'tor', 'fre', 'lør'];
 const MDR = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 const dagTekst = (iso) => { const d = new Date(iso + 'T12:00:00'); return `${DAGE[d.getDay()]} ${d.getDate()}. ${MDR[d.getMonth()]}`; };
@@ -39,23 +43,41 @@ async function hentHold() {
     const ud = el('fmHoldListe');
     try {
         const data = await api.getTraening();
+        alleHold = data.hold;
         const hold = data.hold.filter(h => !h.slut);
-        ud.innerHTML = hold.length ? hold.map(h => `
+        const kort = (h, idag) => `
             <a class="am-kort fm-hold" href="#${h.id}">
-                <strong>${escapeHtml(h.navn)}</strong>
-                <span class="am-lille">${escapeHtml(h.tidTekst || 'Ingen træningstid endnu')}${h.traener ? ` · ${escapeHtml(h.traener)}` : ''} · ${h.spillere.length} ${h.spillere.length === 1 ? 'spiller' : 'spillere'}</span>
-            </a>`).join('')
+                <strong>${idag ? `<span class="fm-kl">${h.iDag.map(t => `${kl(t.fra)}–${kl(t.til)}`).join(' og ')}</span> ` : ''}${escapeHtml(h.navn)}</strong>
+                <span class="am-lille">${idag ? (h.iDag[0].baner ? `Bane ${escapeHtml(h.iDag[0].baner)} · ` : '') : escapeHtml(h.tidTekst || 'Ingen træningstid endnu') + ' · '}${h.spillere.length} ${h.spillere.length === 1 ? 'spiller' : 'spillere'}${h.traener ? ` · ${escapeHtml(h.traener)}` : ''}</span>
+            </a>`;
+        const nu = iDag();
+        const andre = hold.filter(h => !nu.includes(h));
+        ud.innerHTML = hold.length
+            ? (nu.length ? `<h2 class="fm-afsnit">I dag</h2>${nu.map(h => kort(h, true)).join('')}` : '')
+                + (andre.length ? `${nu.length ? '<h2 class="fm-afsnit">Andre dage</h2>' : ''}${andre.map(h => kort(h, false)).join('')}` : '')
             : `<p class="am-lille">${data.maaStyre ? 'Der er ingen hold endnu. De oprettes under Træningshold.' : 'Du er ikke sat på nogen hold endnu. Klubben sætter dig på under Træningshold.'}</p>`;
     } catch (e) {
         ud.innerHTML = `<p class="tekst-fare">Holdene kunne ikke hentes: ${escapeHtml(e.message)}</p>`;
     }
 }
 
+// Øverst på et holds liste: dagens hold, så træneren skifter til det næste med ét tryk
+function tegnIdag(id) {
+    const nu = iDag();
+    const ud = el('fmIdag');
+    ud.hidden = !(nu.length > 1 && nu.some(h => h.id === id));
+    if (ud.hidden) return;
+    ud.innerHTML = nu.map(h => `<a class="am-chip" href="#${h.id}"${h.id === id ? ' aria-current="true"' : ''}>${kl(h.iDag[0].fra)} ${escapeHtml(h.navn)}</a>`).join('');
+}
+
 async function aabn(id, dato) {
     try {
         liste = await api.getFremmoede(id, dato);
         tegn();
+        if (!alleHold) alleHold = (await api.getTraening()).hold;
+        tegnIdag(id);
     } catch (e) {
+        el('fmIdag').hidden = true;
         el('fmNavn').textContent = 'Fremmøde';
         el('fmTid').textContent = '';
         el('fmDage').innerHTML = '';

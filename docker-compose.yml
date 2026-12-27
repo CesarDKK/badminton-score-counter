@@ -105,6 +105,13 @@ services:
       # Valgfrit: YouTube-API'et (docs/youtube-api-opsaetning.md)
       YOUTUBE_CLIENT_ID: ${YOUTUBE_CLIENT_ID:-}
       YOUTUBE_CLIENT_SECRET: ${YOUTUBE_CLIENT_SECRET:-}
+      # Valgfrit: mail via SMTP (docs/mail-brevo-opsaetning.md). Uden SMTP_HOST sendes ingen mail.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_LOG: ${MAIL_LOG:-}
       # Holdleder-siden henter kampdata og point her (routes/hold.js)
       STATS_URL: http://stats-backend:3002
       STATS_INTERN_NOEGLE: ${STATS_INTERN_NOEGLE:?sæt STATS_INTERN_NOEGLE i .env (deploy.sh gør det selv)}

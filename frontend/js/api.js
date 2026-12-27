@@ -1562,6 +1562,15 @@ class BadmintonAPI {
         return this.request(`/medlemmer/${id}`, { method: 'DELETE' });
     }
 
+    // Min side: slå et selvoprettet medlem sammen med klubbens eget, og fjern en persons adgang
+    async slaaMedlemSammen(id, med) {
+        return this.request(`/medlemmer/${id}/slaa-sammen`, { method: 'POST', body: JSON.stringify({ med }) });
+    }
+
+    async fjernMedlemLogin(id) {
+        return this.request(`/medlemmer/logins/${id}`, { method: 'DELETE' });
+    }
+
     // ==================== Træningshold og fremmøde (klubstyring) ====================
 
     // → { idag, standard, fridage, maaStyre, hold }

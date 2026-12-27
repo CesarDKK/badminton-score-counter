@@ -27,7 +27,9 @@ const ALLE_SIDER = [
 // Klubstyring: delene, der kan slås til pr. klub (backend/config/klubstyring.js)
 const KLUBSTYRING_DELE = [
     { key: 'medlemmer', navn: 'Medlemmer', tekst: 'Kartotek, familier og import fra fil' },
-    { key: 'traening', navn: 'Træningshold', tekst: 'Hold, venteliste, ferier og trænerens fremmøde', kraever: 'medlemmer' }
+    { key: 'traening', navn: 'Træningshold', tekst: 'Hold, venteliste, ferier og trænerens fremmøde', kraever: 'medlemmer' },
+    // Åbner klubbens adresse for login udefra: slås kun til med vilje, ikke sammen med hovedkontakten
+    { key: 'minside', navn: 'Min side', tekst: 'Login for medlemmer og forældre, og tilmelding til hold', kraever: 'medlemmer', kunValgt: true }
 ];
 const klubDele = (club) => (club && club.klubstyring ? club.klubstyring_dele || [] : []);
 
@@ -735,7 +737,7 @@ async function saetKlubstyring(clubId, hvad, felt) {
     if (hvad === 'aktiv') {
         aktiv = felt.checked;
         // Første gang: alle dele er med, så klubben ser noget
-        if (aktiv && !dele.length) dele = KLUBSTYRING_DELE.map(d => d.key);
+        if (aktiv && !dele.length) dele = KLUBSTYRING_DELE.filter(d => !d.kunValgt).map(d => d.key);
     } else {
         // En del, der bygger på en anden: slås til sammen med den, og fra når den slås fra
         const del = KLUBSTYRING_DELE.find(d => d.key === hvad);

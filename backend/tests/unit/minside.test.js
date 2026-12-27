@@ -1,0 +1,105 @@
+/**
+ * Min side: reglerne for login til medlemmer og forældre (config/minside.js).
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'unit-test-opdigtet-hemmelighed-0123456789';
+const ms = require('../../config/minside');
+const klubstyring = require('../../config/klubstyring');
+const kb = require('../../config/klubBrugere');
+const { BACKUP_TABLES } = require('../../config/klubBackup');
+const t = require('../../config/traening');
+
+test('mailen normaliseres, og en ugyldig afvises', () => {
+    assert.equal(ms.normaliserMail('  Mette@Example.DK '), 'mette@example.dk');
+    for (const v of ['', 'mette', 'mette@', '@example.dk', 'a b@example.dk', null]) assert.equal(ms.normaliserMail(v), null, String(v));
+});
+
+test('koden: seks cifre, og aftrykket passer kun til klubben og mailen', () => {
+    for (let i = 0; i < 50; i++) assert.match(ms.nyKode(), /^\d{6}$/);
+    const a = ms.kodeAftryk('klub', 'mette@example.dk', '123456');
+    assert.match(a, /^[0-9a-f]{64}$/);
+    assert.ok(ms.sammeAftryk(a, ms.kodeAftryk('klub', 'mette@example.dk', ' 123456 ')));
+    assert.ok(!ms.sammeAftryk(a, ms.kodeAftryk('nabo', 'mette@example.dk', '123456')));
+    assert.ok(!ms.sammeAftryk(a, ms.kodeAftryk('klub', 'ole@example.dk', '123456')));
+    assert.ok(!ms.sammeAftryk(a, ms.kodeAftryk('klub', 'mette@example.dk', '123457')));
+    assert.ok(!ms.sammeAftryk(a, 'kort'));
+});
+
+test('adgangskoden skal være mindst 8 tegn', () => {
+    assert.match(ms.tjekKodeord('1234567'), /mindst 8/);
+    assert.match(ms.tjekKodeord(undefined), /mindst 8/);
+    assert.equal(ms.tjekKodeord('12345678'), null);
+    assert.match(ms.tjekKodeord('x'.repeat(201)), /for lang/);
+});
+
+test('en bevist mail peger kun på en familie, når den peger på netop én', () => {
+    const k = [{ familie_id: 1, mail: 'Mette@example.dk' }, { familie_id: 2, mail: 'ole@example.dk' }, { familie_id: 3, mail: 'delt@example.dk' }, { familie_id: 4, mail: 'delt@example.dk' }];
+    const m = [{ id: 10, familie_id: null, mail: 'sofie@example.dk' }, { id: 11, familie_id: 1, mail: 'mette@example.dk' },
+        { id: 12, familie_id: null, mail: 'to@example.dk' }, { id: 13, familie_id: null, mail: 'to@example.dk' }, { id: 14, familie_id: 2, mail: 'sofie2@example.dk' }];
+    assert.deepEqual(ms.familieForMail('mette@example.dk', k, m), { familieId: 1 }, 'forælder og barn i samme familie');
+    assert.deepEqual(ms.familieForMail('ole@example.dk', k, m), { familieId: 2 });
+    assert.deepEqual(ms.familieForMail('sofie@example.dk', k, m), { medlemId: 10 }, 'et voksent medlem uden familie');
+    assert.equal(ms.familieForMail('delt@example.dk', k, m), null, 'to familier: klubben må afgøre det');
+    assert.equal(ms.familieForMail('to@example.dk', k, m), null);
+    assert.equal(ms.familieForMail('ukendt@example.dk', k, m), null);
+    assert.equal(ms.familieForMail('', [{ familie_id: 1, mail: '' }], [{ id: 1, familie_id: null, mail: '' }]), null, 'en tom mail er ikke en mail');
+});
+
+test('ligner: samme navn og fødselsdato som et af klubbens egne — kun et vink', () => {
+    const klub = { id: 1, fornavn: 'Alma', efternavn: 'Holm', foedselsdato: '2016-05-03', selvoprettet: false };
+    const udenDato = { id: 2, fornavn: 'Karl', efternavn: 'Lind', foedselsdato: null, selvoprettet: false };
+    const andre = [klub, udenDato, { id: 3, fornavn: 'Alma', efternavn: 'Holm', foedselsdato: '2016-05-03', selvoprettet: true }];
+    assert.deepEqual(ms.ligner({ id: 9, fornavn: ' alma ', efternavn: 'HOLM', foedselsdato: '2016-05-03' }, andre), [1], 'ikke et andet selvoprettet');
+    assert.deepEqual(ms.ligner({ id: 9, fornavn: 'Alma', efternavn: 'Holm', foedselsdato: '2015-01-01' }, andre), [], 'anden fødselsdato');
+    assert.deepEqual(ms.ligner({ id: 9, fornavn: 'Karl', efternavn: 'Lind', foedselsdato: '2012-02-02' }, andre), [2], 'klubben mangler datoen');
+    assert.deepEqual(ms.ligner({ id: 1, fornavn: 'Alma', efternavn: 'Holm', foedselsdato: '2016-05-03' }, andre), [], 'ikke sig selv');
+});
+
+test('profilen: navn skal med, telefonen skal ligne et nummer', () => {
+    assert.match(ms.normaliserProfil({ navn: ' ' }).error, /navn/);
+    assert.match(ms.normaliserProfil({ navn: 'Mette Holm', telefon: 'ring til mig' }).error, /Telefon/);
+    assert.deepEqual(ms.normaliserProfil({ navn: '  Mette   Holm ', telefon: '+45 20 11 22 33' }).value, { navn: 'Mette Holm', telefon: '+45 20 11 22 33' });
+    assert.equal(ms.efternavnAf('Mette Marie Holm'), 'Holm');
+    assert.equal(ms.efternavnAf('Mette'), '');
+});
+
+test('Min side er en del, der kræver Medlemmer — og har ingen side i admin', () => {
+    assert.deepEqual(klubstyring.normaliser({ aktiv: true, dele: ['minside'] }).dele, ['medlemmer', 'minside']);
+    assert.ok(!kb.siderFor(['medlemmer', 'minside']).some(s => s.klubstyring === 'minside'));
+});
+
+test('login-tabellerne er ikke med i klubbens backup-fil', () => {
+    for (const tabel of ['medlem_logins', 'medlem_login_koder', 'medlem_invitationer']) assert.ok(!BACKUP_TABLES.includes(tabel), tabel);
+});
+
+test('mail uden SMTP: intet sendes, og mailens hoved kan ikke få ekstra linjer', async () => {
+    const mail = require('../../config/mail');
+    const fil = path.join(require('node:os').tmpdir(), `mail-test-${process.pid}.jsonl`);
+    const foer = { ...process.env };
+    try {
+        delete process.env.SMTP_HOST; delete process.env.MAIL_FIL; delete process.env.MAIL_LOG;
+        const advarsel = console.warn; console.warn = () => {};
+        try { assert.equal(await mail.send({ til: 'a@example.dk', emne: 'x', tekst: 'y' }), false); } finally { console.warn = advarsel; }
+        assert.equal(mail.kanSende(), false, 'uden mail holdes oprettelse af login lukket');
+        process.env.MAIL_FIL = fil;
+        assert.equal(await mail.send({ til: 'a@example.dk\nBcc: b@example.dk', emne: 'Hej\r\nX-Ekstra: 1', tekst: 'kode 123456' }), true);
+        const m = JSON.parse(fs.readFileSync(fil, 'utf8').trim());
+        assert.deepEqual([m.til.includes('\n'), m.emne.includes('\n'), m.tekst], [false, false, 'kode 123456']);
+    } finally {
+        process.env = foer;
+        fs.rmSync(fil, { force: true });
+    }
+});
+
+test('dagens hold for træneren: efter klokkeslæt, og ikke på en feriedag', () => {
+    const hold = { saeson_start: '2026-08-01', saeson_slut: '2027-06-30' };
+    const tider = [{ ugedag: 7, fra: '18:30', til: '20:00', baner: '1' }, { ugedag: 7, fra: '17:00', til: '18:30', baner: '2' }, { ugedag: 1, fra: '16:00', til: '17:00', baner: '' }];
+    assert.deepEqual(t.tiderIDag(hold, tider, [], '2026-12-27').map(x => x.fra), ['17:00', '18:30']);   // en søndag
+    assert.deepEqual(t.tiderIDag(hold, tider, [{ fra: '2026-12-21', til: '2027-01-03' }], '2026-12-27'), []);
+    assert.deepEqual(t.tiderIDag(hold, tider, [], '2026-12-29'), [], 'tirsdag: ingen træning');
+    assert.deepEqual(t.tiderIDag({ saeson_start: '2027-01-01', saeson_slut: '2027-06-30' }, tider, [], '2026-12-27'), [], 'før sæsonen');
+});

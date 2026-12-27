@@ -50,8 +50,9 @@
     function tilladt(punkt, rettigheder, klubAdmin, dele) {
         if (!punkt || !punkt.id) return false;
         if (punkt.klubstyring && !(dele || []).includes(punkt.klubstyring)) return false;
-        // Kun holdleder: har intet at bruge baneoversigten til
-        if (punkt.id === 'oversigt') return !(rettigheder && rettigheder.length === 1 && rettigheder[0] === 'holdleder');
+        // Kun holdleder eller kun træner (Fremmøde): har intet at bruge baneoversigten til,
+        // og lander derfor på deres egen side efter login
+        if (punkt.id === 'oversigt') return !(rettigheder && rettigheder.length === 1 && ['holdleder', 'fremmoede'].includes(rettigheder[0]));
         if (punkt.alle) return true;
         if (punkt.kunKlub && !klubAdmin) return false;
         return !rettigheder || rettigheder.includes(punkt.id);
@@ -321,7 +322,10 @@
     if (!nav) return;
     // Kun holdleder på admin.html, eller en side uden adgang: til den første, man må se.
     // En side i klubstyringen venter på svaret fra serveren (hentKlub): den kan lige være slået til.
-    const venter = (MENU.find(p => p.id === aktiv) || {}).klubstyring && !dele.length;
+    // Det samme gælder en bruger, hvis egne sider ligger i klubstyringen (fx en træner med kun
+    // Fremmøde): ellers ville den første tilladte side blive valgt, før delene er kendt.
+    const iKlubstyring = (id) => !!(MENU.find(p => p.id === id) || {}).klubstyring;
+    const venter = !dele.length && (iKlubstyring(aktiv) || (rettigheder() || []).some(iKlubstyring));
     if (!venter) tjekAdgang();
     tegn();
     saetAktiv(aktiv);
