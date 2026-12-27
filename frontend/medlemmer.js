@@ -261,10 +261,10 @@ async function fjernAdgang(loginId) {
     const l = f && (f.logins || []).find(x => x.id === loginId);
     if (!l || gemmer) return;
     if (!await confirmDialog(`Fjern adgangen for ${l.navn || l.mail}?`,
-        `${l.mail} kan ikke længere se familien på Min side. Står mailen stadig på familien, kan personen oprette login igen, så fjern den også dér.`, { okText: 'Fjern adgang' })) return;
+        `${l.mail} kan ikke længere se familien på Min side. Står mailen stadig på familien, kommer personen ind igen ved næste login, så fjern den også dér.`, { okText: 'Fjern adgang' })) return;
     gemmer = true;
     try {
-        await api.fjernMedlemLogin(l.id);
+        await api.fjernMedlemLogin(l.id, f.id);
         AdminUI.kvittering('Adgangen er fjernet');
         await hent();
         visAdgang(medlemmer.find(x => x.id === aaben));

@@ -163,21 +163,30 @@ document.addEventListener('DOMContentLoaded', async () => {
         const f = e.target.elements;
         goer(async () => {
             await kald('/medlemmer', 'POST', { fornavn: f.fornavn.value, efternavn: f.efternavn.value, foedselsdato: f.foedselsdato.value,
-                koen: f.koen.value, erMig: e.target.dataset.mig === '1' });
+                koen: f.koen.value, erMig: e.target.dataset.mig === '1', familie_id: data.familier.length ? f.familie_id.value : undefined });
             el('msNy').hidden = true;
             el('msNyKnapper').hidden = false;
             await hent(`${f.fornavn.value.trim()} er oprettet.`);
         });
     });
-    el('msMedlemmer').addEventListener('click', medlemKlik);
-    el('msMedlemmer').addEventListener('submit', medlemGem);
-    el('msVoksne').addEventListener('click', voksenKlik);
-    el('msVoksne').addEventListener('submit', (e) => {
+    // Medlemmer og voksne tegnes samme sted, når der er flere familier, så begge lytter på hele siden
+    el('msInde').addEventListener('click', (e) => { medlemKlik(e); voksenKlik(e); });
+    el('msInvitationer').addEventListener('click', (e) => {
+        const k = e.target.closest('[data-svar]');
+        if (!k) return;
+        const ja = k.dataset.svar === 'ja';
+        goer(async () => {
+            await kald(`/invitationer/${k.dataset.id}/svar`, 'POST', { ja });
+            await hent(ja ? 'Du er nu med i familien.' : 'Invitationen er afvist.');
+        });
+    });
+    el('msInde').addEventListener('submit', (e) => {
+        if (e.target.classList.contains('ms-ret')) return medlemGem(e);
+        if (!e.target.classList.contains('ms-inviter')) return;
         e.preventDefault();
-        if (e.target.id !== 'msInviterForm') return;
         const adr = e.target.elements.mail.value.trim();
         goer(async () => {
-            await kald('/invitationer', 'POST', { mail: adr });
+            await kald('/invitationer', 'POST', { mail: adr, familie_id: Number(e.target.dataset.familie) });
             await hent(`Vi har sendt en invitation til ${adr}.`);
         });
     });
@@ -204,6 +213,10 @@ function aabnNy(erMig) {
         const dele = data.mig.navn.split(' ');
         form.elements.efternavn.value = dele.length > 1 ? dele[dele.length - 1] : '';
     }
+    // Familie vælges kun, når der er en i forvejen: så kan medlemmet også få sin egen
+    el('msNyFamilieFelt').hidden = !data.familier.length;
+    el('msNyFamilie').innerHTML = data.familier.map(f => `<option value="${f.id}">${escapeHtml(familieNavn(f))}</option>`).join('')
+        + '<option value="ny">En ny familie</option>';
     el('msNy').hidden = false;
     el('msNyKnapper').hidden = true;
     (erMig ? form.elements.foedselsdato : form.elements.fornavn).focus();
@@ -223,24 +236,53 @@ function tegn() {
     const erSelvMedlem = data.medlemmer.some(m => m.mail && m.mail.toLowerCase() === data.mig.mail);
     el('msNyMig').hidden = erSelvMedlem;
 
-    el('msMedlemmer').innerHTML = data.medlemmer.length ? data.medlemmer.map(medlemKort).join('')
+    el('msInvitationer').innerHTML = data.invitationer.map(i => `
+        <section class="am-kort ms-invitation">
+            <p><strong>${escapeHtml(i.fra || 'En forælder')}</strong> har inviteret dig til <strong>${escapeHtml(i.familie)}</strong>.</p>
+            <p class="am-lille">Tager du imod, kan du se og rette familiens medlemmer og hold, og de voksne i familien kan se dit navn og din mail. Dine andre familier kan de ikke se.</p>
+            <div class="am-knaprad"><button type="button" class="btn-primary btn-sm" data-svar="ja" data-id="${i.id}">Tag imod</button>
+                <button type="button" class="btn-secondary btn-sm" data-svar="nej" data-id="${i.id}">Afvis</button></div>
+        </section>`).join('');
+
+    const flere = data.familier.length > 1;
+    const kort = (liste) => liste.map(medlemKort).join('');
+    el('msMedlemmer').innerHTML = flere
+        // Flere familier: hver for sig, med sine egne voksne under
+        ? data.familier.map(f => `
+            <h3 class="ms-familie">${escapeHtml(f.navn)}</h3>
+            ${kort(data.medlemmer.filter(m => m.familie_id === f.id))}
+            ${voksneKort(f)}`).join('')
+        : data.medlemmer.length ? kort(data.medlemmer)
         : `<div class="am-kort"><p>Velkommen, ${escapeHtml(data.mig.navn.split(' ')[0])}.</p>
             <p class="am-lille">Der står ingen medlemmer på din side endnu. Tilføj dit barn, eller dig selv, hvis det er dig, der spiller. Er I medlem i forvejen, og kan du ikke se jer her, så har klubben en anden mail stående. Opret jer alligevel, så samler klubben det.</p></div>`;
+    el('msVoksneDel').hidden = flere;
+    el('msVoksne').innerHTML = flere ? '' : voksneKort(data.familier[0] || null);
+}
 
-    const f = data.familie;
-    el('msVoksne').innerHTML = `
+// "Familien Holm (Alma og Emil)" — to familier kan hedde det samme
+function familieNavn(f) {
+    const fornavne = data.medlemmer.filter(m => m.familie_id === f.id).map(m => m.fornavn);
+    return fornavne.length ? `${f.navn} (${fornavne.join(', ')})` : f.navn;
+}
+
+// De voksne i én familie, og invitation af den anden forælder til netop den
+function voksneKort(f) {
+    return `
+        <section class="am-kort ms-voksne">
+        ${data.familier.length > 1 ? '<p class="am-lille">Voksne i familien</p>' : ''}
         ${(f ? f.voksne : [{ navn: data.mig.navn, mail: data.mig.mail, mig: true }]).map(v => `
         <div class="ms-raekke"><span><strong>${escapeHtml(v.navn || v.mail)}</strong>${v.mig ? ' (dig)' : ''}<br><span class="am-lille">${escapeHtml(v.mail)}${v.mig && data.mig.telefon ? ' · ' + escapeHtml(data.mig.telefon) : ''}</span></span>
             ${v.mig ? '<button type="button" class="btn-secondary btn-sm" data-goer="profil">Ret</button>' : ''}</div>`).join('')}
         ${f ? f.inviteret.map(i => `
-        <div class="ms-raekke"><span>${escapeHtml(i.mail)}<br><span class="am-lille">Inviteret, har ikke oprettet login endnu</span></span>
+        <div class="ms-raekke"><span>${escapeHtml(i.mail)}<br><span class="am-lille">Inviteret, har ikke taget imod endnu</span></span>
             <button type="button" class="btn-secondary btn-sm" data-goer="fortryd" data-id="${i.id}">Fortryd</button></div>`).join('') : ''}
         ${f ? `
-        <form id="msInviterForm" class="ms-inviter">
+        <form class="ms-inviter" data-familie="${f.id}">
             <label class="am-felt">Inviter den anden forælder<input type="email" name="mail" maxlength="150" placeholder="Mail" required>
-                <small>Den, du inviterer, kan se og rette det samme som dig. Vedkommende opretter selv sit login med den mail.</small></label>
+                <small>Den, du inviterer, kan se og rette det samme som dig i denne familie. Vedkommende opretter selv sit login med den mail.</small></label>
             <div class="am-knaprad"><button type="submit" class="btn-secondary">Send invitation</button></div>
-        </form>` : ''}`;
+        </form>` : ''}
+        </section>`;
 }
 
 function medlemKort(m) {
@@ -334,7 +376,7 @@ function medlemGem(e) {
 }
 
 function voksenKlik(e) {
-    const k = e.target.closest('[data-goer]');
+    const k = e.target.closest('.ms-voksne [data-goer]');
     if (!k) return;
     if (k.dataset.goer === 'profil') {
         el('msProfilTitel').textContent = 'Dine oplysninger';

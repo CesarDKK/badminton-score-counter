@@ -7,6 +7,10 @@
 //   2. en forælder i familien har inviteret netop den mail,
 //   3. klubben slår et selvoprettet medlem sammen med et, den har i forvejen.
 // Navn og fødselsdato giver aldrig adgang: dem kan enhver skrive.
+//
+// Et login kan høre til flere familier (en forælder med børn i to familier). Det
+// ser kun de familier, det selv står i: at dele én familie med nogen giver dem
+// ingen adgang til ens andre familier.
 const crypto = require('crypto');
 
 const MAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -22,6 +26,7 @@ const SPAERRET_MINUTTER = 15;
 const INVITATION_DAGE = 14;
 const MAKS_INVITATIONER = 4;
 const MAKS_MEDLEMMER = 12;       // i én familie, oprettet fra Min side
+const MAKS_FAMILIER = 6;         // et login kan selv oprette eller inviteres ind i så mange
 const TOKEN_DAGE = 90;
 
 function normaliserMail(v) {
@@ -59,12 +64,13 @@ function normaliserProfil(b) {
 // "Mette Holm" → "Holm"
 const efternavnAf = (navn) => { const d = tekst(navn, 160).split(' '); return d.length > 1 ? d[d.length - 1] : ''; };
 
-// Hvilken familie hører en bevist mail til? → { familieId } | { medlemId } | null
+// Hvilke familier hører en bevist mail til? → { familieIder: [..], medlemIder: [..] }
 //   kontakter: [{ familie_id, mail }]   klubbens forældre
 //   medlemmer: [{ id, familie_id, mail }]   aktive medlemmer med mail
-// Kun når mailen peger på netop ÉN familie (eller ét medlem uden familie).
-// Peger den på flere, kobles intet: så må klubben afgøre det.
-function familieForMail(mail, kontakter, medlemmer) {
+// familieIder: alle familier, hvor klubben har mailen stående (en forælder kan
+// have børn i flere familier). medlemIder: medlemmer med mailen, som ikke har
+// nogen familie endnu (typisk en voksen spiller) — de får hver deres egen.
+function familierForMail(mail, kontakter, medlemmer) {
     const familier = new Set();
     const alene = [];
     for (const k of kontakter) if (k.mail && k.mail.toLowerCase() === mail) familier.add(k.familie_id);
@@ -72,9 +78,7 @@ function familieForMail(mail, kontakter, medlemmer) {
         if (!m.mail || m.mail.toLowerCase() !== mail) continue;
         if (m.familie_id) familier.add(m.familie_id); else alene.push(m.id);
     }
-    if (familier.size === 1 && !alene.length) return { familieId: [...familier][0] };
-    if (!familier.size && alene.length === 1) return { medlemId: alene[0] };
-    return null;
+    return { familieIder: [...familier], medlemIder: alene };
 }
 
 // Ligner et selvoprettet medlem et, klubben har i forvejen? Samme navn, og samme
@@ -87,6 +91,6 @@ function ligner(selv, andre) {
 
 module.exports = {
     KODE_MINUTTER, KODE_FORSOEG, KODER_PR_KVARTER, KODEORD_MIN, FEJL_FOER_SPAERRING, SPAERRET_MINUTTER,
-    INVITATION_DAGE, MAKS_INVITATIONER, MAKS_MEDLEMMER, TOKEN_DAGE,
-    normaliserMail, nyKode, kodeAftryk, sammeAftryk, tjekKodeord, normaliserProfil, efternavnAf, familieForMail, ligner
+    INVITATION_DAGE, MAKS_INVITATIONER, MAKS_MEDLEMMER, MAKS_FAMILIER, TOKEN_DAGE,
+    normaliserMail, nyKode, kodeAftryk, sammeAftryk, tjekKodeord, normaliserProfil, efternavnAf, familierForMail, ligner
 };

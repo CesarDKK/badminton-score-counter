@@ -88,7 +88,7 @@ test('koden på mail: forkert kode, brugt kode og for mange koder', async () => 
 test('en fremmed ser intet — heller ikke ved at oprette et barn, der ligner klubbens', async () => {
     const f = ms(K, fremmed);
     let side = ok(await f('/'));
-    assert.deepEqual([side.familie, side.medlemmer, side.mig.navn], [null, [], '']);
+    assert.deepEqual([side.familier, side.medlemmer, side.mig.navn], [[], [], '']);
     assert.equal((await f('/medlemmer', 'POST', { fornavn: 'Alma', efternavn: 'Holm', foedselsdato: '2016-05-03' })).status, 400, 'navnet skal på først');
     ok(await f('/profil', 'PUT', { navn: 'Fremmed Person', telefon: '99 99 99 99' }));
 
@@ -96,7 +96,7 @@ test('en fremmed ser intet — heller ikke ved at oprette et barn, der ligner kl
     assert.notEqual(fremmedAlma, almaId, 'et nyt medlem, ikke klubbens');
     side = ok(await f('/'));
     assert.deepEqual(side.medlemmer.map(m => [m.id, m.telefon, m.adresse, m.selvoprettet]), [[fremmedAlma, '', '', true]]);
-    assert.deepEqual(side.familie.voksne.map(v => v.mail), ['fremmed@example.dk']);
+    assert.deepEqual(side.familier.map(f => f.voksne.map(v => v.mail)), [['fremmed@example.dk']]);
     const alt = JSON.stringify(side);
     for (const hemmeligt of ['Mette', '20 11 22 33', 'Hemmelig Vej', 'Viggo', '11 11 11 11', 'mette@example.dk']) assert.ok(!alt.includes(hemmeligt), hemmeligt);
 
@@ -123,7 +123,7 @@ let mette;
 test('forælderen med den mail, klubben har stående, kommer direkte ind til sin familie', async () => {
     mette = await opretLogin(K, 'mette@example.dk', 'mettes-kode-2026');
     const side = ok(await ms(K, mette)('/'));
-    assert.deepEqual([side.mig.navn, side.mig.telefon, side.familie.navn], ['Mette Holm', '20 11 22 33', 'Familien Holm']);
+    assert.deepEqual([side.mig.navn, side.mig.telefon, side.familier[0].navn], ['Mette Holm', '20 11 22 33', 'Familien Holm']);
     assert.deepEqual(side.medlemmer.map(m => m.fornavn).sort(), ['Alma', 'Viggo']);
     assert.equal(side.medlemmer.find(m => m.id === almaId).selvoprettet, false);
 
@@ -143,32 +143,43 @@ test('forælderen med den mail, klubben har stående, kommer direkte ind til sin
     assert.deepEqual([forkert.status, forkert.body, ukendt.status], [401, ukendt.body, 401]);
 });
 
-test('invitation: den anden forælder kommer ind — men klubbens mail går forud for en fremmeds invitation', async () => {
+test('invitation: den anden forælder kommer ind — men en fremmed kan ikke skrive sig ind på en andens side', async () => {
     assert.equal((await ms(K, mette)('/invitationer', 'POST', { mail: 'mette@example.dk' })).status, 400);
     ok(await ms(K, mette)('/invitationer', 'POST', { mail: 'Jonas@Example.dk' }));
     assert.match(sidsteMail('jonas@example.dk').tekst, /Mette Holm har inviteret dig[\s\S]*minside\.test\.local\/minside\.html/);
-    assert.deepEqual(ok(await ms(K, mette)('/')).familie.inviteret.map(i => i.mail), ['jonas@example.dk']);
+    assert.deepEqual(ok(await ms(K, mette)('/')).familier[0].inviteret.map(i => i.mail), ['jonas@example.dk']);
 
     const jonas = await opretLogin(K, 'jonas@example.dk');
     let side = ok(await ms(K, jonas)('/'));
     assert.deepEqual(side.medlemmer.map(m => m.fornavn).sort(), ['Alma', 'Viggo']);
-    assert.deepEqual(side.familie.voksne.map(v => v.mail).sort(), ['jonas@example.dk', 'mette@example.dk']);
-    assert.deepEqual(side.familie.inviteret, []);
+    assert.deepEqual(side.familier[0].voksne.map(v => v.mail).sort(), ['jonas@example.dk', 'mette@example.dk']);
+    assert.deepEqual([side.familier.length, side.familier[0].inviteret, side.invitationer], [1, [], []]);
     ok(await ms(K, jonas)('/profil', 'PUT', { navn: 'Jonas Holm', telefon: '30 30 30 30' }));
     const kontakter = ok(await som(K)('/api/medlemmer')).familier.find(f => f.navn === 'Familien Holm').kontakter;
     assert.deepEqual(kontakter.map(k => k.navn).sort(), ['Jonas Holm', 'Mette Holm'], 'står nu som forælder hos klubben');
 
     // Den fremmede inviterer Oles mail (Ole er forælder i familien Jensen hos klubben):
-    // Ole lander hos sine egne børn, ikke hos den fremmede — og svaret røber intet
+    // Ole lander hos sine egne børn. Invitationen står hos ham, til han selv svarer,
+    // og imens ser den fremmede hverken hans navn eller at mailen har et login.
     assert.equal((await ms(K, fremmed)('/invitationer', 'POST', { mail: 'ole@example.dk' })).status, 201);
     const ole = await opretLogin(K, 'ole@example.dk');
     side = ok(await ms(K, ole)('/'));
-    assert.deepEqual([side.familie.navn, side.medlemmer.map(m => m.fornavn)], ['Familien Jensen', ['Hans']]);
-    assert.deepEqual(ok(await ms(K, fremmed)('/')).familie.voksne.map(v => v.mail), ['fremmed@example.dk']);
+    assert.deepEqual([side.familier.map(f => f.navn), side.medlemmer.map(m => m.fornavn)], [['Familien Jensen'], ['Hans']]);
+    assert.deepEqual(side.invitationer.map(i => [i.familie, i.fra]), [['Familien Person', 'Fremmed Person']]);
+    let hos = ok(await ms(K, fremmed)('/')).familier[0];
+    assert.deepEqual([hos.voksne.map(v => v.mail), hos.inviteret.map(i => i.mail)], [['fremmed@example.dk'], ['ole@example.dk']]);
+    assert.ok(!JSON.stringify(hos).includes('Ole'));
+    // Kun Ole kan svare på den — og han afviser
+    assert.equal((await ms(K, mette)(`/invitationer/${side.invitationer[0].id}/svar`, 'POST', { ja: true })).status, 404);
+    ok(await ms(K, ole)(`/invitationer/${side.invitationer[0].id}/svar`, 'POST', { ja: false }));
+    side = ok(await ms(K, ole)('/'));
+    assert.deepEqual([side.familier.length, side.invitationer], [1, []]);
+    hos = ok(await ms(K, fremmed)('/')).familier[0];
+    assert.deepEqual([hos.voksne.length, hos.inviteret], [1, []]);
 
     // En invitation kan kun trækkes tilbage af familien selv
     ok(await ms(K, mette)('/invitationer', 'POST', { mail: 'mormor@example.dk' }));
-    const inv = ok(await ms(K, mette)('/')).familie.inviteret[0];
+    const inv = ok(await ms(K, mette)('/')).familier[0].inviteret[0];
     assert.equal((await ms(K, fremmed)(`/invitationer/${inv.id}`, 'DELETE')).status, 404);
     ok(await ms(K, mette)(`/invitationer/${inv.id}`, 'DELETE'));
 });
@@ -225,9 +236,11 @@ test('klubben: ser hvem der har login, slår sammen og fjerner adgang', async ()
     assert.deepEqual(ok(await ms(K, fremmed)('/')).medlemmer.map(m => m.fornavn).sort(), ['Alma', 'Viggo']);
 
     // Fjern adgangen igen: tokenet dør med det samme
-    ok(await som(K)(`/api/medlemmer/logins/${holm.logins.find(l => l.mail === 'fremmed@example.dk').id}`, 'DELETE'));
-    assert.equal((await ms(K, fremmed)('/')).status, 401);
-    assert.equal((await som(K)('/api/medlemmer/logins/99999', 'DELETE')).status, 404);
+    const fl = holm.logins.find(l => l.mail === 'fremmed@example.dk').id;
+    assert.equal((await som(K)(`/api/medlemmer/logins/${fl}/familier/99999`, 'DELETE')).status, 404, 'ikke en familie, loginnet står i');
+    ok(await som(K)(`/api/medlemmer/logins/${fl}/familier/${holm.id}`, 'DELETE'));
+    assert.equal((await ms(K, fremmed)('/')).status, 401, 'det var den eneste familie: loginnet er væk');
+    assert.equal((await som(K)(`/api/medlemmer/logins/99999/familier/${holm.id}`, 'DELETE')).status, 404);
 });
 
 test('ny adgangskode og "log ud alle steder" ender de gamle sessioner; for mange forkerte spærrer', async () => {
@@ -235,7 +248,7 @@ test('ny adgangskode og "log ud alle steder" ender de gamle sessioner; for mange
     mette = await opretLogin(K, 'mette@example.dk', 'en-helt-ny-kode-9');
     assert.equal((await ms(K, gammel)('/')).status, 401, 'glemt adgangskode: det gamle token dør');
     assert.equal((await ms(K)('/login', 'POST', { mail: 'mette@example.dk', adgangskode: 'mettes-kode-2026' })).status, 401);
-    assert.equal(ok(await ms(K, mette)('/')).familie.navn, 'Familien Holm', 'stadig i sin familie');
+    assert.deepEqual(ok(await ms(K, mette)('/')).familier.map(f => f.navn), ['Familien Holm'], 'stadig i sin familie');
     ok(await ms(K, mette)('/logud-alle', 'POST'));
     assert.equal((await ms(K, mette)('/')).status, 401);
 
@@ -251,9 +264,89 @@ test('slettes det sidste medlem i en familie, står loginnet uden familie', asyn
     ok(await ms(K, ny)('/profil', 'PUT', { navn: 'Nina Ny', telefon: '' }));
     const id = ok(await ms(K, ny)('/medlemmer', 'POST', { fornavn: 'Nor', efternavn: 'Ny', foedselsdato: '2015-03-03' })).id;
     assert.equal((await ms(K, ny)('/medlemmer', 'POST', { fornavn: 'nor', efternavn: 'ny', foedselsdato: '2015-03-03' })).status, 400, 'samme barn to gange');
-    assert.equal(ok(await ms(K, ny)('/')).familie.navn, 'Familien Ny');
+    assert.deepEqual(ok(await ms(K, ny)('/')).familier.map(f => f.navn), ['Familien Ny']);
     ok(await som(K)(`/api/medlemmer/${id}`, 'DELETE'));
     const side = ok(await ms(K, ny)('/'));
-    assert.deepEqual([side.familie, side.medlemmer], [null, []]);
+    assert.deepEqual([side.familier, side.medlemmer], [[], []]);
     assert.equal((await rodQuery(K.db, 'SELECT COUNT(*) AS n FROM medlem_invitationer WHERE familie_id NOT IN (SELECT id FROM medlem_familier)'))[0].n, 0);
+    assert.equal((await rodQuery(K.db, 'SELECT COUNT(*) AS n FROM medlem_login_familier WHERE familie_id NOT IN (SELECT id FROM medlem_familier)'))[0].n, 0);
+});
+
+// En forælder med børn i to familier (fx med hver sin anden forælder). Det vigtige:
+// at dele én familie med nogen giver dem ingen adgang til ens anden familie.
+test('to familier: forælderen ser begge, den nye partner ser kun sin egen', async () => {
+    const m = som(K);
+    // Klubben har Kims mail på begge familier: Lind (med Rikke) og Dam (med Tine)
+    const noaId = ok(await m('/api/medlemmer', 'POST', { fornavn: 'Noa', efternavn: 'Lind', foedselsdato: '2015-04-04', telefon: '55 55 55 55', adresse: 'Lindevej 5',
+        familie: { navn: 'Familien Lind', kontakter: [{ navn: 'Kim Lind', mail: 'kim@example.dk', telefon: '40 40 40 40' }, { navn: 'Rikke Lind', mail: 'rikke@example.dk', telefon: '' }] } })).id;
+    const ellaId = ok(await m('/api/medlemmer', 'POST', { fornavn: 'Ella', efternavn: 'Dam', foedselsdato: '2019-08-08', adresse: 'Damvej 9',
+        familie: { navn: 'Familien Dam', kontakter: [{ navn: 'Kim Lind', mail: 'kim@example.dk', telefon: '40 40 40 40' }] } })).id;
+
+    const kim = await opretLogin(K, 'kim@example.dk');
+    let side = ok(await ms(K, kim)('/'));
+    assert.deepEqual(side.familier.map(f => f.navn).sort(), ['Familien Dam', 'Familien Lind'], 'klubbens mail giver begge familier');
+    assert.deepEqual(side.medlemmer.map(x => x.fornavn).sort(), ['Ella', 'Noa']);
+    const lind = side.familier.find(f => f.navn === 'Familien Lind').id;
+    const dam = side.familier.find(f => f.navn === 'Familien Dam').id;
+    assert.deepEqual(side.medlemmer.map(x => [x.fornavn, x.familie_id]).sort(), [['Ella', dam], ['Noa', lind]]);
+
+    // Med to familier skal det siges, hvilken en invitation eller et nyt barn gælder
+    assert.equal((await ms(K, kim)('/invitationer', 'POST', { mail: 'tine@example.dk' })).status, 400);
+    assert.equal((await ms(K, kim)('/medlemmer', 'POST', { fornavn: 'Bo', efternavn: 'Dam', foedselsdato: '2021-01-01' })).status, 400);
+    assert.equal((await ms(K, kim)('/invitationer', 'POST', { mail: 'tine@example.dk', familie_id: 99999 })).status, 400, 'ikke en af mine familier');
+    ok(await ms(K, kim)('/invitationer', 'POST', { mail: 'tine@example.dk', familie_id: dam }));
+
+    // Tine (ny partner) kommer ind i Dam — og kun dér
+    const tine = await opretLogin(K, 'tine@example.dk');
+    ok(await ms(K, tine)('/profil', 'PUT', { navn: 'Tine Dam', telefon: '' }));
+    side = ok(await ms(K, tine)('/'));
+    assert.deepEqual([side.familier.map(f => f.navn), side.medlemmer.map(x => x.fornavn)], [['Familien Dam'], ['Ella']]);
+    assert.deepEqual(side.familier[0].voksne.map(v => v.mail).sort(), ['kim@example.dk', 'tine@example.dk']);
+    const alt = JSON.stringify(side);
+    for (const hemmeligt of ['Noa', 'Familien Lind', 'Lindevej', '55 55 55 55', 'rikke@example.dk', 'Rikke']) assert.ok(!alt.includes(hemmeligt), hemmeligt);
+    // Hun kan ikke røre Noa, ikke invitere til Lind, ikke oprette et barn i Lind og ikke melde Noa til hold
+    assert.equal((await ms(K, tine)(`/medlemmer/${noaId}`, 'PUT', { adresse: 'Tines Vej 1' })).status, 404);
+    assert.equal((await ms(K, tine)('/invitationer', 'POST', { mail: 'veninde@example.dk', familie_id: lind })).status, 400);
+    assert.equal((await ms(K, tine)('/medlemmer', 'POST', { fornavn: 'Snyd', efternavn: 'Lind', foedselsdato: '2016-01-01', familie_id: lind })).status, 400);
+    const hold = ok(await m('/api/traening')).hold.find(h => h.tilmelding);
+    assert.equal((await ms(K, tine)(`/hold/${hold.id}/tilmeld`, 'POST', { medlem_id: noaId })).status, 404);
+    assert.equal((await rodQuery(K.db, 'SELECT adresse FROM medlemmer WHERE id = ?', [noaId]))[0].adresse, 'Lindevej 5');
+    assert.equal((await rodQuery(K.db, 'SELECT COUNT(*) AS n FROM medlemmer WHERE familie_id = ?', [lind]))[0].n, 1);
+
+    // Rikke (den anden forælder i Lind) ser kun Lind — heller ikke Tine
+    const rikke = await opretLogin(K, 'rikke@example.dk');
+    side = ok(await ms(K, rikke)('/'));
+    assert.deepEqual([side.familier.map(f => f.navn), side.medlemmer.map(x => x.fornavn)], [['Familien Lind'], ['Noa']]);
+    for (const hemmeligt of ['Ella', 'Damvej', 'tine@example.dk', 'Tine', 'Familien Dam']) assert.ok(!JSON.stringify(side).includes(hemmeligt), hemmeligt);
+    assert.equal((await ms(K, rikke)(`/medlemmer/${ellaId}`, 'PUT', { adresse: 'x' })).status, 404);
+
+    // Kim retter Noa og opretter et barn i Dam; et barn i "en ny familie" får sin egen
+    ok(await ms(K, kim)(`/medlemmer/${noaId}`, 'PUT', { adresse: 'Lindevej 7' }));
+    const boId = ok(await ms(K, kim)('/medlemmer', 'POST', { fornavn: 'Bo', efternavn: 'Dam', foedselsdato: '2021-01-01', familie_id: dam })).id;
+    assert.deepEqual(ok(await ms(K, tine)('/')).medlemmer.map(x => x.fornavn).sort(), ['Bo', 'Ella'], 'Tine ser det nye barn i Dam');
+    ok(await ms(K, kim)('/medlemmer', 'POST', { fornavn: 'Vera', efternavn: 'Skov', foedselsdato: '2017-07-07', familie_id: 'ny' }));
+    side = ok(await ms(K, kim)('/'));
+    assert.deepEqual(side.familier.map(f => f.navn).sort(), ['Familien Dam', 'Familien Lind', 'Familien Skov']);
+    assert.ok(!JSON.stringify(ok(await ms(K, tine)('/'))).includes('Vera'));
+    assert.ok(!JSON.stringify(ok(await ms(K, rikke)('/'))).includes('Vera'));
+
+    // Tine har en familie i forvejen: Rikkes invitation til Lind venter, til Tine selv tager imod
+    ok(await ms(K, rikke)('/invitationer', 'POST', { mail: 'tine@example.dk' }));
+    side = ok(await ms(K, tine)('/'));
+    assert.deepEqual([side.familier.length, side.invitationer.map(i => i.familie)], [1, ['Familien Lind']]);
+    assert.ok(!JSON.stringify(side).includes('Noa'), 'intet om familien før et ja');
+    assert.ok(ok(await ms(K)('/login', 'POST', { mail: 'tine@example.dk', adgangskode: 'en-god-kode-123' })).token);
+    assert.equal(ok(await ms(K, tine)('/')).familier.length, 1, 'heller ikke ved næste login');
+    ok(await ms(K, tine)(`/invitationer/${side.invitationer[0].id}/svar`, 'POST', { ja: true }));
+    side = ok(await ms(K, tine)('/'));
+    assert.deepEqual([side.familier.map(f => f.navn).sort(), side.invitationer], [['Familien Dam', 'Familien Lind'], []]);
+
+    // Klubben fjerner Tines adgang til Lind: hun beholder Dam, og loginnet består
+    const liste = ok(await m('/api/medlemmer'));
+    const tl = liste.familier.find(f => f.id === lind).logins.find(l => l.mail === 'tine@example.dk');
+    assert.deepEqual(liste.familier.find(f => f.id === dam).logins.map(l => l.mail).sort(), ['kim@example.dk', 'tine@example.dk']);
+    ok(await m(`/api/medlemmer/logins/${tl.id}/familier/${lind}`, 'DELETE'));
+    side = ok(await ms(K, tine)('/'));
+    assert.deepEqual([side.familier.map(f => f.navn), side.medlemmer.map(x => x.fornavn).sort()], [['Familien Dam'], ['Bo', 'Ella']]);
+    assert.ok(boId > 0);
 });

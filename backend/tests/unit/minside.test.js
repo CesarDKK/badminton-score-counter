@@ -36,17 +36,18 @@ test('adgangskoden skal være mindst 8 tegn', () => {
     assert.match(ms.tjekKodeord('x'.repeat(201)), /for lang/);
 });
 
-test('en bevist mail peger kun på en familie, når den peger på netop én', () => {
+test('en bevist mail peger på alle de familier, klubben har den stående på', () => {
     const k = [{ familie_id: 1, mail: 'Mette@example.dk' }, { familie_id: 2, mail: 'ole@example.dk' }, { familie_id: 3, mail: 'delt@example.dk' }, { familie_id: 4, mail: 'delt@example.dk' }];
     const m = [{ id: 10, familie_id: null, mail: 'sofie@example.dk' }, { id: 11, familie_id: 1, mail: 'mette@example.dk' },
         { id: 12, familie_id: null, mail: 'to@example.dk' }, { id: 13, familie_id: null, mail: 'to@example.dk' }, { id: 14, familie_id: 2, mail: 'sofie2@example.dk' }];
-    assert.deepEqual(ms.familieForMail('mette@example.dk', k, m), { familieId: 1 }, 'forælder og barn i samme familie');
-    assert.deepEqual(ms.familieForMail('ole@example.dk', k, m), { familieId: 2 });
-    assert.deepEqual(ms.familieForMail('sofie@example.dk', k, m), { medlemId: 10 }, 'et voksent medlem uden familie');
-    assert.equal(ms.familieForMail('delt@example.dk', k, m), null, 'to familier: klubben må afgøre det');
-    assert.equal(ms.familieForMail('to@example.dk', k, m), null);
-    assert.equal(ms.familieForMail('ukendt@example.dk', k, m), null);
-    assert.equal(ms.familieForMail('', [{ familie_id: 1, mail: '' }], [{ id: 1, familie_id: null, mail: '' }]), null, 'en tom mail er ikke en mail');
+    const f = (mail, kk = k, mm = m) => ms.familierForMail(mail, kk, mm);
+    assert.deepEqual(f('mette@example.dk'), { familieIder: [1], medlemIder: [] }, 'forælder og barn i samme familie');
+    assert.deepEqual(f('ole@example.dk'), { familieIder: [2], medlemIder: [] });
+    assert.deepEqual(f('sofie@example.dk'), { familieIder: [], medlemIder: [10] }, 'et voksent medlem uden familie');
+    assert.deepEqual(f('delt@example.dk'), { familieIder: [3, 4], medlemIder: [] }, 'en forælder med børn i to familier får begge');
+    assert.deepEqual(f('to@example.dk'), { familieIder: [], medlemIder: [12, 13] });
+    assert.deepEqual(f('ukendt@example.dk'), { familieIder: [], medlemIder: [] });
+    assert.deepEqual(f('', [{ familie_id: 1, mail: '' }], [{ id: 1, familie_id: null, mail: '' }]), { familieIder: [], medlemIder: [] }, 'en tom mail er ikke en mail');
 });
 
 test('ligner: samme navn og fødselsdato som et af klubbens egne — kun et vink', () => {
