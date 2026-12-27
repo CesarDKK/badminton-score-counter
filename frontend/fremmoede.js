@@ -1,0 +1,123 @@
+// Fremmøde (fremmoede.html): trænerens side, lavet til telefonen. Vælg et hold,
+// og tryk Mødt eller Ikke ud for hver spiller. Hvert tryk gemmes med det samme.
+// Holdet står i adressen (#12), så træneren kan gemme siden på hjemmeskærmen.
+// Serveren: backend/routes/traening.js.
+
+const api = window.BadmintonAPI;
+const { escapeHtml, showMessage } = window.BadmintonUtils;
+const el = (id) => document.getElementById(id);
+
+let liste = null;     // svaret for det åbne hold og den valgte dag
+const DAGE = ['søn', 'man', 'tir', 'ons', 'tor', 'fre', 'lør'];
+const MDR = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+const dagTekst = (iso) => { const d = new Date(iso + 'T12:00:00'); return `${DAGE[d.getDay()]} ${d.getDate()}. ${MDR[d.getMonth()]}`; };
+
+document.addEventListener('DOMContentLoaded', async () => {
+    await AdminMenu.klar;
+    if (!AdminMenu.adgang || !AdminMenu.maaSe('fremmoede')) return;
+    el('fmTilbage').addEventListener('click', () => { location.hash = ''; });
+    el('fmDage').addEventListener('click', (e) => {
+        const k = e.target.closest('[data-dato]');
+        if (k) aabn(liste.hold.id, k.dataset.dato);
+    });
+    el('fmSpillere').addEventListener('click', (e) => {
+        const k = e.target.closest('[data-moedt]');
+        if (k) saet(Number(k.closest('[data-medlem]').dataset.medlem), k.dataset.moedt === '1', k);
+    });
+    window.addEventListener('hashchange', vis);
+    vis();
+});
+
+function vis() {
+    const id = Number(location.hash.slice(1));
+    el('fmHold').hidden = !!id;
+    el('fmListe').hidden = !id;
+    if (id) aabn(id); else hentHold();
+}
+
+async function hentHold() {
+    const ud = el('fmHoldListe');
+    try {
+        const data = await api.getTraening();
+        const hold = data.hold.filter(h => !h.slut);
+        ud.innerHTML = hold.length ? hold.map(h => `
+            <a class="am-kort fm-hold" href="#${h.id}">
+                <strong>${escapeHtml(h.navn)}</strong>
+                <span class="am-lille">${escapeHtml(h.tidTekst || 'Ingen træningstid endnu')}${h.traener ? ` · ${escapeHtml(h.traener)}` : ''} · ${h.spillere.length} ${h.spillere.length === 1 ? 'spiller' : 'spillere'}</span>
+            </a>`).join('')
+            : `<p class="am-lille">${data.maaStyre ? 'Der er ingen hold endnu. De oprettes under Træningshold.' : 'Du er ikke sat på nogen hold endnu. Klubben sætter dig på under Træningshold.'}</p>`;
+    } catch (e) {
+        ud.innerHTML = `<p class="tekst-fare">Holdene kunne ikke hentes: ${escapeHtml(e.message)}</p>`;
+    }
+}
+
+async function aabn(id, dato) {
+    try {
+        liste = await api.getFremmoede(id, dato);
+        tegn();
+    } catch (e) {
+        el('fmNavn').textContent = 'Fremmøde';
+        el('fmTid').textContent = '';
+        el('fmDage').innerHTML = '';
+        el('fmTal').textContent = '';
+        el('fmSpillere').innerHTML = `<p class="tekst-fare">${escapeHtml(e.message)}</p>`;
+    }
+}
+
+function tegn() {
+    const { hold, dage, dato, idag, spillere } = liste;
+    el('fmNavn').textContent = hold.navn;
+    el('fmTid').textContent = hold.tidTekst;
+    el('fmDage').innerHTML = dage.map(d =>
+        `<button type="button" class="am-chip" data-dato="${d}" aria-pressed="${d === dato}"${d > idag ? ' disabled title="Dagen er ikke kommet endnu"' : ''}>${d === idag ? 'I dag' : dagTekst(d)}</button>`).join('');
+    const ud = el('fmSpillere');
+    if (!dato) {
+        el('fmTal').textContent = '';
+        ud.innerHTML = '<p class="am-lille">Holdet har ingen træningsdage endnu. Træningstid og sæson sættes under Træningshold.</p>';
+        return;
+    }
+    if (!spillere.length) {
+        el('fmTal').textContent = '';
+        ud.innerHTML = '<p class="am-lille">Der er ingen spillere på holdet endnu.</p>';
+        return;
+    }
+    const laast = dato > idag;
+    ud.innerHTML = spillere.map(s => `
+        <div class="fm-spiller" data-medlem="${s.medlem_id}">
+            <div><strong>${escapeHtml(s.navn)}</strong>
+                ${s.kontakt ? `<div class="am-lille">${escapeHtml(s.kontakt.navn)} <a href="tel:${escapeHtml(s.kontakt.telefon.replace(/[^\d+]/g, ''))}">${escapeHtml(s.kontakt.telefon)}</a></div>` : ''}</div>
+            <div class="fm-knapper" role="group" aria-label="${escapeHtml(s.navn)}">
+                <button type="button" class="fm-knap fm-knap--ja" data-moedt="1" aria-pressed="${s.moedt === true}"${laast ? ' disabled' : ''}>Mødt</button>
+                <button type="button" class="fm-knap fm-knap--nej" data-moedt="0" aria-pressed="${s.moedt === false}"${laast ? ' disabled' : ''}>Ikke</button>
+            </div>
+        </div>`).join('');
+    tael();
+}
+
+function tael() {
+    const moedt = liste.spillere.filter(s => s.moedt === true).length;
+    const mangler = liste.spillere.filter(s => s.moedt === null).length;
+    el('fmTal').textContent = `${moedt} af ${liste.spillere.length} mødt${mangler ? ` · ${mangler} mangler et kryds` : ''}`;
+}
+
+// Tryk på den valgte knap igen fjerner krydset
+async function saet(medlemId, moedt, knap) {
+    const s = liste.spillere.find(x => x.medlem_id === medlemId);
+    if (!s) return;
+    const foer = s.moedt;
+    const ny = foer === moedt ? null : moedt;
+    const vis = (v) => {
+        s.moedt = v;
+        const r = knap.closest('.fm-spiller');
+        r.querySelector('[data-moedt="1"]').setAttribute('aria-pressed', String(v === true));
+        r.querySelector('[data-moedt="0"]').setAttribute('aria-pressed', String(v === false));
+        tael();
+    };
+    vis(ny);   // med det samme — og tilbage igen, hvis det ikke blev gemt
+    try {
+        await api.saetFremmoede(liste.hold.id, liste.dato, medlemId, ny);
+    } catch (e) {
+        vis(foer);
+        showMessage('Krydset blev ikke gemt', e.message);
+    }
+}

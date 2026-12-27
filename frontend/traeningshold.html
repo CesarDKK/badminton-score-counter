@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Træningshold - Badminton Admin</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=5">
+    <link rel="icon" type="image/png" href="/favicon.png?v=5">
+    <link rel="stylesheet" href="fonts.css?v=2">
+    <link rel="stylesheet" href="fundament.css?v=4">
+    <link rel="stylesheet" href="styles.css?v=13">
+    <link rel="stylesheet" href="admin-menu.css?v=9">
+    <link rel="stylesheet" href="admin-styles.css?v=52">
+    <script src="js/theme-loader.js?v=16"></script>
+</head>
+<body class="am-side">
+    <div class="bg-glow"></div>
+    <div class="container">
+        <div class="am">
+            <nav class="am-menu" id="adminMenu" data-side="traeningshold" data-logud aria-label="Admin"></nav>
+            <main class="am-indhold">
+                <!-- Klubstyring: træningshold (traeningshold.js, backend/routes/traening.js) -->
+                <div class="am-top">
+                    <h1 class="am-titel">Træningshold <small id="holdAntal"></small></h1>
+                    <div class="am-top__knapper">
+                        <button type="button" class="btn-secondary" id="ferierBtn">Ferier</button>
+                        <button type="button" class="btn-primary" id="holdNy">Nyt hold</button>
+                    </div>
+                </div>
+                <div class="am-filtre" id="holdChips"></div>
+                <div id="holdListe" class="th-liste"><p class="am-lille">Henter …</p></div>
+            </main>
+
+            <!-- Skuffen: ét hold (tider, pladser, træner) -->
+            <aside class="skuffe" id="holdSkuffe" role="dialog" aria-labelledby="holdTitel" aria-hidden="true">
+                <div class="skuffe__top">
+                    <h2 id="holdTitel"></h2>
+                    <button type="button" class="btn-secondary btn-sm" data-luk aria-label="Luk">&times;</button>
+                </div>
+                <form id="holdForm" autocomplete="off">
+                    <div class="am-felter">
+                        <label class="am-felt">Holdets navn<input type="text" name="navn" maxlength="80" placeholder="fx U11 øvede" required></label>
+                        <label class="am-felt">Gruppe<select name="gruppe"><option value="ungdom">Ungdom</option><option value="senior">Senior</option><option value="motionist">Motionister</option></select></label>
+                    </div>
+                    <div class="am-felter">
+                        <label class="am-felt">Trænerens navn<input type="text" name="traener" maxlength="120"></label>
+                        <label class="am-felt">Pladser<input type="number" name="pladser" min="1" max="500" inputmode="numeric"><small>Tomt = ingen grænse. Er holdet fuldt, kommer nye på venteliste.</small></label>
+                    </div>
+                    <h3 class="skuffe__afsnit">Hvem fører fremmøde?</h3>
+                    <div id="holdTraenere" class="th-traenere"></div>
+                    <p class="am-lille">En bruger med kun siden Fremmøde ser kun de hold, vedkommende er sat på her. Trænerens login oprettes under Brugere.</p>
+                    <h3 class="skuffe__afsnit">Træningstider</h3>
+                    <div id="holdTider"></div>
+                    <template id="tidSkabelon">
+                        <div class="am-felter th-tid">
+                            <label class="am-felt">Dag<select data-t="ugedag"><option value="1">Mandag</option><option value="2">Tirsdag</option><option value="3">Onsdag</option><option value="4">Torsdag</option><option value="5">Fredag</option><option value="6">Lørdag</option><option value="7">Søndag</option></select></label>
+                            <label class="am-felt">Fra<input type="time" data-t="fra"></label>
+                            <label class="am-felt">Til<input type="time" data-t="til"></label>
+                            <label class="am-felt">Baner<input type="text" data-t="baner" maxlength="40" placeholder="fx 1–4"></label>
+                        </div>
+                    </template>
+                    <div class="am-knaprad"><button type="button" class="btn-secondary btn-sm" id="tidNy">Endnu en tid</button></div>
+                    <h3 class="skuffe__afsnit">Sæson</h3>
+                    <div class="am-felter">
+                        <label class="am-felt">Første dag<input type="date" name="saeson_start" required></label>
+                        <label class="am-felt">Sidste dag<input type="date" name="saeson_slut" required></label>
+                    </div>
+                    <label class="am-felt">Note<input type="text" name="note" maxlength="300"></label>
+                    <div class="am-knaprad"><button type="submit" class="btn-primary">Gem</button>
+                        <button type="button" class="btn-danger btn-sm" id="holdSlet" hidden>Slet hold …</button></div>
+                </form>
+            </aside>
+
+            <!-- Skuffen: holdets spillere og venteliste -->
+            <aside class="skuffe" id="spillerSkuffe" role="dialog" aria-labelledby="spillerTitel" aria-hidden="true">
+                <div class="skuffe__top">
+                    <h2 id="spillerTitel"></h2>
+                    <button type="button" class="btn-secondary btn-sm" data-luk aria-label="Luk">&times;</button>
+                </div>
+                <p class="am-lille" id="spillerUnder"></p>
+                <label class="am-felt">Sæt et medlem på holdet
+                    <input type="search" id="spillerSoeg" placeholder="Søg navn" autocomplete="off"></label>
+                <div id="spillerForslag" class="th-forslag"></div>
+                <div id="spillerListe"></div>
+            </aside>
+
+            <!-- Skuffen: ferier og lukkedage -->
+            <aside class="skuffe" id="ferieSkuffe" role="dialog" aria-labelledby="ferieTitel" aria-hidden="true">
+                <div class="skuffe__top">
+                    <h2 id="ferieTitel">Ferier og lukkedage</h2>
+                    <button type="button" class="btn-secondary btn-sm" data-luk aria-label="Luk">&times;</button>
+                </div>
+                <p class="am-lille">På de dage er der ingen træning på nogen hold, og træneren får dem ikke på sin fremmødeliste.</p>
+                <form id="ferieForm" autocomplete="off">
+                    <div id="ferieListe"></div>
+                    <template id="ferieSkabelon">
+                        <div class="am-felter th-ferie">
+                            <label class="am-felt">Navn<input type="text" data-f="navn" maxlength="60" placeholder="fx Vinterferie"></label>
+                            <label class="am-felt">Fra<input type="date" data-f="fra"></label>
+                            <label class="am-felt">Til og med<input type="date" data-f="til"></label>
+                        </div>
+                    </template>
+                    <div class="am-knaprad"><button type="button" class="btn-secondary btn-sm" id="ferieNy">Endnu en</button>
+                        <button type="submit" class="btn-primary">Gem</button></div>
+                    <p class="am-lille">Tøm datoerne i en linje for at fjerne den.</p>
+                </form>
+            </aside>
+        </div>
+    </div>
+
+    <!-- Message Overlay -->
+    <div id="messageOverlay" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.9); z-index: 10000; justify-content: center; align-items: center;">
+        <div style="text-align: center; color: white; max-width: 600px; padding: 40px;">
+            <h1 id="messageTitle" style="font-size: 2.5em; margin-bottom: 30px; color: var(--color-accent);"></h1>
+            <p id="messageText" style="font-size: 1.5em; margin-bottom: 40px; line-height: 1.5;"></p>
+            <div id="messageButtons" style="display: flex; flex-wrap: wrap; gap: 20px; justify-content: center;"></div>
+        </div>
+    </div>
+
+    <script src="js/utils.js?v=4"></script>
+    <script src="js/api.js?v=72"></script>
+    <!-- Siden findes kun for klubber (js/auth-guard.js sender til login) -->
+    <script src="js/kun-login.js?v=1"></script>
+    <script src="js/ikoner.js?v=5"></script>
+    <script src="js/logo-match.js?v=2"></script>
+    <script src="js/admin-menu.js?v=5"></script>
+    <script src="js/admin-ui.js?v=2"></script>
+    <script src="js/nyheder-data.js?v=18"></script>
+    <script src="js/nyheder.js?v=5"></script>
+    <script src="js/session-vagt.js?v=2"></script>
+    <script src="js/auth-guard.js?v=4"></script>
+    <script src="traeningshold.js?v=1"></script>
+</body>
+</html>

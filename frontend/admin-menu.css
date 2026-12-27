@@ -292,6 +292,39 @@ body.am-side [hidden] { display: none !important; }
 .medlem-indsaet { margin-top: 18px; }
 .medlem-overblik { margin: 0 0 12px; padding-left: 20px; line-height: 1.7; }
 .am-filtre > .am-filtre { margin-bottom: 0; }
+
+/* Træningshold (traeningshold.html): hold som kort */
+.th-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 14px; align-items: start; }
+.th-liste > .am-kort { margin: 0; }
+.th-hold h3 { margin: 0 0 4px; font-size: 1.1em; color: #fff; }
+.th-bar { height: 6px; margin: 12px 0 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.th-bar i { display: block; height: 100%; background: var(--color-accent); }
+.th-pladser { margin: 8px 0 0; }
+.th-hold a.btn-sm { text-decoration: none; }
+.th-forslag { display: flex; flex-wrap: wrap; gap: 6px; margin: -6px 0 8px; }
+.th-knapper { text-align: right; white-space: nowrap; }
+.th-tid, .th-ferie { grid-template-columns: repeat(auto-fit, minmax(min(110px, 100%), 1fr)); }
+
+.th-traenere { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 8px; }
+.th-traener { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.th-traener input { width: 18px; height: 18px; }
+
+/* Fremmøde (fremmoede.html): store knapper til en finger */
+.fm-holdliste { display: grid; gap: 10px; max-width: 560px; }
+.fm-hold { display: block; margin: 0; color: var(--text-primary); text-decoration: none; }
+.fm-hold:hover { border-color: rgba(255, 255, 255, 0.3); }
+.fm-hold strong { display: block; font-size: 1.1em; color: #fff; }
+.fm-titel { margin-top: 14px; }
+.fm-tal { margin: 0 0 12px; font-weight: 600; }
+#fmListe { max-width: 640px; }
+.fm-spiller { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 4px; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.fm-spiller:first-child { border-top: 0; }
+.fm-spiller > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.fm-knapper { display: flex; flex: none; gap: 6px; }
+.fm-knap { min-width: 64px; min-height: 44px; padding: 0 12px; border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 10px; background: transparent; color: var(--text-primary); font: inherit; font-weight: 600; cursor: pointer; }
+.fm-knap:disabled { opacity: 0.45; cursor: not-allowed; }
+.fm-knap--ja[aria-pressed="true"] { background: rgba(var(--color-win-rgb), 0.75); border-color: transparent; color: #fff; }
+.fm-knap--nej[aria-pressed="true"] { background: rgba(255, 255, 255, 0.85); border-color: transparent; color: var(--color-bg-dark); }
 .am-felter { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 0 14px; align-items: start; }
 .am-linje { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin: 0 0 14px; }
 .am-linje > .am-felt { flex: 1 1 220px; margin: 0; }

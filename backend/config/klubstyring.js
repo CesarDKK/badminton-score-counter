@@ -10,7 +10,9 @@
 // slå noget til, der ikke findes.
 
 const DELE = [
-    { key: 'medlemmer', navn: 'Medlemmer', tekst: 'Kartotek, familier og import fra fil' }
+    { key: 'medlemmer', navn: 'Medlemmer', tekst: 'Kartotek, familier og import fra fil' },
+    // Træningshold bygger på medlemmerne: kraever slås til sammen med delen (normaliser)
+    { key: 'traening', navn: 'Træningshold', tekst: 'Hold, venteliste, ferier og trænerens fremmøde', kraever: 'medlemmer' }
 ];
 const NOEGLER = DELE.map(d => d.key);
 
@@ -30,7 +32,9 @@ function aktiveDele(raekke) {
 function normaliser(body) {
     if (!body || typeof body.aktiv !== 'boolean') return { error: 'aktiv skal være true eller false' };
     if (body.dele !== undefined && !Array.isArray(body.dele)) return { error: 'dele skal være en liste' };
-    const dele = NOEGLER.filter(k => (body.dele || []).includes(k));
+    const valgt = new Set(body.dele || []);
+    for (const d of DELE) if (d.kraever && valgt.has(d.key)) valgt.add(d.kraever);
+    const dele = NOEGLER.filter(k => valgt.has(k));
     return { aktiv: body.aktiv, dele };
 }
 

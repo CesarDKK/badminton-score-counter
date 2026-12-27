@@ -1,0 +1,307 @@
+// Træningshold (klubstyring, etape 3): hold med tider, pladser og venteliste,
+// klubbens ferier og trænerens fremmøde. Kun for klubber, hvor super-admin har
+// slået delen til (config/klubstyring.js).
+//
+// To sider deler ruterne: Træningshold (opret hold, sæt medlemmer på) og
+// Fremmøde (træneren: se holdene og sæt kryds). Fremmøde alene kan ikke rette hold
+// og giver kun adgang til de hold, brugeren er sat på som træner: listen har børns
+// navne og forældres telefonnumre, så en træner ser ikke de andres hold.
+const express = require('express');
+const router = express.Router();
+const { query, queryOne, transaktion } = require('../config/database');
+const { clubAdminAuth } = require('../middleware/clubAdminAuth');
+const { maaSide, requirePage } = require('../middleware/pagePermission');
+const { traeningLimiter } = require('../middleware/rateLimiter');
+const { kraevDel } = require('../config/klubstyring');
+const traening = require('../config/traening');
+const { aldersgruppe } = require('../config/medlemmer');
+const { koebenhavnNu } = require('./tournaments');
+
+router.use(traeningLimiter, clubAdminAuth, kraevDel('traening'));
+
+const styr = requirePage('traeningshold');
+// Træneren eller den, der styrer holdene
+const se = (req, res, next) => (maaSide(req.user, 'traeningshold') || maaSide(req.user, 'fremmoede')
+    ? next() : res.status(403).json({ error: 'Du har ikke adgang til denne side' }));
+
+const D = (felt) => `DATE_FORMAT(${felt}, '%Y-%m-%d')`;
+const T = (felt) => `TIME_FORMAT(${felt}, '%H:%i')`;
+const HOLD = `id, navn, gruppe, ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut, pladser, traener, note`;
+const TIDER = `hold_id, ugedag, ${T('fra')} AS fra, ${T('til')} AS til, baner`;
+const hvem = (req) => String((req.user && req.user.username) || '').slice(0, 100);
+const fejl = (status, tekst) => Object.assign(new Error(tekst), { status });
+const svarFejl = (res, next) => (e) => (e.status ? res.status(e.status).json({ error: e.message }) : next(e));
+const navn = (m) => `${m.fornavn} ${m.efternavn}`.trim();
+
+const hentFridage = (q = query) => q(`SELECT ${D('fra')} AS fra, ${D('til')} AS til, navn FROM traening_fridage ORDER BY fra, id`);
+
+async function findHold(id, qOne = queryOne) {
+    const h = await qOne(`SELECT ${HOLD} FROM traeningshold WHERE id = ?`, [id]);
+    if (!h) throw fejl(404, 'Holdet findes ikke længere');
+    return h;
+}
+
+const maaStyre = (req) => maaSide(req.user, 'traeningshold');
+const brugerId = (req) => Number(req.user && req.user.id) || 0;
+
+// Holdet til fremmøde: alle hold for den, der styrer holdene, ellers kun egne.
+// Et hold, der ikke er ens eget, svarer som et hold, der ikke findes.
+async function findEgetHold(req) {
+    const h = await findHold(req.params.id);
+    if (!maaStyre(req) && !await queryOne('SELECT hold_id FROM traeningshold_traenere WHERE hold_id = ? AND bruger_id = ?', [h.id, brugerId(req)])) {
+        throw fejl(404, 'Holdet findes ikke længere');
+    }
+    return h;
+}
+
+// Trænerne på et hold skal være brugere i klubben
+async function gemTraenere(q, holdId, ider) {
+    const findes = ider.length ? (await q(`SELECT id FROM club_admins WHERE id IN (${ider.map(() => '?').join(',')})`, ider)).map(r => r.id) : [];
+    await q('DELETE FROM traeningshold_traenere WHERE hold_id = ?', [holdId]);
+    for (const id of findes) await q('INSERT INTO traeningshold_traenere (hold_id, bruger_id) VALUES (?, ?)', [holdId, id]);
+}
+
+// GET /api/traening → { idag, saeson, hold: [...], fridage }
+// Hvert hold: tider, tekst ("Mandag 16.00–17.00 · bane 1–3"), spillere på plads
+// og venteliste, og hvor mange gange hver har været der.
+router.get('/', se, async (req, res, next) => {
+    try {
+        const idag = koebenhavnNu().dato;
+        const styrer = maaStyre(req);
+        // Kun brugere, der stadig findes: en slettet brugers kobling tæller ikke
+        const traenere = await query('SELECT t.hold_id, t.bruger_id FROM traeningshold_traenere t JOIN club_admins c ON c.id = t.bruger_id');
+        const mineHold = new Set(traenere.filter(t => t.bruger_id === brugerId(req)).map(t => t.hold_id));
+        const [alleHold, tider, paa, moedt, fridage, brugere] = await Promise.all([
+            query(`SELECT ${HOLD} FROM traeningshold ORDER BY FIELD(gruppe, 'ungdom', 'senior', 'motionist'), navn, id`),
+            query(`SELECT ${TIDER} FROM traeningshold_tider ORDER BY ugedag, fra, id`),
+            query(`SELECT hm.hold_id, hm.medlem_id, hm.status, m.fornavn, m.efternavn, ${D('m.foedselsdato')} AS foedselsdato
+                   FROM traeningshold_medlemmer hm JOIN medlemmer m ON m.id = hm.medlem_id
+                   ORDER BY hm.tilmeldt, hm.id`),
+            query(`SELECT hold_id, medlem_id, SUM(moedt) AS moedt, COUNT(*) AS gange FROM traening_fremmoede GROUP BY hold_id, medlem_id`),
+            hentFridage(),
+            styrer ? query('SELECT id, username FROM club_admins ORDER BY username') : []
+        ]);
+        const hold = styrer ? alleHold : alleHold.filter(h => mineHold.has(h.id));
+        const tal = new Map(moedt.map(r => [`${r.hold_id}:${r.medlem_id}`, r]));
+        res.json({
+            idag, standard: traening.standardSaeson(idag), fridage,
+            maaStyre: styrer,
+            // Til valget af trænere på et hold (kun for den, der styrer holdene)
+            ...(styrer ? { brugere: brugere.map(b => ({ id: b.id, navn: b.username })) } : {}),
+            hold: hold.map(h => {
+                const mine = tider.filter(t => t.hold_id === h.id).map(({ hold_id, ...t }) => t);
+                const spillere = paa.filter(p => p.hold_id === h.id).map(p => {
+                    const f = tal.get(`${h.id}:${p.medlem_id}`);
+                    return { medlem_id: p.medlem_id, navn: navn(p), aldersgruppe: aldersgruppe(p.foedselsdato, idag), status: p.status,
+                        moedt: f ? Number(f.moedt) : 0, gange: f ? Number(f.gange) : 0 };
+                });
+                return { ...h, ...(styrer ? { traenere: traenere.filter(t => t.hold_id === h.id).map(t => t.bruger_id) } : {}), tider: mine, tidTekst: traening.tiderTekst(mine), slut: h.saeson_slut < idag,
+                    spillere: spillere.filter(s => s.status === 'plads'), venteliste: spillere.filter(s => s.status === 'venteliste') };
+            })
+        });
+    } catch (error) {
+        next(error);
+    }
+});
+
+// GET /api/traening/medlemmer → de aktive medlemmer, der kan sættes på et hold
+router.get('/medlemmer', styr, async (req, res, next) => {
+    try {
+        const idag = koebenhavnNu().dato;
+        const liste = await query(`SELECT id, fornavn, efternavn, ${D('foedselsdato')} AS foedselsdato, type FROM medlemmer
+                                   WHERE udmeldt IS NULL ORDER BY fornavn, efternavn, id`);
+        res.json(liste.map(m => ({ id: m.id, navn: navn(m), type: m.type, aldersgruppe: aldersgruppe(m.foedselsdato, idag) })));
+    } catch (error) {
+        next(error);
+    }
+});
+
+async function gemTider(q, holdId, tider) {
+    await q('DELETE FROM traeningshold_tider WHERE hold_id = ?', [holdId]);
+    for (const t of tider) {
+        await q('INSERT INTO traeningshold_tider (hold_id, ugedag, fra, til, baner) VALUES (?, ?, ?, ?, ?)', [holdId, t.ugedag, t.fra, t.til, t.baner]);
+    }
+}
+
+// POST /api/traening/hold
+router.post('/hold', styr, async (req, res, next) => {
+    try {
+        const v = traening.normaliserHold(req.body, koebenhavnNu().dato);
+        if (v.error) return res.status(400).json({ error: v.error });
+        const h = v.value.hold;
+        const id = await transaktion(async ({ query: q }) => {
+            const r = await q('INSERT INTO traeningshold (navn, gruppe, saeson_start, saeson_slut, pladser, traener, note) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                [h.navn, h.gruppe, h.saeson_start, h.saeson_slut, h.pladser, h.traener, h.note]);
+            await gemTider(q, r.insertId, v.value.tider);
+            await gemTraenere(q, r.insertId, v.value.traenere);
+            return r.insertId;
+        });
+        res.status(201).json({ success: true, id });
+    } catch (error) {
+        next(error);
+    }
+});
+
+// PUT /api/traening/hold/:id
+router.put('/hold/:id(\\d+)', styr, async (req, res, next) => {
+    try {
+        const v = traening.normaliserHold(req.body, koebenhavnNu().dato);
+        if (v.error) return res.status(400).json({ error: v.error });
+        const h = v.value.hold;
+        await transaktion(async ({ query: q, queryOne: qOne }) => {
+            await findHold(req.params.id, qOne);
+            await q('UPDATE traeningshold SET navn = ?, gruppe = ?, saeson_start = ?, saeson_slut = ?, pladser = ?, traener = ?, note = ? WHERE id = ?',
+                [h.navn, h.gruppe, h.saeson_start, h.saeson_slut, h.pladser, h.traener, h.note, req.params.id]);
+            await gemTider(q, req.params.id, v.value.tider);
+            await gemTraenere(q, req.params.id, v.value.traenere);
+        });
+        res.json({ success: true });
+    } catch (error) {
+        svarFejl(res, next)(error);
+    }
+});
+
+// DELETE /api/traening/hold/:id — holdet, dets tider, spillere og fremmøde
+router.delete('/hold/:id(\\d+)', styr, async (req, res, next) => {
+    try {
+        await transaktion(async ({ query: q, queryOne: qOne }) => {
+            await findHold(req.params.id, qOne);
+            for (const t of ['traeningshold_tider', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traening_fremmoede']) {
+                await q(`DELETE FROM ${t} WHERE hold_id = ?`, [req.params.id]);
+            }
+            await q('DELETE FROM traeningshold WHERE id = ?', [req.params.id]);
+        });
+        res.json({ success: true });
+    } catch (error) {
+        svarFejl(res, next)(error);
+    }
+});
+
+// POST /api/traening/hold/:id/spillere  { medlem_id } → { status: 'plads' | 'venteliste' }
+// Er holdet fuldt, kommer medlemmet på ventelisten.
+router.post('/hold/:id(\\d+)/spillere', styr, async (req, res, next) => {
+    try {
+        const status = await transaktion(async ({ query: q, queryOne: qOne }) => {
+            // Låser holdet, så to samtidige tilmeldinger ikke begge får den sidste plads
+            const h = await qOne('SELECT id, pladser FROM traeningshold WHERE id = ? FOR UPDATE', [req.params.id]);
+            if (!h) throw fejl(404, 'Holdet findes ikke længere');
+            const m = await qOne('SELECT id FROM medlemmer WHERE id = ? AND udmeldt IS NULL', [Number(req.body && req.body.medlem_id) || 0]);
+            if (!m) throw fejl(400, 'Medlemmet findes ikke, eller er meldt ud');
+            if (await qOne('SELECT id FROM traeningshold_medlemmer WHERE hold_id = ? AND medlem_id = ?', [h.id, m.id])) {
+                throw fejl(400, 'Medlemmet står allerede på holdet');
+            }
+            const { n } = await qOne("SELECT COUNT(*) AS n FROM traeningshold_medlemmer WHERE hold_id = ? AND status = 'plads'", [h.id]);
+            const s = traening.nyStatus(h.pladser, Number(n));
+            await q('INSERT INTO traeningshold_medlemmer (hold_id, medlem_id, status) VALUES (?, ?, ?)', [h.id, m.id, s]);
+            return s;
+        });
+        res.status(201).json({ success: true, status });
+    } catch (error) {
+        svarFejl(res, next)(error);
+    }
+});
+
+// PUT /api/traening/hold/:id/spillere/:medlemId  { status } — giv plads fra ventelisten
+// (også ud over holdets pladser: det er klubbens valg) eller sæt tilbage på den
+router.put('/hold/:id(\\d+)/spillere/:medlemId(\\d+)', styr, async (req, res, next) => {
+    try {
+        const status = req.body && req.body.status;
+        if (!['plads', 'venteliste'].includes(status)) return res.status(400).json({ error: 'status skal være plads eller venteliste' });
+        const r = await query('UPDATE traeningshold_medlemmer SET status = ? WHERE hold_id = ? AND medlem_id = ?', [status, req.params.id, req.params.medlemId]);
+        if (!r.affectedRows && !await queryOne('SELECT id FROM traeningshold_medlemmer WHERE hold_id = ? AND medlem_id = ?', [req.params.id, req.params.medlemId])) {
+            return res.status(404).json({ error: 'Medlemmet står ikke på holdet' });
+        }
+        res.json({ success: true });
+    } catch (error) {
+        next(error);
+    }
+});
+
+// DELETE /api/traening/hold/:id/spillere/:medlemId — af holdet (fremmødet bliver stående)
+router.delete('/hold/:id(\\d+)/spillere/:medlemId(\\d+)', styr, async (req, res, next) => {
+    try {
+        const r = await query('DELETE FROM traeningshold_medlemmer WHERE hold_id = ? AND medlem_id = ?', [req.params.id, req.params.medlemId]);
+        if (!r.affectedRows) return res.status(404).json({ error: 'Medlemmet står ikke på holdet' });
+        res.json({ success: true });
+    } catch (error) {
+        next(error);
+    }
+});
+
+// PUT /api/traening/fridage  { fridage: [{ fra, til, navn }] } — hele listen
+router.put('/fridage', styr, async (req, res, next) => {
+    try {
+        const v = traening.normaliserFridage(req.body && req.body.fridage);
+        if (v.error) return res.status(400).json({ error: v.error });
+        await transaktion(async ({ query: q }) => {
+            await q('DELETE FROM traening_fridage');
+            for (const f of v.value) await q('INSERT INTO traening_fridage (fra, til, navn) VALUES (?, ?, ?)', [f.fra, f.til, f.navn]);
+        });
+        res.json({ success: true, fridage: v.value });
+    } catch (error) {
+        next(error);
+    }
+});
+
+// GET /api/traening/hold/:id/fremmoede?dato=ÅÅÅÅ-MM-DD
+// → { hold, dage, dato, spillere: [{ medlem_id, navn, moedt: true|false|null, kontakt }] }
+// Uden dato: i dag, hvis der er træning, ellers den seneste træningsdag.
+// kontakt: en forælders fornavn og telefon (eller medlemmets egen telefon).
+router.get('/hold/:id(\\d+)/fremmoede', se, async (req, res, next) => {
+    try {
+        const idag = koebenhavnNu().dato;
+        const h = await findEgetHold(req);
+        const tider = await query(`SELECT ${TIDER} FROM traeningshold_tider WHERE hold_id = ? ORDER BY ugedag, fra`, [h.id]);
+        const { dage, valgt } = traening.fremmoedeDage(h, tider, await hentFridage(), idag);
+        const dato = dage.includes(req.query.dato) ? req.query.dato : valgt;
+        const spillere = await query(
+            `SELECT m.id AS medlem_id, m.fornavn, m.efternavn, m.telefon, m.familie_id, f.moedt
+             FROM traeningshold_medlemmer hm JOIN medlemmer m ON m.id = hm.medlem_id
+             LEFT JOIN traening_fremmoede f ON f.hold_id = hm.hold_id AND f.medlem_id = hm.medlem_id AND f.dato = ?
+             WHERE hm.hold_id = ? AND hm.status = 'plads' ORDER BY m.fornavn, m.efternavn, m.id`, [dato || idag, h.id]);
+        const familier = [...new Set(spillere.map(s => s.familie_id).filter(Boolean))];
+        const kontakter = familier.length
+            ? await query(`SELECT familie_id, navn, telefon FROM medlem_kontakter WHERE familie_id IN (${familier.map(() => '?').join(',')}) ORDER BY id`, familier) : [];
+        const dagensTider = dato ? tider.filter(t => t.ugedag === traening.ugedagAf(dato)) : [];
+        res.json({
+            idag, dato, dage,
+            hold: { id: h.id, navn: h.navn, traener: h.traener, tidTekst: traening.tiderTekst(dagensTider.length ? dagensTider : tider) },
+            spillere: spillere.map(s => {
+                const k = kontakter.find(x => x.familie_id === s.familie_id && x.telefon) || null;
+                return { medlem_id: s.medlem_id, navn: navn(s), moedt: s.moedt === null || s.moedt === undefined ? null : !!s.moedt,
+                    kontakt: k ? { navn: k.navn.split(' ')[0], telefon: k.telefon } : (s.telefon ? { navn: '', telefon: s.telefon } : null) };
+            })
+        });
+    } catch (error) {
+        svarFejl(res, next)(error);
+    }
+});
+
+// PUT /api/traening/hold/:id/fremmoede  { dato, medlem_id, moedt: true | false | null }
+// Ét tryk ad gangen, så intet går tabt, hvis telefonen mister nettet. null fjerner krydset.
+router.put('/hold/:id(\\d+)/fremmoede', se, async (req, res, next) => {
+    try {
+        const idag = koebenhavnNu().dato;
+        const { dato, medlem_id: medlemId, moedt } = req.body || {};
+        if (![true, false, null].includes(moedt)) return res.status(400).json({ error: 'moedt skal være true, false eller null' });
+        const h = await findEgetHold(req);
+        const tider = await query(`SELECT ${TIDER} FROM traeningshold_tider WHERE hold_id = ?`, [h.id]);
+        if (!traening.fremmoedeDage(h, tider, await hentFridage(), idag).dage.includes(dato) || dato > idag) {
+            return res.status(400).json({ error: 'Der kan kun føres fremmøde på holdets træningsdage, til og med i dag' });
+        }
+        if (!await queryOne("SELECT id FROM traeningshold_medlemmer WHERE hold_id = ? AND medlem_id = ? AND status = 'plads'", [h.id, Number(medlemId) || 0])) {
+            return res.status(400).json({ error: 'Spilleren står ikke på holdet' });
+        }
+        if (moedt === null) {
+            await query('DELETE FROM traening_fremmoede WHERE hold_id = ? AND dato = ? AND medlem_id = ?', [h.id, dato, medlemId]);
+        } else {
+            await query('INSERT INTO traening_fremmoede (hold_id, dato, medlem_id, moedt, af) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE moedt = VALUES(moedt), af = VALUES(af)',
+                [h.id, dato, medlemId, moedt, hvem(req)]);
+        }
+        res.json({ success: true });
+    } catch (error) {
+        svarFejl(res, next)(error);
+    }
+});
+
+module.exports = router;
