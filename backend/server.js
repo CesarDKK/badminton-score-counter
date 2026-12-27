@@ -168,6 +168,7 @@ app.use('/api/medlemmer', require('./routes/medlemmer'));
 app.use('/api/traening', require('./routes/traening'));
 app.use('/api/minside', require('./routes/minside'));
 app.use('/api/betaling', require('./routes/betaling'));
+app.use('/api/klub-hold', require('./routes/klubHold'));
 
 app.use(notFoundHandler);
 app.use(errorHandler);

@@ -11,6 +11,8 @@ const { kraevDel } = require('../config/klubstyring');
 const medlemmer = require('../config/medlemmer');
 const minside = require('../config/minside');
 const { koebenhavnNu } = require('./tournaments');
+const bpKobling = require('../config/bpKobling');
+const { saesonNu } = require('../config/holdOpstilling');
 
 router.use(medlemLimiter, clubAdminAuth, kraevDel('medlemmer'), requirePage('medlemmer'));
 
@@ -257,6 +259,91 @@ router.delete('/logins/:id(\\d+)/familier/:familieId(\\d+)', async (req, res, ne
     } catch (error) {
         svarFejl(res, next)(error);
     }
+});
+
+
+// ── Kobling til spillerne på badmintonplayer.dk ──
+// Regler og hensyn: config/bpKobling.js. Klubbens spillere kommer fra det, Holdleder
+// allerede har hentet (passivt opslag: her sættes aldrig en hentning i gang).
+const STATS_URL = (process.env.STATS_URL || 'http://stats-backend:3002').replace(/\/+$/, '');
+const BP_TJEK_PR_KALD = 12;
+
+async function statsKald(sti, valg = {}) {
+    try {
+        const svar = await fetch(STATS_URL + sti, { ...valg, headers: { Accept: 'application/json', 'X-Intern-Noegle': process.env.STATS_INTERN_NOEGLE || '',
+            ...(valg.body ? { 'Content-Type': 'application/json' } : {}) }, signal: AbortSignal.timeout(45000) });
+        return { status: svar.status, json: await svar.json().catch(() => ({})) };
+    } catch { return null; }
+}
+
+// POST /api/medlemmer/bp/find → { koblet: [{ medlem, spiller }], tvivl: [{ id, navn, foedt, kandidater }], flere, spillere }
+// Kobler dem, hvor navn og fødselsdato passer på præcis én af klubbens spillere.
+// Resten med en mulig spiller kommer tilbage som tvivl. Højst 12 fødselsdatoer
+// tjekkes pr. kald (ét opslag hver hos badmintonplayer.dk): flere = tryk igen.
+router.post('/bp/find', async (req, res, next) => {
+    try {
+        const r = await queryOne("SELECT setting_value FROM settings WHERE setting_key = 'hold_bp_klub'");
+        let klub = null;
+        try { klub = r && r.setting_value ? JSON.parse(r.setting_value) : null; } catch { /* ugyldig indstilling */ }
+        if (!klub || !/^\d{1,9}$/.test(String(klub.id))) return res.status(400).json({ error: 'Vælg først klubben på siden Holdleder, så vi ved, hvilke spillere der er jeres.' });
+        const saeson = String(saesonNu(new Date()));
+        const k = await statsKald(`/api/opstilling/klub?${new URLSearchParams({ clubId: String(klub.id), clubName: klub.navn || 'klub', season: saeson, passiv: '1' })}`);
+        if (!k) return res.status(502).json({ error: 'Statistik-tjenesten svarer ikke lige nu. Prøv igen om lidt.' });
+        if (k.status !== 200 || !k.json.data) return res.status(400).json({ error: 'Klubbens kampe er ikke hentet endnu. Åbn siden Holdleder, vent til holdene er hentet, og prøv igen.' });
+        const spillere = k.json.data.spillere || [];
+
+        const alle = await query(`SELECT id, fornavn, efternavn, ${D('foedselsdato')} AS foedt, bp_spiller_id FROM medlemmer WHERE udmeldt IS NULL ORDER BY efternavn, fornavn, id`);
+        const optagne = new Set(alle.filter(m => m.bp_spiller_id).map(m => String(m.bp_spiller_id)));
+        const emner = alle.filter(m => !m.bp_spiller_id)
+            .map(m => ({ m, navn: `${m.fornavn} ${m.efternavn}`.trim(), kand: bpKobling.kandidater(`${m.fornavn} ${m.efternavn}`, spillere, optagne) }))
+            .filter(e => e.kand.length);
+
+        // Fødselsdatoer: kun for dem, der har en, og kun så mange pr. kald
+        const par = [];
+        let flere = false;
+        for (const e of emner) {
+            const dato = bpKobling.ddmmyy(e.m.foedt);
+            if (!dato) continue;
+            for (const c of e.kand) {
+                if (par.length >= BP_TJEK_PR_KALD) { flere = true; c.passer = null; continue; }
+                par.push({ id: c.id, dato, c });
+            }
+        }
+        if (par.length) {
+            const t = await statsKald('/api/intern/foedt', { method: 'POST', body: JSON.stringify({ season: saeson, par: par.map(p => ({ id: p.id, dato: p.dato })) }) });
+            if (!t || t.status !== 200) return res.status(502).json({ error: 'Fødselsdatoerne kunne ikke tjekkes hos badmintonplayer.dk lige nu. Prøv igen om lidt.' });
+            for (const p of par) p.c.passer = t.json.svar ? t.json.svar[p.id] : null;
+        }
+
+        const koblet = [], tvivl = [];
+        for (const e of emner) {
+            const a = bpKobling.afgoer(e.kand.filter(c => !optagne.has(c.id)));
+            if (!a) continue;
+            if (a.auto) {
+                await query('UPDATE medlemmer SET bp_spiller_id = ? WHERE id = ? AND bp_spiller_id IS NULL', [a.auto, e.m.id]);
+                optagne.add(a.auto);
+                koblet.push({ medlem: e.navn, spiller: e.kand.find(c => c.id === a.auto).navn });
+            } else {
+                tvivl.push({ id: e.m.id, navn: e.navn, foedt: e.m.foedt || null,
+                    kandidater: a.tvivl.map(c => ({ id: c.id, navn: c.navn, aargange: c.aargange, passer: c.passer === true ? true : (c.passer === null ? null : undefined) })) });
+            }
+        }
+        res.json({ koblet, tvivl, flere, spillere: spillere.length, alleredeKoblet: optagne.size - koblet.length });
+    } catch (e) { next(e); }
+});
+
+// PUT /api/medlemmer/:id/bp  { spiller_id } — klubbens eget valg i et tvivlstilfælde (tom = fjern koblingen)
+router.put('/:id(\\d+)/bp', async (req, res, next) => {
+    try {
+        const id = String((req.body && req.body.spiller_id) || '').trim();
+        if (id && !/^\d{1,9}$/.test(id)) return res.status(400).json({ error: 'Spiller-id er et tal' });
+        if (id && await queryOne('SELECT id FROM medlemmer WHERE bp_spiller_id = ? AND id <> ?', [id, req.params.id])) {
+            return res.status(400).json({ error: 'Den spiller er allerede koblet til et andet medlem' });
+        }
+        const svar = await query('UPDATE medlemmer SET bp_spiller_id = ? WHERE id = ?', [id || null, req.params.id]);
+        if (!svar.affectedRows) return res.status(404).json({ error: 'Medlemmet findes ikke længere' });
+        res.json({ success: true });
+    } catch (e) { next(e); }
 });
 
 // POST /api/medlemmer/import  { kolonner: [...], raekker: [[...]], gem: false|true }

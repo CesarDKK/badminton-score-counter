@@ -15,7 +15,8 @@ const { traeningLimiter } = require('../middleware/rateLimiter');
 const { kraevDel } = require('../config/klubstyring');
 const traening = require('../config/traening');
 const betaling = require('../config/betaling');
-const { synkHvisBetaling } = require('./betaling');
+const { synkHvisBetaling, modtagere } = require('./betaling');
+const mail = require('../config/mail');
 const { aldersgruppe } = require('../config/medlemmer');
 const { koebenhavnNu } = require('./tournaments');
 
@@ -243,6 +244,60 @@ router.delete('/hold/:id(\\d+)/spillere/:medlemId(\\d+)', styr, async (req, res,
     } catch (error) {
         next(error);
     }
+});
+
+// ── Mail til et hold ──
+// Går til medlemmets egen mail og familiens voksne (kontakter og login) — én mail
+// pr. adresse, så ingen ser de andres. Lukket, indtil serveren kan sende mail.
+const SVARMAIL = 'klub_svarmail';
+const MAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const MAKS_MODTAGERE = 250;   // Brevos gratis niveau er ca. 300 mail om dagen
+
+async function holdModtagere(holdId, medVenteliste) {
+    const spillere = await query(`SELECT medlem_id FROM traeningshold_medlemmer WHERE hold_id = ?${medVenteliste ? '' : " AND status = 'plads'"}`, [holdId]);
+    const til = await modtagere(query, spillere.map(s => s.medlem_id));
+    return { adresser: [...new Set([...til.values()].flat())], uden: spillere.filter(s => !(til.get(s.medlem_id) || []).length).length, spillere: spillere.length };
+}
+
+// GET /api/traening/hold/:id/mail?venteliste=1 → hvem får den, og kan der sendes?
+router.get('/hold/:id(\\d+)/mail', styr, async (req, res) => {
+    try {
+        const h = await findHold(req.params.id);
+        const m = await holdModtagere(h.id, req.query.venteliste === '1');
+        const svar = await queryOne('SELECT setting_value FROM settings WHERE setting_key = ?', [SVARMAIL]);
+        const sidst = await query(`SELECT DATE_FORMAT(CONVERT_TZ(sendt, @@session.time_zone, '+00:00'), '%Y-%m-%dT%H:%i:%sZ') AS sendt, af, emne, antal FROM medlem_mails WHERE til = ? ORDER BY id DESC LIMIT 5`, [`Hold: ${h.navn}`.slice(0, 150)]);
+        res.json({ mail: mail.kanSende(), modtagere: m.adresser.length, spillere: m.spillere, uden: m.uden, svarTil: (svar && svar.setting_value) || '', sidst, maks: MAKS_MODTAGERE });
+    } catch (e) { svarFejl(res, () => res.status(500).json({ error: 'Kunne ikke hente modtagerne' }))(e); }
+});
+
+// POST /api/traening/hold/:id/mail  { emne, tekst, svarTil, venteliste } → { sendt, fejlet }
+router.post('/hold/:id(\\d+)/mail', styr, async (req, res, next) => {
+    try {
+        if (!mail.kanSende()) return res.status(503).json({ error: 'Der kan ikke sendes mail endnu, fordi mail ikke er sat op på serveren.', mailMangler: true });
+        const h = await findHold(req.params.id);
+        const b = req.body || {};
+        const emne = String(b.emne || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+        const tekst = String(b.tekst || '').replace(/\r\n/g, '\n').trim();
+        const svarTil = String(b.svarTil || '').trim().toLowerCase();
+        if (!emne) throw fejl(400, 'Skriv et emne');
+        if (tekst.length < 3) throw fejl(400, 'Skriv en besked');
+        if (tekst.length > 5000) throw fejl(400, 'Beskeden er for lang (højst 5.000 tegn)');
+        if (svarTil && (!MAIL_RE.test(svarTil) || svarTil.length > 150)) throw fejl(400, 'Mailadressen til svar er ikke gyldig');
+        const m = await holdModtagere(h.id, !!b.venteliste);
+        if (!m.adresser.length) throw fejl(400, 'Ingen på holdet har en mailadresse');
+        if (m.adresser.length > MAKS_MODTAGERE) throw fejl(400, `Der er ${m.adresser.length} modtagere, og der kan højst sendes til ${MAKS_MODTAGERE} ad gangen`);
+        // Højst tre mails til samme hold i timen: et dobbelttryk skal ikke give to mails
+        const nylig = await queryOne('SELECT COUNT(*) AS n FROM medlem_mails WHERE til = ? AND sendt > NOW() - INTERVAL 1 HOUR', [`Hold: ${h.navn}`.slice(0, 150)]);
+        if (Number(nylig.n) >= 3) throw fejl(429, 'Der er lige sendt tre mails til holdet. Vent lidt, før du sender en til.');
+
+        await query(`INSERT INTO settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`, [SVARMAIL, svarTil]);
+        const klub = req.klubNavn || 'klubben';
+        const krop = `${tekst}\n\n—\nSendt til ${h.navn} fra ${klub}.${svarTil ? ` Svar til ${svarTil}.` : ' Mailen kan ikke besvares.'}`;
+        let sendt = 0;
+        for (const til of m.adresser) if (await mail.send({ til, emne: `${klub}: ${emne}`, tekst: krop, svarTil: svarTil || undefined })) sendt++;
+        await query('INSERT INTO medlem_mails (af, til, emne, antal) VALUES (?, ?, ?, ?)', [hvem(req), `Hold: ${h.navn}`.slice(0, 150), emne, sendt]);
+        res.json({ success: true, sendt, fejlet: m.adresser.length - sendt, uden: m.uden });
+    } catch (e) { svarFejl(res, next)(e); }
 });
 
 // PUT /api/traening/fridage  { fridage: [{ fra, til, navn }] } — hele listen

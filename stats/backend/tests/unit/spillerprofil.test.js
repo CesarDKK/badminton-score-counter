@@ -94,3 +94,13 @@ test('medMix: U13 og yngre uden mixrække får doublepoint som mixpoint', () => 
     assert.equal(medMix({ alder: 'U13', double: null, mix: null }).mix, null);
     assert.equal(medMix(null), null);
 });
+
+test('fødselsdatoen tjekkes mod spillernummeret uden at nummeret kommer med ud', async () => {
+    assert.equal(SP.passerFoedt({ playernumber: '030515-02' }, '030515'), true);
+    assert.equal(SP.passerFoedt({ playernumber: '030515-02' }, '040515'), false);
+    assert.equal(SP.passerFoedt({ playernumber: '' }, '030515'), null);
+    assert.equal(SP.passerFoedt({ playernumber: '030515-02' }, '3. maj'), null);
+    assert.equal(await SP.foedtPasser('42', '2026', '030515', async () => ({ playernumber: '030515-02' })), true);
+    assert.equal(await SP.foedtPasser('42', '2026', '030515', async () => { throw new Error('nede'); }), null);
+    assert.equal(await SP.foedtPasser('abc', '2026', '030515', async () => ({ playernumber: '030515-02' })), null);
+});

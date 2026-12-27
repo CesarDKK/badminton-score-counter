@@ -1638,6 +1638,24 @@ class BadmintonAPI {
         return this.request(`/betaling/krav/${kravId}`, { method: 'DELETE' });
     }
 
+    async getHoldMail(holdId, venteliste) {
+        return this.request(`/traening/hold/${holdId}/mail${venteliste ? '?venteliste=1' : ''}`);
+    }
+
+    // → { sendt, fejlet, uden }
+    async sendHoldMail(holdId, mail) {
+        return this.request(`/traening/hold/${holdId}/mail`, { method: 'POST', body: JSON.stringify(mail) }, 0);
+    }
+
+    // Kobling til spillerne på badmintonplayer.dk → { koblet, tvivl, flere }
+    async findBpSpillere() {
+        return this.request('/medlemmer/bp/find', { method: 'POST' }, 0);
+    }
+
+    async saetBpSpiller(medlemId, spillerId) {
+        return this.request(`/medlemmer/${medlemId}/bp`, { method: 'PUT', body: JSON.stringify({ spiller_id: spillerId }) });
+    }
+
     // → { sendt, uden }
     async sendRykker(medlemmer) {
         return this.request('/betaling/rykker', { method: 'POST', body: JSON.stringify({ medlemmer }) });

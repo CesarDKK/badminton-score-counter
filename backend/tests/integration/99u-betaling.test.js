@@ -6,6 +6,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const http = require('node:http');
 const { kald, rodQuery, opretKlub, superToken, ADMIN_HOST } = require('./faelles');
 
 let K, sa, idag, mor;
@@ -176,7 +177,114 @@ test('en bruger uden siden Betaling kommer ikke ind; slettes et medlem, bliver k
 
     ok(await som(K)(`/api/medlemmer/${M.Dan}`, 'DELETE'));
     ok(await som(K)(`/api/medlemmer/${M.Bo}`, 'DELETE'));
-    const l = await liste();
-    assert.deepEqual(l.krav.filter(k => /Dan|Bo/.test(k.navn)).map(k => [k.navn, k.hold_navn, k.betalt, k.paaHold]), [['Dan Holm', 'U11', 800, false]]);
+    const efter = await liste();
+    assert.deepEqual(efter.krav.filter(k => /Dan|Bo/.test(k.navn)).map(k => [k.navn, k.hold_navn, k.betalt, k.paaHold]), [['Dan Holm', 'U11', 800, false]]);
     assert.equal((await rodQuery(K.db, 'SELECT COUNT(*) AS n FROM betalingskrav WHERE medlem_id = ?', [M.Bo]))[0].n, 0);
+});
+
+// ── Etape 6: holdene til klubbens hjemmeside, og mail til et hold ──
+
+test('holdoversigten til hjemmesiden er åben for alle og viser ingen personer', async () => {
+    ok(await som(K)(`/api/traening/hold/${H.u13}`, 'PUT', { navn: 'U13', gruppe: 'ungdom', traener: 'Træner Hemmelig', pris: 1000, rabat: true, tilmelding: true, pladser: 1,
+        tider: [{ ugedag: 2, fra: '17.00', til: '18.30', baner: '1-2' }] }));
+    const r = await kald('/api/klub-hold', { host: K.host });
+    assert.equal(r.status, 200);
+    assert.deepEqual([r.body.klub, r.body.minside], ['Betalingsklubben', true]);
+    const u13 = r.body.hold.find(h => h.navn === 'U13');
+    assert.deepEqual(Object.keys(u13).sort(), ['faa', 'fuldt', 'gruppe', 'navn', 'pris', 'saeson', 'tidTekst']);
+    assert.deepEqual([u13.fuldt, u13.pris], [true, 1000], 'Alma står på U13, og der er én plads');
+    assert.match(u13.tidTekst, /Tirsdag 17\.00–18\.30/);
+    assert.ok(!r.body.hold.some(h => h.navn === 'Elite' || h.navn === 'Uden betaling'), 'kun hold, der er åbne for tilmelding');
+    const alt = JSON.stringify(r.body);
+    for (const hemmeligt of ['Hemmelig', 'Alma', 'Holm', 'Carl', 'example.dk', '"id"', 'pladser', 'ledige']) assert.ok(!alt.includes(hemmeligt), hemmeligt);
+
+    // En klub uden træningshold har ingen side
+    const N = await opretKlub('betaling-nabo', 'Naboklubben');
+    assert.equal((await kald('/api/klub-hold', { host: N.host })).status, 404);
+});
+
+test('mail til et hold: én mail pr. adresse, svar-til huskes, og kun den, der styrer holdene', async () => {
+    const foer = mails().length;
+    let m = ok(await som(K)(`/api/traening/hold/${H.u11}/mail`));
+    assert.deepEqual([m.mail, m.modtagere, m.spillere, m.uden, m.svarTil], [true, 1, 1, 0, ''], 'Alma står på U11, og hendes mor har mail');
+    assert.equal((await som(K)(`/api/traening/hold/${H.u11}/mail`, 'POST', { emne: '', tekst: 'Hej' })).status, 400);
+    assert.equal((await som(K)(`/api/traening/hold/${H.u11}/mail`, 'POST', { emne: 'Aflyst', tekst: 'Hej alle', svarTil: 'ikke-en-mail' })).status, 400);
+    assert.equal(mails().length, foer);
+
+    assert.deepEqual(ok(await som(K)(`/api/traening/hold/${H.u11}/mail`, 'POST', { emne: 'Aflyst på mandag', tekst: 'Hallen er lukket.\nVi ses onsdag.', svarTil: 'Traener@Example.dk' })),
+        { success: true, sendt: 1, fejlet: 0, uden: 0 });
+    const sendt = mails().slice(foer);
+    assert.deepEqual(sendt.map(x => [x.til, x.emne, x.svarTil]), [['mor@example.dk', 'Betalingsklubben: Aflyst på mandag', 'traener@example.dk']]);
+    assert.match(sendt[0].tekst, /^Hallen er lukket\.\nVi ses onsdag\.\n\n—\nSendt til U11 fra Betalingsklubben\. Svar til traener@example\.dk\.$/);
+    m = ok(await som(K)(`/api/traening/hold/${H.u11}/mail`));
+    assert.deepEqual([m.svarTil, m.sidst.map(x => [x.emne, x.antal, x.af])], ['traener@example.dk', [['Aflyst på mandag', 1, 'admin']]]);
+
+    // Lille-holdet: Carl har egen mail; med ventelisten kommer ingen ekstra, for der står ingen
+    assert.equal(ok(await som(K)(`/api/traening/hold/${H.lille}/mail?venteliste=1`)).modtagere, 1);
+    // Et hold uden mailadresser
+    assert.equal((await som(K)(`/api/traening/hold/${H.gratis}/mail`, 'POST', { emne: 'Hej', tekst: 'Hej alle' })).status, 400);
+    // Højst tre i timen til samme hold
+    for (let i = 0; i < 2; i++) ok(await som(K)(`/api/traening/hold/${H.u11}/mail`, 'POST', { emne: 'Nr. ' + i, tekst: 'Hej igen' }));
+    assert.equal((await som(K)(`/api/traening/hold/${H.u11}/mail`, 'POST', { emne: 'Nr. 4', tekst: 'Hej igen' })).status, 429);
+    assert.equal((await som(K)('/api/traening/hold/99999/mail')).status, 404);
+});
+
+test('kobling til BadmintonPlayer: uden valgt klub sker der intet, og klubben kan selv koble', async () => {
+    const r = await som(K)('/api/medlemmer/bp/find', 'POST');
+    assert.equal(r.status, 400);
+    assert.match(r.body.error, /Holdleder/);
+    ok(await som(K)(`/api/medlemmer/${M.Alma}/bp`, 'PUT', { spiller_id: '123456' }));
+    assert.equal((await som(K)(`/api/medlemmer/${M.Carl}/bp`, 'PUT', { spiller_id: '123456' })).status, 400, 'samme spiller to gange');
+    assert.equal((await som(K)(`/api/medlemmer/${M.Carl}/bp`, 'PUT', { spiller_id: '010203-04' })).status, 400, 'et spillernummer gemmes ikke');
+    assert.equal(ok(await som(K)('/api/medlemmer')).medlemmer.find(x => x.id === M.Alma).bp_spiller_id, '123456');
+    ok(await som(K)(`/api/medlemmer/${M.Alma}/bp`, 'PUT', { spiller_id: '' }));
+    assert.equal(ok(await som(K)('/api/medlemmer')).medlemmer.find(x => x.id === M.Alma).bp_spiller_id, null);
+});
+
+test('kobling til BadmintonPlayer: navn og fødselsdato på præcis én spiller kobles, resten er tvivl', async () => {
+    const emma = ok(await som(K)('/api/medlemmer', 'POST', { fornavn: 'Emma', efternavn: 'Skov', foedselsdato: '2014-02-01' })).id;
+    await rodQuery(K.db, "INSERT INTO settings (setting_key, setting_value) VALUES ('hold_bp_klub', ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)", [JSON.stringify({ id: '990098', navn: 'Betalingsklubben' })]);
+    // stats-backenden kører ikke i testen: stats-backenden svarer ikke → en forståelig fejl
+    assert.equal((await som(K)('/api/medlemmer/bp/find', 'POST')).status, 502);
+
+    const spurgt = [];
+    const PASSER = { 501: true, 502: true, 503: false, 504: null };
+    const stats = http.createServer((req, res) => {
+        let krop = '';
+        req.on('data', (d) => { krop += d; });
+        req.on('end', () => {
+            spurgt.push({ sti: req.url, noegle: req.headers['x-intern-noegle'], krop });
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            if (req.url.startsWith('/api/opstilling/klub')) {
+                return res.end(JSON.stringify({ data: { hold: [], spillere: [{ id: '501', navn: 'Alma Holm', aargange: ['U13'] }, { id: '502', navn: 'Carl Holm' },
+                    { id: '503', navn: 'CARL  HOLM' }, { id: '504', navn: 'Emma Marie Skov' }, { id: '505', navn: 'Helt Anden' }] } }));
+            }
+            const svar = {};
+            for (const p of JSON.parse(krop).par) svar[p.id] = PASSER[p.id];
+            res.end(JSON.stringify({ svar }));
+        });
+    });
+    await new Promise((ok2) => stats.listen(Number(process.env.TEST_PORT || 3999) - 1, '127.0.0.1', ok2));
+    try {
+        const r = ok(await som(K)('/api/medlemmer/bp/find', 'POST'));
+        assert.deepEqual(r.koblet, [{ medlem: 'Alma Holm', spiller: 'Alma Holm' }, { medlem: 'Carl Holm', spiller: 'Carl Holm' }]);
+        assert.deepEqual(r.tvivl.map(t => [t.navn, t.kandidater.map(c => [c.id, c.navn])]), [['Emma Skov', [['504', 'Emma Marie Skov']]]]);
+        assert.deepEqual([r.flere, r.spillere], [false, 5]);
+        const ml = ok(await som(K)('/api/medlemmer')).medlemmer;
+        assert.deepEqual([M.Alma, M.Carl, emma].map(id => ml.find(x => x.id === id).bp_spiller_id), ['501', '502', null]);
+
+        // Opslaget er passivt, og fødselsdatoen sendes som seks cifre — intet andet om medlemmet
+        assert.ok(spurgt[0].sti.includes('passiv=1') && spurgt[0].sti.includes('clubId=990098'));
+        const tjek = JSON.parse(spurgt[1].krop);
+        assert.deepEqual(tjek.par.sort((x, y) => x.id.localeCompare(y.id)), [{ id: '501', dato: '050515' }, { id: '502', dato: '050515' }, { id: '503', dato: '050515' }, { id: '504', dato: '010214' }]);
+        assert.deepEqual(Object.keys(tjek).sort(), ['par', 'season']);
+
+        // Klubben afgør tvivlen; næste gang er der intet nyt
+        ok(await som(K)(`/api/medlemmer/${emma}/bp`, 'PUT', { spiller_id: '504' }));
+        const igen = ok(await som(K)('/api/medlemmer/bp/find', 'POST'));
+        assert.deepEqual([igen.koblet, igen.tvivl, igen.alleredeKoblet], [[], [], 3]);
+    } finally {
+        stats.closeAllConnections();
+        await new Promise((ok2) => stats.close(ok2));
+    }
 });

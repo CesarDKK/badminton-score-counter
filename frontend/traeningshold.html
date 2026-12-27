@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=4">
     <link rel="stylesheet" href="styles.css?v=13">
-    <link rel="stylesheet" href="admin-menu.css?v=13">
+    <link rel="stylesheet" href="admin-menu.css?v=14">
     <link rel="stylesheet" href="admin-styles.css?v=52">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
@@ -23,6 +23,7 @@
                 <div class="am-top">
                     <h1 class="am-titel">Træningshold <small id="holdAntal"></small></h1>
                     <div class="am-top__knapper">
+                        <button type="button" class="btn-secondary" id="hjemmesideBtn">Til hjemmesiden</button>
                         <button type="button" class="btn-secondary" id="ferierBtn">Ferier</button>
                         <button type="button" class="btn-primary" id="holdNy">Nyt hold</button>
                     </div>
@@ -80,6 +81,39 @@
                 </form>
             </aside>
 
+            <!-- Skuffen: mail til et hold -->
+            <aside class="skuffe" id="mailSkuffe" role="dialog" aria-labelledby="mailTitel" aria-hidden="true">
+                <div class="skuffe__top">
+                    <h2 id="mailTitel">Mail til holdet</h2>
+                    <button type="button" class="btn-secondary btn-sm" data-luk aria-label="Luk">&times;</button>
+                </div>
+                <p class="am-lille" id="mailHvem"></p>
+                <p class="tekst-fare" id="mailLukket" hidden>Der kan ikke sendes mail endnu, fordi mail ikke er sat op på serveren.</p>
+                <form id="mailForm" autocomplete="off">
+                    <label class="am-felt">Emne<input type="text" name="emne" maxlength="120" required></label>
+                    <label class="am-felt">Besked<textarea name="tekst" rows="9" maxlength="5000" required></textarea></label>
+                    <label class="am-felt">Svar sendes til<input type="email" name="svarTil" maxlength="150" placeholder="fx traener@klubben.dk"><small>Tomt = mailen kan ikke besvares.</small></label>
+                    <label class="th-traener" id="mailVentelisteFelt"><input type="checkbox" name="venteliste"> Også til ventelisten</label>
+                    <div class="am-knaprad"><button type="submit" class="btn-primary" id="mailSend">Send</button></div>
+                </form>
+                <div id="mailSidst"></div>
+            </aside>
+
+            <!-- Skuffen: holdene på klubbens egen hjemmeside -->
+            <aside class="skuffe" id="hjemmesideSkuffe" role="dialog" aria-labelledby="hjemmesideTitel" aria-hidden="true">
+                <div class="skuffe__top">
+                    <h2 id="hjemmesideTitel">Holdene på jeres hjemmeside</h2>
+                    <button type="button" class="btn-secondary btn-sm" data-luk aria-label="Luk">&times;</button>
+                </div>
+                <p>Siden viser de hold, der er åbne for tilmelding: navn, tider, pris og om der er plads. Den viser ingen medlemmer og ingen trænere.</p>
+                <p><a id="hjemmesideLink" target="_blank" rel="noopener"></a></p>
+                <h3 class="skuffe__afsnit">Sæt den ind på hjemmesiden</h3>
+                <p class="am-lille">Kopiér koden, og sæt den ind dér, hvor holdene skal vises. Den, der passer hjemmesiden, ved hvor.</p>
+                <textarea id="hjemmesideKode" class="th-kode" rows="4" readonly></textarea>
+                <div class="am-knaprad"><button type="button" class="btn-primary" id="hjemmesideKopier">Kopiér koden</button></div>
+                <p class="am-lille" id="hjemmesideIngen" hidden>Ingen hold er åbne for tilmelding endnu. Sæt flueben ved "Medlemmer kan selv melde sig til" under Ret hold.</p>
+            </aside>
+
             <!-- Skuffen: holdets spillere og venteliste -->
             <aside class="skuffe" id="spillerSkuffe" role="dialog" aria-labelledby="spillerTitel" aria-hidden="true">
                 <div class="skuffe__top">
@@ -127,7 +161,7 @@
     </div>
 
     <script src="js/utils.js?v=4"></script>
-    <script src="js/api.js?v=75"></script>
+    <script src="js/api.js?v=76"></script>
     <!-- Siden findes kun for klubber (js/auth-guard.js sender til login) -->
     <script src="js/kun-login.js?v=1"></script>
     <script src="js/ikoner.js?v=6"></script>
@@ -138,6 +172,6 @@
     <script src="js/nyheder.js?v=5"></script>
     <script src="js/session-vagt.js?v=2"></script>
     <script src="js/auth-guard.js?v=4"></script>
-    <script src="traeningshold.js?v=3"></script>
+    <script src="traeningshold.js?v=4"></script>
 </body>
 </html>

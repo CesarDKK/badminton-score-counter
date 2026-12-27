@@ -33,7 +33,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const k = e.target.closest('[data-goer]');
         if (!k) return;
         const id = Number(k.closest('[data-hold]').dataset.hold);
-        if (k.dataset.goer === 'ret') aabnHold(id); else aabnSpillere(id);
+        if (k.dataset.goer === 'ret') aabnHold(id); else if (k.dataset.goer === 'mail') aabnMail(id); else aabnSpillere(id);
     });
     el('holdForm').addEventListener('submit', (e) => { e.preventDefault(); gemHold(); });
     el('tidNy').addEventListener('click', () => tilfoejTid());
@@ -46,6 +46,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     el('spillerListe').addEventListener('click', (e) => {
         const k = e.target.closest('[data-goer]');
         if (k) spillerHandling(k.dataset.goer, Number(k.closest('[data-medlem]').dataset.medlem));
+    });
+    el('mailForm').addEventListener('submit', (e) => { e.preventDefault(); sendMail(); });
+    el('mailForm').elements.venteliste.addEventListener('change', () => hentMail());
+    el('hjemmesideBtn').addEventListener('click', aabnHjemmeside);
+    el('hjemmesideKopier').addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(el('hjemmesideKode').value); } catch { el('hjemmesideKode').select(); document.execCommand('copy'); }
+        AdminUI.kvittering('Koden er kopieret');
     });
     el('ferieNy').addEventListener('click', () => tilfoejFerie());
     el('ferieForm').addEventListener('submit', (e) => { e.preventDefault(); gemFerier(); });
@@ -89,6 +96,7 @@ function tegn() {
             <div class="am-knaprad">
                 <button type="button" class="btn-secondary btn-sm" data-goer="spillere">Spillere</button>
                 <a class="btn-secondary btn-sm" href="fremmoede.html#${h.id}">Fremmøde</a>
+                <button type="button" class="btn-secondary btn-sm" data-goer="mail">Mail</button>
                 <button type="button" class="btn-secondary btn-sm" data-goer="ret">Ret hold</button>
             </div>
         </section>`;
@@ -280,4 +288,62 @@ async function gemFerier() {
     } finally {
         gemmer = false;
     }
+}
+
+// ── Skuffen: mail til et hold ──
+
+let mailHold = null;
+
+async function hentMail() {
+    const f = el('mailForm');
+    try {
+        const m = await api.getHoldMail(mailHold, f.elements.venteliste.checked);
+        el('mailLukket').hidden = m.mail;
+        el('mailSend').disabled = !m.mail || !m.modtagere;
+        el('mailHvem').textContent = m.modtagere
+            ? `Går til ${m.modtagere} ${m.modtagere === 1 ? 'mailadresse' : 'mailadresser'}: medlemmerne selv og de voksne i deres familier. Hver får sin egen mail og kan ikke se de andre.${m.uden ? ` ${m.uden} på holdet har ingen mailadresse.` : ''}`
+            : 'Ingen på holdet har en mailadresse endnu.';
+        if (!f.elements.svarTil.value) f.elements.svarTil.value = m.svarTil || '';
+        el('mailSidst').innerHTML = m.sidst.length ? `<h3 class="skuffe__afsnit">Sendt før</h3>` + m.sidst.map(x =>
+            `<p class="am-lille"><strong>${escapeHtml(x.emne)}</strong><br>${escapeHtml(new Date(x.sendt).toLocaleString('da-DK', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))} · ${x.antal} mails · ${escapeHtml(x.af)}</p>`).join('') : '';
+    } catch (e) { fejl('Modtagerne kunne ikke hentes', e); }
+}
+
+function aabnMail(id) {
+    const h = data.hold.find(x => x.id === id);
+    if (!h) return;
+    mailHold = id;
+    const f = el('mailForm');
+    f.reset();
+    el('mailTitel').textContent = `Mail til ${h.navn}`;
+    el('mailVentelisteFelt').hidden = !h.venteliste.length;
+    el('mailHvem').textContent = '';
+    AdminUI.aabnSkuffe(el('mailSkuffe'));
+    hentMail();
+}
+
+async function sendMail() {
+    if (gemmer) return;
+    const f = el('mailForm');
+    gemmer = true;
+    el('mailSend').disabled = true;
+    try {
+        const svar = await api.sendHoldMail(mailHold, { emne: f.elements.emne.value, tekst: f.elements.tekst.value, svarTil: f.elements.svarTil.value, venteliste: f.elements.venteliste.checked });
+        AdminUI.lukSkuffe(el('mailSkuffe'));
+        if (svar.fejlet) showMessage('Ikke alle fik mailen', `${svar.sendt} mails blev sendt, og ${svar.fejlet} kunne ikke sendes.`);
+        else AdminUI.kvittering(`Sendt til ${svar.sendt} ${svar.sendt === 1 ? 'mailadresse' : 'mailadresser'}`);
+    } catch (e) { fejl('Mailen blev ikke sendt', e); }
+    gemmer = false;
+    el('mailSend').disabled = false;
+}
+
+// ── Skuffen: holdene på klubbens egen hjemmeside ──
+
+function aabnHjemmeside() {
+    const adr = `${location.origin}/hold-oversigt.html`;
+    el('hjemmesideLink').href = adr;
+    el('hjemmesideLink').textContent = `Se siden: ${adr.replace(/^https?:\/\//, '')}`;
+    el('hjemmesideKode').value = `<iframe src="${adr}" title="Træningshold" loading="lazy" style="width:100%;height:900px;border:0"></iframe>`;
+    el('hjemmesideIngen').hidden = data.hold.some(h => !h.slut && h.tilmelding);
+    AdminUI.aabnSkuffe(el('hjemmesideSkuffe'));
 }

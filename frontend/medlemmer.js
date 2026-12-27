@@ -54,6 +54,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     el('medlemUdmeld').addEventListener('click', udmeld);
     el('medlemSlet').addEventListener('click', slet);
     el('medlemEksport').addEventListener('click', eksporter);
+    el('medlemBp').addEventListener('click', findBp);
+    el('medlemBpKort').addEventListener('click', async (e) => {
+        if (e.target.closest('[data-bp-luk]')) { el('medlemBpKort').hidden = true; return; }
+        const k = e.target.closest('[data-bp-vaelg]');
+        if (!k) return;
+        try {
+            await api.saetBpSpiller(Number(k.dataset.medlem), k.dataset.bpVaelg);
+            k.closest('.bp-tvivl').remove();
+            AdminUI.kvittering('Koblet');
+            hent();
+        } catch (fejl) { showMessage('Kunne ikke kobles', fejl.message); }
+    });
     el('medlemAdgangListe').addEventListener('click', (e) => {
         const k = e.target.closest('[data-goer]');
         if (k && k.dataset.goer === 'sammen') slaaSammen(Number(k.dataset.med));
@@ -419,4 +431,33 @@ async function gemImport() {
     } finally {
         gemmer = false;
     }
+}
+
+// ── Kobling til spillerne på badmintonplayer.dk ──
+// Serveren kobler selv dem, hvor navn og fødselsdato passer på præcis én af klubbens
+// spillere. Resten vises her, og klubben vælger. (backend/config/bpKobling.js)
+async function findBp() {
+    const kort = el('medlemBpKort');
+    const knap = el('medlemBp');
+    knap.disabled = true;
+    kort.hidden = false;
+    kort.innerHTML = '<p class="am-lille">Sammenligner medlemmerne med klubbens spillere på badmintonplayer.dk. Det kan tage et halvt minut …</p>';
+    try {
+        const r = await api.findBpSpillere();
+        const dato = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : '');
+        kort.innerHTML = `
+            <div class="bp-top"><h3>BadmintonPlayer</h3><button type="button" class="btn-secondary btn-sm" data-bp-luk>Luk</button></div>
+            <p>${r.koblet.length ? `<strong>${r.koblet.length} ${r.koblet.length === 1 ? 'medlem' : 'medlemmer'} blev koblet</strong>, fordi navn og fødselsdato passede på præcis én spiller: ${r.koblet.map(k => escapeHtml(k.medlem)).join(', ')}.`
+                : 'Ingen nye medlemmer kunne kobles automatisk.'} ${r.alleredeKoblet ? `${r.alleredeKoblet} var koblet i forvejen.` : ''}</p>
+            ${r.tvivl.length ? `<h3 class="skuffe__afsnit">I tvivl: vælg selv</h3>` + r.tvivl.map(t => `
+                <div class="bp-tvivl"><p><strong>${escapeHtml(t.navn)}</strong> <span class="am-lille">${t.foedt ? 'født ' + dato(t.foedt) : 'fødselsdato mangler'}</span></p>
+                    ${t.kandidater.map(c => `<p class="bp-kandidat"><span>${escapeHtml(c.navn)} <span class="am-lille">${escapeHtml((c.aargange || []).join(', '))}${c.passer === true ? ' · fødselsdatoen passer' : (t.foedt ? ' · fødselsdatoen er ikke tjekket endnu' : '')}</span></span>
+                        <button type="button" class="btn-secondary btn-sm" data-medlem="${t.id}" data-bp-vaelg="${escapeHtml(c.id)}">Det er samme person</button></p>`).join('')}</div>`).join('') : ''}
+            ${r.flere ? '<p class="am-lille">Der er flere at tjekke. Tryk på "Find på BadmintonPlayer" igen for at fortsætte.</p>' : ''}
+            <p class="am-lille">Kun spillere, der har spillet holdkamp for klubben i denne sæson, kan findes. De fleste medlemmer står ikke på badmintonplayer.dk, og det gør ikke noget.</p>`;
+        if (r.koblet.length) hent();
+    } catch (fejl) {
+        kort.innerHTML = `<div class="bp-top"><h3>BadmintonPlayer</h3><button type="button" class="btn-secondary btn-sm" data-bp-luk>Luk</button></div><p>${escapeHtml(fejl.message)}</p>`;
+    }
+    knap.disabled = false;
 }

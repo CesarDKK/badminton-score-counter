@@ -216,6 +216,8 @@ async function holdFor(req, medlemIder, idag) {
     };
 }
 
+router.holdFor = holdFor;
+
 const IND = (ider) => ider.map(() => '?').join(',');
 
 // GET /api/minside → alt, hvad Min side viser: mig, mine familier og holdene.
