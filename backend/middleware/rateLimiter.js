@@ -199,6 +199,16 @@ const papirkurvLimiter = rateLimit({
 
 // Dommertilstanden: hver tablet henter den, når den åbnes eller overtager tællingen,
 // og en hal deler IP — derfor god plads
+// Super-admin slår klubstyring til og fra pr. klub: få kald, så en lav grænse
+const klubstyringLimiter = rateLimit({
+    ...FAELLES,
+    windowMs: 60 * 1000,
+    max: 60,
+    keyGenerator: (req) => 'klubstyring:' + graenseIp(req),
+    message: { error: 'For mange kald lige nu. Vent et minut, og prøv igen.' },
+    skip: erLokaltNet,
+});
+
 // Medlemmer (klubstyring): listen hentes sjældent, og en import er ét kald
 const medlemLimiter = rateLimit({
     ...FAELLES,
@@ -220,6 +230,7 @@ const dommerLimiter = rateLimit({
 
 module.exports = {
     medlemLimiter,
+    klubstyringLimiter,
     dommerLimiter,
     papirkurvLimiter,
     cspLimiter,

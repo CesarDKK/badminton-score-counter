@@ -4,7 +4,7 @@ const bcrypt = require('bcrypt');
 const mysql = require('mysql2/promise');
 const masterDb = require('../config/masterDatabase');
 const { superAdminAuth, generateSuperAdminToken } = require('../middleware/superAdminAuth');
-const { forkertLogin, graenseIp } = require('../middleware/rateLimiter');
+const { forkertLogin, graenseIp, klubstyringLimiter } = require('../middleware/rateLimiter');
 const { normaliserMail } = require('../config/adminMail');
 const skaermHaendelser = require('../screens/haendelseslog');
 const youtube = require('../config/youtube');
@@ -285,7 +285,7 @@ router.put('/clubs/:id/toggle', superAdminAuth, async (req, res, next) => {
 // PUT /api/super-admin/clubs/:id/klubstyring — { aktiv, dele } slår klubstyring
 // (og dens dele) til eller fra for klubben. Klubbens data røres ikke: slås den
 // fra, er siderne væk, og rækkerne bliver liggende.
-router.put('/clubs/:id/klubstyring', superAdminAuth, async (req, res, next) => {
+router.put('/clubs/:id/klubstyring', klubstyringLimiter, superAdminAuth, async (req, res, next) => {
     try {
         const club = await masterDb.queryOne('SELECT id FROM clubs WHERE id = ?', [req.params.id]);
         if (!club) return res.status(404).json({ error: 'Klub ikke fundet' });
