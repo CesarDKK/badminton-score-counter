@@ -21,6 +21,7 @@ const MAKS_FORAELDRE = 2;   // felter i skuffen (serveren tager op til fire fra 
 
 let medlemmer = [];
 let familier = [];
+let medHold = false;   // klubben har Træningshold: listen viser holdene
 let filter = 'alle';
 let aaben = null;      // id på medlemmet i skuffen, 'ny' eller null
 let gemmer = false;
@@ -75,6 +76,7 @@ async function hent() {
         const svar = await api.getMedlemmer();
         medlemmer = svar.medlemmer || [];
         familier = svar.familier || [];
+        medHold = !!svar.medHold;
         tegn();
     } catch (e) {
         el('medlemListe').innerHTML = `<p class="tekst-fare">Medlemmerne kunne ikke hentes: ${escapeHtml(e.message)}</p>`;
@@ -129,6 +131,7 @@ function tegn() {
                     <span class="maerke maerke--kategori">${escapeHtml(gruppe)}</span>
                     ${m.udmeldt ? `<span class="maerke maerke--neutral">Udmeldt ${dato(m.udmeldt)}</span>` : ''}
                     ${under ? `<div class="am-lille">${escapeHtml(under)}</div>` : ''}</td>
+                ${medHold ? `<td data-navn="Hold">${(m.hold || []).map(h => escapeHtml(h.navn) + (h.venteliste ? ' <span class="am-lille">· venteliste</span>' : '')).join('<br>')}</td>` : ''}
                 <td data-navn="Telefon">${escapeHtml(kontakt.telefon || '')}</td>
                 <td data-navn="Mail">${escapeHtml(kontakt.mail || '')}</td>
                 <td data-navn="Født">${dato(m.foedselsdato)}</td>
@@ -136,7 +139,7 @@ function tegn() {
     }).join('');
     liste.innerHTML = `
         <table class="am-tabel am-tabel--kort am-tabel--klik">
-            <thead><tr><th>Navn</th><th>Telefon</th><th>Mail</th><th>Født</th></tr></thead>
+            <thead><tr><th>Navn</th>${medHold ? '<th>Hold</th>' : ''}<th>Telefon</th><th>Mail</th><th>Født</th></tr></thead>
             <tbody>${raekker}</tbody>
         </table>`;
 }
@@ -225,7 +228,7 @@ async function udmeld() {
     const m = medlemmer.find(x => x.id === aaben);
     if (!m || gemmer) return;
     if (!m.udmeldt && !await confirmDialog(`Meld ${navn(m)} ud?`,
-        'Medlemmet bliver stående på listen under Udmeldte og kan meldes ind igen.', { okText: 'Meld ud' })) return;
+        `Medlemmet bliver stående på listen under Udmeldte og kan meldes ind igen.${(m.hold || []).length ? ' Medlemmet tages af sine træningshold.' : ''}`, { okText: 'Meld ud' })) return;
     gemmer = true;
     try {
         await api.udmeldMedlem(m.id, !m.udmeldt);

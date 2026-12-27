@@ -33,6 +33,8 @@
         { id: 'sponsors', navn: 'Sponsorer', ikon: 'maerke', href: 'sponsor.html' },
         { gruppe: 'Medlemmer' },
         { id: 'medlemmer', navn: 'Medlemmer', ikon: 'person', href: 'medlemmer.html', kunKlub: true, klubstyring: 'medlemmer' },
+        { id: 'traeningshold', navn: 'Træningshold', ikon: 'bold', href: 'traeningshold.html', kunKlub: true, klubstyring: 'traening' },
+        { id: 'fremmoede', navn: 'Fremmøde', ikon: 'flueben', href: 'fremmoede.html', kunKlub: true, klubstyring: 'traening' },
         { gruppe: 'I hallen' },
         { id: 'devicetokens', navn: 'Tablets og TV', ikon: 'tv', href: 'admin.html#device-tokens', kunKlub: true },
         { id: 'livestream', navn: 'Livestream', ikon: 'kamera', href: 'admin.html#livestream', kunKlub: true },

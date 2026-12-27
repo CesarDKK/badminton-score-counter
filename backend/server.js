@@ -165,6 +165,7 @@ app.use('/api/planner', require('./routes/plannerAdmin'));
 // Holdleder: holdopstilling i klubbens admin (docs/hold-site.md)
 app.use('/api/hold', require('./routes/hold'));
 app.use('/api/medlemmer', require('./routes/medlemmer'));
+app.use('/api/traening', require('./routes/traening'));
 
 app.use(notFoundHandler);
 app.use(errorHandler);

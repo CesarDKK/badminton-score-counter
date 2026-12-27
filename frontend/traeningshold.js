@@ -1,0 +1,274 @@
+// Træningshold (traeningshold.html): klubbens hold som kort — tider, baner, træner,
+// pladser og venteliste. Et hold rettes i skuffen, spillerne sættes på i en anden,
+// og ferierne gælder alle hold. Klubstyring, slået til pr. klub i super-admin.
+// Serveren: backend/routes/traening.js.
+
+const api = window.BadmintonAPI;
+const { escapeHtml, showMessage, confirmDialog } = window.BadmintonUtils;
+const el = (id) => document.getElementById(id);
+
+const GRUPPER = [['ungdom', 'Ungdom'], ['senior', 'Senior'], ['motionist', 'Motionister']];
+let data = { hold: [], fridage: [], standard: {}, idag: '' };
+let medlemmer = null;      // de aktive medlemmer, hentes første gang spillerne åbnes
+let filter = 'alle';
+let aaben = null;          // id på holdet i en skuffe, 'ny' eller null
+let gemmer = false;
+
+const fejl = (titel, e) => showMessage(titel, e && e.message ? e.message : String(e));
+const pladsTekst = (h) => (h.pladser ? `${h.spillere.length} af ${h.pladser} pladser` : `${h.spillere.length} ${h.spillere.length === 1 ? 'spiller' : 'spillere'}`);
+const saeson = (iso) => { const [aar, md] = iso.split('-').map(Number); const s = md >= 7 ? aar : aar - 1; return `${s}/${String(s + 1).slice(2)}`; };
+
+document.addEventListener('DOMContentLoaded', async () => {
+    await AdminMenu.klar;
+    if (!AdminMenu.adgang || !AdminMenu.maaSe('traeningshold')) return;
+    el('holdNy').insertAdjacentHTML('afterbegin', Ikon('plus'));
+    el('holdNy').addEventListener('click', () => aabnHold('ny'));
+    el('ferierBtn').addEventListener('click', aabnFerier);
+    el('holdChips').addEventListener('click', (e) => {
+        const k = e.target.closest('[data-filter]');
+        if (k) { filter = k.dataset.filter; tegn(); }
+    });
+    el('holdListe').addEventListener('click', (e) => {
+        const k = e.target.closest('[data-goer]');
+        if (!k) return;
+        const id = Number(k.closest('[data-hold]').dataset.hold);
+        if (k.dataset.goer === 'ret') aabnHold(id); else aabnSpillere(id);
+    });
+    el('holdForm').addEventListener('submit', (e) => { e.preventDefault(); gemHold(); });
+    el('tidNy').addEventListener('click', () => tilfoejTid());
+    el('holdSlet').addEventListener('click', sletHold);
+    el('spillerSoeg').addEventListener('input', tegnForslag);
+    el('spillerForslag').addEventListener('click', (e) => {
+        const k = e.target.closest('[data-medlem]');
+        if (k) saetPaa(Number(k.dataset.medlem));
+    });
+    el('spillerListe').addEventListener('click', (e) => {
+        const k = e.target.closest('[data-goer]');
+        if (k) spillerHandling(k.dataset.goer, Number(k.closest('[data-medlem]').dataset.medlem));
+    });
+    el('ferieNy').addEventListener('click', () => tilfoejFerie());
+    el('ferieForm').addEventListener('submit', (e) => { e.preventDefault(); gemFerier(); });
+    hent();
+});
+
+async function hent() {
+    try {
+        data = await api.getTraening();
+        tegn();
+    } catch (e) {
+        el('holdListe').innerHTML = `<p class="tekst-fare">Holdene kunne ikke hentes: ${escapeHtml(e.message)}</p>`;
+    }
+}
+
+function tegn() {
+    const nu = data.hold.filter(h => !h.slut);
+    const gamle = data.hold.filter(h => h.slut);
+    el('holdAntal').textContent = nu.length ? `Sæson ${saeson(data.idag)} · ${nu.length} hold` : '';
+    const chips = [['alle', 'Alle', nu.length], ...GRUPPER.map(([g, t]) => [g, t, nu.filter(h => h.gruppe === g).length]), ['slut', 'Tidligere sæsoner', gamle.length]];
+    el('holdChips').innerHTML = data.hold.length < 2 ? '' : chips.filter(([id, , n]) => id === 'alle' || n)
+        .map(([id, t, n]) => `<button type="button" class="am-chip" data-filter="${id}" aria-pressed="${id === filter}">${t} <span>${n}</span></button>`).join('');
+
+    const liste = el('holdListe');
+    if (!data.hold.length) {
+        liste.innerHTML = `<div class="am-kort"><p>Der er ingen hold endnu.</p>
+            <p class="am-lille">Tryk på <strong>Nyt hold</strong>, giv holdet et navn og en træningstid, og sæt bagefter medlemmer på under Spillere.</p></div>`;
+        return;
+    }
+    const viste = filter === 'slut' ? gamle : nu.filter(h => filter === 'alle' || h.gruppe === filter);
+    liste.innerHTML = viste.map(h => {
+        const fuldt = h.pladser && h.spillere.length >= h.pladser;
+        const pct = h.pladser ? Math.min(100, Math.round(100 * h.spillere.length / h.pladser)) : 0;
+        return `
+        <section class="am-kort th-hold" data-hold="${h.id}">
+            <h3>${escapeHtml(h.navn)}</h3>
+            <p class="am-lille">${escapeHtml(h.tidTekst || 'Ingen træningstid endnu')}${h.traener ? `<br>Træner: ${escapeHtml(h.traener)}` : ''}</p>
+            ${h.pladser ? `<div class="th-bar"><i style="width:${pct}%"></i></div>` : ''}
+            <p class="th-pladser"><strong>${pladsTekst(h)}</strong>${h.venteliste.length ? ` <span class="maerke maerke--afventer">Venteliste ${h.venteliste.length}</span>` : ''}${
+                fuldt && !h.venteliste.length ? ' <span class="maerke maerke--neutral">Fuldt</span>' : ''}</p>
+            <div class="am-knaprad">
+                <button type="button" class="btn-secondary btn-sm" data-goer="spillere">Spillere</button>
+                <a class="btn-secondary btn-sm" href="fremmoede.html#${h.id}">Fremmøde</a>
+                <button type="button" class="btn-secondary btn-sm" data-goer="ret">Ret hold</button>
+            </div>
+        </section>`;
+    }).join('') || '<p class="am-lille">Ingen hold i den gruppe.</p>';
+}
+
+// ── Skuffen: et hold ──
+
+function tilfoejTid(t = {}) {
+    const r = el('tidSkabelon').content.firstElementChild.cloneNode(true);
+    for (const f of ['ugedag', 'fra', 'til', 'baner']) if (t[f] != null) r.querySelector(`[data-t="${f}"]`).value = t[f];
+    el('holdTider').append(r);
+}
+
+function aabnHold(id) {
+    const h = id === 'ny' ? null : data.hold.find(x => x.id === id);
+    if (!h && id !== 'ny') return;
+    aaben = id;
+    const form = el('holdForm');
+    form.reset();
+    el('holdTitel').textContent = h ? h.navn : 'Nyt hold';
+    for (const f of ['navn', 'gruppe', 'traener', 'pladser', 'note']) form.elements[f].value = h ? (h[f] == null ? '' : h[f]) : (f === 'gruppe' ? 'ungdom' : '');
+    form.elements.saeson_start.value = h ? h.saeson_start : data.standard.start;
+    form.elements.saeson_slut.value = h ? h.saeson_slut : data.standard.slut;
+    el('holdTraenere').innerHTML = (data.brugere || []).map(b => `
+        <label class="th-traener"><input type="checkbox" value="${b.id}"${h && (h.traenere || []).includes(b.id) ? ' checked' : ''}> ${escapeHtml(b.navn)}</label>`).join('');
+    el('holdTider').replaceChildren();
+    (h && h.tider.length ? h.tider : [{}]).forEach(tilfoejTid);
+    el('holdSlet').hidden = !h;
+    AdminUI.aabnSkuffe(el('holdSkuffe'), { vedLuk: () => { aaben = null; } });
+    if (!h) form.elements.navn.focus();
+}
+
+async function gemHold() {
+    if (gemmer) return;
+    const form = el('holdForm');
+    const hold = { tider: [...document.querySelectorAll('#holdTider .th-tid')].map(r =>
+        Object.fromEntries(['ugedag', 'fra', 'til', 'baner'].map(f => [f, r.querySelector(`[data-t="${f}"]`).value]))) };
+    for (const f of ['navn', 'gruppe', 'traener', 'pladser', 'note', 'saeson_start', 'saeson_slut']) hold[f] = form.elements[f].value.trim();
+    hold.traenere = [...document.querySelectorAll('#holdTraenere input:checked')].map(i => Number(i.value));
+    gemmer = true;
+    try {
+        await api.gemTraeningshold(aaben === 'ny' ? null : aaben, hold);
+        AdminUI.lukSkuffe(el('holdSkuffe'));
+        AdminUI.kvittering('Gemt');
+        await hent();
+    } catch (e) {
+        fejl('Holdet blev ikke gemt', e);
+    } finally {
+        gemmer = false;
+    }
+}
+
+async function sletHold() {
+    const h = data.hold.find(x => x.id === aaben);
+    if (!h || gemmer) return;
+    const paa = h.spillere.length + h.venteliste.length;
+    if (!await confirmDialog(`Slet ${h.navn}?`,
+        `Holdet${paa ? `, dets ${paa} ${paa === 1 ? 'tilmelding' : 'tilmeldinger'}` : ''} og dets fremmøde fjernes og kan ikke hentes tilbage. Medlemmerne selv bliver ikke slettet.`,
+        { okText: 'Slet hold', danger: true })) return;
+    gemmer = true;
+    try {
+        await api.sletTraeningshold(h.id);
+        AdminUI.lukSkuffe(el('holdSkuffe'));
+        AdminUI.kvittering('Slettet');
+        await hent();
+    } catch (e) {
+        fejl('Holdet blev ikke slettet', e);
+    } finally {
+        gemmer = false;
+    }
+}
+
+// ── Skuffen: spillere og venteliste ──
+
+async function aabnSpillere(id) {
+    aaben = id;
+    el('spillerSoeg').value = '';
+    tegnSpillere();
+    AdminUI.aabnSkuffe(el('spillerSkuffe'), { vedLuk: () => { aaben = null; } });
+    if (!medlemmer) {
+        try { medlemmer = await api.getTraeningMedlemmer(); } catch (e) { fejl('Medlemmerne kunne ikke hentes', e); }
+    }
+    tegnForslag();
+}
+
+function tegnSpillere() {
+    const h = data.hold.find(x => x.id === aaben);
+    if (!h) return;
+    el('spillerTitel').textContent = h.navn;
+    const ledige = h.pladser ? h.pladser - h.spillere.length : null;
+    el('spillerUnder').textContent = `${pladsTekst(h)}${ledige > 0 ? ` · ${ledige} ${ledige === 1 ? 'ledig' : 'ledige'}` : ''}${h.venteliste.length ? ` · venteliste ${h.venteliste.length}` : ''}`;
+    const raekke = (s, nr) => `
+        <tr data-medlem="${s.medlem_id}">
+            <td>${nr ? `<span class="am-lille">${nr}.</span> ` : ''}${escapeHtml(s.navn)}${s.aldersgruppe && s.aldersgruppe !== 'Senior' ? ` <span class="maerke maerke--kategori">${s.aldersgruppe}</span>` : ''}
+                ${s.gange ? `<div class="am-lille">Mødt ${s.moedt} af ${s.gange} gange</div>` : ''}</td>
+            <td class="th-knapper">${nr ? '<button type="button" class="btn-secondary btn-sm" data-goer="plads">Giv plads</button>' : ''}
+                <button type="button" class="btn-secondary btn-sm" data-goer="af" aria-label="Tag ${escapeHtml(s.navn)} af holdet">Tag af</button></td>
+        </tr>`;
+    el('spillerListe').innerHTML = `
+        <h3 class="skuffe__afsnit">På holdet</h3>
+        ${h.spillere.length ? `<table class="am-tabel"><tbody>${h.spillere.map(s => raekke(s)).join('')}</tbody></table>` : '<p class="am-lille">Ingen endnu.</p>'}
+        ${h.venteliste.length ? `<h3 class="skuffe__afsnit">Venteliste</h3>
+        <table class="am-tabel"><tbody>${h.venteliste.map((s, i) => raekke(s, i + 1)).join('')}</tbody></table>
+        <p class="am-lille">Ventelisten står i den rækkefølge, de kom. En ledig plads gives ikke automatisk: tryk Giv plads.</p>` : ''}`;
+}
+
+function tegnForslag() {
+    const h = data.hold.find(x => x.id === aaben);
+    const soeg = el('spillerSoeg').value.trim().toLowerCase();
+    if (!h || !medlemmer || !soeg) { el('spillerForslag').innerHTML = ''; return; }
+    const paa = new Set([...h.spillere, ...h.venteliste].map(s => s.medlem_id));
+    const fundne = medlemmer.filter(m => !paa.has(m.id) && m.navn.toLowerCase().includes(soeg)).slice(0, 8);
+    el('spillerForslag').innerHTML = fundne.length
+        ? fundne.map(m => `<button type="button" class="am-chip" data-medlem="${m.id}">${escapeHtml(m.navn)}${m.aldersgruppe && m.aldersgruppe !== 'Senior' ? ` <span>${m.aldersgruppe}</span>` : ''}</button>`).join('')
+        : '<p class="am-lille">Ingen medlemmer passer. Nye medlemmer oprettes under Medlemmer.</p>';
+}
+
+async function saetPaa(medlemId) {
+    if (gemmer) return;
+    gemmer = true;
+    try {
+        const svar = await api.saetPaaHold(aaben, medlemId);
+        AdminUI.kvittering(svar.status === 'venteliste' ? 'Holdet er fuldt: sat på venteliste' : 'Sat på holdet');
+        el('spillerSoeg').value = '';
+        await hent();
+        tegnSpillere();
+        tegnForslag();
+        el('spillerSoeg').focus();
+    } catch (e) {
+        fejl('Det lykkedes ikke', e);
+    } finally {
+        gemmer = false;
+    }
+}
+
+async function spillerHandling(hvad, medlemId) {
+    if (gemmer) return;
+    gemmer = true;
+    try {
+        if (hvad === 'plads') await api.saetHoldStatus(aaben, medlemId, 'plads');
+        else await api.tagAfHold(aaben, medlemId);
+        AdminUI.kvittering(hvad === 'plads' ? 'Har fået plads' : 'Taget af holdet');
+        await hent();
+        tegnSpillere();
+        tegnForslag();
+    } catch (e) {
+        fejl('Det lykkedes ikke', e);
+    } finally {
+        gemmer = false;
+    }
+}
+
+// ── Skuffen: ferier og lukkedage ──
+
+function tilfoejFerie(f = {}) {
+    const r = el('ferieSkabelon').content.firstElementChild.cloneNode(true);
+    for (const k of ['navn', 'fra', 'til']) if (f[k]) r.querySelector(`[data-f="${k}"]`).value = f[k];
+    el('ferieListe').append(r);
+}
+
+function aabnFerier() {
+    el('ferieListe').replaceChildren();
+    (data.fridage.length ? data.fridage : [{}]).forEach(tilfoejFerie);
+    AdminUI.aabnSkuffe(el('ferieSkuffe'));
+}
+
+async function gemFerier() {
+    if (gemmer) return;
+    const fridage = [...document.querySelectorAll('#ferieListe .th-ferie')]
+        .map(r => Object.fromEntries(['navn', 'fra', 'til'].map(k => [k, r.querySelector(`[data-f="${k}"]`).value])))
+        .filter(f => f.fra || f.til);
+    gemmer = true;
+    try {
+        await api.gemFridage(fridage);
+        AdminUI.lukSkuffe(el('ferieSkuffe'));
+        AdminUI.kvittering('Gemt');
+        await hent();
+    } catch (e) {
+        fejl('Ferierne blev ikke gemt', e);
+    } finally {
+        gemmer = false;
+    }
+}

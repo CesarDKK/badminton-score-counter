@@ -78,14 +78,21 @@ const svarFejl = (res, next) => (e) => (e.status ? res.status(e.status).json({ e
 router.get('/', async (req, res, next) => {
     try {
         const idag = koebenhavnNu().dato;
-        const [liste, familier, kontakter] = await Promise.all([
+        const medHold = (req.klubstyring || []).includes('traening');
+        const [liste, familier, kontakter, paaHold] = await Promise.all([
             query(`SELECT ${FELTER} FROM medlemmer ORDER BY fornavn, efternavn, id`),
             query('SELECT id, navn FROM medlem_familier ORDER BY navn, id'),
-            query('SELECT id, familie_id, navn, mail, telefon FROM medlem_kontakter ORDER BY id')
+            query('SELECT id, familie_id, navn, mail, telefon FROM medlem_kontakter ORDER BY id'),
+            // Klubber med Træningshold: holdene ud for hvert medlem (ikke afsluttede sæsoner)
+            medHold ? query(`SELECT hm.medlem_id, h.navn, hm.status FROM traeningshold_medlemmer hm
+                             JOIN traeningshold h ON h.id = hm.hold_id WHERE h.saeson_slut >= ? ORDER BY h.navn`, [idag]) : []
         ]);
         res.json({
-            idag,
-            medlemmer: liste.map(m => ({ ...m, aldersgruppe: medlemmer.aldersgruppe(m.foedselsdato, idag) })),
+            idag, medHold,
+            medlemmer: liste.map(m => ({
+                ...m, aldersgruppe: medlemmer.aldersgruppe(m.foedselsdato, idag),
+                hold: paaHold.filter(p => p.medlem_id === m.id).map(p => ({ navn: p.navn, venteliste: p.status === 'venteliste' }))
+            })),
             familier: familier.map(f => ({
                 ...f, kontakter: kontakter.filter(k => k.familie_id === f.id).map(({ familie_id, ...k }) => k)
             }))
@@ -139,6 +146,8 @@ router.post('/:id(\\d+)/udmeld', async (req, res, next) => {
         const r = await query('UPDATE medlemmer SET udmeldt = ?, aendret_af = ? WHERE id = ?',
             [ud ? koebenhavnNu().dato : null, hvem(req), req.params.id]);
         if (!r.affectedRows) return res.status(404).json({ error: 'Medlemmet findes ikke længere' });
+        // Et udmeldt medlem optager ikke en plads på sine træningshold (fremmødet bliver stående)
+        if (ud) await query('DELETE FROM traeningshold_medlemmer WHERE medlem_id = ?', [req.params.id]);
         res.json({ success: true });
     } catch (error) {
         next(error);
@@ -151,6 +160,8 @@ router.delete('/:id(\\d+)', async (req, res, next) => {
         await transaktion(async ({ query: q }) => {
             const r = await q('DELETE FROM medlemmer WHERE id = ?', [req.params.id]);
             if (!r.affectedRows) throw Object.assign(new Error('Medlemmet findes ikke længere'), { status: 404 });
+            await q('DELETE FROM traeningshold_medlemmer WHERE medlem_id = ?', [req.params.id]);
+            await q('DELETE FROM traening_fremmoede WHERE medlem_id = ?', [req.params.id]);
             await rydTommeFamilier(q);
         });
         res.json({ success: true });

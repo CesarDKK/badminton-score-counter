@@ -1562,6 +1562,50 @@ class BadmintonAPI {
         return this.request(`/medlemmer/${id}`, { method: 'DELETE' });
     }
 
+    // ==================== Træningshold og fremmøde (klubstyring) ====================
+
+    // → { idag, standard, fridage, maaStyre, hold }
+    async getTraening() {
+        return this.request('/traening');
+    }
+
+    async getTraeningMedlemmer() {
+        return this.request('/traening/medlemmer');
+    }
+
+    async gemTraeningshold(id, hold) {
+        return this.request(id ? `/traening/hold/${id}` : '/traening/hold', { method: id ? 'PUT' : 'POST', body: JSON.stringify(hold) });
+    }
+
+    async sletTraeningshold(id) {
+        return this.request(`/traening/hold/${id}`, { method: 'DELETE' });
+    }
+
+    // → { status: 'plads' | 'venteliste' }
+    async saetPaaHold(holdId, medlemId) {
+        return this.request(`/traening/hold/${holdId}/spillere`, { method: 'POST', body: JSON.stringify({ medlem_id: medlemId }) });
+    }
+
+    async saetHoldStatus(holdId, medlemId, status) {
+        return this.request(`/traening/hold/${holdId}/spillere/${medlemId}`, { method: 'PUT', body: JSON.stringify({ status }) });
+    }
+
+    async tagAfHold(holdId, medlemId) {
+        return this.request(`/traening/hold/${holdId}/spillere/${medlemId}`, { method: 'DELETE' });
+    }
+
+    async gemFridage(fridage) {
+        return this.request('/traening/fridage', { method: 'PUT', body: JSON.stringify({ fridage }) });
+    }
+
+    async getFremmoede(holdId, dato) {
+        return this.request(`/traening/hold/${holdId}/fremmoede${dato ? `?dato=${dato}` : ''}`);
+    }
+
+    async saetFremmoede(holdId, dato, medlemId, moedt) {
+        return this.request(`/traening/hold/${holdId}/fremmoede`, { method: 'PUT', body: JSON.stringify({ dato, medlem_id: medlemId, moedt }) });
+    }
+
     // gem: false → kun et overblik over, hvad filen giver
     async importerMedlemmer(kolonner, raekker, gem) {
         return this.request('/medlemmer/import', { method: 'POST', body: JSON.stringify({ kolonner, raekker, gem }) }, 0);

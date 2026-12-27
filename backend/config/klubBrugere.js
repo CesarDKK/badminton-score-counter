@@ -24,6 +24,9 @@ const SIDER = [
     { key: 'holdleder', navn: 'Holdleder' },
     // Medlemmer: kun i klubber med klubstyring slået til (config/klubstyring.js)
     { key: 'medlemmer', navn: 'Medlemmer', klubstyring: 'medlemmer' },
+    // Træningshold: opret hold og sæt medlemmer på. Fremmøde: trænerens side
+    { key: 'traeningshold', navn: 'Træningshold', klubstyring: 'traening' },
+    { key: 'fremmoede', navn: 'Fremmøde', klubstyring: 'traening' },
     // Brugere: opret, slet og ret andres adgang. Den, der har den, kan give
     // andre (også nye brugere) adgang til alle sider.
     { key: 'users', navn: 'Brugere' }

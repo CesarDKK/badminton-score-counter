@@ -18,13 +18,16 @@ const ALLE_SIDER = [
     // Siden Holdleder (holdopstilling) i klubbens admin
     { key: 'holdleder',  label: 'Holdleder' },
     { key: 'medlemmer',  label: 'Medlemmer', klubstyring: 'medlemmer' },
+    { key: 'traeningshold', label: 'Træningshold', klubstyring: 'traening' },
+    { key: 'fremmoede',  label: 'Fremmøde', klubstyring: 'traening' },
     // Klubbens egen brugeradministration: opret/slet brugere og ret deres adgang
     { key: 'users',      label: 'Brugere' }
 ];
 
 // Klubstyring: delene, der kan slås til pr. klub (backend/config/klubstyring.js)
 const KLUBSTYRING_DELE = [
-    { key: 'medlemmer', navn: 'Medlemmer', tekst: 'Kartotek, familier og import fra fil' }
+    { key: 'medlemmer', navn: 'Medlemmer', tekst: 'Kartotek, familier og import fra fil' },
+    { key: 'traening', navn: 'Træningshold', tekst: 'Hold, venteliste, ferier og trænerens fremmøde', kraever: 'medlemmer' }
 ];
 const klubDele = (club) => (club && club.klubstyring ? club.klubstyring_dele || [] : []);
 
@@ -716,7 +719,7 @@ function klubstyringHtml(club) {
     return `
         <div class="sa-klubstyring">
             <label class="sa-kontakt"><span><strong>Klubstyring</strong>
-                <small>Medlemmer, træningshold og kontingent. Klubben ser kun de dele, der er slået til herunder.</small></span>
+                <small>Medlemmer, træningshold og senere kontingent. Klubben ser kun de dele, der er slået til herunder.</small></span>
                 <input type="checkbox" ${club.klubstyring ? 'checked' : ''} data-skift="saetKlubstyring(${club.id}, 'aktiv', this)"></label>
             ${club.klubstyring ? KLUBSTYRING_DELE.map(d => `
             <label class="sa-kontakt sa-kontakt--del"><span>${escapeHtml(d.navn)}<small>${escapeHtml(d.tekst)}</small></span>
@@ -734,7 +737,11 @@ async function saetKlubstyring(clubId, hvad, felt) {
         // Første gang: alle dele er med, så klubben ser noget
         if (aktiv && !dele.length) dele = KLUBSTYRING_DELE.map(d => d.key);
     } else {
-        dele = felt.checked ? [...dele, hvad] : dele.filter(d => d !== hvad);
+        // En del, der bygger på en anden: slås til sammen med den, og fra når den slås fra
+        const del = KLUBSTYRING_DELE.find(d => d.key === hvad);
+        dele = felt.checked
+            ? [...new Set([...dele, hvad, ...(del.kraever ? [del.kraever] : [])])]
+            : dele.filter(d => d !== hvad && (KLUBSTYRING_DELE.find(x => x.key === d) || {}).kraever !== hvad);
     }
     felt.disabled = true;
     try {
