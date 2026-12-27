@@ -199,6 +199,25 @@ const papirkurvLimiter = rateLimit({
 
 // Dommertilstanden: hver tablet henter den, når den åbnes eller overtager tællingen,
 // og en hal deler IP — derfor god plads
+// Betaling (klubstyring): kassereren markerer mange betalinger i træk
+const betalingLimiter = rateLimit({
+    ...FAELLES,
+    windowMs: 60 * 1000,
+    max: 240,
+    keyGenerator: (req) => 'betaling:' + graenseIp(req),
+    message: { error: 'For mange kald lige nu. Vent et minut, og prøv igen.' },
+    skip: erLokaltNet,
+});
+// Sider til klubbens egen hjemmeside (uden login): holdene, der er åbne for tilmelding
+const offentligLimiter = rateLimit({
+    ...FAELLES,
+    windowMs: 60 * 1000,
+    max: 120,
+    keyGenerator: (req) => 'offentlig:' + graenseIp(req),
+    message: { error: 'For mange kald lige nu. Vent et minut, og prøv igen.' },
+    skip: erLokaltNet,
+});
+
 // Træningshold og fremmøde (klubstyring): træneren trykker én gang pr. spiller
 const traeningLimiter = rateLimit({
     ...FAELLES,
@@ -264,6 +283,8 @@ module.exports = {
     minsideLoginLimiter,
     minsideLimiter,
     traeningLimiter,
+    betalingLimiter,
+    offentligLimiter,
     klubstyringLimiter,
     dommerLimiter,
     papirkurvLimiter,

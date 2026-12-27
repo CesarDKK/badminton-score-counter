@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=4">
     <link rel="stylesheet" href="styles.css?v=13">
-    <link rel="stylesheet" href="admin-menu.css?v=12">
+    <link rel="stylesheet" href="admin-menu.css?v=13">
     <link rel="stylesheet" href="admin-styles.css?v=52">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
@@ -47,6 +47,14 @@
                         <label class="am-felt">Pladser<input type="number" name="pladser" min="1" max="500" inputmode="numeric"><small>Tomt = ingen grænse. Er holdet fuldt, kommer nye på venteliste.</small></label>
                     </div>
                     <label class="th-traener" id="holdTilmeldingFelt" hidden><input type="checkbox" name="tilmelding"> Medlemmer kan selv melde sig til på Min side</label>
+                    <div id="holdPrisFelt" hidden>
+                        <h3 class="skuffe__afsnit">Kontingent</h3>
+                        <div class="am-felter">
+                            <label class="am-felt">Pris for sæsonen (kr.)<input type="number" name="pris" min="0" max="50000" step="1" inputmode="numeric"><small>Tomt eller 0 = gratis.</small></label>
+                        </div>
+                        <label class="th-traener"><input type="checkbox" name="rabat"> Kan give rabat ved flere hold</label>
+                        <p class="am-lille">Med flueben: går et medlem på flere hold, betales det dyreste fuldt og de andre med flueben til halv pris. Uden flueben koster holdet altid fuld pris.</p>
+                    </div>
                     <h3 class="skuffe__afsnit">Hvem fører fremmøde?</h3>
                     <div id="holdTraenere" class="th-traenere"></div>
                     <p class="am-lille">En bruger med kun siden Fremmøde ser kun de hold, vedkommende er sat på her. Trænerens login oprettes under Brugere.</p>
@@ -119,17 +127,17 @@
     </div>
 
     <script src="js/utils.js?v=4"></script>
-    <script src="js/api.js?v=74"></script>
+    <script src="js/api.js?v=75"></script>
     <!-- Siden findes kun for klubber (js/auth-guard.js sender til login) -->
     <script src="js/kun-login.js?v=1"></script>
-    <script src="js/ikoner.js?v=5"></script>
+    <script src="js/ikoner.js?v=6"></script>
     <script src="js/logo-match.js?v=2"></script>
-    <script src="js/admin-menu.js?v=7"></script>
+    <script src="js/admin-menu.js?v=8"></script>
     <script src="js/admin-ui.js?v=2"></script>
     <script src="js/nyheder-data.js?v=18"></script>
     <script src="js/nyheder.js?v=5"></script>
     <script src="js/session-vagt.js?v=2"></script>
     <script src="js/auth-guard.js?v=4"></script>
-    <script src="traeningshold.js?v=2"></script>
+    <script src="traeningshold.js?v=3"></script>
 </body>
 </html>

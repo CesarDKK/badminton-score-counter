@@ -14,6 +14,8 @@ const { maaSide, requirePage } = require('../middleware/pagePermission');
 const { traeningLimiter } = require('../middleware/rateLimiter');
 const { kraevDel } = require('../config/klubstyring');
 const traening = require('../config/traening');
+const betaling = require('../config/betaling');
+const { synkHvisBetaling } = require('./betaling');
 const { aldersgruppe } = require('../config/medlemmer');
 const { koebenhavnNu } = require('./tournaments');
 
@@ -26,7 +28,7 @@ const se = (req, res, next) => (maaSide(req.user, 'traeningshold') || maaSide(re
 
 const D = (felt) => `DATE_FORMAT(${felt}, '%Y-%m-%d')`;
 const T = (felt) => `TIME_FORMAT(${felt}, '%H:%i')`;
-const HOLD = `id, navn, gruppe, ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut, pladser, traener, note, tilmelding`;
+const HOLD = `id, navn, gruppe, ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut, pladser, traener, note, tilmelding, pris, rabat`;
 const TIDER = `hold_id, ugedag, ${T('fra')} AS fra, ${T('til')} AS til, baner`;
 const hvem = (req) => String((req.user && req.user.username) || '').slice(0, 100);
 const fejl = (status, tekst) => Object.assign(new Error(tekst), { status });
@@ -85,7 +87,7 @@ router.get('/', se, async (req, res, next) => {
         const tal = new Map(moedt.map(r => [`${r.hold_id}:${r.medlem_id}`, r]));
         res.json({
             idag, standard: traening.standardSaeson(idag), fridage,
-            maaStyre: styrer, medMinside: (req.klubstyring || []).includes('minside'),
+            maaStyre: styrer, medMinside: (req.klubstyring || []).includes('minside'), medBetaling: (req.klubstyring || []).includes('betaling'),
             // Til valget af trænere på et hold (kun for den, der styrer holdene)
             ...(styrer ? { brugere: brugere.map(b => ({ id: b.id, navn: b.username })) } : {}),
             hold: hold.map(h => {
@@ -95,7 +97,7 @@ router.get('/', se, async (req, res, next) => {
                     return { medlem_id: p.medlem_id, navn: navn(p), aldersgruppe: aldersgruppe(p.foedselsdato, idag), status: p.status,
                         moedt: f ? Number(f.moedt) : 0, gange: f ? Number(f.gange) : 0 };
                 });
-                return { ...h, iDag: traening.tiderIDag(h, mine, fridage, idag), tilmelding: !!h.tilmelding, ...(styrer ? { traenere: traenere.filter(t => t.hold_id === h.id).map(t => t.bruger_id) } : {}), tider: mine, tidTekst: traening.tiderTekst(mine), slut: h.saeson_slut < idag,
+                return { ...h, iDag: traening.tiderIDag(h, mine, fridage, idag), tilmelding: !!h.tilmelding, rabat: !!h.rabat, ...(styrer ? { traenere: traenere.filter(t => t.hold_id === h.id).map(t => t.bruger_id) } : {}), tider: mine, tidTekst: traening.tiderTekst(mine), slut: h.saeson_slut < idag,
                     spillere: spillere.filter(s => s.status === 'plads'), venteliste: spillere.filter(s => s.status === 'venteliste') };
             })
         });
@@ -123,15 +125,22 @@ async function gemTider(q, holdId, tider) {
     }
 }
 
+// Holdets pris og rabat-flueben: kun når klubben har betaling slået til.
+// → { pris, rabat } | null (rør ikke prisen) | { error }
+const prisFra = (req) => ((req.klubstyring || []).includes('betaling') ? betaling.normaliserPris(req.body) : null);
+
 // POST /api/traening/hold
 router.post('/hold', styr, async (req, res, next) => {
     try {
         const v = traening.normaliserHold(req.body, koebenhavnNu().dato);
         if (v.error) return res.status(400).json({ error: v.error });
+        const pris = prisFra(req);
+        if (pris && pris.error) return res.status(400).json({ error: pris.error });
         const h = v.value.hold;
         const id = await transaktion(async ({ query: q }) => {
             const r = await q('INSERT INTO traeningshold (navn, gruppe, saeson_start, saeson_slut, pladser, traener, note, tilmelding) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
                 [h.navn, h.gruppe, h.saeson_start, h.saeson_slut, h.pladser, h.traener, h.note, h.tilmelding]);
+            if (pris) await q('UPDATE traeningshold SET pris = ?, rabat = ? WHERE id = ?', [pris.pris, pris.rabat, r.insertId]);
             await gemTider(q, r.insertId, v.value.tider);
             await gemTraenere(q, r.insertId, v.value.traenere);
             return r.insertId;
@@ -147,13 +156,18 @@ router.put('/hold/:id(\\d+)', styr, async (req, res, next) => {
     try {
         const v = traening.normaliserHold(req.body, koebenhavnNu().dato);
         if (v.error) return res.status(400).json({ error: v.error });
+        const pris = prisFra(req);
+        if (pris && pris.error) return res.status(400).json({ error: pris.error });
         const h = v.value.hold;
         await transaktion(async ({ query: q, queryOne: qOne }) => {
             await findHold(req.params.id, qOne);
             await q('UPDATE traeningshold SET navn = ?, gruppe = ?, saeson_start = ?, saeson_slut = ?, pladser = ?, traener = ?, note = ?, tilmelding = ? WHERE id = ?',
                 [h.navn, h.gruppe, h.saeson_start, h.saeson_slut, h.pladser, h.traener, h.note, h.tilmelding, req.params.id]);
+            if (pris) await q('UPDATE traeningshold SET pris = ?, rabat = ? WHERE id = ?', [pris.pris, pris.rabat, req.params.id]);
             await gemTider(q, req.params.id, v.value.tider);
             await gemTraenere(q, req.params.id, v.value.traenere);
+            // Ny pris: kravene, der ikke er betalt på, følger med
+            await synkHvisBetaling(req, q);
         });
         res.json({ success: true });
     } catch (error) {
@@ -193,6 +207,7 @@ router.post('/hold/:id(\\d+)/spillere', styr, async (req, res, next) => {
             const { n } = await qOne("SELECT COUNT(*) AS n FROM traeningshold_medlemmer WHERE hold_id = ? AND status = 'plads'", [h.id]);
             const s = traening.nyStatus(h.pladser, Number(n));
             await q('INSERT INTO traeningshold_medlemmer (hold_id, medlem_id, status) VALUES (?, ?, ?)', [h.id, m.id, s]);
+            await synkHvisBetaling(req, q);
             return s;
         });
         res.status(201).json({ success: true, status });
@@ -211,6 +226,8 @@ router.put('/hold/:id(\\d+)/spillere/:medlemId(\\d+)', styr, async (req, res, ne
         if (!r.affectedRows && !await queryOne('SELECT id FROM traeningshold_medlemmer WHERE hold_id = ? AND medlem_id = ?', [req.params.id, req.params.medlemId])) {
             return res.status(404).json({ error: 'Medlemmet står ikke på holdet' });
         }
+        // En plads på et hold med en pris giver et krav for sæsonen
+        if (status === 'plads') await synkHvisBetaling(req, query);
         res.json({ success: true });
     } catch (error) {
         next(error);

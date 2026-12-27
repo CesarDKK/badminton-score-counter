@@ -6,6 +6,7 @@
 const api = window.BadmintonAPI;
 const { escapeHtml, showMessage, confirmDialog } = window.BadmintonUtils;
 const el = (id) => document.getElementById(id);
+const kr = (n) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} kr.`;
 
 const GRUPPER = [['ungdom', 'Ungdom'], ['senior', 'Senior'], ['motionist', 'Motionister']];
 let data = { hold: [], fridage: [], standard: {}, idag: '' };
@@ -81,7 +82,7 @@ function tegn() {
         return `
         <section class="am-kort th-hold" data-hold="${h.id}">
             <h3>${escapeHtml(h.navn)}</h3>
-            <p class="am-lille">${escapeHtml(h.tidTekst || 'Ingen træningstid endnu')}${h.traener ? `<br>Træner: ${escapeHtml(h.traener)}` : ''}${data.medMinside && h.tilmelding ? '<br>Åben for tilmelding på Min side' : ''}</p>
+            <p class="am-lille">${escapeHtml(h.tidTekst || 'Ingen træningstid endnu')}${h.traener ? `<br>Træner: ${escapeHtml(h.traener)}` : ''}${data.medMinside && h.tilmelding ? '<br>Åben for tilmelding på Min side' : ''}${data.medBetaling ? `<br>${h.pris ? `${kr(h.pris)} for sæsonen${h.rabat ? ' · kan give rabat' : ''}` : 'Ingen pris sat'}` : ''}</p>
             ${h.pladser ? `<div class="th-bar"><i style="width:${pct}%"></i></div>` : ''}
             <p class="th-pladser"><strong>${pladsTekst(h)}</strong>${h.venteliste.length ? ` <span class="maerke maerke--afventer">Venteliste ${h.venteliste.length}</span>` : ''}${
                 fuldt && !h.venteliste.length ? ' <span class="maerke maerke--neutral">Fuldt</span>' : ''}</p>
@@ -114,6 +115,9 @@ function aabnHold(id) {
     form.elements.saeson_slut.value = h ? h.saeson_slut : data.standard.slut;
     el('holdTilmeldingFelt').hidden = !data.medMinside;
     form.elements.tilmelding.checked = !!(h && h.tilmelding);
+    el('holdPrisFelt').hidden = !data.medBetaling;
+    form.elements.pris.value = h && h.pris ? h.pris : '';
+    form.elements.rabat.checked = !!(h && h.rabat);
     el('holdTraenere').innerHTML = (data.brugere || []).map(b => `
         <label class="th-traener"><input type="checkbox" value="${b.id}"${h && (h.traenere || []).includes(b.id) ? ' checked' : ''}> ${escapeHtml(b.navn)}</label>`).join('');
     el('holdTider').replaceChildren();
@@ -130,6 +134,8 @@ async function gemHold() {
         Object.fromEntries(['ugedag', 'fra', 'til', 'baner'].map(f => [f, r.querySelector(`[data-t="${f}"]`).value]))) };
     for (const f of ['navn', 'gruppe', 'traener', 'pladser', 'note', 'saeson_start', 'saeson_slut']) hold[f] = form.elements[f].value.trim();
     hold.tilmelding = form.elements.tilmelding.checked;
+    hold.pris = form.elements.pris.value.trim();
+    hold.rabat = form.elements.rabat.checked;
     hold.traenere = [...document.querySelectorAll('#holdTraenere input:checked')].map(i => Number(i.value));
     gemmer = true;
     try {

@@ -151,6 +151,7 @@ function tegn() {
                     <span class="maerke maerke--kategori">${escapeHtml(gruppe)}</span>
                     ${m.udmeldt ? `<span class="maerke maerke--neutral">Udmeldt ${dato(m.udmeldt)}</span>` : ''}
                     ${m.selvoprettet ? `<span class="maerke ${(m.ligner || []).length ? 'maerke--afventer' : 'maerke--neutral'}">${(m.ligner || []).length ? 'Ligner et medlem' : 'Oprettet selv'}</span>` : ''}
+                    ${m.mangler ? `<span class="maerke maerke--afventer">Mangler ${String(m.mangler).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} kr.</span>` : ''}
                     ${under ? `<div class="am-lille">${escapeHtml(under)}</div>` : ''}</td>
                 ${medHold ? `<td data-navn="Hold">${(m.hold || []).map(h => escapeHtml(h.navn) + (h.venteliste ? ' <span class="am-lille">· venteliste</span>' : '')).join('<br>')}</td>` : ''}
                 <td data-navn="Telefon">${escapeHtml(kontakt.telefon || '')}</td>

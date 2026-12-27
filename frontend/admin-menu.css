@@ -315,6 +315,21 @@ body.am-side [hidden] { display: none !important; }
 .th-traener input { width: 18px; height: 18px; }
 
 /* Fremmøde (fremmoede.html): store knapper til en finger */
+/* Betaling (betaling.html): kassererens liste */
+.bt-mobilepay { max-width: 620px; margin-bottom: 14px; }
+.bt-mobilepay__form { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.bt-mobilepay__form .am-felt { flex: 0 1 240px; margin: 0; }
+.bt-mobilepay .am-lille { margin: 8px 0 0; }
+.bt-tal { text-align: right; }
+.bt-knapper { text-align: right; white-space: nowrap; }
+.bt-knapper .btn-sm { margin: 2px 0 2px 4px; }
+.bt-maade { width: auto; padding: 6px 8px; font-size: 0.9em; }
+@media (max-width: 760px) {
+    .bt-tal { text-align: left; }
+    .bt-knapper { text-align: left; white-space: normal; }
+    .bt-knapper .btn-sm { margin: 4px 6px 0 0; }
+}
+
 .fm-holdliste { display: grid; gap: 10px; max-width: 560px; }
 .fm-hold { display: block; margin: 0; color: var(--text-primary); text-decoration: none; }
 .fm-hold:hover { border-color: rgba(255, 255, 255, 0.3); }
@@ -468,6 +483,12 @@ body.am-side [hidden] { display: none !important; }
 .ms-raekke .btn-sm { flex: none; }
 .ms-medlem .am-knaprad { margin-top: 10px; }
 .ms-hold, .ms-ret, .ms-inviter { margin-top: 12px; }
+.ms-kontingent { margin-top: 10px; }
+.ms-kontingent > .am-lille { margin: 0; }
+.ms-krav { align-items: flex-start; }
+.ms-betal { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: none; }
+.ms-qr { display: block; border-radius: 8px; background: #fff; }
+@media (max-width: 699px) { .ms-qr { display: none; } }
 .ms-inviter { padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.07); }
 .ms-links { margin: 14px 0 0; font-size: 0.92em; color: var(--text-muted); }
 .ms-link { padding: 0; border: 0; background: none; font: inherit; color: var(--text-primary); text-decoration: underline; cursor: pointer; }

@@ -1615,6 +1615,34 @@ class BadmintonAPI {
         return this.request(`/traening/hold/${holdId}/fremmoede`, { method: 'PUT', body: JSON.stringify({ dato, medlem_id: medlemId, moedt }) });
     }
 
+    // ==================== Betaling (klubstyring) ====================
+
+    // → { mobilepay, mail, krav, sum }
+    async getBetaling() {
+        return this.request('/betaling');
+    }
+
+    async gemMobilepayNummer(nummer) {
+        return this.request('/betaling/mobilepay', { method: 'PUT', body: JSON.stringify({ nummer }) });
+    }
+
+    async markerBetalt(kravId, dato, maade) {
+        return this.request(`/betaling/krav/${kravId}/betalt`, { method: 'POST', body: JSON.stringify({ dato, maade }) });
+    }
+
+    async fortrydBetalt(kravId) {
+        return this.request(`/betaling/krav/${kravId}/betalt`, { method: 'DELETE' });
+    }
+
+    async sletBetalingskrav(kravId) {
+        return this.request(`/betaling/krav/${kravId}`, { method: 'DELETE' });
+    }
+
+    // → { sendt, uden }
+    async sendRykker(medlemmer) {
+        return this.request('/betaling/rykker', { method: 'POST', body: JSON.stringify({ medlemmer }) });
+    }
+
     // gem: false → kun et overblik over, hvad filen giver
     async importerMedlemmer(kolonner, raekker, gem) {
         return this.request('/medlemmer/import', { method: 'POST', body: JSON.stringify({ kolonner, raekker, gem }) }, 0);

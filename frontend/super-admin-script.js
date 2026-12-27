@@ -20,6 +20,7 @@ const ALLE_SIDER = [
     { key: 'medlemmer',  label: 'Medlemmer', klubstyring: 'medlemmer' },
     { key: 'traeningshold', label: 'Træningshold', klubstyring: 'traening' },
     { key: 'fremmoede',  label: 'Fremmøde', klubstyring: 'traening' },
+    { key: 'betaling',   label: 'Betaling', klubstyring: 'betaling' },
     // Klubbens egen brugeradministration: opret/slet brugere og ret deres adgang
     { key: 'users',      label: 'Brugere' }
 ];
@@ -29,7 +30,8 @@ const KLUBSTYRING_DELE = [
     { key: 'medlemmer', navn: 'Medlemmer', tekst: 'Kartotek, familier og import fra fil' },
     { key: 'traening', navn: 'Træningshold', tekst: 'Hold, venteliste, ferier og trænerens fremmøde', kraever: 'medlemmer' },
     // Åbner klubbens adresse for login udefra: slås kun til med vilje, ikke sammen med hovedkontakten
-    { key: 'minside', navn: 'Min side', tekst: 'Login for medlemmer og forældre, og tilmelding til hold', kraever: 'medlemmer', kunValgt: true }
+    { key: 'minside', navn: 'Min side', tekst: 'Login for medlemmer og forældre, og tilmelding til hold', kraever: 'medlemmer', kunValgt: true },
+    { key: 'betaling', navn: 'Betaling', tekst: 'Kontingent pr. hold, rabat ved flere hold og kassererens liste', kraever: 'traening', kunValgt: true }
 ];
 const klubDele = (club) => (club && club.klubstyring ? club.klubstyring_dele || [] : []);
 
@@ -740,10 +742,11 @@ async function saetKlubstyring(clubId, hvad, felt) {
         if (aktiv && !dele.length) dele = KLUBSTYRING_DELE.filter(d => !d.kunValgt).map(d => d.key);
     } else {
         // En del, der bygger på en anden: slås til sammen med den, og fra når den slås fra
-        const del = KLUBSTYRING_DELE.find(d => d.key === hvad);
+        // (også i kæde: Betaling kræver Træningshold, som kræver Medlemmer)
+        const kraever = (k) => { const d = KLUBSTYRING_DELE.find(x => x.key === k); return d && d.kraever ? [d.kraever, ...kraever(d.kraever)] : []; };
         dele = felt.checked
-            ? [...new Set([...dele, hvad, ...(del.kraever ? [del.kraever] : [])])]
-            : dele.filter(d => d !== hvad && (KLUBSTYRING_DELE.find(x => x.key === d) || {}).kraever !== hvad);
+            ? [...new Set([...dele, hvad, ...kraever(hvad)])]
+            : dele.filter(d => d !== hvad && !kraever(d).includes(hvad));
     }
     felt.disabled = true;
     try {

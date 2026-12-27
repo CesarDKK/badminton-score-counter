@@ -84,6 +84,11 @@ router.get('/', async (req, res, next) => {
         const idag = koebenhavnNu().dato;
         const medHold = (req.klubstyring || []).includes('traening');
         const medMinside = (req.klubstyring || []).includes('minside');
+        // Klubber med Betaling: hvad hvert medlem mangler at betale
+        const mangler = new Map();
+        if ((req.klubstyring || []).includes('betaling')) {
+            for (const k of await require('./betaling').hentKrav()) if (k.rest > 0) mangler.set(k.medlem_id, (mangler.get(k.medlem_id) || 0) + k.rest);
+        }
         const [liste, familier, kontakter, paaHold, logins] = await Promise.all([
             query(`SELECT ${FELTER} FROM medlemmer ORDER BY fornavn, efternavn, id`),
             query('SELECT id, navn FROM medlem_familier ORDER BY navn, id'),
@@ -100,6 +105,7 @@ router.get('/', async (req, res, next) => {
                 ...m, selvoprettet: !!m.selvoprettet, aldersgruppe: medlemmer.aldersgruppe(m.foedselsdato, idag),
                 // Et selvoprettet medlem, der ligner et, klubben har i forvejen (kun et vink)
                 ligner: m.selvoprettet ? minside.ligner(m, liste) : [],
+                mangler: mangler.get(m.id) || 0,
                 hold: paaHold.filter(p => p.medlem_id === m.id).map(p => ({ navn: p.navn, venteliste: p.status === 'venteliste' }))
             })),
             familier: familier.map(f => ({
@@ -172,6 +178,8 @@ router.delete('/:id(\\d+)', async (req, res, next) => {
             if (!r.affectedRows) throw Object.assign(new Error('Medlemmet findes ikke længere'), { status: 404 });
             await q('DELETE FROM traeningshold_medlemmer WHERE medlem_id = ?', [req.params.id]);
             await q('DELETE FROM traening_fremmoede WHERE medlem_id = ?', [req.params.id]);
+            // Krav, der ikke er betalt på, forsvinder med medlemmet; de betalte står i regnskabet
+            await q('DELETE FROM betalingskrav WHERE medlem_id = ? AND betalt = 0', [req.params.id]);
             await rydTommeFamilier(q);
         });
         res.json({ success: true });
@@ -213,6 +221,12 @@ router.post('/:id(\\d+)/slaa-sammen', async (req, res, next) => {
             await q(`DELETE f FROM traening_fremmoede f JOIN traening_fremmoede b ON b.hold_id = f.hold_id AND b.dato = f.dato AND b.medlem_id = ?
                      WHERE f.medlem_id = ?`, [behold.id, fra.id]);
             await q('UPDATE traening_fremmoede SET medlem_id = ? WHERE medlem_id = ?', [behold.id, fra.id]);
+            // Krav: samme hold og sæson hos begge → det med betaling bliver stående
+            await q(`DELETE f FROM betalingskrav f JOIN betalingskrav b ON b.hold_id = f.hold_id AND b.saeson_start = f.saeson_start AND b.medlem_id = ?
+                     WHERE f.medlem_id = ? AND f.betalt = 0`, [behold.id, fra.id]);
+            await q(`DELETE b FROM betalingskrav b JOIN betalingskrav f ON f.hold_id = b.hold_id AND f.saeson_start = b.saeson_start AND f.medlem_id = ?
+                     WHERE b.medlem_id = ? AND b.betalt = 0`, [fra.id, behold.id]);
+            await q('UPDATE IGNORE betalingskrav SET medlem_id = ? WHERE medlem_id = ?', [behold.id, fra.id]);
             // Tomme felter hos klubbens medlem udfyldes fra det selvoprettede
             const felter = ['mail', 'telefon', 'adresse', 'postnr', 'bynavn', 'koen'].filter(f => !behold[f] && fra[f]);
             await q(`UPDATE medlemmer SET familie_id = ?, aendret_af = ?${felter.map(f => `, ${f} = ?`).join('')} WHERE id = ?`,
