@@ -5,7 +5,8 @@ let currentAdmins = []; // klub-admins vist i admin-modalen (til opslag ved redi
 
 // De Admin-sider der kan til-/fravælges pr. klub-admin. Nøgler matcher
 // data-page i admin.html og SIDER i backend/config/klubBrugere.js.
-const PAGE_OPTIONS = [
+// klubstyring: siden findes kun for klubber, der har den del af klubstyringen.
+const ALLE_SIDER = [
     { key: 'holdkamp',   label: 'Holdkamp' },
     { key: 'tournament', label: 'Turnering' },
     { key: 'history',    label: 'Kamphistorik' },
@@ -16,16 +17,29 @@ const PAGE_OPTIONS = [
     { key: 'planner',    label: 'Badmintonplanner' },
     // Siden Holdleder (holdopstilling) i klubbens admin
     { key: 'holdleder',  label: 'Holdleder' },
+    { key: 'medlemmer',  label: 'Medlemmer', klubstyring: 'medlemmer' },
     // Klubbens egen brugeradministration: opret/slet brugere og ret deres adgang
     { key: 'users',      label: 'Brugere' }
 ];
+
+// Klubstyring: delene, der kan slås til pr. klub (backend/config/klubstyring.js)
+const KLUBSTYRING_DELE = [
+    { key: 'medlemmer', navn: 'Medlemmer', tekst: 'Kartotek, familier og import fra fil' }
+];
+const klubDele = (club) => (club && club.klubstyring ? club.klubstyring_dele || [] : []);
+
+// Siderne for den klub, hvis brugere er åbne (selectedClubId)
+function sideValg() {
+    const dele = klubDele(clubs.find(c => c.id === selectedClubId));
+    return ALLE_SIDER.filter(p => !p.klubstyring || dele.includes(p.klubstyring));
+}
 
 // Bygger HTML for et rettigheds-vaelger-saet. permissions = null betyder alle sider.
 // De enkelte sider er altid synlige; "Alle sider" er blot en vælg-alle-knap.
 function permissionCheckboxesHtml(idPrefix, permissions) {
     const all = permissions === null || permissions === undefined;
-    const allowed = new Set(all ? PAGE_OPTIONS.map(p => p.key) : permissions);
-    const rows = PAGE_OPTIONS.map(p => `
+    const allowed = new Set(all ? sideValg().map(p => p.key) : permissions);
+    const rows = sideValg().map(p => `
         <label style="display:flex;align-items:center;gap:8px;font-size:0.9em;color:var(--text-primary, #eaeaea);cursor:pointer;">
             <input type="checkbox" class="${idPrefix}-page" value="${p.key}" ${allowed.has(p.key) ? 'checked' : ''} data-skift="syncPermAll('${idPrefix}')">
             ${p.label}
@@ -59,7 +73,7 @@ function syncPermAll(idPrefix) {
 function readPermissionSelection(idPrefix) {
     const checks = Array.from(document.querySelectorAll(`.${idPrefix}-page`));
     const selected = checks.filter(c => c.checked).map(c => c.value);
-    if (selected.length === PAGE_OPTIONS.length) return null;
+    if (selected.length === sideValg().length) return null;
     return selected;
 }
 
@@ -68,7 +82,7 @@ function permissionsSummary(permissions) {
     if (permissions === null || permissions === undefined) return 'Alle sider';
     if (permissions.length === 0) return 'Ingen sider';
     return permissions
-        .map(k => (PAGE_OPTIONS.find(p => p.key === k) || {}).label || k)
+        .map(k => (ALLE_SIDER.find(p => p.key === k) || {}).label || k)
         .join(', ');
 }
 
@@ -584,6 +598,7 @@ const KLUB_FILTRE = [
     { navn: 'problem', tekst: 'Problemer', passer: c => !!c.last_auto_backup_error || (c.migrationsfejl || []).length > 0 },
     { navn: 'skaerm', tekst: 'Skærm-hændelser seneste døgn', passer: c => c.skaerm_haendelser_doegn > 0 },
     { navn: 'login', tekst: 'Ingen login i en måned', passer: c => !!c.is_active && sidstLoginGammel(c.last_login_at) },
+    { navn: 'klubstyring', tekst: 'Klubstyring', passer: c => !!c.klubstyring },
     { navn: 'inaktiv', tekst: 'Inaktive', passer: c => !c.is_active && !c.slettes_at },
     { navn: 'slettes', tekst: 'Slettes snart', passer: c => !!c.slettes_at }
 ];
@@ -652,7 +667,7 @@ function renderClubs() {
     listEl.innerHTML = '<div class="club-list">' + viste.map(club => `
         <div class="club-item${club.is_active ? '' : ' club-item--inaktiv'}" id="club-${club.id}">
             <div class="club-info">
-                <div class="club-name">${escapeHtml(club.name)}${club.is_active ? '' : ` <span class="badge badge-inactive">${club.slettes_at ? `Slettes ${formatDate(club.slettes_at)}` : 'Inaktiv'}</span>`}</div>
+                <div class="club-name">${escapeHtml(club.name)}${club.klubstyring ? ' <span class="badge badge-active">Klubstyring</span>' : ''}${club.is_active ? '' : ` <span class="badge badge-inactive">${club.slettes_at ? `Slettes ${formatDate(club.slettes_at)}` : 'Inaktiv'}</span>`}</div>
                 <div class="club-meta">
                     <span>${escapeHtml(club.subdomain)}</span>
                     <span class="${sidstLoginGammel(club.last_login_at) ? 'club-gammel' : ''}" title="Seneste login af en af klubbens brugere">Sidst logget ind: ${sidstLoginTekst(club.last_login_at)}${club.last_login_user ? ` · ${escapeHtml(club.last_login_user)}` : ''}</span>
@@ -680,6 +695,7 @@ function renderClubs() {
                     <span>${Ikon('database')} ${escapeHtml(club.db_name)}</span>
                     ${club.last_auto_backup_error ? '' : autoBackupLinje(club)}
                 </div>
+                ${klubstyringHtml(club)}
                 <div class="club-mere-knapper">
                     <button class="btn-secondary btn-sm" data-klik="downloadClubBackup(${club.id})">Hent backup</button>
                     <button class="btn-secondary btn-sm" data-klik="triggerClubRestore(${club.id})">Gendan fra fil</button>
@@ -691,6 +707,44 @@ function renderClubs() {
             </div>
         </div>
     `).join('') + '</div>';
+}
+
+// Klubstyring pr. klub: én hovedkontakt og en kontakt pr. del. Slået fra ser
+// klubben intet til det; det, der er tastet ind, bliver liggende til næste gang.
+function klubstyringHtml(club) {
+    const dele = club.klubstyring_dele || [];
+    return `
+        <div class="sa-klubstyring">
+            <label class="sa-kontakt"><span><strong>Klubstyring</strong>
+                <small>Medlemmer, træningshold og kontingent. Klubben ser kun de dele, der er slået til herunder.</small></span>
+                <input type="checkbox" ${club.klubstyring ? 'checked' : ''} data-skift="saetKlubstyring(${club.id}, 'aktiv', this)"></label>
+            ${club.klubstyring ? KLUBSTYRING_DELE.map(d => `
+            <label class="sa-kontakt sa-kontakt--del"><span>${escapeHtml(d.navn)}<small>${escapeHtml(d.tekst)}</small></span>
+                <input type="checkbox" ${dele.includes(d.key) ? 'checked' : ''} data-skift="saetKlubstyring(${club.id}, '${d.key}', this)"></label>`).join('') : ''}
+        </div>`;
+}
+
+async function saetKlubstyring(clubId, hvad, felt) {
+    const club = clubs.find(c => c.id === clubId);
+    if (!club) return;
+    let aktiv = !!club.klubstyring;
+    let dele = [...(club.klubstyring_dele || [])];
+    if (hvad === 'aktiv') {
+        aktiv = felt.checked;
+        // Første gang: alle dele er med, så klubben ser noget
+        if (aktiv && !dele.length) dele = KLUBSTYRING_DELE.map(d => d.key);
+    } else {
+        dele = felt.checked ? [...dele, hvad] : dele.filter(d => d !== hvad);
+    }
+    felt.disabled = true;
+    try {
+        const svar = await api.setClubKlubstyring(clubId, aktiv, dele);
+        club.klubstyring = svar.klubstyring;
+        club.klubstyring_dele = svar.klubstyring_dele;
+    } catch (e) {
+        notify('Klubstyring blev ikke ændret: ' + e.message, 'error');
+    }
+    renderClubs();
 }
 
 async function handleCreateClub() {

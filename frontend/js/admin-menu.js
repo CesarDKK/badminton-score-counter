@@ -20,6 +20,8 @@
 
     // id = side-rettigheden (SIDER i backend/config/klubBrugere.js). Oversigt og
     // Nyheder er for alle. kunKlub: findes kun på et klub-subdomæne.
+    // klubstyring: findes kun, når super-admin har slået den del af klubstyringen
+    // til for klubben (backend/config/klubstyring.js).
     const MENU = [
         { id: 'oversigt', navn: 'Oversigt', ikon: 'oeje', href: 'admin.html#oversigt', alle: true },
         { gruppe: 'Kampe' },
@@ -29,6 +31,8 @@
         { gruppe: 'Klub' },
         { id: 'holdleder', navn: 'Holdleder', ikon: 'kalender', href: 'hold/' },
         { id: 'sponsors', navn: 'Sponsorer', ikon: 'maerke', href: 'sponsor.html' },
+        { gruppe: 'Medlemmer' },
+        { id: 'medlemmer', navn: 'Medlemmer', ikon: 'person', href: 'medlemmer.html', kunKlub: true, klubstyring: 'medlemmer' },
         { gruppe: 'I hallen' },
         { id: 'devicetokens', navn: 'Tablets og TV', ikon: 'tv', href: 'admin.html#device-tokens', kunKlub: true },
         { id: 'livestream', navn: 'Livestream', ikon: 'kamera', href: 'admin.html#livestream', kunKlub: true },
@@ -40,8 +44,10 @@
     ];
 
     // Må brugeren se siden? rettigheder = null (alle sider) eller listen fra tokenet
-    function tilladt(punkt, rettigheder, klubAdmin) {
+    // dele: de dele af klubstyringen, klubben har (fra /api/mode)
+    function tilladt(punkt, rettigheder, klubAdmin, dele) {
         if (!punkt || !punkt.id) return false;
+        if (punkt.klubstyring && !(dele || []).includes(punkt.klubstyring)) return false;
         // Kun holdleder: har intet at bruge baneoversigten til
         if (punkt.id === 'oversigt') return !(rettigheder && rettigheder.length === 1 && rettigheder[0] === 'holdleder');
         if (punkt.alle) return true;
@@ -50,11 +56,11 @@
     }
 
     // Menuen for brugeren: grupper uden tilladte punkter er væk
-    function synligMenu(rettigheder, klubAdmin) {
+    function synligMenu(rettigheder, klubAdmin, dele) {
         return MENU.filter((p, i) => {
-            if (!p.gruppe) return tilladt(p, rettigheder, klubAdmin);
+            if (!p.gruppe) return tilladt(p, rettigheder, klubAdmin, dele);
             for (let j = i + 1; j < MENU.length && !MENU[j].gruppe; j++) {
-                if (tilladt(MENU[j], rettigheder, klubAdmin)) return true;
+                if (tilladt(MENU[j], rettigheder, klubAdmin, dele)) return true;
             }
             return false;
         });
@@ -77,14 +83,16 @@
     const rettigheder = () => (api ? api.getPagePermissions() : null);
     const altAdgang = () => !rettigheder();   // alle sider — kræves til backup
     const erKlubAdmin = () => !!(api && api.isClubAdminSession());
-    const maaSe = (id) => tilladt(MENU.find(p => p.id === id), rettigheder(), erKlubAdmin());
+    // Klubbens dele af klubstyringen: husket fra sidst, og hentet igen i hentKlub()
+    let dele = [];
+    const maaSe = (id) => tilladt(MENU.find(p => p.id === id), rettigheder(), erKlubAdmin(), dele);
     // Samme for et link: 'settings.html#tv-skaerme', 'admin.html#livestream'
     const maaSeLink = (href) => {
         const p = MENU.find(x => x.href && (x.href === href || (!x.href.includes('#') && x.href === href.split('#')[0])));
         return p ? maaSe(p.id) : true;
     };
     const adresse = (id) => ROD + MENU.find(p => p.id === id).href;
-    const foerste = () => synligMenu(rettigheder(), erKlubAdmin()).find(p => p.id).id;
+    const foerste = () => synligMenu(rettigheder(), erKlubAdmin(), dele).find(p => p.id).id;
 
     const laes = (n) => { try { return localStorage.getItem(n); } catch { return null; } };
     const gem = (n, v) => { try { localStorage.setItem(n, v); } catch { /* privat vindue */ } };
@@ -120,17 +128,6 @@
 
         const punkter = el('div', 'am-punkter');
         punkter.id = 'adminMenuPunkter';
-        for (const p of synligMenu(rettigheder(), erKlubAdmin())) {
-            if (p.gruppe) { punkter.append(el('div', 'am-gruppe', p.gruppe)); continue; }
-            const a = el('a');
-            a.href = ROD + p.href;
-            a.dataset.side = p.id;
-            a.title = p.navn;
-            a.innerHTML = Ikon(p.ikon);
-            a.append(el('span', 'am-tekst', p.navn));
-            punkter.append(a);
-        }
-
         const bund = el('div', 'am-bund');
         const baner = el('a');
         baner.href = ROD + 'landing.html';
@@ -148,6 +145,7 @@
         punkter.append(bund);
 
         nav.append(top, punkter);
+        tegnPunkter();
         // De fleste sider har eget login (en lokal installation) og binder selv "Log ud"
         if (nav.hasAttribute('data-logud')) ud.addEventListener('click', logUd);
         // Klik på den side, man står på, henter den igen (hashchange kommer ikke)
@@ -157,6 +155,28 @@
             aabenMobil(false);
             if (a.href === location.href) window.dispatchEvent(new HashChangeEvent('hashchange'));
         });
+    }
+
+    // Selve menupunkterne. Kan tegnes om (klubstyring slået til eller fra): de
+    // punkter, der står der i forvejen, genbruges, så deres mærker bliver stående.
+    function tegnPunkter() {
+        const punkter = nav.querySelector('.am-punkter');
+        const bund = punkter.querySelector('.am-bund');
+        const gamle = new Map([...punkter.querySelectorAll('a[data-side]')].map(a => [a.dataset.side, a]));
+        punkter.querySelectorAll('a[data-side], .am-gruppe').forEach(e => e.remove());
+        for (const p of synligMenu(rettigheder(), erKlubAdmin(), dele)) {
+            if (p.gruppe) { bund.before(el('div', 'am-gruppe', p.gruppe)); continue; }
+            let a = gamle.get(p.id);
+            if (!a) {
+                a = el('a');
+                a.href = ROD + p.href;
+                a.dataset.side = p.id;
+                a.title = p.navn;
+                a.innerHTML = Ikon(p.ikon);
+                a.append(el('span', 'am-tekst', p.navn));
+            }
+            bund.before(a);
+        }
     }
 
     function aabenMobil(til) {
@@ -241,20 +261,38 @@
         return slut ? new Date(slut * 1000).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' }) : '';
     }
 
+    function laesKlub() {
+        try { return JSON.parse(laes(KLUB) || 'null'); } catch { return null; /* korrupt — hentes igen */ }
+    }
+
+    // Står man på en side, man ikke må se: til den første, man må
+    function tjekAdgang() {
+        if (!(api && api.token && aktiv && !maaSe(aktiv))) return;
+        window.AdminMenu.adgang = false;   // sidens script henter intet imens
+        location.replace(adresse(foerste()));
+    }
+
     async function hentKlub() {
-        let gemt = null;
-        try { gemt = JSON.parse(laes(KLUB) || 'null'); } catch { /* korrupt — hentes igen */ }
+        const gemt = laesKlub();
         visKlub(gemt);
         if (!api || !api.token) return;
         try {
             const mode = await api.getMode();
             const navn = (mode && mode.klub) || null;
+            const nyeDele = (mode && mode.klubstyring) || [];
+            if (nyeDele.join() !== dele.join()) {
+                // Slået til eller fra i super-admin siden sidst: menuen tegnes om
+                dele = nyeDele;
+                tegnPunkter();
+                saetAktiv(aktiv);
+            }
+            tjekAdgang();
             let logo = null;
             if (navn && window.LogoMatch) {
                 const fundet = LogoMatch.matchLogo(navn, await api.getPublicLogos().catch(() => []));
                 logo = fundet ? fundet.url || null : null;
             }
-            const k = { navn, logo };
+            const k = { navn, logo, dele };
             if (JSON.stringify(k) === JSON.stringify(gemt)) return;
             gem(KLUB, JSON.stringify(k));
             visKlub(k);
@@ -273,17 +311,19 @@
         });
     }
 
-    window.AdminMenu = { adgang: true, altAdgang, maaSe, maaSeLink, foerste, adresse, saetAktiv, maerke, rydLinks };
+    // klar: løftet indfries, når klubbens dele af klubstyringen er hentet — siderne
+    // i klubstyringen venter på det, før de henter noget (og ser så på .adgang)
+    window.AdminMenu = { adgang: true, altAdgang, maaSe, maaSeLink, foerste, adresse, saetAktiv, maerke, rydLinks, klar: Promise.resolve() };
 
+    dele = ((laesKlub() || {}).dele || []).filter(d => typeof d === 'string');
     if (!nav) return;
-    // Kun holdleder på admin.html, eller en side uden adgang: til den første, man må se
-    if (api && api.token && aktiv && !maaSe(aktiv)) {
-        window.AdminMenu.adgang = false;   // sidens script henter intet imens
-        location.replace(adresse(foerste()));
-    }
+    // Kun holdleder på admin.html, eller en side uden adgang: til den første, man må se.
+    // En side i klubstyringen venter på svaret fra serveren (hentKlub): den kan lige være slået til.
+    const venter = (MENU.find(p => p.id === aktiv) || {}).klubstyring && !dele.length;
+    if (!venter) tjekAdgang();
     tegn();
     saetAktiv(aktiv);
     if (nav.dataset.titel) document.title = nav.dataset.titel;
     rydLinks();
-    hentKlub();
+    window.AdminMenu.klar = hentKlub();
 })();

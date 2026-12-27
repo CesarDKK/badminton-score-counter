@@ -1,0 +1,52 @@
+// Klubstyring: medlemmer (og senere træningshold og betaling) som et tilvalg pr.
+// klub. Super-admin slår det til under klubbens række: en hovedkontakt
+// (clubs.klubstyring) og en kontakt pr. del (clubs.klubstyring_dele, kommaliste).
+//
+// Slået fra findes siderne ikke for klubben: menuen viser dem ikke (GET /api/mode
+// → klubstyring), og serveren afviser kaldene (kraevDel herunder), også hvis
+// nogen skriver adressen selv. Klubbens data bliver liggende.
+//
+// En ny del tilføjes her, når den er bygget — ikke før, så super-admin ikke kan
+// slå noget til, der ikke findes.
+
+const DELE = [
+    { key: 'medlemmer', navn: 'Medlemmer', tekst: 'Kartotek, familier og import fra fil' }
+];
+const NOEGLER = DELE.map(d => d.key);
+
+// "medlemmer,traening" → ['medlemmer'] (kun kendte dele, hver én gang)
+function tolkDele(tekst) {
+    const dele = String(tekst || '').split(',').map(s => s.trim());
+    return NOEGLER.filter(k => dele.includes(k));
+}
+
+// Rækken fra clubs → de dele, klubben faktisk har: ingen, når hovedkontakten er slået fra
+function aktiveDele(raekke) {
+    return raekke && raekke.klubstyring ? tolkDele(raekke.klubstyring_dele) : [];
+}
+
+// { aktiv, dele } fra super-admin → gyldige værdier. Delene huskes, selv om
+// hovedkontakten slås fra, så de står, som de stod, når den slås til igen.
+function normaliser(body) {
+    if (!body || typeof body.aktiv !== 'boolean') return { error: 'aktiv skal være true eller false' };
+    if (body.dele !== undefined && !Array.isArray(body.dele)) return { error: 'dele skal være en liste' };
+    const dele = NOEGLER.filter(k => (body.dele || []).includes(k));
+    return { aktiv: body.aktiv, dele };
+}
+
+// Klubbens slåede dele ud fra klubbens id (super-admin, som ikke er på klubbens adresse)
+async function deleForKlub(id) {
+    const r = await require('./masterDatabase').queryOne('SELECT klubstyring, klubstyring_dele FROM clubs WHERE id = ?', [id]);
+    return aktiveDele(r);
+}
+
+// Middleware: delen skal være slået til for klubben. 404, ikke 403 — for en
+// klub uden klubstyring findes siden ikke.
+function kraevDel(del) {
+    return (req, res, next) => {
+        if (req.accessMode === 'club' && (req.klubstyring || []).includes(del)) return next();
+        res.status(404).json({ error: 'Siden findes ikke for denne klub' });
+    };
+}
+
+module.exports = { DELE, tolkDele, aktiveDele, normaliser, deleForKlub, kraevDel };

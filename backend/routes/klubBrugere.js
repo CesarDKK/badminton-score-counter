@@ -46,7 +46,7 @@ router.get('/', async (req, res, next) => {
         const brugere = await kb.hentBrugere(query);
         res.json({
             brugere: brugere.map(b => ({ ...b, er_mig: b.id === mig(req).id })),
-            sider: kb.SIDER
+            sider: kb.siderFor(req.klubstyring).map(({ key, navn }) => ({ key, navn }))
         });
     } catch (e) { next(e); }
 });
@@ -66,7 +66,7 @@ router.post('/', async (req, res, next) => {
         if (navn.error) return res.status(400).json({ error: navn.error });
         const mail = normaliserMail(req.body.email);
         if (mail.error) return res.status(400).json({ error: mail.error });
-        const perms = kb.normalizePagePermissions(req.body.pagePermissions);
+        const perms = kb.normalizePagePermissions(req.body.pagePermissions, req.klubstyring);
         if (perms.error) return res.status(400).json({ error: perms.error });
 
         if (await kb.mailOptaget(query, mail.value, null)) return res.status(409).json({ error: kb.MAIL_OPTAGET });
@@ -102,7 +102,7 @@ router.put('/:id', async (req, res, next) => {
         if (!brugerId) return res.status(400).json({ error: 'Ugyldig bruger' });
         if (brugerId === mig(req).id) return res.status(403).json({ error: IKKE_SIG_SELV.ret });
 
-        const nyePerms = req.body.pagePermissions !== undefined ? kb.normalizePagePermissions(req.body.pagePermissions) : null;
+        const nyePerms = req.body.pagePermissions !== undefined ? kb.normalizePagePermissions(req.body.pagePermissions, req.klubstyring) : null;
         if (nyePerms && nyePerms.error) return res.status(400).json({ error: nyePerms.error });
         const nyMail = req.body.email !== undefined ? normaliserMail(req.body.email) : null;
         if (nyMail && nyMail.error) return res.status(400).json({ error: nyMail.error });

@@ -22,6 +22,8 @@ const SIDER = [
     { key: 'planner', navn: 'Badmintonplanner' },
     // Holdleder: holdopstilling under /hold/ (routes/hold.js)
     { key: 'holdleder', navn: 'Holdleder' },
+    // Medlemmer: kun i klubber med klubstyring slået til (config/klubstyring.js)
+    { key: 'medlemmer', navn: 'Medlemmer', klubstyring: 'medlemmer' },
     // Brugere: opret, slet og ret andres adgang. Den, der har den, kan give
     // andre (også nye brugere) adgang til alle sider.
     { key: 'users', navn: 'Brugere' }
@@ -32,12 +34,22 @@ const BRUGER_SIDE = 'users';
 // Normaliserer pagePermissions fra et kald til den gemte værdi.
 // null/undefined eller "alle valgt" → null (= fuld adgang). Ellers JSON-array
 // med kun gyldige, unikke nøgler. Returnerer { value } eller { error }.
-function normalizePagePermissions(input) {
+//
+// dele = klubbens slåede dele af klubstyring. Sider, der hører til en del, klubben
+// ikke har, kan ikke vælges og tæller ikke med i "alle valgt" — ellers ville en
+// bruger med alle klubbens sider miste fuld adgang (og dermed backup).
+function normalizePagePermissions(input, dele = []) {
     if (input === null || input === undefined) return { value: null };
     if (!Array.isArray(input)) return { error: 'pagePermissions skal være en liste' };
-    const filtered = [...new Set(input)].filter(k => VALID_PAGE_KEYS.includes(k));
-    if (filtered.length === VALID_PAGE_KEYS.length) return { value: null };
+    const mulige = siderFor(dele).map(s => s.key);
+    const filtered = [...new Set(input)].filter(k => mulige.includes(k));
+    if (filtered.length === mulige.length) return { value: null };
     return { value: JSON.stringify(filtered) };
+}
+
+// Siderne, klubben kan give adgang til: de faste plus dem fra slåede dele af klubstyring
+function siderFor(dele = []) {
+    return SIDER.filter(s => !s.klubstyring || dele.includes(s.klubstyring));
 }
 
 // Må brugeren åbne siden Brugere? (null = alle sider)
@@ -136,7 +148,7 @@ async function hentLog(q, graense = 200) {
 }
 
 module.exports = {
-    SIDER, VALID_PAGE_KEYS, BRUGER_SIDE, normalizePagePermissions, harBrugerRet, rettighederTekst,
+    SIDER, siderFor, VALID_PAGE_KEYS, BRUGER_SIDE, normalizePagePermissions, harBrugerRet, rettighederTekst,
     normaliserBrugernavn, midlertidigKode, MAIL_OPTAGET, mailOptaget, navnErAndensMail,
     hentBrugere, laasBrugere, andreMedBrugerRet, log, hentLog
 };

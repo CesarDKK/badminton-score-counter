@@ -285,6 +285,13 @@ body.am-side [hidden] { display: none !important; }
 .am-filtre select { width: auto; }
 .am-felt input:focus, .am-felt select:focus, .am-soeg:focus, .am-filtre select:focus { border-color: rgba(255, 255, 255, 0.5); }
 .am-felt select option, .am-filtre select option { background: var(--color-bg-container); color: var(--text-primary); }
+/* Medlemmer (medlemmer.html): feltet til at sætte rækker ind fra et regneark, og forældrene i skuffen */
+.am-felt textarea { display: block; box-sizing: border-box; width: 100%; margin: 6px 0 0; padding: 9px 12px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 8px;
+    background: var(--color-bg-card); color: var(--text-primary); font: inherit; font-size: 0.9rem; resize: vertical; white-space: pre; tab-size: 12; }
+.am-felt textarea:focus { outline: none; border-color: rgba(255, 255, 255, 0.5); }
+.medlem-indsaet { margin-top: 18px; }
+.medlem-overblik { margin: 0 0 12px; padding-left: 20px; line-height: 1.7; }
+.am-filtre > .am-filtre { margin-bottom: 0; }
 .am-felter { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 0 14px; align-items: start; }
 .am-linje { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin: 0 0 14px; }
 .am-linje > .am-felt { flex: 1 1 220px; margin: 0; }

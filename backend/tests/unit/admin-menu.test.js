@@ -14,9 +14,10 @@ const SIDEFILER = {
     'frontend/sponsor.html': '',
     'frontend/settings.html': '',
     'frontend/nyheder.html': '',
+    'frontend/medlemmer.html': '',
     'opstilling/frontend/index.html': '../'
 };
-const punkter = (ret, klub = true) => synligMenu(ret, klub).map(p => p.id || `[${p.gruppe}]`);
+const punkter = (ret, klub = true, dele = []) => synligMenu(ret, klub, dele).map(p => p.id || `[${p.gruppe}]`);
 
 test('menuen har præcis de sider, man kan give adgang til, plus Oversigt og Nyheder', () => {
     const ider = MENU.filter(p => p.id && !p.alle).map(p => p.id).sort();
@@ -30,12 +31,30 @@ test('en bruger med få sider ser kun dem — og ingen tomme grupper', () => {
     assert.deepEqual(punkter(['holdkamp']), ['oversigt', '[Kampe]', 'holdkamp', '[Opsætning]', 'nyheder']);
     assert.deepEqual(punkter(['devicetokens']), ['oversigt', '[I hallen]', 'devicetokens', '[Opsætning]', 'nyheder']);
     assert.deepEqual(punkter([]), ['oversigt', '[Opsætning]', 'nyheder']);
-    assert.equal(punkter(null).filter(x => x[0] !== '[').length, MENU.filter(p => p.id).length);
+    assert.equal(punkter(null).filter(x => x[0] !== '[').length, MENU.filter(p => p.id && !p.klubstyring).length);
+    assert.equal(punkter(null, true, ['medlemmer']).filter(x => x[0] !== '[').length, MENU.filter(p => p.id).length);
 });
 
 test('kun holdleder: ingen baneoversigt', () => {
     assert.deepEqual(punkter(['holdleder']), ['[Klub]', 'holdleder', '[Opsætning]', 'nyheder']);
     assert.ok(punkter(['holdleder', 'holdkamp']).includes('oversigt'));
+});
+
+test('klubstyring: siderne findes kun for klubber, der har delen slået til', () => {
+    // Uden: hverken punkt eller gruppe — heller ikke med fuld adgang
+    for (const p of [punkter(null), punkter(['medlemmer']), punkter(null, true, ['andet'])]) {
+        assert.ok(!p.includes('medlemmer') && !p.includes('[Medlemmer]'), p.join());
+    }
+    // Med: for dem, der har adgang til siden
+    assert.deepEqual(punkter(['medlemmer'], true, ['medlemmer']), ['oversigt', '[Medlemmer]', 'medlemmer', '[Opsætning]', 'nyheder']);
+    assert.ok(!punkter(['holdkamp'], true, ['medlemmer']).includes('medlemmer'));
+    assert.ok(!punkter(null, false, ['medlemmer']).includes('medlemmer'), 'ikke på en lokal installation');
+    // Hver del i menuen er en del, super-admin kan slå til — og kendes af serveren
+    const { DELE } = require('../../config/klubstyring');
+    for (const p of MENU.filter(x => x.klubstyring)) {
+        assert.ok(DELE.some(d => d.key === p.klubstyring), p.id);
+        assert.equal(SIDER.find(s => s.key === p.id).klubstyring, p.klubstyring, p.id);
+    }
 });
 
 test('lokal installation: ingen klub-sider (Tablets og TV, Livestream, Brugere)', () => {

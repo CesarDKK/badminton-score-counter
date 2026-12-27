@@ -27,7 +27,8 @@ app.use(compression());
 // må få 5 MB; resten har stadig standarden. De læser selv kroppen, EFTER login
 // (routes/tournaments.js): her kunne et kald på 5 kB (pakket) uden login optage
 // hele backenden i 0,3 s med at pakke ud og læse 5 MB.
-const STOR_JSON = /^\/api\/tournaments\/(import|\d+\/matches\/bulk)\/?$/i;
+// Medlemsimporten (routes/medlemmer.js) gør det samme med 2 MB.
+const STOR_JSON = /^\/api\/(tournaments\/(import|\d+\/matches\/bulk)|medlemmer\/import)\/?$/i;
 const almJson = express.json();
 app.use((req, res, next) => (STOR_JSON.test(req.path) ? next() : almJson(req, res, next)));
 app.use(express.urlencoded({ extended: true }));
@@ -56,7 +57,8 @@ app.get('/api/mode', (req, res) => {
     res.json({
         mode: req.accessMode || 'direct',
         qrCounter: req.accessMode === 'club',
-        klub: req.klubNavn || null   // klubbens navn øverst i adminmenuen
+        klub: req.klubNavn || null,   // klubbens navn øverst i adminmenuen
+        klubstyring: req.klubstyring || []   // slåede dele: menuen viser kun dem
     });
 });
 
@@ -162,6 +164,7 @@ app.use('/api/integrations', require('./routes/plannerIntegration'));
 app.use('/api/planner', require('./routes/plannerAdmin'));
 // Holdleder: holdopstilling i klubbens admin (docs/hold-site.md)
 app.use('/api/hold', require('./routes/hold'));
+app.use('/api/medlemmer', require('./routes/medlemmer'));
 
 app.use(notFoundHandler);
 app.use(errorHandler);
