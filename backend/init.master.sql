@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS clubs (
   last_auto_backup_at TIMESTAMP NULL DEFAULT NULL,
   last_auto_backup_error VARCHAR(500) NULL DEFAULT NULL,
   slettes_at TIMESTAMP NULL DEFAULT NULL,
+  klubstyring BOOLEAN NOT NULL DEFAULT FALSE,
+  klubstyring_dele VARCHAR(200) NOT NULL DEFAULT '',
   INDEX idx_subdomain (subdomain),
   INDEX idx_is_active (is_active)
 ) ENGINE=InnoDB;

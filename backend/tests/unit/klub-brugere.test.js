@@ -30,8 +30,11 @@ test('Brugere er en side-nøgle; NULL (alle sider) omfatter den, en begrænset l
 });
 
 test('alle sider valgt = fuld adgang (null); de gamle 9 alene er ikke længere alle', () => {
+    // Siderne i en klub uden klubstyring (med: tests/unit/medlemmer.test.js)
+    const klubbens = kb.siderFor([]).map(x => x.key);
     assert.deepEqual(kb.normalizePagePermissions(kb.VALID_PAGE_KEYS), { value: null });
-    const gamle = kb.VALID_PAGE_KEYS.filter(k => k !== 'users');
+    assert.deepEqual(kb.normalizePagePermissions(klubbens), { value: null });
+    const gamle = klubbens.filter(k => k !== 'users');
     assert.deepEqual(JSON.parse(kb.normalizePagePermissions(gamle).value), gamle);
     assert.deepEqual(JSON.parse(kb.normalizePagePermissions(['users', 'users', 'findes-ikke']).value), ['users']);
     assert.ok(kb.normalizePagePermissions('users').error);

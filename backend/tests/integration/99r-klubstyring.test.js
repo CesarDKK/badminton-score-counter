@@ -1,0 +1,148 @@
+/**
+ * Klubstyring gennem databasen: kontakten pr. klub i super-admin, og medlemmer
+ * med familier og import fra fil. En klub uden kontakten ser intet, og én klubs
+ * medlemmer kan ikke nås fra en anden. Navnene er opdigtede.
+ */
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { kald, rodQuery, opretKlub, superToken, ADMIN_HOST } = require('./faelles');
+
+let K, L, sa;
+after(() => require('../../config/tenantPools').closeAll());
+const som = (klub, token = klub.adminToken) => (sti, method = 'GET', body) => kald(sti, { method, host: klub.host, token, body });
+const ok = (r) => { assert.ok(r.status < 300, `${r.status} ${JSON.stringify(r.body)}`); return r.body; };
+const kontakt = (klub, aktiv, dele) => kald(`/api/super-admin/clubs/${klub.id}/klubstyring`, { method: 'PUT', host: ADMIN_HOST, token: sa, body: { aktiv, dele } });
+const liste = async (klub = K) => ok(await som(klub)('/api/medlemmer'));
+
+before(async () => {
+    K = await opretKlub('klubstyring', 'Medlemsklubben');
+    L = await opretKlub('klubstyring2', 'Naboklubben');
+    sa = await superToken();
+});
+
+test('slået fra (som alle klubber er): siden findes ikke, og /api/mode siger ingenting', async () => {
+    assert.equal((await som(K)('/api/medlemmer')).status, 404);
+    assert.equal((await som(K)('/api/medlemmer', 'POST', { fornavn: 'Alma' })).status, 404);
+    assert.deepEqual(ok(await kald('/api/mode', { host: K.host })).klubstyring, []);
+    assert.ok(!ok(await som(K)('/api/club-admin/users')).sider.some(s => s.key === 'medlemmer'));
+});
+
+test('super-admin slår til: virker med det samme — kun for den klub, og kun med login', async () => {
+    assert.equal((await kald(`/api/super-admin/clubs/${K.id}/klubstyring`, { method: 'PUT', host: ADMIN_HOST, body: { aktiv: true } })).status, 401);
+    assert.equal((await kontakt(K, 'ja')).status, 400);
+    // Hovedkontakten alene giver ingen dele
+    assert.deepEqual(ok(await kontakt(K, true, [])).klubstyring_dele, []);
+    assert.equal((await som(K)('/api/medlemmer')).status, 404);
+
+    assert.deepEqual(ok(await kontakt(K, true, ['medlemmer', 'findes-ikke'])).klubstyring_dele, ['medlemmer']);
+    assert.deepEqual((await liste()).medlemmer, []);
+    assert.deepEqual(ok(await kald('/api/mode', { host: K.host })).klubstyring, ['medlemmer']);
+    assert.ok(ok(await som(K)('/api/club-admin/users')).sider.some(s => s.key === 'medlemmer'));
+    const klub = ok(await kald('/api/super-admin/clubs', { host: ADMIN_HOST, token: sa })).find(c => c.id === K.id);
+    assert.deepEqual([klub.klubstyring, klub.klubstyring_dele], [true, ['medlemmer']]);
+
+    assert.equal((await som(L)('/api/medlemmer')).status, 404, 'naboklubben har det ikke');
+    assert.equal((await kald('/api/medlemmer', { host: K.host })).status, 401);
+    assert.equal((await kald('/api/medlemmer', { host: K.host, token: L.adminToken })).status, 403, 'naboens login');
+});
+
+test('en bruger uden siden Medlemmer kommer ikke ind', async () => {
+    const b = ok(await som(K)('/api/club-admin/users', 'POST', { username: 'traener', pagePermissions: ['holdkamp'] }));
+    const login = ok(await kald('/api/club-admin/login', { method: 'POST', host: K.host, body: { username: 'traener', password: b.midlertidigKode } }));
+    // Brugeren vælger sin egen kode først (ellers afvises alt på den midlertidige)
+    const skift = ok(await kald('/api/club-admin/password', { method: 'PUT', host: K.host, token: login.token,
+        body: { currentPassword: b.midlertidigKode, newPassword: 'egen-kode-traener' } }));
+    assert.equal((await som(K, skift.token)('/api/medlemmer')).status, 403);
+});
+
+test('medlem med ny familie, søskende i samme familie, og rettelser', async () => {
+    const a = ok(await som(K)('/api/medlemmer', 'POST', {
+        fornavn: 'Alma', efternavn: 'Holm', foedselsdato: '2016-05-03', koen: 'k',
+        familie: { navn: 'Familien Holm', kontakter: [{ navn: 'Mette Holm', mail: 'Mette@Example.dk', telefon: '12345678' }, { navn: '', mail: '', telefon: '' }] }
+    }));
+    let alt = await liste();
+    const fam = alt.familier[0];
+    assert.deepEqual([fam.navn, fam.kontakter.length, fam.kontakter[0].mail], ['Familien Holm', 1, 'mette@example.dk']);
+    const alma = alt.medlemmer[0];
+    assert.deepEqual([alma.id, alma.foedselsdato, alma.type, alma.familie_id, alma.indmeldt, alma.udmeldt],
+        [a.id, '2016-05-03', 'ungdom', fam.id, alt.idag, null]);
+    assert.match(alma.aldersgruppe, /^U\d+$/);
+
+    ok(await som(K)('/api/medlemmer', 'POST', { fornavn: 'Viggo', efternavn: 'Holm', foedselsdato: '11-09-2018',
+        familie: { id: fam.id, navn: 'Familien Holm', kontakter: [{ navn: 'Mette Holm', mail: 'mette@example.dk' }, { navn: 'Jonas Holm', telefon: '87654321' }] } }));
+    alt = await liste();
+    assert.equal(alt.familier.length, 1);
+    assert.deepEqual(alt.familier[0].kontakter.map(k => k.navn), ['Mette Holm', 'Jonas Holm']);
+    assert.deepEqual(alt.medlemmer.map(m => m.familie_id), [fam.id, fam.id]);
+
+    // Fejl gemmer intet — heller ikke en halv familie
+    assert.equal((await som(K)('/api/medlemmer', 'POST', { fornavn: 'X', familie: { navn: 'Ny', kontakter: [{ navn: 'A', mail: 'ikke-mail' }] } })).status, 400);
+    assert.equal((await som(K)('/api/medlemmer', 'POST', { fornavn: 'X', familie: { id: 99999, navn: 'Væk', kontakter: [] } })).status, 400);
+    assert.equal((await som(K)('/api/medlemmer', 'POST', { efternavn: 'Uden fornavn' })).status, 400);
+    assert.equal((await liste()).medlemmer.length, 2);
+    assert.equal((await rodQuery(K.db, 'SELECT COUNT(*) AS n FROM medlem_familier'))[0].n, 1);
+
+    // Alma flyttes ud af familien; Viggo meldes ud og ind; hvem der rettede, står i databasen
+    ok(await som(K)(`/api/medlemmer/${a.id}`, 'PUT', { fornavn: 'Alma', efternavn: 'Holm-Berg', foedselsdato: '2016-05-03', familie: null }));
+    alt = await liste();
+    assert.deepEqual([alt.medlemmer[0].efternavn, alt.medlemmer[0].familie_id], ['Holm-Berg', null]);
+    assert.equal((await rodQuery(K.db, 'SELECT aendret_af FROM medlemmer WHERE id = ?', [a.id]))[0].aendret_af, 'admin');
+    const viggo = alt.medlemmer.find(m => m.fornavn === 'Viggo');
+    ok(await som(K)(`/api/medlemmer/${viggo.id}/udmeld`, 'POST', {}));
+    assert.equal((await liste()).medlemmer.find(m => m.id === viggo.id).udmeldt, alt.idag);
+    ok(await som(K)(`/api/medlemmer/${viggo.id}/udmeld`, 'POST', { udmeldt: false }));
+    assert.equal((await liste()).medlemmer.find(m => m.id === viggo.id).udmeldt, null);
+
+    // Slettes det sidste barn, forsvinder familien og forældrene med
+    ok(await som(K)(`/api/medlemmer/${viggo.id}`, 'DELETE'));
+    assert.equal((await som(K)(`/api/medlemmer/${viggo.id}`, 'DELETE')).status, 404);
+    assert.deepEqual((await liste()).familier, []);
+    assert.equal((await rodQuery(K.db, 'SELECT COUNT(*) AS n FROM medlem_kontakter'))[0].n, 0);
+    ok(await som(K)(`/api/medlemmer/${a.id}`, 'DELETE'));
+});
+
+test('import fra fil: først et overblik, så gemmes de nye — og en gang til giver ingen dubletter', async () => {
+    const kolonner = ['Fornavn', 'Efternavn', 'Fødselsdato', 'Mail', 'Forælder', 'Forælder mail', 'Skostørrelse'];
+    const raekker = [
+        ['Karl', 'Østergaard', '14-02-2012', '', 'Line Østergaard', 'line@example.dk', '38'],
+        ['Ida', 'Østergaard', '02-08-2014', '', 'Line Østergaard', 'line@example.dk', '35'],
+        ['Sofie', 'Brandt', '01-01-1990', 'sofie@example.dk', '', '', ''],
+        ['', 'Uden fornavn', '', '', '', '', ''],
+        ['Noah', 'Lind', '40-01-2013', '', '', '', '']
+    ];
+    const se = ok(await som(K)('/api/medlemmer/import', 'POST', { kolonner, raekker, gem: false }));
+    assert.deepEqual([se.gemt, se.nye, se.familier, se.dubletter, se.fejlIalt], [false, 3, 1, 0, 2]);
+    assert.deepEqual(se.ukendte, ['Skostørrelse']);
+    assert.deepEqual(se.fejl.map(f => f.linje), [5, 6]);
+    assert.deepEqual((await liste()).medlemmer, [], 'overblikket gemmer intet');
+
+    assert.equal(ok(await som(K)('/api/medlemmer/import', 'POST', { kolonner, raekker, gem: true })).gemt, true);
+    const alt = await liste();
+    assert.deepEqual(alt.medlemmer.map(m => m.fornavn), ['Ida', 'Karl', 'Sofie']);
+    assert.deepEqual(alt.familier.map(f => [f.navn, f.kontakter[0].navn]), [['Familien Østergaard', 'Line Østergaard']]);
+    assert.deepEqual(alt.medlemmer.map(m => m.familie_id), [alt.familier[0].id, alt.familier[0].id, null]);
+    assert.deepEqual(alt.medlemmer.map(m => m.type), ['ungdom', 'ungdom', 'senior']);
+
+    const igen = ok(await som(K)('/api/medlemmer/import', 'POST', { kolonner, raekker, gem: true }));
+    assert.deepEqual([igen.nye, igen.dubletter], [0, 3]);
+    assert.equal((await liste()).medlemmer.length, 3);
+
+    // En stor fil (over de 100 kB, alle andre ruter må få) går igennem
+    const mange = Array.from({ length: 1500 }, (_, i) => [`Spiller${i}`, 'Stor Fil', '', `spiller${i}@example.dk`, '', '', 'x'.repeat(60)]);
+    assert.equal(ok(await som(K)('/api/medlemmer/import', 'POST', { kolonner, raekker: mange, gem: false })).nye, 1500);
+    assert.equal((await som(K)('/api/medlemmer/import', 'POST', { kolonner: ['Mail'], raekker: [['a@b.dk']] })).status, 400);
+});
+
+test('klubberne er adskilt, medlemmer er ikke med i backup-filen, og slået fra bliver alt liggende', async () => {
+    ok(await kontakt(L, true, ['medlemmer']));
+    assert.deepEqual((await liste(L)).medlemmer, []);
+    const fil = ok(await kald(`/api/super-admin/clubs/${K.id}/backup`, { host: ADMIN_HOST, token: sa }));
+    assert.doesNotMatch(JSON.stringify(fil), /Østergaard|line@example\.dk/);
+
+    ok(await kontakt(K, false, ['medlemmer']));
+    assert.equal((await som(K)('/api/medlemmer')).status, 404);
+    assert.deepEqual(ok(await kald('/api/mode', { host: K.host })).klubstyring, []);
+    assert.equal((await rodQuery(K.db, 'SELECT COUNT(*) AS n FROM medlemmer'))[0].n, 3);
+    ok(await kontakt(K, true, ['medlemmer']));
+    assert.equal((await liste()).medlemmer.length, 3);
+});

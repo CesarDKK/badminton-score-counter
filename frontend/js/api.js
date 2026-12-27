@@ -1538,6 +1538,35 @@ class BadmintonAPI {
         });
     }
 
+    // Super-admin: klubstyring til/fra for en klub, og hvilke dele
+    async setClubKlubstyring(clubId, aktiv, dele) {
+        return this.request(`/super-admin/clubs/${clubId}/klubstyring`, { method: 'PUT', body: JSON.stringify({ aktiv, dele }) });
+    }
+
+    // ==================== Medlemmer (klubstyring) ====================
+
+    // → { idag, medlemmer, familier }
+    async getMedlemmer() {
+        return this.request('/medlemmer');
+    }
+
+    async gemMedlem(id, medlem) {
+        return this.request(id ? `/medlemmer/${id}` : '/medlemmer', { method: id ? 'PUT' : 'POST', body: JSON.stringify(medlem) });
+    }
+
+    async udmeldMedlem(id, udmeldt) {
+        return this.request(`/medlemmer/${id}/udmeld`, { method: 'POST', body: JSON.stringify({ udmeldt }) });
+    }
+
+    async sletMedlem(id) {
+        return this.request(`/medlemmer/${id}`, { method: 'DELETE' });
+    }
+
+    // gem: false → kun et overblik over, hvad filen giver
+    async importerMedlemmer(kolonner, raekker, gem) {
+        return this.request('/medlemmer/import', { method: 'POST', body: JSON.stringify({ kolonner, raekker, gem }) }, 0);
+    }
+
     // ==================== Mode ====================
 
     async getMode() {

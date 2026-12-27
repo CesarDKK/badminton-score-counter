@@ -27,6 +27,7 @@ const { validateImageMagic } = require('../config/imageUpload');
 
 // Side-rettigheder, mail-regler og loggen over klubbens brugere (delt med siden Brugere)
 const klubBrugere = require('../config/klubBrugere');
+const klubstyring = require('../config/klubstyring');
 const superAdgang = require('../config/superAdgang');
 const { tolkRettigheder } = require('../middleware/klubAdminSession');
 const { lavLoginVagt, spaerretTekst } = require('../middleware/loginVagt');
@@ -107,7 +108,7 @@ router.get('/clubs', superAdminAuth, async (req, res, next) => {
     try {
         const clubs = await masterDb.query(
             `SELECT id, name, subdomain, db_name, is_active, created_at, last_login_at, last_login_user,
-                    last_auto_backup_at, last_auto_backup_error, slettes_at
+                    last_auto_backup_at, last_auto_backup_error, slettes_at, klubstyring, klubstyring_dele
              FROM clubs ORDER BY created_at DESC`
         );
         // Antal gemte automatiske backups (fra serverens backup-mappe) — kun
@@ -122,6 +123,11 @@ router.get('/clubs', superAdminAuth, async (req, res, next) => {
         try { haendelser = await skaermHaendelser.antalSenesteDoegn(); } catch { /* vises bare ikke */ }
         for (const c of clubs) c.skaerm_haendelser_doegn = haendelser[c.db_name] || 0;
         // Migrationer, der fejlede ved seneste opstart (eller da klubben blev oprettet)
+        // Klubstyring: hovedkontakten og de slåede dele (config/klubstyring.js)
+        for (const c of clubs) {
+            c.klubstyring = !!c.klubstyring;
+            c.klubstyring_dele = klubstyring.tolkDele(c.klubstyring_dele);
+        }
         for (const c of clubs) c.migrationsfejl = (migrationRunner.statusFor(c.db_name) || { fejl: [] }).fejl;
         res.json(clubs);
     } catch (error) {
@@ -276,6 +282,24 @@ router.put('/clubs/:id/toggle', superAdminAuth, async (req, res, next) => {
     }
 });
 
+// PUT /api/super-admin/clubs/:id/klubstyring — { aktiv, dele } slår klubstyring
+// (og dens dele) til eller fra for klubben. Klubbens data røres ikke: slås den
+// fra, er siderne væk, og rækkerne bliver liggende.
+router.put('/clubs/:id/klubstyring', superAdminAuth, async (req, res, next) => {
+    try {
+        const club = await masterDb.queryOne('SELECT id FROM clubs WHERE id = ?', [req.params.id]);
+        if (!club) return res.status(404).json({ error: 'Klub ikke fundet' });
+        const v = klubstyring.normaliser(req.body);
+        if (v.error) return res.status(400).json({ error: v.error });
+        await masterDb.query(
+            'UPDATE clubs SET klubstyring = ?, klubstyring_dele = ?, updated_at = NOW() WHERE id = ?',
+            [v.aktiv, v.dele.join(','), club.id]
+        );
+        klubOpslag.glemKlubber();   // virker med det samme, ikke først om 30 s
+        res.json({ success: true, klubstyring: v.aktiv, klubstyring_dele: v.dele });
+    } catch (error) { next(error); }
+});
+
 // Hjælper: opret direkte forbindelse til en klubs database
 // I UTC som puljerne (se utcSession i config/tenantPools) — ellers flytter
 // backup/gendannelse alle tidsstempler 1–2 timer på en server der kører CET.
@@ -356,7 +380,7 @@ router.post('/clubs/:id/admins', superAdminAuth, async (req, res, next) => {
             return res.status(400).json({ error: 'Adgangskode skal være mindst 8 tegn' });
         }
 
-        const perms = klubBrugere.normalizePagePermissions(pagePermissions);
+        const perms = klubBrugere.normalizePagePermissions(pagePermissions, await klubstyring.deleForKlub(req.params.id));
         if (perms.error) return res.status(400).json({ error: perms.error });
 
         const mail = normaliserMail(email);
@@ -452,7 +476,7 @@ router.put('/clubs/:id/admins/:adminId/email', superAdminAuth, async (req, res, 
 // PUT /api/super-admin/clubs/:id/admins/:adminId/permissions — opdater side-adgang
 router.put('/clubs/:id/admins/:adminId/permissions', superAdminAuth, async (req, res, next) => {
     try {
-        const perms = klubBrugere.normalizePagePermissions(req.body.pagePermissions);
+        const perms = klubBrugere.normalizePagePermissions(req.body.pagePermissions, await klubstyring.deleForKlub(req.params.id));
         if (perms.error) return res.status(400).json({ error: perms.error });
 
         await medKlub(req, res, async (q) => {

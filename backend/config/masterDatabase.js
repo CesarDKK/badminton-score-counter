@@ -170,6 +170,22 @@ async function initialize() {
             console.log('✓ clubs.slettes_at kolonne tilfoejet');
         }
 
+        // Klubstyring (medlemmer m.m.) slås til pr. klub i super-admin (config/klubstyring.js)
+        const ksCol = await query(
+            `SELECT COUNT(*) AS c FROM information_schema.columns
+             WHERE table_schema = 'badminton_master'
+               AND table_name = 'clubs'
+               AND column_name = 'klubstyring'`
+        );
+        if (ksCol[0].c === 0) {
+            await query(
+                `ALTER TABLE clubs
+                   ADD COLUMN klubstyring BOOLEAN NOT NULL DEFAULT FALSE,
+                   ADD COLUMN klubstyring_dele VARCHAR(200) NOT NULL DEFAULT ''`
+            );
+            console.log('✓ clubs.klubstyring/klubstyring_dele kolonner tilfoejet');
+        }
+
         // Skærmenes hændelser (screens/haendelseslog.js) — idempotent
         await query(`
             CREATE TABLE IF NOT EXISTS skaerm_haendelser (
