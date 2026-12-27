@@ -30,8 +30,13 @@
             else felt += c;
         }
         if (felt !== '' || linje.length) { linje.push(felt); linjer.push(linje); }
-        const brugbare = linjer.map(l => l.map(f => f.trim())).filter(l => l.some(f => f));
-        return { kolonner: brugbare[0] || [], raekker: brugbare.slice(1) };
+        // Tomme linjer før overskrifterne og til sidst er væk; de tomme imellem bliver
+        // stående, så linjenumrene i en fejl passer med regnearket
+        const rene = linjer.map(l => l.map(f => f.trim()));
+        const tom = (l) => !l.some(f => f);
+        while (rene.length && tom(rene[0])) rene.shift();
+        while (rene.length && tom(rene[rene.length - 1])) rene.pop();
+        return { kolonner: rene[0] || [], raekker: rene.slice(1).map(l => (tom(l) ? [] : l)) };
     }
 
     // Filer fra dansk Excel er ofte ikke UTF-8: prøv UTF-8 først, ellers Windows-1252
@@ -43,10 +48,11 @@
         }
     }
 
-    // Et felt, der begynder med = + - @, ville Excel læse som en formel
+    // Et felt, der begynder med = + - @, ville Excel læse som en formel. Et
+    // telefonnummer (+45 12 34 56 78) er ikke en formel og skal stå, som det er.
     function celle(v) {
         let s = String(v == null ? '' : v);
-        if (/^[=+\-@\t]/.test(s)) s = "'" + s;
+        if (/^[=+\-@\t]/.test(s) && !/^\+[\d ]+$/.test(s)) s = "'" + s;
         return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     }
 

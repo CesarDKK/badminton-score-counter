@@ -90,6 +90,8 @@ function tegn() {
         ? `${aktive.length} ${aktive.length === 1 ? 'aktiv' : 'aktive'}${iBrug ? ` · ${iBrug} ${iBrug === 1 ? 'familie' : 'familier'}` : ''}` : '';
     el('medlemEksport').hidden = !medlemmer.length;
 
+    // Filteret har ikke flere (fx den sidste udmeldte er meldt ind igen): vis alle
+    if (!medlemmer.some(FILTRE.find(f => f[0] === filter)[2])) filter = 'alle';
     el('medlemChips').innerHTML = FILTRE
         .map(([id, tekst, hvem]) => [id, tekst, medlemmer.filter(hvem).length])
         .filter(([id, , antal]) => id === 'alle' || antal)
@@ -103,12 +105,14 @@ function tegn() {
         return;
     }
     const soeg = el('medlemSoeg').value.trim().toLowerCase();
+    // Et telefonnummer findes, uanset hvordan mellemrummene står
+    const cifre = /^[\d\s+()-]{3,}$/.test(soeg) ? soeg.replace(/\D/g, '') : '';
     const hvem = FILTRE.find(f => f[0] === filter)[2];
     const viste = medlemmer.filter(hvem).filter(m => {
         if (!soeg) return true;
         const f = familieAf(m);
         return [navn(m), m.mail, m.telefon, f && f.navn, ...(f ? f.kontakter.flatMap(k => [k.navn, k.mail, k.telefon]) : [])]
-            .some(t => t && t.toLowerCase().includes(soeg));
+            .some(t => t && (t.toLowerCase().includes(soeg) || (cifre && t.replace(/\D/g, '').includes(cifre))));
     });
     if (!viste.length) {
         liste.innerHTML = '<p class="am-lille">Ingen medlemmer passer på søgningen.</p>';
@@ -257,13 +261,13 @@ async function slet() {
 // ── Gem som fil: hele listen, som den kan åbnes i Excel — og hentes ind igen ──
 
 function eksporter() {
-    const hoved = ['Fornavn', 'Efternavn', 'Fødselsdato', 'Køn', 'Type', 'Mail', 'Telefon', 'Adresse', 'Postnr', 'By', 'Indmeldt', 'Udmeldt',
+    const hoved = ['Fornavn', 'Efternavn', 'Fødselsdato', 'Køn', 'Type', 'Mail', 'Telefon', 'Adresse', 'Postnr', 'By', 'Indmeldt', 'Udmeldt', 'Spiller-id',
         'Familie', 'Forælder 1', 'Forælder 1 mail', 'Forælder 1 telefon', 'Forælder 2', 'Forælder 2 mail', 'Forælder 2 telefon', 'Note'];
     const raekker = medlemmer.map(m => {
         const f = familieAf(m);
         const k = (i, felt) => (f && f.kontakter[i] ? f.kontakter[i][felt] : '');
         return [m.fornavn, m.efternavn, dato(m.foedselsdato).replace(/\./g, '-'), { k: 'Kvinde', m: 'Mand' }[m.koen] || '', TYPER[m.type], m.mail, m.telefon,
-            m.adresse, m.postnr, m.bynavn, dato(m.indmeldt).replace(/\./g, '-'), dato(m.udmeldt).replace(/\./g, '-'), f ? f.navn : '',
+            m.adresse, m.postnr, m.bynavn, dato(m.indmeldt).replace(/\./g, '-'), dato(m.udmeldt).replace(/\./g, '-'), m.bp_spiller_id || '', f ? f.navn : '',
             k(0, 'navn'), k(0, 'mail'), k(0, 'telefon'), k(1, 'navn'), k(1, 'mail'), k(1, 'telefon'), m.note];
     });
     const a = document.createElement('a');
@@ -285,7 +289,7 @@ function aabnImport() {
 async function visOverblik(data) {
     const ud = el('importOverblik');
     importData = null;
-    if (!data.raekker.length) {
+    if (!data.raekker.some(r => r.length)) {
         ud.innerHTML = '<p class="tekst-fare">Der er ingen rækker under overskrifterne.</p>';
         return;
     }

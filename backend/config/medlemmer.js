@@ -85,6 +85,9 @@ function normaliserMedlem(ind, idag) {
     if (foedt && (foedt > idag || foedt < '1900-01-01')) return { error: 'Fødselsdatoen er ikke en rigtig dato' };
     const indmeldt = tolkDato(b.indmeldt);
     if (indmeldt === undefined) return { error: 'Indmeldelsesdatoen kan ikke læses (brug dd-mm-åååå)' };
+    // Kun fra en fil (fx vores egen "Gem som fil"): siden melder ud med sin egen knap
+    const udmeldt = tolkDato(b.udmeldt);
+    if (udmeldt === undefined) return { error: 'Udmeldelsesdatoen kan ikke læses (brug dd-mm-åååå)' };
 
     const mail = tekst(b.mail, 150).toLowerCase();
     if (mail && !MAIL.test(mail)) return { error: `Mailadressen "${mail}" er ikke gyldig` };
@@ -97,7 +100,7 @@ function normaliserMedlem(ind, idag) {
         fornavn, efternavn, foedselsdato: foedt, koen: tolkKoen(b.koen), type, mail,
         telefon: tekst(b.telefon, 25), adresse: tekst(b.adresse, 150), postnr: tekst(b.postnr, 10),
         bynavn: tekst(b.bynavn != null ? b.bynavn : b.by, 80), indmeldt: indmeldt || idag,
-        bp_spiller_id: bp || null, note: tekst(b.note, 500)
+        udmeldt: udmeldt || null, bp_spiller_id: bp || null, note: tekst(b.note, 500)
     } };
 }
 
@@ -133,6 +136,8 @@ const KOLONNER = [
     ['postnr', /^(postnr\.?|postnummer|zip|zip ?code)$/],
     ['bynavn', /^(by|bynavn|city|postdistrikt)$/],
     ['indmeldt', /^(indmeldt|indmeldelsesdato|indmeldelse|oprettet|medlem siden)$/],
+    ['udmeldt', /^(udmeldt|udmeldelsesdato|udmeldelse)$/],
+    ['bp_spiller_id', /^(spiller-? ?id|badmintonplayer( id)?|badmintonplayer-id|bp-? ?id)$/],
     ['note', /^(note|noter|bem(æ|ae)rkning|kommentar)$/],
     ['familie', /^(familie|familienavn|husstand)$/],
     ['f1navn', /^(for(æ|ae)lder( ?1)?( navn)?|v(æ|ae)rge( ?1)?( navn)?|mor|far|kontaktperson( navn)?)$/],
@@ -144,7 +149,8 @@ const KOLONNER = [
 ];
 const FELT_NAVN = {
     fornavn: 'Fornavn', efternavn: 'Efternavn', navn: 'Navn', foedselsdato: 'Fødselsdato', koen: 'Køn', type: 'Type',
-    mail: 'Mail', telefon: 'Telefon', adresse: 'Adresse', postnr: 'Postnr.', bynavn: 'By', indmeldt: 'Indmeldt', note: 'Note',
+    mail: 'Mail', telefon: 'Telefon', adresse: 'Adresse', postnr: 'Postnr.', bynavn: 'By', indmeldt: 'Indmeldt', udmeldt: 'Udmeldt',
+    bp_spiller_id: 'Spiller-id', note: 'Note',
     familie: 'Familie', f1navn: 'Forælder 1', f1mail: 'Forælder 1 mail', f1telefon: 'Forælder 1 telefon',
     f2navn: 'Forælder 2', f2mail: 'Forælder 2 mail', f2telefon: 'Forælder 2 telefon'
 };
@@ -166,9 +172,41 @@ function genkendKolonner(kolonner) {
 
 const noegle = (m) => `${m.fornavn} ${m.efternavn}`.toLowerCase() + '|' + (m.foedselsdato || '');
 
+// Hvilken familie en række hører til. To familier kan hedde det samme (Familien
+// Jensen), så navnet alene samler ikke: det gør navnet sammen med den første
+// forælder (mail, ellers navn). Uden kolonnen Familie samler forælderens mail.
+// → { noegle, navn, mail, foraelder } eller null. noegle er kun til at samle rækker i filen.
+function familieAf(familienavn, kontakter, efternavn) {
+    const k = kontakter[0];
+    const mail = k ? k.mail : '';
+    const foraelder = k ? k.navn.toLowerCase() : '';
+    const hvem = mail ? `mail:${mail}` : (foraelder ? `navn:${foraelder}` : '');
+    if (familienavn) return { noegle: `f:${familienavn.toLowerCase()}|${hvem}`, navn: familienavn, mail, foraelder };
+    if (mail) return { noegle: `mail:${mail}`, navn: `Familien ${efternavn || ''}`.trim().slice(0, 120), mail, foraelder };
+    return null;
+}
+
+// Findes familien i forvejen? eksisterende: [{ id, navn, kontakter: [{ navn, mail }] }].
+// En forælders mail er nok (en søskende i en senere fil). Ellers samme familienavn
+// OG en forælder med samme navn. Passer flere, eller kun navnet: ingen — så
+// oprettes en ny, hellere end at et barn får en anden families forældre.
+function findFamilie(f, eksisterende) {
+    let fundne = [];
+    if (f.mail) fundne = eksisterende.filter(e => e.kontakter.some(k => k.mail && k.mail.toLowerCase() === f.mail));
+    else if (f.foraelder) {
+        fundne = eksisterende.filter(e => e.navn.toLowerCase() === f.navn.toLowerCase()
+            && e.kontakter.some(k => k.navn.toLowerCase() === f.foraelder));
+    }
+    return fundne.length === 1 ? fundne[0].id : null;
+}
+
+// Vores egen "Gem som fil" sætter ' foran et felt, Excel ellers ville regne på
+const udenApostrof = (v) => (typeof v === 'string' && /^'[=+\-@]/.test(v) ? v.slice(1) : v);
+
 // Tolker en hel fil. findes: nøgler (se noegle) for dem, der allerede er medlemmer.
 // → { felter, ukendte, klar: [{ medlem, familie, kontakter }], dubletter, fejl: [{ linje, tekst }] }
-// Familien: kolonnen Familie, ellers forælder 1's mail (søskende har samme), ellers ingen.
+// familie: se familieAf. linje: linjen i filen (tomme linjer tæller med, så
+// nummeret passer med det, klubben ser i sit regneark).
 function tolkImport({ kolonner, raekker }, idag, findes = new Set()) {
     const { felter, ukendte } = genkendKolonner(kolonner);
     if (!felter.includes('fornavn') && !felter.includes('navn')) {
@@ -184,7 +222,7 @@ function tolkImport({ kolonner, raekker }, idag, findes = new Set()) {
     raekker.forEach((r, i) => {
         if (!Array.isArray(r) || r.every(c => !tekst(c, 5))) return;   // tom linje
         const ind = {};
-        felter.forEach((f, k) => { if (f) ind[f] = r[k]; });
+        felter.forEach((f, k) => { if (f) ind[f] = udenApostrof(r[k]); });
         const m = normaliserMedlem(ind, idag);
         if (m.error) return fejl.push({ linje: i + 2, tekst: m.error });   // linje 1 er overskrifterne
         const k = normaliserKontakter([
@@ -194,19 +232,23 @@ function tolkImport({ kolonner, raekker }, idag, findes = new Set()) {
         if (k.error) return fejl.push({ linje: i + 2, tekst: k.error });
         if (set.has(noegle(m.value))) { dubletter++; return; }
         set.add(noegle(m.value));
-        const familie = tekst(ind.familie, 120)
-            || (k.value[0] && k.value[0].mail ? `mail:${k.value[0].mail}` : '');
-        klar.push({ medlem: m.value, familie, kontakter: k.value });
+        klar.push({ medlem: m.value, familie: familieAf(tekst(ind.familie, 120), k.value, m.value.efternavn), kontakter: k.value });
     });
+    // En række med familienavn, men uden forældre (fx kun skrevet ved det første
+    // barn): hører til familien med det navn, hvis filen kun har én
+    for (const r of klar) {
+        if (!r.familie || !r.familie.noegle.endsWith('|')) continue;
+        const samme = new Set(klar.filter(x => x.familie && x.familie.noegle.startsWith(r.familie.noegle) && x.familie.noegle !== r.familie.noegle)
+            .map(x => x.familie.noegle));
+        if (samme.size === 1) {
+            const den = klar.find(x => x.familie && x.familie.noegle === [...samme][0]);
+            r.familie = den.familie;
+        }
+    }
     return { felter, ukendte, klar, dubletter, fejl };
 }
 
-// "mail:mette@example.dk" er kun en nøgle til at samle søskende — familien
-// hedder efter børnenes efternavn
-const familieNavn = (noegleEllerNavn, efternavn) =>
-    (noegleEllerNavn.startsWith('mail:') ? `Familien ${efternavn || ''}`.trim() : noegleEllerNavn).slice(0, 120);
-
 module.exports = {
     TYPER, TYPE_NAVN, FELT_NAVN, MAKS_IMPORT, tolkDato, saesonStart, aldersgruppe, tolkType, tolkKoen,
-    normaliserMedlem, normaliserKontakter, genkendKolonner, tolkImport, noegle, familieNavn
+    normaliserMedlem, normaliserKontakter, genkendKolonner, tolkImport, noegle, familieAf, findFamilie
 };
