@@ -127,6 +127,26 @@ test('import fra fil: først et overblik, så gemmes de nye — og en gang til g
     assert.deepEqual([igen.nye, igen.dubletter], [0, 3]);
     assert.equal((await liste()).medlemmer.length, 3);
 
+    // En søskende i en senere fil med samme forældremail kommer i den familie, der findes
+    ok(await som(K)('/api/medlemmer/import', 'POST', { kolonner, raekker: [['Emma', 'Østergaard', '03-03-2017', '', 'Line Ø.', 'LINE@example.dk', '']], gem: true }));
+    let nu = await liste();
+    assert.equal(nu.familier.length, 1);
+    assert.equal(nu.medlemmer.find(x => x.fornavn === 'Emma').familie_id, nu.familier[0].id);
+
+    // To familier med samme navn slås ikke sammen — heller ikke med én, der findes i forvejen
+    ok(await som(K)('/api/medlemmer/import', 'POST', { gem: true, kolonner: ['Fornavn', 'Efternavn', 'Familie', 'Forælder', 'Telefon', 'Udmeldt', 'Spiller-id'], raekker: [
+        ['Hans', 'Jensen', 'Familien Jensen', 'Ole Jensen', '+45 12 34 56 78', '', '123456'],
+        ['Inga', 'Jensen', 'Familien Jensen', 'Pia Jensen', '', '01-10-2026', ''],
+        ['Rosa', 'Østergaard', 'Familien Østergaard', 'En Anden', '', '', '']
+    ] }));
+    nu = await liste();
+    const fam = (fornavn) => nu.familier.find(f => f.id === nu.medlemmer.find(x => x.fornavn === fornavn).familie_id);
+    assert.deepEqual([fam('Hans').kontakter[0].navn, fam('Inga').kontakter[0].navn], ['Ole Jensen', 'Pia Jensen']);
+    assert.notEqual(fam('Rosa').id, fam('Emma').id);
+    const hans = nu.medlemmer.find(x => x.fornavn === 'Hans'), inga = nu.medlemmer.find(x => x.fornavn === 'Inga');
+    assert.deepEqual([hans.telefon, hans.bp_spiller_id, hans.udmeldt, inga.udmeldt], ['+45 12 34 56 78', '123456', null, '2026-10-01']);
+    for (const m of ['Emma', 'Hans', 'Inga', 'Rosa']) ok(await som(K)(`/api/medlemmer/${nu.medlemmer.find(x => x.fornavn === m).id}`, 'DELETE'));
+
     // En stor fil (over de 100 kB, alle andre ruter må få) går igennem
     const mange = Array.from({ length: 1500 }, (_, i) => [`Spiller${i}`, 'Stor Fil', '', `spiller${i}@example.dk`, '', '', 'x'.repeat(60)]);
     assert.equal(ok(await som(K)('/api/medlemmer/import', 'POST', { kolonner, raekker: mange, gem: false })).nye, 1500);

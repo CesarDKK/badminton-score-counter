@@ -100,6 +100,7 @@ test('import: kolonner genkendes, dubletter og fejl springes over, søskende sam
         'Sofie;Brandt;01-01-1990;sofie@example.dk;;;;',
         'Findes;Allerede;02-02-2012;;;;;',
         ';Uden Navn;;;;;;',
+        '',
         'Karl;Dato;32-13-2010;;;;;',
         ''
     ].join('\r\n'));
@@ -107,13 +108,58 @@ test('import: kolonner genkendes, dubletter og fejl springes over, søskende sam
     assert.deepEqual(t.ukendte, ['Skostørrelse']);
     assert.deepEqual(t.klar.map(r => r.medlem.fornavn), ['Alma', 'Viggo', 'Sofie']);
     assert.equal(t.dubletter, 2);
-    assert.deepEqual(t.fejl.map(f => f.linje), [7, 8]);
-    assert.equal(t.klar[0].familie, t.klar[1].familie);
-    assert.ok(t.klar[0].familie);
-    assert.equal(m.familieNavn(t.klar[0].familie, 'Holm'), 'Familien Holm');
+    // Linjen i filen, som klubben ser den: den tomme linje 8 tæller med
+    assert.deepEqual(t.fejl.map(f => f.linje), [7, 9]);
+    assert.equal(t.klar[0].familie.noegle, t.klar[1].familie.noegle);
+    assert.equal(t.klar[0].familie.navn, 'Familien Holm');
     assert.deepEqual(t.klar[0].kontakter, [{ navn: 'Mette Holm', mail: 'mette@example.dk', telefon: '' }]);
-    assert.equal(t.klar[2].familie, '');
+    assert.equal(t.klar[2].familie, null);
     assert.equal(t.klar[2].medlem.telefon, '12 34 56 78');
+});
+
+test('import: to familier med samme navn slås ikke sammen (fundet i prod 2026-12-27)', () => {
+    const t = m.tolkImport(fil.laesTabel([
+        'Fornavn;Efternavn;Familie;Forælder',
+        'Hans;Jensen;Familien Jensen;Ole Jensen',
+        'Inga;Jensen;Familien Jensen;Pia Jensen',
+        'Ida;Jensen;Familien Jensen;Ole Jensen',
+        'Alma;Holm;Familien Holm;Mette Holm',
+        'Viggo;Holm;Familien Holm;',          // forælderen står kun ved det første barn
+        'Otto;Jensen;Familien Jensen;'        // to familier Jensen i filen: kan ikke placeres, får sin egen
+    ].join('\n')), IDAG);
+    const n = t.klar.map(r => r.familie.noegle);
+    assert.notEqual(n[0], n[1]);
+    assert.equal(n[0], n[2]);
+    assert.equal(n[3], n[4]);
+    assert.ok(![n[0], n[1]].includes(n[5]));
+});
+
+test('import: en familie, der findes, genbruges kun, når en forælder passer', () => {
+    const findes = [
+        { id: 1, navn: 'Familien Jensen', kontakter: [{ navn: 'Ole Jensen', mail: 'ole@example.dk' }] },
+        { id: 2, navn: 'Familien Jensen', kontakter: [{ navn: 'Pia Jensen', mail: '' }] },
+        { id: 3, navn: 'Familien Holm', kontakter: [] }
+    ];
+    const f = (familie, foraelder, mail) => m.familieAf(familie, foraelder || mail ? [{ navn: foraelder || 'X', mail: mail || '' }] : [], 'Jensen');
+    assert.equal(m.findFamilie(f('', 'Ole', 'ole@example.dk'), findes), 1, 'søskende i en senere fil: samme forældremail');
+    assert.equal(m.findFamilie(f('Et andet navn', 'Ole J.', 'ole@example.dk'), findes), 1);
+    assert.equal(m.findFamilie(f('Familien Jensen', 'Pia Jensen'), findes), 2, 'navn og forælder');
+    assert.equal(m.findFamilie(f('Familien Jensen', 'Kaj Jensen'), findes), null);
+    assert.equal(m.findFamilie(f('Familien Jensen'), findes), null, 'navnet alene er ikke nok');
+    assert.equal(m.findFamilie(f('Familien Holm'), findes), null);
+});
+
+test('Gem som fil og ind igen: telefon med +45, udmeldte og spiller-id kommer rigtigt tilbage', () => {
+    const ud = fil.skrivTabel([['Fornavn', 'Telefon', 'Udmeldt', 'Spiller-id', 'Note'], ['Anna', '+45 12 34 56 78', '01-10-2026', '123456', '=1+1']]);
+    assert.match(ud, /;\+45 12 34 56 78;/, 'ingen apostrof foran et telefonnummer');
+    assert.match(ud, /;'=1\+1\r\n$/, 'men stadig foran en formel');
+    const t = m.tolkImport(fil.laesTabel(ud), IDAG);
+    assert.deepEqual(t.ukendte, []);
+    const a = t.klar[0].medlem;
+    assert.deepEqual([a.telefon, a.udmeldt, a.bp_spiller_id, a.note], ['+45 12 34 56 78', '2026-10-01', '123456', '=1+1']);
+    // En fil gemt før rettelsen har apostroffen foran nummeret
+    assert.equal(m.tolkImport({ kolonner: ['Fornavn', 'Telefon'], raekker: [['Bo', "'+45 87 65 43 21"]] }, IDAG).klar[0].medlem.telefon, '+45 87 65 43 21');
+    assert.ok(m.tolkImport({ kolonner: ['Fornavn', 'Udmeldt'], raekker: [['Bo', 'i fjor']] }, IDAG).fejl.length);
 });
 
 test('import: uden navnekolonne eller med for mange rækker afvises hele filen', () => {

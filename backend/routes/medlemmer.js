@@ -20,10 +20,11 @@ const KOLONNER = ['fornavn', 'efternavn', 'foedselsdato', 'koen', 'type', 'mail'
     'bynavn', 'indmeldt', 'bp_spiller_id', 'note'];
 const hvem = (req) => String((req.user && (req.user.username || req.user.navn)) || '').slice(0, 100);
 
-async function indsaet(q, m, familieId, af) {
+// udmeldt: kun fra en fil — et nyt medlem fra siden er altid aktivt
+async function indsaet(q, m, familieId, af, udmeldt = null) {
     const r = await q(
-        `INSERT INTO medlemmer (${KOLONNER.join(', ')}, familie_id, aendret_af) VALUES (${KOLONNER.map(() => '?').join(', ')}, ?, ?)`,
-        [...KOLONNER.map(k => m[k]), familieId, af]
+        `INSERT INTO medlemmer (${KOLONNER.join(', ')}, udmeldt, familie_id, aendret_af) VALUES (${KOLONNER.map(() => '?').join(', ')}, ?, ?, ?)`,
+        [...KOLONNER.map(k => m[k]), udmeldt, familieId, af]
     );
     return r.insertId;
 }
@@ -172,7 +173,7 @@ router.post('/import', storJson, async (req, res, next) => {
         const overblik = {
             kolonner: t.felter.filter(Boolean).map(f => medlemmer.FELT_NAVN[f]),
             ukendte: t.ukendte, nye: t.klar.length, dubletter: t.dubletter, fejl: t.fejl.slice(0, 50), fejlIalt: t.fejl.length,
-            familier: new Set(t.klar.map(r => r.familie).filter(Boolean)).size,
+            familier: new Set(t.klar.map(r => r.familie && r.familie.noegle).filter(Boolean)).size,
             eksempler: t.klar.slice(0, 5).map(r => ({
                 navn: `${r.medlem.fornavn} ${r.medlem.efternavn}`.trim(), foedselsdato: r.medlem.foedselsdato,
                 type: r.medlem.type, aldersgruppe: medlemmer.aldersgruppe(r.medlem.foedselsdato, idag)
@@ -181,25 +182,26 @@ router.post('/import', storJson, async (req, res, next) => {
         if (!(req.body && req.body.gem === true)) return res.json({ success: true, gemt: false, ...overblik });
 
         await transaktion(async ({ query: q }) => {
-            // Familier, der findes i forvejen, genbruges på navnet
-            const kendte = new Map((await q('SELECT id, navn FROM medlem_familier')).map(f => [f.navn.toLowerCase(), f.id]));
+            // Familier, der findes i forvejen, genbruges kun, når en forælder passer
+            // (config/medlemmer.js findFamilie) — aldrig på navnet alene
+            const kontakter = await q('SELECT familie_id, navn, mail FROM medlem_kontakter');
+            const eksisterende = (await q('SELECT id, navn FROM medlem_familier'))
+                .map(f => ({ ...f, kontakter: kontakter.filter(k => k.familie_id === f.id) }));
             const iFilen = new Map();
             for (const r of t.klar) {
                 let familieId = null;
                 if (r.familie) {
-                    const navn = medlemmer.familieNavn(r.familie, r.medlem.efternavn);
-                    const noegle = r.familie.startsWith('mail:') ? r.familie : navn.toLowerCase();
-                    familieId = iFilen.get(noegle) || (r.familie.startsWith('mail:') ? null : kendte.get(noegle)) || null;
+                    familieId = iFilen.get(r.familie.noegle) || medlemmer.findFamilie(r.familie, eksisterende);
                     if (!familieId) {
-                        familieId = (await q('INSERT INTO medlem_familier (navn) VALUES (?)', [navn])).insertId;
+                        familieId = (await q('INSERT INTO medlem_familier (navn) VALUES (?)', [r.familie.navn])).insertId;
                         for (const p of r.kontakter) {
                             await q('INSERT INTO medlem_kontakter (familie_id, navn, mail, telefon) VALUES (?, ?, ?, ?)',
                                 [familieId, p.navn, p.mail, p.telefon]);
                         }
                     }
-                    iFilen.set(noegle, familieId);
+                    iFilen.set(r.familie.noegle, familieId);
                 }
-                await indsaet(q, r.medlem, familieId, hvem(req));
+                await indsaet(q, r.medlem, familieId, hvem(req), r.medlem.udmeldt);
             }
         });
         res.json({ success: true, gemt: true, ...overblik });
