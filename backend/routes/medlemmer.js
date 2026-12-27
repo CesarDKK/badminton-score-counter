@@ -69,7 +69,7 @@ async function rydTommeFamilier(q) {
     await q('DELETE FROM medlem_familier WHERE id NOT IN (SELECT familie_id FROM medlemmer WHERE familie_id IS NOT NULL)');
     await q('DELETE FROM medlem_kontakter WHERE familie_id NOT IN (SELECT id FROM medlem_familier)');
     // Min side: et login til en familie, der er væk, har ingen familie mere
-    await q('UPDATE medlem_logins SET familie_id = NULL WHERE familie_id IS NOT NULL AND familie_id NOT IN (SELECT id FROM medlem_familier)');
+    await q('DELETE FROM medlem_login_familier WHERE familie_id NOT IN (SELECT id FROM medlem_familier)');
     await q('DELETE FROM medlem_invitationer WHERE familie_id NOT IN (SELECT id FROM medlem_familier)');
 }
 
@@ -92,7 +92,7 @@ router.get('/', async (req, res, next) => {
             medHold ? query(`SELECT hm.medlem_id, h.navn, hm.status FROM traeningshold_medlemmer hm
                              JOIN traeningshold h ON h.id = hm.hold_id WHERE h.saeson_slut >= ? ORDER BY h.navn`, [idag]) : [],
             // Klubber med Min side: hvem der har login til familien
-            medMinside ? query('SELECT id, familie_id, mail, navn FROM medlem_logins WHERE familie_id IS NOT NULL ORDER BY id') : []
+            medMinside ? query('SELECT g.id, lf.familie_id, g.mail, g.navn FROM medlem_login_familier lf JOIN medlem_logins g ON g.id = lf.login_id ORDER BY g.id') : []
         ]);
         res.json({
             idag, medHold, medMinside,
@@ -199,7 +199,8 @@ router.post('/:id(\\d+)/slaa-sammen', async (req, res, next) => {
             const familieId = behold.familie_id || fra.familie_id;
             if (fra.familie_id && fra.familie_id !== familieId) {
                 await q('UPDATE medlemmer SET familie_id = ? WHERE familie_id = ?', [familieId, fra.familie_id]);
-                await q('UPDATE medlem_logins SET familie_id = ? WHERE familie_id = ?', [familieId, fra.familie_id]);
+                await q('INSERT IGNORE INTO medlem_login_familier (login_id, familie_id) SELECT login_id, ? FROM medlem_login_familier WHERE familie_id = ?', [familieId, fra.familie_id]);
+                await q('DELETE FROM medlem_login_familier WHERE familie_id = ?', [fra.familie_id]);
                 await q(`DELETE k FROM medlem_kontakter k JOIN medlem_kontakter b ON b.familie_id = ? AND b.mail = k.mail AND b.mail <> ''
                          WHERE k.familie_id = ?`, [familieId, fra.familie_id]);
                 await q('UPDATE medlem_kontakter SET familie_id = ? WHERE familie_id = ?', [familieId, fra.familie_id]);
@@ -225,16 +226,22 @@ router.post('/:id(\\d+)/slaa-sammen', async (req, res, next) => {
     }
 });
 
-// DELETE /api/medlemmer/logins/:id — fjern en persons adgang til Min side
-// (loginnet slettes; personen kan oprette et nyt, men kommer kun ind i en
-// familie igen efter reglerne i config/minside.js)
-router.delete('/logins/:id(\\d+)', async (req, res, next) => {
+// DELETE /api/medlemmer/logins/:id/familier/:familieId — fjern en persons adgang
+// til én familie på Min side. Har personen andre familier, beholder den dem; var
+// det den eneste, slettes loginnet. Personen kan kun komme ind i familien igen
+// efter reglerne i config/minside.js.
+router.delete('/logins/:id(\\d+)/familier/:familieId(\\d+)', async (req, res, next) => {
     try {
-        const r = await query('DELETE FROM medlem_logins WHERE id = ?', [req.params.id]);
-        if (!r.affectedRows) return res.status(404).json({ error: 'Loginnet findes ikke længere' });
+        await transaktion(async ({ query: q, queryOne: qOne }) => {
+            const l = await qOne('SELECT id, mail FROM medlem_logins WHERE id = ? FOR UPDATE', [req.params.id]);
+            const r = l ? await q('DELETE FROM medlem_login_familier WHERE login_id = ? AND familie_id = ?', [l.id, req.params.familieId]) : { affectedRows: 0 };
+            if (!r.affectedRows) throw Object.assign(new Error('Adgangen findes ikke længere'), { status: 404 });
+            const { n } = await qOne('SELECT COUNT(*) AS n FROM medlem_login_familier WHERE login_id = ?', [l.id]);
+            if (!Number(n)) await q('DELETE FROM medlem_logins WHERE id = ?', [l.id]);
+        });
         res.json({ success: true });
     } catch (error) {
-        next(error);
+        svarFejl(res, next)(error);
     }
 });
 

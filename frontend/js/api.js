@@ -1567,8 +1567,8 @@ class BadmintonAPI {
         return this.request(`/medlemmer/${id}/slaa-sammen`, { method: 'POST', body: JSON.stringify({ med }) });
     }
 
-    async fjernMedlemLogin(id) {
-        return this.request(`/medlemmer/logins/${id}`, { method: 'DELETE' });
+    async fjernMedlemLogin(id, familieId) {
+        return this.request(`/medlemmer/logins/${id}/familier/${familieId}`, { method: 'DELETE' });
     }
 
     // ==================== Træningshold og fremmøde (klubstyring) ====================

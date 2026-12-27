@@ -460,6 +460,7 @@ body.am-side [hidden] { display: none !important; }
 .ms-klub { margin: 0 0 2px; font-size: 0.9em; color: var(--text-muted); }
 .ms .ms-h2 { margin: 26px 0 10px; font-family: var(--font-body); font-size: 1.05rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: #fff; }
 .ms .am-kort > .ms-h2:first-child { margin-top: 0; }
+.ms .ms-familie { margin: 22px 0 8px; font-family: var(--font-body); font-size: 1.05rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--color-accent); }
 .ms .ms-h3 { margin: 0 0 4px; font-family: var(--font-body); font-size: 1.1rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: #fff; }
 .ms-status { margin: 0 0 14px; padding: 10px 14px; border: 1px solid rgba(80, 200, 140, 0.55); border-radius: 10px; color: #fff; }
 .ms-status--fejl { border-color: rgba(240, 90, 110, 0.7); }

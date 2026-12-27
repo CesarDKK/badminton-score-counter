@@ -3,7 +3,7 @@
 // adgangskode, "log ud alle steder" og klubbens "fjern adgang" ender det).
 // Et medlems-token er ikke et klub-admin-token og giver ingen adgang til admin.
 const jwt = require('jsonwebtoken');
-const { queryOne } = require('../config/database');
+const { query, queryOne } = require('../config/database');
 const { fraFoerKlubben } = require('./klubAlder');
 const { TOKEN_DAGE } = require('../config/minside');
 
@@ -17,8 +17,10 @@ async function medlemAuth(req, res, next) {
         if (t.role !== 'medlem' || req.accessMode !== 'club' || t.clubSubdomain !== req.clubSubdomain || fraFoerKlubben(req, t)) {
             return res.status(401).json(IKKE_INDE);
         }
-        const login = await queryOne('SELECT id, mail, navn, telefon, familie_id, version FROM medlem_logins WHERE id = ?', [t.id]);
+        const login = await queryOne('SELECT id, mail, navn, telefon, version FROM medlem_logins WHERE id = ?', [t.id]);
         if (!login || login.version !== t.v) return res.status(401).json(IKKE_INDE);
+        // De familier, loginnet selv står i — alt på Min side er afgrænset til dem
+        login.familier = (await query('SELECT familie_id FROM medlem_login_familier WHERE login_id = ? ORDER BY familie_id', [login.id])).map(r => r.familie_id);
         req.medlemLogin = login;
         next();
     } catch (e) {

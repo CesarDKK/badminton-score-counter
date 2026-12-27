@@ -2,7 +2,7 @@
 // klubbens adresse, ser deres egen familie, opretter børn eller sig selv,
 // inviterer den anden forælder og melder til hold.
 //
-// Alt herinde er afgrænset til loginnets egen familie (req.medlemLogin.familie_id).
+// Alt herinde er afgrænset til loginnets egne familier (req.medlemLogin.familier).
 // Hvordan et login får en familie, står i config/minside.js: kun med en bevist
 // mail — aldrig på navn eller fødselsdato.
 const express = require('express');
@@ -91,7 +91,7 @@ router.post('/adgangskode', minsideLoginLimiter, async (req, res, next) => {
             } else {
                 await q('INSERT INTO medlem_logins (mail, kode_hash, sidst_ind) VALUES (?, ?, UTC_TIMESTAMP())', [adr, hash]);
             }
-            const l = await qOne('SELECT id, mail, navn, telefon, familie_id, version FROM medlem_logins WHERE mail = ?', [adr]);
+            const l = await qOne('SELECT id, mail, navn, telefon, version FROM medlem_logins WHERE mail = ?', [adr]);
             await kobl(q, qOne, l);
             return l;
         });
@@ -118,7 +118,7 @@ router.post('/login', minsideLoginLimiter, async (req, res, next) => {
         const adr = ms.normaliserMail(b.mail);
         const kode = typeof b.adgangskode === 'string' ? b.adgangskode.slice(0, 300) : '';
         if (!adr || !kode) return res.status(400).json({ error: 'Skriv mail og adgangskode' });
-        const l = await queryOne('SELECT id, mail, navn, telefon, familie_id, version, kode_hash, (spaerret_til > UTC_TIMESTAMP()) AS spaerret FROM medlem_logins WHERE mail = ?', [adr]);
+        const l = await queryOne('SELECT id, mail, navn, telefon, version, kode_hash, (spaerret_til > UTC_TIMESTAMP()) AS spaerret FROM medlem_logins WHERE mail = ?', [adr]);
         const passer = await bcrypt.compare(kode, l ? l.kode_hash : TOM_HASH);
         if (l && l.spaerret) {
             return res.status(429).json({ error: `For mange forkerte forsøg. Vent ${ms.SPAERRET_MINUTTER} minutter, eller vælg "Glemt adgangskode".` });
@@ -133,41 +133,50 @@ router.post('/login', minsideLoginLimiter, async (req, res, next) => {
         }
         await query('UPDATE medlem_logins SET fejl = 0, spaerret_til = NULL, sidst_ind = UTC_TIMESTAMP() WHERE id = ?', [l.id]);
         // En invitation eller en mail, klubben har lagt ind siden sidst
-        if (!l.familie_id) await transaktion(({ query: q, queryOne: qOne }) => kobl(q, qOne, l));
+        await transaktion(({ query: q, queryOne: qOne }) => kobl(q, qOne, l));
         res.json({ success: true, token: medlemToken(l, req.clubSubdomain) });
     } catch (error) {
         next(error);
     }
 });
 
-// Kobler et login uden familie til den familie, dets (beviste) mail hører til.
-// Den mail, klubben har stående, går forud for en invitation: ellers kunne en
-// fremmed invitere en forælders mail og dermed holde forælderen væk fra sine børn.
+// Kobler et login til de familier, dets (beviste) mail hører til. Kører ved
+// hvert login, så det, der er kommet til siden sidst, kommer med.
+//   - Familier, hvor klubben har mailen stående, kommer altid med.
+//   - Har loginnet derefter ingen familie, kommer det ind i den, det senest er
+//     inviteret til (den inviterede forælder, der opretter sit login).
+//   - Har loginnet en familie i forvejen, bliver en invitation stående, til
+//     personen selv tager imod den på Min side. Ellers kunne en fremmed skrive
+//     sig ind på en andens side — og på svaret se, at mailen har et login.
 async function kobl(q, qOne, login) {
-    if (login.familie_id) return;
-    let familieId = null;
-    const hit = ms.familieForMail(login.mail,
+    const har = (await q('SELECT familie_id FROM medlem_login_familier WHERE login_id = ?', [login.id])).map(r => r.familie_id);
+    const nye = [];
+    const hit = ms.familierForMail(login.mail,
         await q('SELECT familie_id, mail FROM medlem_kontakter WHERE mail = ?', [login.mail]),
         await q('SELECT id, familie_id, mail FROM medlemmer WHERE mail = ? AND udmeldt IS NULL', [login.mail]));
-    if (hit && hit.familieId) familieId = hit.familieId;
-    if (hit && hit.medlemId) {
+    for (const fid of hit.familieIder) if (!har.includes(fid)) nye.push(fid);
+    for (const mid of hit.medlemIder) {
         // Et medlem uden familie (typisk en voksen): får en familie for sig selv
-        const m = await qOne('SELECT id, fornavn, efternavn FROM medlemmer WHERE id = ? FOR UPDATE', [hit.medlemId]);
-        familieId = (await q('INSERT INTO medlem_familier (navn) VALUES (?)', [`${m.fornavn} ${m.efternavn}`.trim().slice(0, 120)])).insertId;
-        await q('UPDATE medlemmer SET familie_id = ? WHERE id = ?', [familieId, m.id]);
+        const m = await qOne('SELECT id, fornavn, efternavn, familie_id FROM medlemmer WHERE id = ? FOR UPDATE', [mid]);
+        if (!m || m.familie_id) continue;
+        const fid = (await q('INSERT INTO medlem_familier (navn) VALUES (?)', [`${m.fornavn} ${m.efternavn}`.trim().slice(0, 120)])).insertId;
+        await q('UPDATE medlemmer SET familie_id = ? WHERE id = ?', [fid, m.id]);
+        nye.push(fid);
     }
-    if (!familieId) {
+    if (!har.length && !nye.length) {
         const inv = await qOne(`SELECT i.familie_id FROM medlem_invitationer i JOIN medlem_familier f ON f.id = i.familie_id
                                 WHERE i.mail = ? AND i.udloeber > UTC_TIMESTAMP() ORDER BY i.id DESC LIMIT 1`, [login.mail]);
-        if (inv) familieId = inv.familie_id;
+        if (inv) nye.push(inv.familie_id);
     }
-    await q('DELETE FROM medlem_invitationer WHERE mail = ?', [login.mail]);
-    if (!familieId) return;
-    await q('UPDATE medlem_logins SET familie_id = ? WHERE id = ?', [familieId, login.id]);
-    login.familie_id = familieId;
+    // Invitationer, der er brugt, udløbet eller til en familie, loginnet nu står i, er færdige
+    const inde = [...har, ...nye];
+    await q(`DELETE FROM medlem_invitationer WHERE mail = ? AND (udloeber <= UTC_TIMESTAMP()${inde.length ? ` OR familie_id IN (${inde.map(() => '?').join(',')})` : ''})`, [login.mail, ...inde]);
+    for (const fid of nye) await q('INSERT IGNORE INTO medlem_login_familier (login_id, familie_id) VALUES (?, ?)', [login.id, fid]);
+    login.familier = [...har, ...nye];
+    if (!nye.length || login.navn) return;
     // Klubbens oplysninger om forælderen bruges, indtil personen selv retter dem
-    const k = await qOne("SELECT navn, telefon FROM medlem_kontakter WHERE familie_id = ? AND mail = ? ORDER BY id LIMIT 1", [familieId, login.mail]);
-    if (k && !login.navn) {
+    const k = await qOne(`SELECT navn, telefon FROM medlem_kontakter WHERE mail = ? AND navn <> '' AND familie_id IN (${nye.map(() => '?').join(',')}) ORDER BY id LIMIT 1`, [login.mail, ...nye]);
+    if (k) {
         await q('UPDATE medlem_logins SET navn = ?, telefon = ? WHERE id = ?', [k.navn, k.telefon, login.id]);
         login.navn = k.navn; login.telefon = k.telefon;
     }
@@ -180,7 +189,7 @@ router.use(minsideLimiter, medlemAuth);
 
 const mig = (req) => req.medlemLogin;
 
-// Holdene til en familie: dem medlemmerne står på, og dem der er åbne for tilmelding
+// Holdene til mine familier: dem medlemmerne står på, og dem der er åbne for tilmelding
 async function holdFor(req, medlemIder, idag) {
     if (!harTraening(req)) return { paa: [], aabne: [] };
     const [hold, tider, optaget, paa] = await Promise.all([
@@ -203,28 +212,37 @@ async function holdFor(req, medlemIder, idag) {
     };
 }
 
-// GET /api/minside → alt, hvad Min side viser: mig, min familie og holdene
+const IND = (ider) => ider.map(() => '?').join(',');
+
+// GET /api/minside → alt, hvad Min side viser: mig, mine familier og holdene.
+// Hver familie for sig: de voksne i én familie ser ikke mine andre familier.
 router.get('/', async (req, res, next) => {
     try {
         const idag = koebenhavnNu().dato;
         const l = mig(req);
-        const fid = l.familie_id;
-        const [familie, voksne, inviteret, liste] = fid ? await Promise.all([
-            queryOne('SELECT id, navn FROM medlem_familier WHERE id = ?', [fid]),
-            query('SELECT id, navn, mail FROM medlem_logins WHERE familie_id = ? ORDER BY id', [fid]),
-            query('SELECT id, mail FROM medlem_invitationer WHERE familie_id = ? AND udloeber > UTC_TIMESTAMP() ORDER BY id', [fid]),
-            query(`SELECT id, fornavn, efternavn, ${D('foedselsdato')} AS foedselsdato, koen, mail, telefon, adresse, postnr, bynavn, selvoprettet
-                   FROM medlemmer WHERE familie_id = ? AND udmeldt IS NULL ORDER BY foedselsdato IS NULL, foedselsdato DESC, id`, [fid])
-        ]) : [null, [], [], []];
+        const f = l.familier;
+        const [familier, voksne, inviteret, liste] = f.length ? await Promise.all([
+            query(`SELECT id, navn FROM medlem_familier WHERE id IN (${IND(f)}) ORDER BY id`, f),
+            query(`SELECT lf.familie_id, g.id, g.navn, g.mail FROM medlem_login_familier lf JOIN medlem_logins g ON g.id = lf.login_id
+                   WHERE lf.familie_id IN (${IND(f)}) ORDER BY g.id`, f),
+            query(`SELECT id, familie_id, mail FROM medlem_invitationer WHERE familie_id IN (${IND(f)}) AND udloeber > UTC_TIMESTAMP() ORDER BY id`, f),
+            query(`SELECT id, familie_id, fornavn, efternavn, ${D('foedselsdato')} AS foedselsdato, koen, mail, telefon, adresse, postnr, bynavn, selvoprettet
+                   FROM medlemmer WHERE familie_id IN (${IND(f)}) AND udmeldt IS NULL ORDER BY foedselsdato IS NULL, foedselsdato DESC, id`, f)
+        ]) : [[], [], [], []];
+        // Invitationer til mig, som jeg ikke har svaret på: kun familiens navn og hvem der inviterer
+        const tilMig = await query(`SELECT i.id, f.navn AS familie, g.navn AS fra, g.mail AS fra_mail FROM medlem_invitationer i
+                                    JOIN medlem_familier f ON f.id = i.familie_id LEFT JOIN medlem_logins g ON g.id = i.af_login_id
+                                    WHERE i.mail = ? AND i.udloeber > UTC_TIMESTAMP() ORDER BY i.id`, [l.mail]);
         const hold = await holdFor(req, liste.map(m => m.id), idag);
         res.json({
             klub: klubNavn(req), idag, medHold: harTraening(req),
             mig: { mail: l.mail, navn: l.navn, telefon: l.telefon },
-            familie: familie ? {
-                navn: familie.navn,
-                voksne: voksne.map(v => ({ navn: v.navn, mail: v.mail, mig: v.id === l.id })),
-                inviteret
-            } : null,
+            invitationer: tilMig.map(i => ({ id: i.id, familie: i.familie, fra: i.fra || i.fra_mail || '' })),
+            familier: familier.map(x => ({
+                id: x.id, navn: x.navn,
+                voksne: voksne.filter(v => v.familie_id === x.id).map(v => ({ navn: v.navn, mail: v.mail, mig: v.id === l.id })),
+                inviteret: inviteret.filter(i => i.familie_id === x.id).map(i => ({ id: i.id, mail: i.mail }))
+            })),
             medlemmer: liste.map(m => ({
                 ...m, selvoprettet: !!m.selvoprettet, aldersgruppe: medlemmer.aldersgruppe(m.foedselsdato, idag),
                 hold: hold.paa.filter(p => p.medlem_id === m.id).map(({ medlem_id, ...p }) => p)
@@ -237,7 +255,7 @@ router.get('/', async (req, res, next) => {
 });
 
 // PUT /api/minside/profil  { navn, telefon } — mit eget navn og telefonnummer.
-// Står jeg som forælder i familien (samme mail), rettes det også dér.
+// Jeg står som forælder i mine familier (samme mail), så det rettes også dér.
 router.put('/profil', async (req, res, next) => {
     try {
         const v = ms.normaliserProfil(req.body);
@@ -245,7 +263,7 @@ router.put('/profil', async (req, res, next) => {
         const l = mig(req);
         await transaktion(async ({ query: q }) => {
             await q('UPDATE medlem_logins SET navn = ?, telefon = ? WHERE id = ?', [v.value.navn, v.value.telefon, l.id]);
-            if (l.familie_id) await gemSomForaelder(q, l.familie_id, { ...l, ...v.value });
+            for (const fid of l.familier) await gemSomForaelder(q, fid, { ...l, ...v.value });
         });
         res.json({ success: true });
     } catch (error) {
@@ -262,22 +280,32 @@ async function gemSomForaelder(q, familieId, l) {
     }
 }
 
-// Medlemmet skal være i min familie — ellers findes det ikke for mig
+// Medlemmet skal være i en af mine familier — ellers findes det ikke for mig
 async function mitMedlem(qOne, req, id) {
-    const m = mig(req).familie_id
-        ? await qOne(`SELECT id, fornavn, efternavn, ${D('foedselsdato')} AS foedselsdato, koen, type, selvoprettet FROM medlemmer WHERE id = ? AND familie_id = ? AND udmeldt IS NULL`,
-            [Number(id) || 0, mig(req).familie_id])
+    const f = mig(req).familier;
+    const m = f.length
+        ? await qOne(`SELECT id, familie_id, fornavn, efternavn, ${D('foedselsdato')} AS foedselsdato, koen, type, selvoprettet FROM medlemmer
+                      WHERE id = ? AND familie_id IN (${IND(f)}) AND udmeldt IS NULL`, [Number(id) || 0, ...f])
         : null;
     if (!m) throw fejl(404, 'Medlemmet findes ikke');
     return m;
 }
 
+// Hvilken af mine familier gælder kaldet? Har jeg kun én, er det den.
+function minFamilie(req, id) {
+    const f = mig(req).familier;
+    if (id == null || id === '') return f.length === 1 ? f[0] : null;
+    return f.includes(Number(id)) ? Number(id) : null;
+}
+
 const KONTAKT = ['mail', 'telefon', 'adresse', 'postnr', 'bynavn'];
 
-// POST /api/minside/medlemmer  { fornavn, efternavn, foedselsdato, koen, erMig }
-// Et nyt medlem i min familie: et barn, eller mig selv (erMig). Har jeg ingen
-// familie endnu, oprettes den her. Medlemmet mærkes som selvoprettet, og ligner
-// det et, klubben har i forvejen, er det klubben, der slår dem sammen.
+// POST /api/minside/medlemmer  { fornavn, efternavn, foedselsdato, koen, erMig, familie_id }
+// Et nyt medlem i en af mine familier: et barn, eller mig selv (erMig).
+// familie_id er en af mine familier eller 'ny' (en ny familie, fx et barn med
+// andre forældre end resten). Har jeg ingen familie endnu, oprettes den her.
+// Medlemmet mærkes som selvoprettet, og ligner det et, klubben har i forvejen,
+// er det klubben, der slår dem sammen.
 router.post('/medlemmer', async (req, res, next) => {
     try {
         const idag = koebenhavnNu().dato;
@@ -294,14 +322,18 @@ router.post('/medlemmer', async (req, res, next) => {
         if (!m.efternavn) return res.status(400).json({ error: 'Efternavn mangler' });
 
         const id = await transaktion(async ({ query: q, queryOne: qOne }) => {
-            let fid = l.familie_id;
+            let fid = b.familie_id === 'ny' || !l.familier.length ? null : minFamilie(req, b.familie_id);
+            if (!fid && l.familier.length && b.familie_id !== 'ny') throw fejl(400, 'Vælg, hvilken familie medlemmet hører til');
             if (fid) {
                 const i = await q(`SELECT fornavn, efternavn, ${D('foedselsdato')} AS foedselsdato FROM medlemmer WHERE familie_id = ? FOR UPDATE`, [fid]);
                 if (i.length >= ms.MAKS_MEDLEMMER) throw fejl(400, 'Der kan ikke være flere medlemmer i familien. Kontakt klubben.');
                 if (i.some(x => medlemmer.noegle(x) === medlemmer.noegle(m))) throw fejl(400, `${m.fornavn} står allerede i familien`);
             } else {
-                fid = (await q('INSERT INTO medlem_familier (navn) VALUES (?)', [`Familien ${ms.efternavnAf(l.navn) || m.efternavn}`.slice(0, 120)])).insertId;
-                await q('UPDATE medlem_logins SET familie_id = ? WHERE id = ?', [fid, l.id]);
+                if (l.familier.length >= ms.MAKS_FAMILIER) throw fejl(400, 'Du kan ikke oprette flere familier. Kontakt klubben.');
+                // En ny familie hedder efter medlemmet, når jeg har en i forvejen — så kan de kendes fra hinanden
+                const efternavn = l.familier.length ? m.efternavn : (ms.efternavnAf(l.navn) || m.efternavn);
+                fid = (await q('INSERT INTO medlem_familier (navn) VALUES (?)', [`Familien ${efternavn}`.slice(0, 120)])).insertId;
+                await q('INSERT INTO medlem_login_familier (login_id, familie_id) VALUES (?, ?)', [l.id, fid]);
             }
             await gemSomForaelder(q, fid, l);
             const r = await q(`INSERT INTO medlemmer (fornavn, efternavn, foedselsdato, koen, type, mail, telefon, adresse, postnr, bynavn, indmeldt, familie_id, selvoprettet, aendret_af)
@@ -330,36 +362,45 @@ router.put('/medlemmer/:id(\\d+)', async (req, res, next) => {
         const n = v.value;
         await query(`UPDATE medlemmer SET fornavn = ?, efternavn = ?, foedselsdato = ?, koen = ?, mail = ?, telefon = ?, adresse = ?, postnr = ?, bynavn = ?, aendret_af = 'Min side'
                      WHERE id = ? AND familie_id = ?`,
-            [n.fornavn, n.efternavn, n.foedselsdato, n.koen, n.mail, n.telefon, n.adresse, n.postnr, n.bynavn, m.id, mig(req).familie_id]);
+            [n.fornavn, n.efternavn, n.foedselsdato, n.koen, n.mail, n.telefon, n.adresse, n.postnr, n.bynavn, m.id, m.familie_id]);
         res.json({ success: true });
     } catch (error) {
         svarFejl(res, next)(error);
     }
 });
 
-// POST /api/minside/invitationer  { mail } — inviter den anden forælder.
+// POST /api/minside/invitationer  { mail, familie_id } — inviter den anden forælder
+// til én af mine familier. Den inviterede får kun den familie at se, ikke mine andre.
 // Svaret er det samme, uanset om mailen findes i klubben i forvejen.
 router.post('/invitationer', async (req, res, next) => {
     try {
         const l = mig(req);
         const adr = ms.normaliserMail(req.body && req.body.mail);
         if (!adr) return res.status(400).json({ error: 'Skriv en gyldig mailadresse' });
-        if (!l.familie_id) return res.status(400).json({ error: 'Opret først et medlem i familien' });
+        if (!l.familier.length) return res.status(400).json({ error: 'Opret først et medlem i familien' });
+        const fid = minFamilie(req, req.body.familie_id);
+        if (!fid) return res.status(400).json({ error: 'Vælg, hvilken familie invitationen gælder' });
         if (adr === l.mail) return res.status(400).json({ error: 'Det er din egen mail' });
         await transaktion(async ({ query: q, queryOne: qOne }) => {
             if (!mail.kanSende()) throw Object.assign(fejl(503, 'Der kan ikke sendes invitationer endnu. Klubben åbner for det snart.'), { mailMangler: true });
-            if (await qOne('SELECT id FROM medlem_logins WHERE mail = ? AND familie_id = ?', [adr, l.familie_id])) throw fejl(400, 'Den mail har allerede adgang til familien');
-            const { n } = await qOne('SELECT COUNT(*) AS n FROM medlem_invitationer WHERE familie_id = ? AND mail <> ?', [l.familie_id, adr]);
+            if (await qOne('SELECT g.id FROM medlem_logins g JOIN medlem_login_familier lf ON lf.login_id = g.id WHERE g.mail = ? AND lf.familie_id = ?', [adr, fid])) {
+                throw fejl(400, 'Den mail har allerede adgang til familien');
+            }
+            const { n } = await qOne('SELECT COUNT(*) AS n FROM medlem_invitationer WHERE familie_id = ? AND mail <> ?', [fid, adr]);
             if (Number(n) >= ms.MAKS_INVITATIONER) throw fejl(400, 'Der er for mange invitationer i gang. Fjern en af dem først.');
             await q(`INSERT INTO medlem_invitationer (familie_id, mail, af_login_id, udloeber) VALUES (?, ?, ?, UTC_TIMESTAMP() + INTERVAL ${ms.INVITATION_DAGE} DAY)
-                     ON DUPLICATE KEY UPDATE af_login_id = VALUES(af_login_id), udloeber = VALUES(udloeber)`, [l.familie_id, adr, l.id]);
-            // Har mailen allerede et login uden familie, kommer det ind med det samme: mailen er bevist
-            const andet = await qOne('SELECT id, mail, navn, telefon, familie_id, version FROM medlem_logins WHERE mail = ? AND familie_id IS NULL FOR UPDATE', [adr]);
-            if (andet) { await kobl(q, qOne, andet); await gemSomForaelder(q, l.familie_id, andet); }
+                     ON DUPLICATE KEY UPDATE af_login_id = VALUES(af_login_id), udloeber = VALUES(udloeber)`, [fid, adr, l.id]);
+            // Har mailen allerede et login uden familie, kommer det ind med det samme: mailen
+            // er bevist. Har det en familie, ser personen invitationen på sin Min side.
+            const andet = await qOne('SELECT id, mail, navn, telefon, version FROM medlem_logins WHERE mail = ? FOR UPDATE', [adr]);
+            if (andet) {
+                await kobl(q, qOne, andet);
+                if (andet.familier.includes(fid)) await gemSomForaelder(q, fid, andet);
+            }
         });
         await mail.send({
             til: adr, emne: `${l.navn || 'En forælder'} har inviteret dig til Min side hos ${klubNavn(req)}`,
-            tekst: `Hej\n\n${l.navn || 'En forælder'} har inviteret dig til familiens side hos ${klubNavn(req)}. Her kan du se familiens medlemmer og hold.\n\nSådan kommer du ind:\n1. Åbn ${adresse(req)}\n2. Vælg "Opret login", og brug denne mailadresse (${adr}).\n\nInvitationen gælder i ${ms.INVITATION_DAGE} dage. Kender du ikke afsenderen, kan du se bort fra denne mail.\n\nVenlig hilsen\n${klubNavn(req)}`
+            tekst: `Hej\n\n${l.navn || 'En forælder'} har inviteret dig til familiens side hos ${klubNavn(req)}. Her kan du se familiens medlemmer og hold.\n\nSådan kommer du ind:\n1. Åbn ${adresse(req)}\n2. Har du et login i forvejen, så log ind. Ellers vælg "Opret login", og brug denne mailadresse (${adr}).\n\nInvitationen gælder i ${ms.INVITATION_DAGE} dage. Kender du ikke afsenderen, kan du se bort fra denne mail.\n\nVenlig hilsen\n${klubNavn(req)}`
         });
         res.status(201).json({ success: true });
     } catch (error) {
@@ -367,10 +408,35 @@ router.post('/invitationer', async (req, res, next) => {
     }
 });
 
-// DELETE /api/minside/invitationer/:id — fortryd en invitation fra min familie
+// POST /api/minside/invitationer/:id/svar  { ja } — tag imod eller afvis en
+// invitation til mig (min mail). Først når jeg tager imod, ser jeg familien,
+// og først da ser familien mit navn.
+router.post('/invitationer/:id(\\d+)/svar', async (req, res, next) => {
+    try {
+        const l = mig(req);
+        const ja = !!(req.body && req.body.ja);
+        await transaktion(async ({ query: q, queryOne: qOne }) => {
+            const i = await qOne(`SELECT i.id, i.familie_id FROM medlem_invitationer i JOIN medlem_familier f ON f.id = i.familie_id
+                                  WHERE i.id = ? AND i.mail = ? AND i.udloeber > UTC_TIMESTAMP() FOR UPDATE`, [req.params.id, l.mail]);
+            if (!i) throw fejl(404, 'Invitationen findes ikke længere');
+            if (ja) {
+                if (l.familier.length >= ms.MAKS_FAMILIER) throw fejl(400, 'Du kan ikke være med i flere familier. Kontakt klubben.');
+                await q('INSERT IGNORE INTO medlem_login_familier (login_id, familie_id) VALUES (?, ?)', [l.id, i.familie_id]);
+                await gemSomForaelder(q, i.familie_id, l);
+            }
+            await q('DELETE FROM medlem_invitationer WHERE id = ?', [i.id]);
+        });
+        res.json({ success: true });
+    } catch (error) {
+        svarFejl(res, next)(error);
+    }
+});
+
+// DELETE /api/minside/invitationer/:id — fortryd en invitation fra en af mine familier
 router.delete('/invitationer/:id(\\d+)', async (req, res, next) => {
     try {
-        const r = await query('DELETE FROM medlem_invitationer WHERE id = ? AND familie_id = ?', [req.params.id, mig(req).familie_id || 0]);
+        const f = mig(req).familier;
+        const r = f.length ? await query(`DELETE FROM medlem_invitationer WHERE id = ? AND familie_id IN (${IND(f)})`, [req.params.id, ...f]) : { affectedRows: 0 };
         if (!r.affectedRows) return res.status(404).json({ error: 'Invitationen findes ikke længere' });
         res.json({ success: true });
     } catch (error) {
@@ -379,7 +445,7 @@ router.delete('/invitationer/:id(\\d+)', async (req, res, next) => {
 });
 
 // POST /api/minside/hold/:id/tilmeld  { medlem_id } → { status: 'plads' | 'venteliste' }
-// Kun hold, klubben har åbnet for tilmelding, og kun medlemmer i min familie.
+// Kun hold, klubben har åbnet for tilmelding, og kun medlemmer i mine familier.
 // Man får pladsen ved tilmelding; er holdet fuldt, kommer man på venteliste.
 router.post('/hold/:id(\\d+)/tilmeld', kraevDel('traening'), async (req, res, next) => {
     try {
