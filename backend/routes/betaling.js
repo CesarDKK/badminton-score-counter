@@ -199,6 +199,7 @@ router.post('/rykker', async (req, res, next) => {
             const links = nummer ? mine.map(k => `  ${k.hold_navn}: ${betaling.mobilepayLink(nummer, k.rest, k.tekst)}`).join('\n') : '';
             const tekst = `Hej\n\nVi mangler betaling af kontingent for ${mine[0].navn}:\n\n${linjer}\n\n`
                 + (nummer ? `Betal med MobilePay til ${nummer}, og skriv teksten ud for holdet, så vi kan finde betalingen.\nPå telefonen kan du bruge disse links:\n${links}\n\n` : '')
+                + ((req.klubstyring || []).includes('minside') && req.clubSubdomain ? `Du kan også se det hele og betale på Min side:\nhttps://${req.clubSubdomain}.${process.env.APP_DOMAIN || 'badmintonapp.dk'}/minside.html\n\n` : '')
                 + `Har du betalt for nylig, kan du se bort fra denne mail.\n\nVenlig hilsen\n${klub}`;
             let ok = false;
             for (const adr of adresser) ok = (await mail.send({ til: adr, emne: `Kontingent for ${mine[0].navn} mangler`, tekst, svarTil })) || ok;
