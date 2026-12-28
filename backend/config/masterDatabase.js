@@ -108,6 +108,14 @@ async function initialize() {
             ) ENGINE=InnoDB
         `);
 
+        // Klubnavne, super-admin har slettet fra listen "Klubber uden logo" (fx testhold)
+        await query(`
+            CREATE TABLE IF NOT EXISTS logo_skjulte_navne (
+                navn VARCHAR(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin PRIMARY KEY,
+                oprettet TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB
+        `);
+
         // seed_key: stabil identitet for standard-seedede logoer (kildefilnavn).
         // Manuelt uploadede logoer har NULL. Tilfoejes idempotent saa eksisterende
         // master-DB ogsaa faar kolonnen. Bruges af seedClubLogos() til re-sync uden dubletter.

@@ -2148,6 +2148,8 @@ function sidstLoginGammel(dateStr) {
 
 let logoCache = [];
 let missingLogoCache = [];
+let slettedeUdenLogo = [];        // navne, super-admin har slettet fra listen
+let visSlettedeUdenLogo = false;
 
 // Logo-siden har to faner: navnene uden logo og selve biblioteket
 function visLogoFane(navn) {
@@ -2225,7 +2227,8 @@ async function loadMissingLogos() {
 function renderMissingLogos(list) {
     // Navnene sendes ikke gennem onclick-strengen (JS-injektion via ' og \) —
     // knapperne refererer i stedet et indeks i den cachede liste.
-    missingLogoCache = list;
+    missingLogoCache = list.filter(c => !c.skjult);
+    slettedeUdenLogo = list.filter(c => c.skjult);
     hentet.add('uden-logo');
     visMissingLogos();
 }
@@ -2234,9 +2237,10 @@ function renderMissingLogos(list) {
 function visMissingLogos() {
     const listEl = document.getElementById('missingLogoList');
     const list = missingLogoCache;
-    saetResume('uden-logo', list.length ? `${list.length} ${list.length === 1 ? 'klub' : 'klubber'}` : 'Alle har logo');
+    tegnSlettedeUdenLogo();
+    saetResume('uden-logo', list.length ? `${list.length} ${list.length === 1 ? 'klub' : 'klubber'}` : 'Ingen');
     if (!list.length) {
-        listEl.innerHTML = '<div class="empty-state" style="padding:12px;">Alle kendte klubber har et logo</div>';
+        listEl.innerHTML = '<div class="empty-state" style="padding:12px;">Ingen klubber mangler et logo</div>';
         return;
     }
     const ord = soegeOrd('udenLogoSoeg');
@@ -2261,10 +2265,45 @@ function visMissingLogos() {
                     <option value="">Knyt til…</option>${opts}
                 </select>
                 <button class="btn-secondary btn-sm" data-klik="linkClubToLogo(${i}, this.previousElementSibling)">Knyt</button>
+                <button class="btn-danger btn-sm" aria-label="Slet ${safe} fra listen" data-klik="sletUdenLogo(${i})">Slet</button>
             </div>
         </div>`;
     }).join('') + flere;
 }
+
+// De slettede navne under listen — foldet sammen, til de skal bruges
+function tegnSlettedeUdenLogo() {
+    const el = document.getElementById('slettedeUdenLogo');
+    const n = slettedeUdenLogo.length;
+    el.innerHTML = !n ? '' : `
+        <div class="vis-flere"><button type="button" class="btn-secondary btn-sm" aria-expanded="${visSlettedeUdenLogo}"
+            data-klik="skiftSlettedeUdenLogo()">${visSlettedeUdenLogo ? 'Skjul slettede' : `Vis slettede (${n})`}</button></div>
+        ${visSlettedeUdenLogo ? `<div class="admin-list" style="margin-top:12px;">${slettedeUdenLogo.map((c, i) => `
+        <div class="admin-item" style="gap:10px;">
+            <div class="admin-name" style="flex:1; min-width:0;">${escapeHtml(c.name)}</div>
+            <button class="btn-secondary btn-sm" aria-label="Fortryd sletning af ${escapeHtml(c.name)}" data-klik="fortrydUdenLogo(${i})">Fortryd</button>
+        </div>`).join('')}</div>` : ''}`;
+}
+
+function skiftSlettedeUdenLogo() {
+    visSlettedeUdenLogo = !visSlettedeUdenLogo;
+    tegnSlettedeUdenLogo();
+}
+
+// Ingen bekræftelse: kun navnet på listen forsvinder, og det kan fortrydes
+async function saetUdenLogoSkjult(entry, skjult) {
+    if (!entry) return;
+    try {
+        await api.skjulKlubUdenLogo(entry.name, skjult);
+        entry.skjult = skjult;
+        renderMissingLogos([...missingLogoCache, ...slettedeUdenLogo].sort((a, b) => b.count - a.count));
+        notify(skjult ? `${entry.name} er slettet fra listen` : `${entry.name} er på listen igen`, 'success');
+    } catch (err) {
+        notify(err.message || 'Kunne ikke gemme', 'error');
+    }
+}
+function sletUdenLogo(index) { return saetUdenLogoSkjult(missingLogoCache[index], true); }
+function fortrydUdenLogo(index) { return saetUdenLogoSkjult(slettedeUdenLogo[index], false); }
 
 function prefillUploadLogo(index) {
     const entry = missingLogoCache[index];
@@ -2294,6 +2333,9 @@ async function linkClubToLogo(index, selectEl) {
 }
 window.prefillUploadLogo = prefillUploadLogo;
 window.linkClubToLogo = linkClubToLogo;
+window.sletUdenLogo = sletUdenLogo;
+window.fortrydUdenLogo = fortrydUdenLogo;
+window.skiftSlettedeUdenLogo = skiftSlettedeUdenLogo;
 
 async function downloadSeedBundle() {
     const token = sessionStorage.getItem('superAdminToken') || sessionStorage.getItem('authToken');
