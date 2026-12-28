@@ -9,6 +9,9 @@ const { normaliserMail } = require('../config/adminMail');
 const skaermHaendelser = require('../screens/haendelseslog');
 const youtube = require('../config/youtube');
 const youtubeKlient = require('../config/youtubeKlient');
+const serverNoegler = require('../config/serverNoegler');
+const eksternLogin = require('../config/eksternLogin');
+const mail = require('../config/mail');
 const youtubeKvote = require('../config/youtubeKvote');
 const hetzner = require('../config/hetzner');
 const fs = require('fs');
@@ -422,6 +425,7 @@ router.delete('/clubs/:id/admins/:adminId', superAdminAuth, async (req, res, nex
             const navn = await brugerNavn(q, req.params.adminId);
             const result = await q('DELETE FROM club_admins WHERE id = ?', [req.params.adminId]);
             if (result.affectedRows === 0) return res.status(404).json({ error: 'Admin ikke fundet' });
+            await q("DELETE FROM eksterne_logins WHERE slags = 'bruger' AND ejer_id = ?", [req.params.adminId]);
             // Telefon og mail (Holdleder) slettes sammen med brugeren
             await q('DELETE FROM hold_kontakter WHERE brugernavn = ?', [navn]);
             await superLog(q, req, 'slettet', navn);
@@ -1130,6 +1134,64 @@ router.delete('/youtube', superAdminAuth, async (req, res, next) => {
     try {
         await youtubeKlient.fjern();
         res.json(await youtubeStatus());
+    } catch (error) { next(error); }
+});
+
+// ==================== LOGIN OG MAIL (serverens nøgler) ====================
+// Nøglerne til login med Google og Microsoft og opsætningen af mail (SMTP),
+// fælles for hele serveren (config/serverNoegler.js). Hemmelige værdier sendes
+// aldrig tilbage — kun om de er gemt.
+
+function noeglerStatus() {
+    return {
+        ...serverNoegler.status(),
+        retur: { google: eksternLogin.returAdresse('google'), microsoft: eksternLogin.returAdresse('microsoft') },
+        mailVirker: mail.kanSende()
+    };
+}
+
+// GET /api/super-admin/noegler
+router.get('/noegler', klubstyringLimiter, superAdminAuth, async (req, res, next) => {
+    try {
+        await serverNoegler.indlaes();
+        res.json(noeglerStatus());
+    } catch (error) { next(error); }
+});
+
+// PUT /api/super-admin/noegler/:gruppe — { <FELT>: værdi, ... }. Et tomt hemmeligt felt beholder det gemte.
+router.put('/noegler/:gruppe', klubstyringLimiter, superAdminAuth, async (req, res, next) => {
+    try {
+        const gruppe = req.params.gruppe;
+        if (!Object.prototype.hasOwnProperty.call(serverNoegler.GRUPPER, gruppe)) return res.status(404).json({ error: 'Ukendt gruppe' });
+        if (serverNoegler.iEnv(gruppe)) return res.status(409).json({ error: 'Det er sat op i serverens .env og kan ikke ændres her' });
+        await serverNoegler.indlaes();
+        const f = serverNoegler.forbered(gruppe, req.body || {});
+        if (f.error) return res.status(400).json({ error: f.error });
+        await serverNoegler.gem(gruppe, f.vaerdier);
+        res.json(noeglerStatus());
+    } catch (error) { next(error); }
+});
+
+// DELETE /api/super-admin/noegler/:gruppe — login med udbyderen (eller mail) holder op med at virke
+router.delete('/noegler/:gruppe', klubstyringLimiter, superAdminAuth, async (req, res, next) => {
+    try {
+        const gruppe = req.params.gruppe;
+        if (!Object.prototype.hasOwnProperty.call(serverNoegler.GRUPPER, gruppe)) return res.status(404).json({ error: 'Ukendt gruppe' });
+        if (serverNoegler.iEnv(gruppe)) return res.status(409).json({ error: 'Det er sat op i serverens .env og kan ikke ændres her' });
+        await serverNoegler.fjern(gruppe);
+        res.json(noeglerStatus());
+    } catch (error) { next(error); }
+});
+
+// POST /api/super-admin/noegler/mail/test — { til }: sender en testmail med den gemte opsætning
+router.post('/noegler/mail/test', klubstyringLimiter, superAdminAuth, async (req, res, next) => {
+    try {
+        const til = String((req.body && req.body.til) || '').trim();
+        if (til.length > 150 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(til)) return res.status(400).json({ error: 'Skriv en gyldig mailadresse' });
+        const svar = await mail.proev({ til, emne: 'Testmail fra Badmintonapp',
+            tekst: 'Denne mail er sendt fra super-admin for at prøve opsætningen af mail.\n\nNår du kan læse den, virker det.' });
+        if (!svar.ok) return res.status(502).json({ error: `Mailen blev ikke sendt: ${svar.fejl}` });
+        res.json({ success: true });
     } catch (error) { next(error); }
 });
 

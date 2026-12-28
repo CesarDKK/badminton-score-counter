@@ -96,7 +96,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Uden mail på serveren kan en mail ikke bekræftes: så er oprettelse og glemt adgangskode lukket
         const st = await (await fetch('/api/minside/status', { cache: 'no-store' })).json();
         el('msLoginLinks').hidden = !st.mail;
+        // Google og Microsoft bekræfter selv mailen, så dem kan man oprette sig med uden mail på serveren
+        const ekstern = (mode.eksternLogin || []).filter(u => window.EksternLogin.NAVNE[u]);
+        window.EksternLogin.knapper(el('msEkstern'), ekstern, 'minside', (t) => status(t, true));
         el('msUdenMail').hidden = !!st.mail;
+        el('msUdenMail').textContent = ekstern.length
+            ? 'Har du ikke et login endnu, kan du oprette dig med knappen ovenfor. Brug den mail, klubben kender dig på.'
+            : 'Der kan ikke oprettes login endnu. Klubben åbner for det snart.';
     } catch {
         status('Der er ingen forbindelse lige nu. Prøv igen.', true);
         return;
@@ -192,7 +198,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     });
 
-    if (tokenNu) goer(() => hent()); else visLogin();
+    // Tilbage fra Google eller Microsoft: minside.html#google=<token> eller #loginfejl=<kode>
+    const ekstern = window.EksternLogin.svar();
+    if (ekstern && ekstern.token) gemToken(ekstern.token);
+    if (tokenNu) goer(() => hent());
+    else if (ekstern && ekstern.fejl) { visLogin(); status(ekstern.fejl, true); }
+    else visLogin();
 });
 
 async function hent(besked) {

@@ -532,4 +532,6 @@ router.post('/logud-alle', async (req, res, next) => {
     }
 });
 
+// Login med Google m.fl. (routes/eksternLogin.js) kobler familier på samme måde
+router.kobl = kobl;
 module.exports = router;

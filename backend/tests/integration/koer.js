@@ -60,6 +60,13 @@ const MILJOE = {
     // Aldrig det rigtige Google: 99l-livestream-youtube.test.js starter en efterligning på porten
     YOUTUBE_API_URL: `http://127.0.0.1:${PORT - 2}/v3`, YOUTUBE_TOKEN_URL: `http://127.0.0.1:${PORT - 2}/token`,
     YOUTUBE_REVOKE_URL: `http://127.0.0.1:${PORT - 2}/revoke`,
+    // Login med Google og Microsoft: 99v-ekstern-login.test.js starter en efterligning på porten
+    GOOGLE_CLIENT_ID: 'google-klient-opdigtet', GOOGLE_CLIENT_SECRET: 'google-hemmelig-opdigtet',
+    GOOGLE_RETUR: 'http://app.test.local/api/google/retur',
+    GOOGLE_AUTH_URL: `http://127.0.0.1:${PORT - 3}/google/auth`, GOOGLE_TOKEN_URL: `http://127.0.0.1:${PORT - 3}/google/token`,
+    MICROSOFT_CLIENT_ID: 'microsoft-klient-opdigtet', MICROSOFT_CLIENT_SECRET: 'microsoft-hemmelig-opdigtet',
+    MICROSOFT_RETUR: 'http://app.test.local/api/microsoft/retur',
+    MICROSOFT_AUTH_URL: `http://127.0.0.1:${PORT - 3}/microsoft/auth`, MICROSOFT_TOKEN_URL: `http://127.0.0.1:${PORT - 3}/microsoft/token`,
 };
 for (const d of ['UPLOAD_DIR', 'CLUB_BACKUP_DIR', 'FULD_BACKUP_DIR']) fs.mkdirSync(MILJOE[d], { recursive: true });
 

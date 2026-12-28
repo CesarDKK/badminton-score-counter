@@ -53,12 +53,15 @@ app.use(require('./middleware/tenant'));
 
 // Mode endpoint — frontend bruger dette til at kende adgangskonteksten
 // qrCounter: kun tilgængelig i klub-mode (kræver at server og telefon ikke deler lokalt netværk)
+const eksternLogin = require('./config/eksternLogin');
 app.get('/api/mode', (req, res) => {
     res.json({
         mode: req.accessMode || 'direct',
         qrCounter: req.accessMode === 'club',
         klub: req.klubNavn || null,   // klubbens navn øverst i adminmenuen
-        klubstyring: req.klubstyring || []   // slåede dele: menuen viser kun dem
+        klubstyring: req.klubstyring || [],   // slåede dele: menuen viser kun dem
+        // Login med Google/Microsoft: kun på en klubs adresse, og kun med nøgler i .env
+        eksternLogin: req.accessMode === 'club' ? ['google', 'microsoft'].filter(eksternLogin.opsat) : []
     });
 });
 
@@ -89,6 +92,9 @@ app.use('/api/super-admin/placeringer', require('./routes/superPlaceringer'));
 app.use('/api/super-admin', require('./routes/superAdmin'));
 app.use('/api/auth', loginLimiter, require('./routes/auth'));
 app.use('/api/session', require('./routes/session'));
+// Login med Google og Microsoft (config/eksternLogin.js). Uden nøgler i .env svarer ruterne 404.
+app.use('/api/google', require('./routes/eksternLogin')('google'));
+app.use('/api/microsoft', require('./routes/eksternLogin')('microsoft'));
 app.use('/api/club-admin/login', loginLimiter);
 // "Åbn klubbens admin" fra super-admin (engangskoden byttes til et klub-token)
 app.use('/api/club-admin/super-adgang', loginLimiter);
@@ -208,6 +214,8 @@ async function startOp() {
             await masterDb.initialize();
             await require('./config/youtubeKlient').indlaes()
                 .catch(e => console.error('✗ YouTube-klienten kunne ikke indlæses:', e.message));
+            await require('./config/serverNoegler').indlaes()
+                .catch(e => console.error('✗ Nøglerne til login og mail kunne ikke indlæses:', e.message));
             await require('./config/youtubeKvote').indlaes()
                 .catch(e => console.error('✗ YouTube-kvoten kunne ikke indlæses:', e.message));
 

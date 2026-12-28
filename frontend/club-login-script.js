@@ -9,7 +9,9 @@ const api = window.BadmintonAPI;
 const FORSIDER = ['/', '/index.html', '/landing.html'];
 function safeRedirectTarget() {
     const redirect = new URLSearchParams(window.location.search).get('redirect');
-    if (redirect && redirect.startsWith('/') && !redirect.startsWith('//') && !redirect.startsWith('/\\')
+    // Browseren fjerner tabulator og linjeskift fra en adresse ("/<tab>/evil.dk" bliver
+    // til "//evil.dk") og læser "\\" som "/": ingen styretegn og ingen omvendt skråstreg
+    if (redirect && redirect.startsWith('/') && !redirect.startsWith('//') && !/[\u0000-\u001f\u007f\\]/.test(redirect)
         && !FORSIDER.includes(redirect.split(/[?#]/)[0])) {
         return redirect;
     }
@@ -20,8 +22,14 @@ function safeRedirectTarget() {
 // Koden fjernes fra adresselinjen med det samme (historik, bogmærker) og
 // byttes til fuld adgang i 4 timer — se config/superAdgang.js.
 const superKode = (window.location.hash.match(/^#super=([A-Za-z0-9_-]+)$/) || [])[1] || null;
+// Tilbage fra Google eller Microsoft: club-login.html#google=<token> eller #loginfejl=<kode>
+// (hentes js/ekstern-login.js ikke, virker det almindelige login stadig)
+const eksternSvar = superKode || !window.EksternLogin ? null : window.EksternLogin.svar();
 if (superKode) {
     history.replaceState(null, '', window.location.pathname + window.location.search);
+} else if (eksternSvar && eksternSvar.token) {
+    sessionStorage.setItem('authToken', eksternSvar.token);
+    window.location.href = safeRedirectTarget();
 } else if (api.isClubAdminSession()) {
     // Allerede logget ind som klub admin — gå til redirect eller admin
     window.location.href = safeRedirectTarget();
@@ -151,6 +159,13 @@ document.addEventListener('DOMContentLoaded', function () {
         e.preventDefault();
         handleLogin();
     });
+
+    // Login med Google eller Microsoft: kun for en konto, brugeren selv har koblet på
+    if (eksternSvar && eksternSvar.fejl) showError(eksternSvar.fejl);
+    if (window.EksternLogin) {
+        window.EksternLogin.udbydere().then(liste =>
+            window.EksternLogin.knapper(document.getElementById('eksternLogin'), liste, 'admin', showError));
+    }
 
     // Super-admin åbner klubben: byt engangskoden, og gå direkte til admin
     if (superKode) {

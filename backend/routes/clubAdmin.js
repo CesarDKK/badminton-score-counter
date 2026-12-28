@@ -190,4 +190,6 @@ router.put('/password', clubAdminAuthTilKodeskift, async (req, res, next) => {
     }
 });
 
+// Bruges også af login med Google m.fl. (routes/eksternLogin.js)
+router.registrerLogin = registrerLogin;
 module.exports = router;
