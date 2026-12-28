@@ -12,6 +12,7 @@ const medlemmer = require('../config/medlemmer');
 const minside = require('../config/minside');
 const { koebenhavnNu } = require('./tournaments');
 const { rydTommeFamilier, slettesDatoer } = require('../config/medlemSletning');
+const samtykke = require('../config/samtykke');
 const bpKobling = require('../config/bpKobling');
 const { saesonNu } = require('../config/holdOpstilling');
 
@@ -78,6 +79,8 @@ router.get('/', async (req, res, next) => {
         const idag = koebenhavnNu().dato;
         const medHold = (req.klubstyring || []).includes('traening');
         const medMinside = (req.klubstyring || []).includes('minside');
+        const medSamtykke = (req.klubstyring || []).includes('samtykke');
+        const svar = medSamtykke ? await samtykke.hent(query) : new Map();
         // Klubber med Betaling: hvad hvert medlem mangler at betale
         const mangler = new Map();
         if ((req.klubstyring || []).includes('betaling')) {
@@ -94,13 +97,14 @@ router.get('/', async (req, res, next) => {
             medMinside ? query('SELECT g.id, lf.familie_id, g.mail, g.navn FROM medlem_login_familier lf JOIN medlem_logins g ON g.id = lf.login_id ORDER BY g.id') : []
         ]);
         res.json({
-            idag, medHold, medMinside,
+            idag, medHold, medMinside, medSamtykke,
             medlemmer: liste.map(m => ({
                 ...m, selvoprettet: !!m.selvoprettet, aldersgruppe: medlemmer.aldersgruppe(m.foedselsdato, idag),
                 // Et selvoprettet medlem, der ligner et, klubben har i forvejen (kun et vink)
                 ligner: m.selvoprettet ? minside.ligner(m, liste) : [],
                 mangler: mangler.get(m.id) || 0,
                 slettes: slettesDatoer(m.udmeldt),
+                ...(medSamtykke ? { samtykke: kortSamtykke(m, svar.get(m.id) || [], idag) } : {}),
                 hold: paaHold.filter(p => p.medlem_id === m.id).map(p => ({ navn: p.navn, venteliste: p.status === 'venteliste' }))
             })),
             familier: familier.map(f => ({
@@ -110,6 +114,46 @@ router.get('/', async (req, res, next) => {
         });
     } catch (error) {
         next(error);
+    }
+});
+
+function kortSamtykke(m, raekker, idag) {
+    const s = samtykke.status(m, raekker, idag);
+    return { svar: s.svar, trukket: s.trukket };
+}
+
+// GET /api/medlemmer/:id/samtykke → { svar, trukket, tekst, historik } — hvem svarede, hvornår og til hvilken tekst
+router.get('/:id(\\d+)/samtykke', kraevDel('samtykke'), async (req, res, next) => {
+    try {
+        const m = await queryOne(`SELECT id, type, ${D('foedselsdato')} AS foedselsdato FROM medlemmer WHERE id = ?`, [req.params.id]);
+        if (!m) return res.status(404).json({ error: 'Medlemmet findes ikke længere' });
+        const raekker = (await samtykke.hent(query, [m.id])).get(m.id) || [];
+        res.json({
+            ...kortSamtykke(m, raekker, koebenhavnNu().dato), spoergsmaal: samtykke.tekstFor(req.klubNavn || 'klubben').spoergsmaal,
+            historik: raekker.map(r => ({ svar: r.svar, som: r.som, navn: r.navn, mail: r.mail, af: r.af, tid: r.tid, tekst: r.tekst })).reverse()
+        });
+    } catch (error) {
+        next(error);
+    }
+});
+
+// POST /api/medlemmer/:id/samtykke  { svar: 'ja'|'nej', navn } — klubben skriver et svar
+// ind, den har fået på anden måde (familier uden login). navn: hvem svaret kommer fra.
+router.post('/:id(\\d+)/samtykke', kraevDel('samtykke'), async (req, res, next) => {
+    try {
+        const b = req.body || {};
+        const navn = rens(b.navn, 120);
+        if (!['ja', 'nej'].includes(b.svar)) return res.status(400).json({ error: 'Vælg ja eller nej' });
+        if (navn.length < 2) return res.status(400).json({ error: 'Skriv, hvem svaret kommer fra' });
+        await transaktion(async ({ query: q, queryOne: qOne }) => {
+            if (!await qOne('SELECT id FROM medlemmer WHERE id = ? FOR UPDATE', [req.params.id])) {
+                throw Object.assign(new Error('Medlemmet findes ikke længere'), { status: 404 });
+            }
+            await samtykke.gem(q, req.klubNavn || 'klubben', { medlem_id: Number(req.params.id), svar: b.svar, som: 'klub', navn, af: hvem(req) });
+        });
+        res.status(201).json({ success: true });
+    } catch (error) {
+        svarFejl(res, next)(error);
     }
 });
 
@@ -173,6 +217,7 @@ router.delete('/:id(\\d+)', async (req, res, next) => {
             if (!r.affectedRows) throw Object.assign(new Error('Medlemmet findes ikke længere'), { status: 404 });
             await q('DELETE FROM traeningshold_medlemmer WHERE medlem_id = ?', [req.params.id]);
             await q('DELETE FROM traening_fremmoede WHERE medlem_id = ?', [req.params.id]);
+            await q('DELETE FROM medlem_samtykker WHERE medlem_id = ?', [req.params.id]);
             // Krav, der ikke er betalt på, forsvinder med medlemmet; de betalte står i regnskabet
             await q('DELETE FROM betalingskrav WHERE medlem_id = ? AND betalt = 0', [req.params.id]);
             await rydTommeFamilier(q);
@@ -222,6 +267,8 @@ router.post('/:id(\\d+)/slaa-sammen', async (req, res, next) => {
             await q(`DELETE b FROM betalingskrav b JOIN betalingskrav f ON f.hold_id = b.hold_id AND f.saeson_start = b.saeson_start AND f.medlem_id = ?
                      WHERE b.medlem_id = ? AND b.betalt = 0`, [fra.id, behold.id]);
             await q('UPDATE IGNORE betalingskrav SET medlem_id = ? WHERE medlem_id = ?', [behold.id, fra.id]);
+            // Svarene om billeder: alle følger med
+            await q('UPDATE medlem_samtykker SET medlem_id = ? WHERE medlem_id = ?', [behold.id, fra.id]);
             // Tomme felter hos klubbens medlem udfyldes fra det selvoprettede
             const felter = ['mail', 'telefon', 'adresse', 'postnr', 'bynavn', 'koen'].filter(f => !behold[f] && fra[f]);
             await q(`UPDATE medlemmer SET familie_id = ?, aendret_af = ?${felter.map(f => `, ${f} = ?`).join('')} WHERE id = ?`,

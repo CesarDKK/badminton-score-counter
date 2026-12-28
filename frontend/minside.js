@@ -245,7 +245,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     });
     // Medlemmer og voksne tegnes samme sted, når der er flere familier, så begge lytter på hele siden
-    el('msInde').addEventListener('click', (e) => { medlemKlik(e); voksenKlik(e); oenskeKlik(e); });
+    el('msInde').addEventListener('click', (e) => { medlemKlik(e); voksenKlik(e); oenskeKlik(e); samtykkeKlik(e); });
     el('msInvitationer').addEventListener('click', (e) => {
         const k = e.target.closest('[data-svar]');
         if (!k) return;
@@ -336,6 +336,10 @@ function tegn() {
     el('msOensket').innerHTML = oenskeKort();
     el('msBetaling').innerHTML = betalingKort();
     el('msNaeste').innerHTML = naesteKort();
+    // Har ingen svaret, og kan jeg svare, står spørgsmålet højt på siden, ellers nederst
+    const mangler = data.medlemmer.some(m => m.samtykke && m.samtykke.ja && !m.samtykke.svar);
+    el('msSamtykkeTop').innerHTML = mangler ? samtykkeKort() : '';
+    el('msSamtykke').innerHTML = mangler ? '' : samtykkeKort();
 
     const flere = data.familier.length > 1;
     const kort = (liste) => liste.map(medlemKort).join('');
@@ -417,6 +421,46 @@ function betalingKort() {
             </div>`).join('')}
             <p class="ms-lille">Har du betalt? Klubben registrerer betalingen, så der kan gå lidt tid, før den forsvinder herfra.</p>
         </section>`;
+}
+
+// ── Samtykke til billeder: ét ja eller nej pr. person. Intet er valgt på forhånd ──
+
+function samtykkeKort() {
+    if (!data.samtykke || !data.medlemmer.length) return '';
+    const t = data.samtykke;
+    return `
+        <section class="am-kort ms-samtykke">
+            <h2 class="ms-h2">Billeder fra klubben</h2>
+            <p><strong>${escapeHtml(t.spoergsmaal)}</strong></p>
+            <ul class="ms-lille">${t.forklaring.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul>
+            ${data.medlemmer.map(samtykkeRaekke).join('')}
+        </section>`;
+}
+
+function samtykkeRaekke(m) {
+    const s = m.samtykke;
+    const knap = (v, tekst) => `<button type="button" class="btn-secondary btn-sm" data-samtykke="${v}" data-for="${m.id}" aria-pressed="${s.mit === v}" aria-label="${tekst} til billeder af ${escapeHtml(m.fornavn)}">${tekst}</button>`;
+    // Hvad gælder, når det ikke er mit eget svar, der afgør det?
+    const gaelder = !s.svar ? (s.mit ? '' : 'Ikke svaret endnu.')
+        : s.fra === 'mig' ? ''
+            : s.fra === 'klub' ? `Klubben har skrevet ${s.svar} efter aftale med jer.${s.svar === 'nej' ? ' Skriv til klubben, hvis det skal være ja.' : ''}`
+                : s.grund === 'selv' ? `Svaret er ${s.svar}.`
+                    : s.svar === 'nej' ? 'En anden voksen i familien har svaret nej, så det er nej.' : 'En anden voksen i familien har svaret ja.';
+    const hvorfor = s.grund === 'barn' ? 'Under 15 år er det en forælder, der svarer.'
+        : s.grund === 'selv' ? `${m.fornavn} er fyldt 15 år og svarer selv med sit eget login.${m.mail && m.mail.toLowerCase() !== data.mig.mail ? '' : ` Skriv ${m.fornavn}s egen mail under "Ret oplysninger", så kan ${m.fornavn} oprette sig her.`}` : '';
+    const under = [gaelder, hvorfor].filter(Boolean).join(' ');
+    return `<div class="ms-raekke"><span><strong>${escapeHtml(navn(m))}</strong>${under ? `<br><span class="ms-lille">${escapeHtml(under)}</span>` : ''}</span>
+        ${s.ja || s.nej ? `<span class="ms-janej" role="group" aria-label="Billeder af ${escapeHtml(m.fornavn)}">${s.ja ? knap('ja', 'Ja') : ''}${s.nej ? knap('nej', 'Nej') : ''}</span>` : ''}</div>`;
+}
+
+function samtykkeKlik(e) {
+    const k = e.target.closest('[data-samtykke]');
+    const m = k && data.medlemmer.find(x => x.id === Number(k.dataset.for));
+    if (!m || m.samtykke.mit === k.dataset.samtykke) return;
+    goer(async () => {
+        await kald(`/medlemmer/${m.id}/samtykke`, 'POST', { svar: k.dataset.samtykke, version: data.samtykke.version });
+        await hent(`Svaret for ${m.fornavn} er gemt: ${k.dataset.samtykke}. Du kan ændre det nederst på siden.`);
+    });
 }
 
 // ── Næste træning for hver i familien ──

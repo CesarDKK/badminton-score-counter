@@ -290,6 +290,9 @@ body.am-side [hidden] { display: none !important; }
     background: var(--color-bg-card); color: var(--text-primary); font: inherit; font-size: 0.9rem; resize: vertical; white-space: pre; tab-size: 12; }
 .am-felt textarea:focus { outline: none; border-color: rgba(255, 255, 255, 0.5); }
 .medlem-indsaet { margin-top: 18px; }
+.medlem-svar { margin: 10px 0; }
+.medlem-svar p { margin: 8px 0; }
+.medlem-svar summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .medlem-overblik { margin: 0 0 12px; padding-left: 20px; line-height: 1.7; }
 .am-filtre > .am-filtre { margin-bottom: 0; }
 
@@ -341,6 +344,7 @@ body.am-side [hidden] { display: none !important; }
 .fm-idag .am-chip[aria-current="true"] { background: rgba(255, 255, 255, 0.16); color: #fff; }
 .fm-titel { margin-top: 14px; }
 .fm-tal { margin: 0 0 12px; font-weight: 600; }
+#fmBilleder { margin: 0 0 12px; }
 #fmListe { max-width: 640px; }
 .fm-spiller { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 4px; border-top: 1px solid rgba(255, 255, 255, 0.07); }
 .fm-spiller:first-child { border-top: 0; }

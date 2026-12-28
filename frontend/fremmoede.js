@@ -82,6 +82,7 @@ async function aabn(id, dato) {
         el('fmTid').textContent = '';
         el('fmDage').innerHTML = '';
         el('fmTal').textContent = '';
+        el('fmBilleder').hidden = true;
         el('fmSpillere').innerHTML = `<p class="tekst-fare">${escapeHtml(e.message)}</p>`;
     }
 }
@@ -92,6 +93,11 @@ function tegn() {
     el('fmTid').textContent = hold.tidTekst;
     el('fmDage').innerHTML = dage.map(d =>
         `<button type="button" class="am-chip" data-dato="${d}" aria-pressed="${d === dato}"${d > idag ? ' disabled title="Dagen er ikke kommet endnu"' : ''}>${d === idag ? 'I dag' : dagTekst(d)}</button>`).join('');
+    // Klubber med samtykke til billeder: hvem der ikke må vises på nettet
+    const uden = liste.udenBilleder;
+    el('fmBilleder').hidden = !uden || !spillere.length;
+    if (uden) el('fmBilleder').textContent = !uden.length ? 'Alle på holdet må vises på billeder.'
+        : uden.length === spillere.length ? 'Ingen på holdet må vises på billeder.' : `Må ikke vises på billeder: ${uden.join(', ')}.`;
     const ud = el('fmSpillere');
     if (!dato) {
         el('fmTal').textContent = '';

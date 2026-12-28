@@ -17,6 +17,7 @@ const mail = require('../config/mail');
 const medlemmer = require('../config/medlemmer');
 const traening = require('../config/traening');
 const betaling = require('../config/betaling');
+const samtykke = require('../config/samtykke');
 const betalingRuter = require('./betaling');
 const { koebenhavnNu } = require('./tournaments');
 
@@ -28,6 +29,7 @@ const fejl = (status, tekst) => Object.assign(new Error(tekst), { status });
 const svarFejl = (res, next) => (e) => (e.status ? res.status(e.status).json({ error: e.message }) : next(e));
 const harTraening = (req) => (req.klubstyring || []).includes('traening');
 const harBetaling = (req) => harTraening(req) && (req.klubstyring || []).includes('betaling');
+const harSamtykke = (req) => (req.klubstyring || []).includes('samtykke');
 const adresse = (req) => `https://${req.clubSubdomain}.${process.env.APP_DOMAIN || 'badmintonapp.dk'}/minside.html`;
 const klubNavn = (req) => req.klubNavn || 'klubben';
 
@@ -243,7 +245,7 @@ router.get('/', async (req, res, next) => {
             query(`SELECT lf.familie_id, g.id, g.navn, g.mail FROM medlem_login_familier lf JOIN medlem_logins g ON g.id = lf.login_id
                    WHERE lf.familie_id IN (${IND(f)}) ORDER BY g.id`, f),
             query(`SELECT id, familie_id, mail FROM medlem_invitationer WHERE familie_id IN (${IND(f)}) AND udloeber > UTC_TIMESTAMP() ORDER BY id`, f),
-            query(`SELECT id, familie_id, fornavn, efternavn, ${D('foedselsdato')} AS foedselsdato, koen, mail, telefon, adresse, postnr, bynavn, selvoprettet
+            query(`SELECT id, familie_id, fornavn, efternavn, ${D('foedselsdato')} AS foedselsdato, koen, mail, telefon, adresse, postnr, bynavn, selvoprettet, type
                    FROM medlemmer WHERE familie_id IN (${IND(f)}) AND udmeldt IS NULL ORDER BY foedselsdato IS NULL, foedselsdato DESC, id`, f)
         ]) : [[], [], [], []];
         // Invitationer til mig, som jeg ikke har svaret på: kun familiens navn og hvem der inviterer
@@ -257,6 +259,17 @@ router.get('/', async (req, res, next) => {
         // Klubbens adresse til svar på mails ("Skriv til holdet"), så familien kan spørge klubben
         const kontakt = (await queryOne("SELECT setting_value FROM settings WHERE setting_key = 'klub_svarmail'") || {}).setting_value || '';
         const nummer = medBetaling ? await betalingRuter.mobilepayNummer() : '';
+        // Samtykke til billeder: hvad der gælder for hvert medlem, mit eget svar, og hvad jeg må svare
+        const medSamtykke = harSamtykke(req);
+        const svar = medSamtykke ? await samtykke.hent(query, liste.map(m => m.id)) : new Map();
+        const samtykkeFor = (m) => {
+            const raekker = svar.get(m.id) || [];
+            const s = samtykke.status(m, raekker, idag);
+            const r = samtykke.ret(l, m, liste.filter(x => x.familie_id === m.familie_id), raekker, idag);
+            const mit = samtykke.gaeldende(raekker).find(x => x.som !== 'klub' && x.login_id === l.id);
+            return { svar: s.svar, mit: mit ? mit.svar : null, fra: !s.raekke ? null : s.raekke.som === 'klub' ? 'klub' : s.raekke.login_id === l.id ? 'mig' : 'anden',
+                ja: r.ja, nej: r.nej, grund: r.grund };
+        };
         const betalingFor = (m) => {
             const mine = krav.filter(k => k.medlem_id === m.id);
             const paa = new Set(hold.paa.filter(p => p.medlem_id === m.id).map(p => p.id));
@@ -269,6 +282,7 @@ router.get('/', async (req, res, next) => {
         };
         res.json({
             klub: klubNavn(req), idag, medHold: harTraening(req), medBetaling, mobilepay: nummer, kontakt,
+            ...(medSamtykke ? { samtykke: samtykke.tekstFor(klubNavn(req)) } : {}),
             mig: { mail: l.mail, navn: l.navn, telefon: l.telefon },
             invitationer: tilMig.map(i => ({ id: i.id, familie: i.familie, fra: i.fra || i.fra_mail || '' })),
             familier: familier.map(x => ({
@@ -276,10 +290,11 @@ router.get('/', async (req, res, next) => {
                 voksne: voksne.filter(v => v.familie_id === x.id).map(v => ({ navn: v.navn, mail: v.mail, mig: v.id === l.id })),
                 inviteret: inviteret.filter(i => i.familie_id === x.id).map(i => ({ id: i.id, mail: i.mail }))
             })),
-            medlemmer: liste.map(m => ({
+            medlemmer: liste.map(({ type, ...m }) => ({
                 ...m, selvoprettet: !!m.selvoprettet, aldersgruppe: medlemmer.aldersgruppe(m.foedselsdato, idag),
                 hold: hold.paa.filter(p => p.medlem_id === m.id).map(({ medlem_id, ...p }) => p),
-                ...(medBetaling ? { betaling: betalingFor(m) } : {})
+                ...(medBetaling ? { betaling: betalingFor(m) } : {}),
+                ...(medSamtykke ? { samtykke: samtykkeFor({ ...m, type }) } : {})
             })),
             hold: hold.aabne
         });
@@ -397,6 +412,35 @@ router.put('/medlemmer/:id(\\d+)', async (req, res, next) => {
         await query(`UPDATE medlemmer SET fornavn = ?, efternavn = ?, foedselsdato = ?, koen = ?, mail = ?, telefon = ?, adresse = ?, postnr = ?, bynavn = ?, aendret_af = 'Min side'
                      WHERE id = ? AND familie_id = ?`,
             [n.fornavn, n.efternavn, n.foedselsdato, n.koen, n.mail, n.telefon, n.adresse, n.postnr, n.bynavn, m.id, m.familie_id]);
+        res.json({ success: true });
+    } catch (error) {
+        svarFejl(res, next)(error);
+    }
+});
+
+// POST /api/minside/medlemmer/:id/samtykke  { svar: 'ja'|'nej', version } — samtykke til billeder.
+// version: den tekst, personen har læst. Hvem der må svare, står i config/samtykke.js.
+router.post('/medlemmer/:id(\\d+)/samtykke', kraevDel('samtykke'), async (req, res, next) => {
+    try {
+        const { svar, version } = req.body || {};
+        if (!['ja', 'nej'].includes(svar)) return res.status(400).json({ error: 'Vælg ja eller nej' });
+        if (version !== samtykke.VERSION) return res.status(409).json({ error: 'Teksten er ændret. Genindlæs siden, og svar igen.' });
+        const idag = koebenhavnNu().dato;
+        const l = mig(req);
+        await transaktion(async ({ query: q, queryOne: qOne }) => {
+            const { familie_id } = await mitMedlem(qOne, req, req.params.id);
+            const familie = await q(`SELECT id, fornavn, efternavn, mail, type, ${D('foedselsdato')} AS foedselsdato FROM medlemmer
+                                     WHERE familie_id = ? AND udmeldt IS NULL FOR UPDATE`, [familie_id]);
+            const m = familie.find(x => x.id === Number(req.params.id));
+            if (!m) throw fejl(404, 'Medlemmet findes ikke');
+            const raekker = (await samtykke.hent(q, [m.id])).get(m.id) || [];
+            const r = samtykke.ret(l, m, familie, raekker, idag);
+            if (!r[svar]) throw fejl(403, r.grund === 'barn' ? 'Under 15 år er det en forælder, der svarer' : `${m.fornavn} er fyldt 15 år og svarer selv med sit eget login`);
+            // Samme svar igen (fx et dobbelttryk) giver ikke en række mere
+            const mit = samtykke.gaeldende(raekker).find(x => x.som !== 'klub' && x.login_id === l.id);
+            if (mit && mit.svar === svar && mit.som === r.som && mit.version === samtykke.VERSION) return;
+            await samtykke.gem(q, klubNavn(req), { medlem_id: m.id, svar, som: r.som, login_id: l.id, navn: l.navn, mail: l.mail });
+        });
         res.json({ success: true });
     } catch (error) {
         svarFejl(res, next)(error);

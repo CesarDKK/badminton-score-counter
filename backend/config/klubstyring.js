@@ -17,7 +17,9 @@ const DELE = [
     // Min side: medlemmer og forældre logger selv ind (routes/minside.js). Ingen side i admin.
     { key: 'minside', navn: 'Min side', tekst: 'Login for medlemmer og forældre, og tilmelding til hold', kraever: 'medlemmer' },
     // Betaling: pris pr. hold, kassererens liste og betaling med MobilePay-link (routes/betaling.js)
-    { key: 'betaling', navn: 'Betaling', tekst: 'Kontingent pr. hold, rabat ved flere hold og kassererens liste', kraever: 'traening' }
+    { key: 'betaling', navn: 'Betaling', tekst: 'Kontingent pr. hold, rabat ved flere hold og kassererens liste', kraever: 'traening' },
+    // Samtykke: forældre og medlemmer svarer på Min side, klubben ser det på Medlemmer (config/samtykke.js)
+    { key: 'samtykke', navn: 'Samtykke til billeder', tekst: 'Forældre og medlemmer svarer ja eller nej på Min side', kraever: 'minside' }
 ];
 const NOEGLER = DELE.map(d => d.key);
 

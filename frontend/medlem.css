@@ -91,6 +91,14 @@
 .ms .am-kort .ms-pris, .ho .am-kort .ms-pris { margin-top: 6px; color: #fff; }
 .ms-andre summary { padding: 12px 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 
+/* ── Samtykke til billeder: to ens knapper, så intet svar er fremhævet ── */
+.ms-samtykke ul { margin: 10px 0 16px; padding-left: 1.2em; }
+.ms-samtykke li { margin: 4px 0; }
+.ms .ms-samtykke .ms-raekke:first-of-type { padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.09); }
+.ms-janej { display: flex; flex: none; gap: 8px; }
+.ms-janej button { min-width: 62px; }
+.ms-janej button[aria-pressed="true"] { background: #fff; border-color: #fff; color: #06141b; }
+
 /* ── Voksne ── */
 .ms-raekke { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid rgba(255, 255, 255, 0.09); overflow-wrap: anywhere; }
 .ms-raekke:first-of-type { padding-top: 0; border-top: 0; }
