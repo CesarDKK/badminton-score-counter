@@ -18,6 +18,7 @@
 //   Koder og invitationer    dagen efter udløb
 //   Oversigt over mails      2 år
 //   Klubstyring slået fra    alt 90 dage efter
+//   Klubbens brugere         3 år uden login (config/klubBrugere.js, alle klubber)
 //
 // Et aktivt medlem, klubben har oprettet eller rettet, slettes aldrig af sig selv.
 const FRISTER = {
@@ -111,6 +112,7 @@ async function koerAlle({ log = console, kun = null } = {}) {
     const masterDb = require('./masterDatabase');
     const { transaktion } = require('./database');
     const { runWithTenant } = require('./tenantPools');
+    const { rydInaktive } = require('./klubBrugere');
     const { koebenhavnNu } = require('../routes/tournaments');
     const idag = koebenhavnNu().dato;
     // Slået fra, før datoen blev gemt: fristen regnes fra nu
@@ -119,6 +121,12 @@ async function koerAlle({ log = console, kun = null } = {}) {
         `SELECT id, db_name, (klubstyring = 0 AND klubstyring_fra <= NOW() - INTERVAL ${FRISTER.slaaetFraDage} DAY) AS toemmes FROM clubs`);
     for (const k of klubber) {
         if (kun && !kun.includes(k.id)) continue;
+        try {
+            const brugere = await runWithTenant(k.db_name, () => transaktion(({ query: q }) => rydInaktive(q, idag)));
+            if (brugere) log.log(`🧹 ${k.db_name}: ${brugere} bruger(e) slettet efter 3 år uden login`);
+        } catch (e) {
+            log.error(`❌ Sletning af inaktive brugere fejlede for ${k.db_name}:`, e.message);
+        }
         try {
             if (Number(k.toemmes) === 1) {
                 await runWithTenant(k.db_name, () => transaktion(({ query: q }) => toem(q)));

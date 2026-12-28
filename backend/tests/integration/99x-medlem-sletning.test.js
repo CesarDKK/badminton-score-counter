@@ -106,6 +106,25 @@ test('login uden familie går efter 30 dage; koder, invitationer og mailoversigt
     assert.equal((await db('SELECT COUNT(*) AS n FROM medlem_mails WHERE emne = ?', ['gammel']))[0].n, 0);
 });
 
+test('klubbens brugere slettes efter 3 år uden login, aldrig den sidste med adgang til Brugere', async () => {
+    const { rydInaktive } = require('../../config/klubBrugere');
+    const navne = async () => (await db('SELECT username FROM club_admins ORDER BY username')).map(r => r.username);
+    const bruger = (username, dage, perms) => db("INSERT INTO club_admins (username, password_hash, page_permissions, last_login_at) VALUES (?, 'x', ?, NOW() - INTERVAL 3 YEAR + INTERVAL ? DAY)", [username, perms, dage]);
+    await bruger('laengevaek', -2, '["fremmoede"]');
+    await bruger('snart', 30, null);
+    await bruger('efterskole', 400, null);
+    await db("INSERT INTO hold_kontakter (brugernavn, telefon) VALUES ('laengevaek', '1')");
+    const liste = (await kald('/api/club-admin/users', { host: K.host, token: K.adminToken })).body.brugere;
+    assert.deepEqual(liste.filter(b => b.slettes).map(b => b.username).sort(), ['laengevaek', 'snart']);
+    const nat = (idag) => runWithTenant(K.db, () => transaktion(({ query: q }) => rydInaktive(q, idag)));
+    assert.equal(await nat(new Date().toISOString().slice(0, 10)), 1);
+    assert.deepEqual(await navne(), ['admin', 'efterskole', 'snart']);
+    assert.equal((await db("SELECT COUNT(*) AS n FROM hold_kontakter WHERE brugernavn = 'laengevaek'"))[0].n, 0);
+    assert.equal((await db("SELECT detaljer FROM club_admin_log WHERE bruger = 'laengevaek'"))[0].detaljer, 'Ikke logget ind i 3 år');
+    await nat('2099-01-01');
+    assert.deepEqual(await navne(), ['admin'], 'den, der senest var inde, bliver');
+});
+
 test('klubstyring slået fra: alt slettes efter 90 dage, og kun hos den klub', async () => {
     const stille = { log() {}, error(...a) { throw new Error(a.join(' ')); } };
     const antal = async (k) => (await rodQuery(k.db, 'SELECT COUNT(*) AS n FROM medlemmer'))[0].n;
