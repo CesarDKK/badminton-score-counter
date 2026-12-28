@@ -493,6 +493,8 @@ body.am-side [hidden] { display: none !important; }
 .ms-links { margin: 14px 0 0; font-size: 0.92em; color: var(--text-muted); }
 .ms-link { padding: 0; border: 0; background: none; font: inherit; color: var(--text-primary); text-decoration: underline; cursor: pointer; }
 .ms-venter button { pointer-events: none; opacity: 0.6; }
+/* Et spørgsmål ("Meld fra?") stilles, mens kaldet venter: dets knapper skal kunne trykkes */
+.ms-venter #messageOverlay button { pointer-events: auto; opacity: 1; }
 
 /* ── Klubstyring, etape 6: holdoversigt til klubbens hjemmeside, mail og BadmintonPlayer ── */
 .ho { position: relative; z-index: 1; box-sizing: border-box; max-width: 760px; margin: 0 auto; padding: 20px 16px 40px; }
