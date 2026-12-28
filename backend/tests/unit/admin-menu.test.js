@@ -18,13 +18,16 @@ const SIDEFILER = {
     'frontend/traeningshold.html': '',
     'frontend/fremmoede.html': '',
     'frontend/betaling.html': '',
+    'frontend/boerneattester.html': '',
     'opstilling/frontend/index.html': '../'
 };
 const punkter = (ret, klub = true, dele = []) => synligMenu(ret, klub, dele).map(p => p.id || `[${p.gruppe}]`);
 
 test('menuen har præcis de sider, man kan give adgang til, plus Oversigt og Nyheder', () => {
-    const ider = MENU.filter(p => p.id && !p.alle).map(p => p.id).sort();
+    const ider = MENU.filter(p => p.id && !p.alle && !p.udpeget).map(p => p.id).sort();
     assert.deepEqual(ider, SIDER.map(s => s.key).sort());
+    // Børneattester er ikke en almindelig side-rettighed: ellers fulgte den med "Alle sider"
+    assert.deepEqual(MENU.filter(p => p.udpeget).map(p => p.id), ['boerneattester']);
     assert.deepEqual(MENU.filter(p => p.alle).map(p => p.id), ['oversigt', 'nyheder']);
     // Samme navne i menuen som under Brugere
     for (const s of SIDER) assert.equal(MENU.find(p => p.id === s.key).navn, s.navn);
@@ -35,7 +38,7 @@ test('en bruger med få sider ser kun dem — og ingen tomme grupper', () => {
     assert.deepEqual(punkter(['devicetokens']), ['oversigt', '[I hallen]', 'devicetokens', '[Opsætning]', 'nyheder']);
     assert.deepEqual(punkter([]), ['oversigt', '[Opsætning]', 'nyheder']);
     assert.equal(punkter(null).filter(x => x[0] !== '[').length, MENU.filter(p => p.id && !p.klubstyring).length);
-    assert.equal(punkter(null, true, ['medlemmer', 'traening', 'betaling']).filter(x => x[0] !== '[').length, MENU.filter(p => p.id).length);
+    assert.equal(punkter(null, true, ['medlemmer', 'traening', 'betaling', 'boerneattester']).filter(x => x[0] !== '[').length, MENU.filter(p => p.id && !p.udpeget).length);
 });
 
 test('kun holdleder: ingen baneoversigt', () => {
@@ -62,8 +65,17 @@ test('klubstyring: siderne findes kun for klubber, der har delen slået til', ()
     const { DELE } = require('../../config/klubstyring');
     for (const p of MENU.filter(x => x.klubstyring)) {
         assert.ok(DELE.some(d => d.key === p.klubstyring), p.id);
-        assert.equal(SIDER.find(s => s.key === p.id).klubstyring, p.klubstyring, p.id);
+        if (!p.udpeget) assert.equal(SIDER.find(s => s.key === p.id).klubstyring, p.klubstyring, p.id);
     }
+});
+
+test('børneattester: kun for den udpegede, heller ikke med Alle sider', () => {
+    const ser = (ret, udpeget, klub = true, dele = ['boerneattester']) => synligMenu(ret, klub, dele, udpeget).some(p => p.id === 'boerneattester');
+    assert.equal(ser(null), false);
+    assert.equal(ser(null, []), false);
+    assert.equal(ser(['holdkamp'], ['boerneattester']), true);
+    assert.equal(ser(null, ['boerneattester'], true, []), false, 'delen er slået fra');
+    assert.equal(ser(null, ['boerneattester'], false), false);
 });
 
 test('lokal installation: ingen klub-sider (Tablets og TV, Livestream, Brugere)', () => {

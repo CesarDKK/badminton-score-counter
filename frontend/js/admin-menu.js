@@ -22,6 +22,7 @@
     // Nyheder er for alle. kunKlub: findes kun på et klub-subdomæne.
     // klubstyring: findes kun, når super-admin har slået den del af klubstyringen
     // til for klubben (backend/config/klubstyring.js).
+    // udpeget: kun for dem, klubben har udpeget — heller ikke med "Alle sider".
     const MENU = [
         { id: 'oversigt', navn: 'Oversigt', ikon: 'oeje', href: 'admin.html#oversigt', alle: true },
         { gruppe: 'Kampe' },
@@ -36,6 +37,7 @@
         { id: 'traeningshold', navn: 'Træningshold', ikon: 'bold', href: 'traeningshold.html', kunKlub: true, klubstyring: 'traening' },
         { id: 'fremmoede', navn: 'Fremmøde', ikon: 'flueben', href: 'fremmoede.html', kunKlub: true, klubstyring: 'traening' },
         { id: 'betaling', navn: 'Betaling', ikon: 'kort', href: 'betaling.html', kunKlub: true, klubstyring: 'betaling' },
+        { id: 'boerneattester', navn: 'Børneattester', ikon: 'laas', href: 'boerneattester.html', kunKlub: true, klubstyring: 'boerneattester', udpeget: true },
         { gruppe: 'I hallen' },
         { id: 'devicetokens', navn: 'Tablets og TV', ikon: 'tv', href: 'admin.html#device-tokens', kunKlub: true },
         { id: 'livestream', navn: 'Livestream', ikon: 'kamera', href: 'admin.html#livestream', kunKlub: true },
@@ -48,7 +50,8 @@
 
     // Må brugeren se siden? rettigheder = null (alle sider) eller listen fra tokenet
     // dele: de dele af klubstyringen, klubben har (fra /api/mode)
-    function tilladt(punkt, rettigheder, klubAdmin, dele) {
+    // udpeget: de sider med udpeget-mærket, brugeren må se
+    function tilladt(punkt, rettigheder, klubAdmin, dele, udpeget) {
         if (!punkt || !punkt.id) return false;
         if (punkt.klubstyring && !(dele || []).includes(punkt.klubstyring)) return false;
         // Kun holdleder eller kun træner (Fremmøde): har intet at bruge baneoversigten til,
@@ -56,15 +59,16 @@
         if (punkt.id === 'oversigt') return !(rettigheder && rettigheder.length === 1 && ['holdleder', 'fremmoede', 'betaling'].includes(rettigheder[0]));
         if (punkt.alle) return true;
         if (punkt.kunKlub && !klubAdmin) return false;
+        if (punkt.udpeget) return (udpeget || []).includes(punkt.id);
         return !rettigheder || rettigheder.includes(punkt.id);
     }
 
     // Menuen for brugeren: grupper uden tilladte punkter er væk
-    function synligMenu(rettigheder, klubAdmin, dele) {
+    function synligMenu(rettigheder, klubAdmin, dele, udpeget) {
         return MENU.filter((p, i) => {
-            if (!p.gruppe) return tilladt(p, rettigheder, klubAdmin, dele);
+            if (!p.gruppe) return tilladt(p, rettigheder, klubAdmin, dele, udpeget);
             for (let j = i + 1; j < MENU.length && !MENU[j].gruppe; j++) {
-                if (tilladt(MENU[j], rettigheder, klubAdmin, dele)) return true;
+                if (tilladt(MENU[j], rettigheder, klubAdmin, dele, udpeget)) return true;
             }
             return false;
         });
@@ -89,14 +93,18 @@
     const erKlubAdmin = () => !!(api && api.isClubAdminSession());
     // Klubbens dele af klubstyringen: husket fra sidst, og hentet igen i hentKlub()
     let dele = [];
-    const maaSe = (id) => tilladt(MENU.find(p => p.id === id), rettigheder(), erKlubAdmin(), dele);
+    // Børneattester: er brugeren udpeget? Husket pr. bruger, så menuen ikke hopper ved sideskift
+    const UDPEGET = 'adminUdpeget';
+    const migId = () => String(((api && api.getTokenPayload()) || {}).id || '');
+    let udpeget = [];
+    const maaSe = (id) => tilladt(MENU.find(p => p.id === id), rettigheder(), erKlubAdmin(), dele, udpeget);
     // Samme for et link: 'settings.html#tv-skaerme', 'admin.html#livestream'
     const maaSeLink = (href) => {
         const p = MENU.find(x => x.href && (x.href === href || (!x.href.includes('#') && x.href === href.split('#')[0])));
         return p ? maaSe(p.id) : true;
     };
     const adresse = (id) => ROD + MENU.find(p => p.id === id).href;
-    const foerste = () => synligMenu(rettigheder(), erKlubAdmin(), dele).find(p => p.id).id;
+    const foerste = () => synligMenu(rettigheder(), erKlubAdmin(), dele, udpeget).find(p => p.id).id;
 
     const laes = (n) => { try { return localStorage.getItem(n); } catch { return null; } };
     const gem = (n, v) => { try { localStorage.setItem(n, v); } catch { /* privat vindue */ } };
@@ -168,7 +176,7 @@
         const bund = punkter.querySelector('.am-bund');
         const gamle = new Map([...punkter.querySelectorAll('a[data-side]')].map(a => [a.dataset.side, a]));
         punkter.querySelectorAll('a[data-side], .am-gruppe').forEach(e => e.remove());
-        for (const p of synligMenu(rettigheder(), erKlubAdmin(), dele)) {
+        for (const p of synligMenu(rettigheder(), erKlubAdmin(), dele, udpeget)) {
             if (p.gruppe) { bund.before(el('div', 'am-gruppe', p.gruppe)); continue; }
             let a = gamle.get(p.id);
             if (!a) {
@@ -290,6 +298,7 @@
                 tegnPunkter();
                 saetAktiv(aktiv);
             }
+            await hentUdpeget();
             tjekAdgang();
             let logo = null;
             if (navn && window.LogoMatch) {
@@ -301,6 +310,21 @@
             gem(KLUB, JSON.stringify(k));
             visKlub(k);
         } catch { /* navnet er pynt — menuen virker uden */ }
+    }
+
+    // Er brugeren udpeget til Børneattester, og er der nogen, der mangler? Kun klubber, der har delen
+    async function hentUdpeget() {
+        if (!dele.includes('boerneattester') || !erKlubAdmin()) return;
+        const svar = await api.getBoerneattestStatus().catch(() => null);
+        if (!svar) return;
+        const nye = svar.adgang ? ['boerneattester'] : [];
+        if (nye.join() !== udpeget.join()) {
+            udpeget = nye;
+            gem(UDPEGET, svar.adgang ? migId() : '');
+            tegnPunkter();
+            saetAktiv(aktiv);
+        }
+        maerke('boerneattester', { antal: svar.antal, tekst: `${svar.antal} mangler eller skal snart fornyes` });
     }
 
     // ── Adgang ──
@@ -317,9 +341,10 @@
 
     // klar: løftet indfries, når klubbens dele af klubstyringen er hentet — siderne
     // i klubstyringen venter på det, før de henter noget (og ser så på .adgang)
-    window.AdminMenu = { adgang: true, altAdgang, maaSe, maaSeLink, foerste, adresse, saetAktiv, maerke, rydLinks, klar: Promise.resolve() };
+    window.AdminMenu = { adgang: true, altAdgang, maaSe, maaSeLink, foerste, adresse, saetAktiv, maerke, hentUdpeget, rydLinks, klar: Promise.resolve() };
 
     dele = ((laesKlub() || {}).dele || []).filter(d => typeof d === 'string');
+    if (migId() && laes(UDPEGET) === migId()) udpeget = ['boerneattester'];
     if (!nav) return;
     // Kun holdleder på admin.html, eller en side uden adgang: til den første, man må se.
     // En side i klubstyringen venter på svaret fra serveren (hentKlub): den kan lige være slået til.

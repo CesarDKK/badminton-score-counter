@@ -456,6 +456,15 @@
                 </div>
                 <div class="am-kort am-kort--tabel" id="brugereListe"><p class="am-lille">Henter …</p></div>
                 <p class="am-lille">En bruger, der ikke har logget ind i 3 år, slettes automatisk. Datoen vises her 60 dage før.</p>
+                <!-- Kun klubber med Børneattester (admin-brugere.js tegnUdpegede) -->
+                <details class="am-kort am-fold-ud" id="udpegedeKort" hidden>
+                    <summary class="am-kort__titel">Hvem må se børneattester? <small id="udpegedeAntal"></small></summary>
+                    <p class="am-lille">Vælg så få som muligt, fx formanden. Siden følger ikke med &quot;Alle sider&quot;. Hver ændring står i loggen herunder.</p>
+                    <form id="udpegedeForm">
+                        <div class="bruger-sider" id="udpegedeListe"></div>
+                        <div class="am-knaprad"><button type="submit" class="btn-primary">Gem</button></div>
+                    </form>
+                </details>
                 <details class="am-kort am-fold-ud">
                     <summary class="am-kort__titel">Log over ændringer <small id="brugerLogAntal"></small></summary>
                     <div id="brugerLogListe"></div>
@@ -609,7 +618,7 @@
     <script src="js/api.js?v=80"></script>
     <script src="js/ikoner.js?v=6"></script>
     <script src="js/logo-match.js?v=2"></script>
-    <script src="js/admin-menu.js?v=8"></script>
+    <script src="js/admin-menu.js?v=9"></script>
     <script src="js/admin-ui.js?v=2"></script>
     <script src="js/nyheder-data.js?v=19"></script>
     <script src="js/nyheder.js?v=5"></script>
@@ -627,7 +636,7 @@
     <script src="admin-historik.js?v=8"></script>
     <script src="admin-papirkurv.js?v=1"></script>
     <script src="admin-udstyr.js?v=7"></script>
-    <script src="admin-brugere.js?v=4"></script>
+    <script src="admin-brugere.js?v=5"></script>
     <script src="admin-planner.js?v=2"></script>
     <script src="admin-turnering.js?v=15"></script>
     <script src="admin-oversigt.js?v=4"></script>

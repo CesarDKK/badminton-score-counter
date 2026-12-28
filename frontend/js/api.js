@@ -1710,6 +1710,39 @@ class BadmintonAPI {
         return this.request(`/aflysning/hold/${holdId}/${dato}`, { method: 'DELETE', timeout: 60000 });
     }
 
+    // ==================== Børneattester (klubstyring) ====================
+
+    // → { adgang, antal } — til menuen
+    async getBoerneattestStatus() {
+        return this.request('/boerneattester/status', { timeout: 10000 }, 1);
+    }
+
+    async getBoerneattester() {
+        return this.request('/boerneattester');
+    }
+
+    async saetBoerneattestForny(aar) {
+        return this.request('/boerneattester/forny', { method: 'PUT', body: JSON.stringify({ aar }) });
+    }
+
+    async gemBoerneattest(brugerId, { indhentet, skal }) {
+        return this.request(`/boerneattester/bruger/${brugerId}`, { method: 'PUT', body: JSON.stringify({ indhentet, skal }) });
+    }
+
+    // Personer uden bruger. id = null: en ny
+    async gemBoerneattestPerson(id, person) {
+        return this.request(`/boerneattester/personer${id ? `/${id}` : ''}`, { method: id ? 'PUT' : 'POST', body: JSON.stringify(person) });
+    }
+
+    async sletBoerneattestPerson(id) {
+        return this.request(`/boerneattester/personer/${id}`, { method: 'DELETE' });
+    }
+
+    // Hvem må se børneattester (siden Brugere)
+    async saetBoerneattestUdpegede(brugere) {
+        return this.request('/club-admin/users/boerneattester', { method: 'PUT', body: JSON.stringify({ brugere }) });
+    }
+
     async getHoldMail(holdId, venteliste) {
         return this.request(`/traening/hold/${holdId}/mail${venteliste ? '?venteliste=1' : ''}`);
     }

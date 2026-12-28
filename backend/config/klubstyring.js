@@ -21,7 +21,9 @@ const DELE = [
     // Billeder: familien kan sige nej på Min side, klubben ser det på Medlemmer (config/billeder.js)
     { key: 'billeder', navn: 'Nej til billeder', tekst: 'Familier kan på Min side sige nej til, at klubben viser billeder', kraever: 'minside' },
     // Aflysning: aflys én træning og giv holdet besked på mail (routes/aflysning.js). Ingen side i admin.
-    { key: 'aflysning', navn: 'Aflys træning', tekst: 'Træneren eller klubben aflyser en træning, og holdet får mail', kraever: 'traening' }
+    { key: 'aflysning', navn: 'Aflys træning', tekst: 'Træneren eller klubben aflyser en træning, og holdet får mail', kraever: 'traening' },
+    // Børneattester: kun for de brugere, klubben udpeger (routes/boerneattester.js)
+    { key: 'boerneattester', navn: 'Børneattester', tekst: 'Hvem mangler en attest, og hvornår den er indhentet. Kun for dem, klubben udpeger' }
 ];
 const NOEGLER = DELE.map(d => d.key);
 

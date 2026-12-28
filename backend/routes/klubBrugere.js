@@ -21,6 +21,8 @@ const { requirePage } = require('../middleware/pagePermission');
 const { tolkRettigheder } = require('../middleware/klubAdminSession');
 const { normaliserMail } = require('../config/adminMail');
 const kb = require('../config/klubBrugere');
+const boerneattester = require('../config/boerneattester');
+const { kraevDel } = require('../config/klubstyring');
 
 router.use(clubAdminAuth, requirePage(kb.BRUGER_SIDE));
 
@@ -46,7 +48,9 @@ router.get('/', async (req, res, next) => {
         const brugere = await kb.hentBrugere(query);
         res.json({
             brugere: brugere.map(b => ({ ...b, er_mig: b.id === mig(req).id })),
-            sider: kb.siderFor(req.klubstyring).map(({ key, navn }) => ({ key, navn }))
+            sider: kb.siderFor(req.klubstyring).map(({ key, navn }) => ({ key, navn })),
+            // Hvem må se børneattester? Følger ikke med "Alle sider", så det vælges for sig
+            ...((req.klubstyring || []).includes('boerneattester') ? { boerneattester: await boerneattester.hentUdpegede(query) } : {})
         });
     } catch (e) { next(e); }
 });
@@ -92,6 +96,30 @@ router.post('/', async (req, res, next) => {
             bruger: { id: result.insertId, username: navn.value, email: mail.value, page_permissions: rettigheder, must_change_password: true },
             midlertidigKode: kode
         });
+    } catch (e) { next(e); }
+});
+
+// PUT /api/club-admin/users/boerneattester — { brugere: [id] }: hvem må se siden
+// Børneattester. Her må man gerne vælge sig selv (klubben har måske kun én bruger),
+// og alle ændringer står i loggen.
+router.put('/boerneattester', kraevDel('boerneattester'), async (req, res, next) => {
+    try {
+        const ider = req.body && req.body.brugere;
+        if (!Array.isArray(ider)) return res.status(400).json({ error: 'Listen over brugere mangler' });
+        const aendret = await transaktion(async (t) => {
+            const alle = await kb.laasBrugere(t.query);
+            const foer = new Set(await boerneattester.hentUdpegede(t.query));
+            const ud = [];
+            for (const b of alle) {
+                const skal = ider.includes(b.id);
+                if (skal === foer.has(b.id)) continue;
+                await t.query(skal ? 'INSERT INTO boerneattest_adgang (bruger_id) VALUES (?)' : 'DELETE FROM boerneattest_adgang WHERE bruger_id = ?', [b.id]);
+                ud.push([skal ? 'boerneattest_til' : 'boerneattest_fra', b.username]);
+            }
+            return ud;
+        });
+        for (const [handling, navn] of aendret) await logAf(req, handling, navn);
+        res.json({ success: true });
     } catch (e) { next(e); }
 });
 
@@ -173,6 +201,7 @@ router.delete('/:id', async (req, res, next) => {
             await t.query("DELETE FROM eksterne_logins WHERE slags = 'bruger' AND ejer_id = ?", [brugerId]);
             // Telefon og mail (Holdleder) slettes sammen med brugeren
             await t.query('DELETE FROM hold_kontakter WHERE brugernavn = ?', [bruger.username]);
+            await boerneattester.sletForBruger(t.query, brugerId);
             return { status: 200, body: { success: true }, navn: bruger.username };
         });
         if (svar.navn) await logAf(req, 'slettet', svar.navn);

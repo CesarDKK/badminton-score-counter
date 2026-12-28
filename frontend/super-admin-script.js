@@ -33,7 +33,8 @@ const KLUBSTYRING_DELE = [
     { key: 'minside', navn: 'Min side', tekst: 'Login for medlemmer og forældre, og tilmelding til hold', kraever: 'medlemmer', kunValgt: true },
     { key: 'betaling', navn: 'Betaling', tekst: 'Kontingent pr. hold, rabat ved flere hold og kassererens liste', kraever: 'traening', kunValgt: true },
     { key: 'billeder', navn: 'Nej til billeder', tekst: 'Familier kan på Min side sige nej til, at klubben viser billeder', kraever: 'minside', kunValgt: true },
-    { key: 'aflysning', navn: 'Aflys træning', tekst: 'Træneren eller klubben aflyser en træning, og holdet får mail', kraever: 'traening', kunValgt: true }
+    { key: 'aflysning', navn: 'Aflys træning', tekst: 'Træneren eller klubben aflyser en træning, og holdet får mail', kraever: 'traening', kunValgt: true },
+    { key: 'boerneattester', navn: 'Børneattester', tekst: 'Hvem mangler en attest, og hvornår den er indhentet. Kun for dem, klubben udpeger', kunValgt: true }
 ];
 const klubDele = (club) => (club && club.klubstyring ? club.klubstyring_dele || [] : []);
 
@@ -954,7 +955,8 @@ async function loadAdmins() {
 // egen side Brugere
 const ADMIN_LOG_TEKST = {
     oprettet: 'oprettede', slettet: 'slettede', rettigheder: 'ændrede adgang for',
-    mail: 'ændrede mail for', kode_nulstillet: 'nulstillede koden for', kode_sat: 'satte en ny kode for'
+    mail: 'ændrede mail for', kode_nulstillet: 'nulstillede koden for', kode_sat: 'satte en ny kode for',
+    boerneattest_til: 'gav adgang til Børneattester til', boerneattest_fra: 'fjernede adgang til Børneattester for'
 };
 
 async function loadAdminLog() {

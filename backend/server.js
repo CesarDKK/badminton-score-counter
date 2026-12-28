@@ -6,7 +6,7 @@ const path = require('path');
 require('dotenv').config();
 
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
-const { startMidnightReset, startExpirationCheck, startInactivityCheck, startTournamentAutoSync, startHoldkampWatch, startHoldkampAutoAfslut, startPlannerVindueLuk, startUgentligBackup, startSkaermLogOprydning, startMedlemSletning, startSlettetOprydning, startUrPauser, startYoutubeVagt, startYoutubeSynlighed, startHoldKampdata } = require('./scheduler');
+const { startMidnightReset, startExpirationCheck, startInactivityCheck, startTournamentAutoSync, startHoldkampWatch, startHoldkampAutoAfslut, startPlannerVindueLuk, startUgentligBackup, startSkaermLogOprydning, startMedlemSletning, startBoerneattestPaamindelse, startSlettetOprydning, startUrPauser, startYoutubeVagt, startYoutubeSynlighed, startHoldKampdata } = require('./scheduler');
 const opstart = require('./config/opstart');
 
 const app = express();
@@ -175,6 +175,7 @@ app.use('/api/traening', require('./routes/traening'));
 app.use('/api/aflysning', require('./routes/aflysning'));
 app.use('/api/minside', require('./routes/minside'));
 app.use('/api/betaling', require('./routes/betaling'));
+app.use('/api/boerneattester', require('./routes/boerneattester'));
 app.use('/api/klub-hold', require('./routes/klubHold'));
 
 app.use(notFoundHandler);
@@ -241,6 +242,7 @@ async function startOp() {
                 startPlannerVindueLuk();
                 startUgentligBackup();
                 startMedlemSletning();
+                startBoerneattestPaamindelse();
                 startSkaermLogOprydning();
                 startSlettetOprydning();
                 startUrPauser();

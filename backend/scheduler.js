@@ -803,4 +803,13 @@ function startMedlemSletning() {
     console.log('⏰ Scheduled sletning af medlemsoplysninger efter fristerne hver nat kl. 04:30');
 }
 
-module.exports = { startMedlemSletning, resetDatabase, releaseInactiveCourts, startMidnightReset, startExpirationCheck, startInactivityCheck, startTournamentAutoSync, startHoldkampWatch, startHoldkampAutoAfslut, startPlannerVindueLuk, startUgentligBackup, ugentligBackup, indhentUgentligBackup, startSkaermLogOprydning, startSlettetOprydning, slettetOprydning, SLETTET_OPRYDNING_CRON, startUrPauser, startYoutubeVagt, startYoutubeSynlighed, youtubeSynlighed, startHoldKampdata };
+// Børneattester: mail til de udpegede, højst hver 30. dag (config/boerneattester.js)
+function startBoerneattestPaamindelse() {
+    const { paamindAlle } = require('./config/boerneattester');
+    cron.schedule('0 9 * * *', () => paamindAlle().catch(err => console.error('❌ Påmindelse om børneattester fejlede:', err.message)), {
+        scheduled: true,
+        timezone: 'Europe/Copenhagen'
+    });
+}
+
+module.exports = { startMedlemSletning, startBoerneattestPaamindelse, resetDatabase, releaseInactiveCourts, startMidnightReset, startExpirationCheck, startInactivityCheck, startTournamentAutoSync, startHoldkampWatch, startHoldkampAutoAfslut, startPlannerVindueLuk, startUgentligBackup, ugentligBackup, indhentUgentligBackup, startSkaermLogOprydning, startSlettetOprydning, slettetOprydning, SLETTET_OPRYDNING_CRON, startUrPauser, startYoutubeVagt, startYoutubeSynlighed, youtubeSynlighed, startHoldKampdata };

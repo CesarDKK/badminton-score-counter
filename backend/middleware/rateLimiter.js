@@ -208,6 +208,15 @@ const betalingLimiter = rateLimit({
     message: { error: 'For mange kald lige nu. Vent et minut, og prøv igen.' },
     skip: erLokaltNet,
 });
+// Børneattester (klubstyring): menuen spørger ved hvert sideskift
+const boerneattestLimiter = rateLimit({
+    ...FAELLES,
+    windowMs: 60 * 1000,
+    max: 240,
+    keyGenerator: (req) => 'boerneattester:' + graenseIp(req),
+    message: { error: 'For mange kald lige nu. Vent et minut, og prøv igen.' },
+    skip: erLokaltNet,
+});
 // Sider til klubbens egen hjemmeside (uden login): holdene, der er åbne for tilmelding
 const offentligLimiter = rateLimit({
     ...FAELLES,
@@ -294,6 +303,7 @@ module.exports = {
     eksternLoginLimiter,
     traeningLimiter,
     betalingLimiter,
+    boerneattestLimiter,
     offentligLimiter,
     klubstyringLimiter,
     dommerLimiter,
