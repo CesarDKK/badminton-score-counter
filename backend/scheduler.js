@@ -790,4 +790,17 @@ function startUrPauser() {
     console.log('⏰ Scheduled urets pauser hvert 2. sekund (slutter ved 0:00, når uret tæller)');
 }
 
-module.exports = { resetDatabase, releaseInactiveCourts, startMidnightReset, startExpirationCheck, startInactivityCheck, startTournamentAutoSync, startHoldkampWatch, startHoldkampAutoAfslut, startPlannerVindueLuk, startUgentligBackup, ugentligBackup, indhentUgentligBackup, startSkaermLogOprydning, startSlettetOprydning, slettetOprydning, SLETTET_OPRYDNING_CRON, startUrPauser, startYoutubeVagt, startYoutubeSynlighed, youtubeSynlighed, startHoldKampdata };
+/**
+ * Medlemsoplysninger slettes efter fristerne i config/medlemSletning.js — hver nat
+ * kl. 04:30, efter oprydningen kl. 03:15 og før slettede klubbers filer kl. 04:45.
+ */
+function startMedlemSletning() {
+    const { koerAlle } = require('./config/medlemSletning');
+    cron.schedule('30 4 * * *', () => koerAlle().catch(err => console.error('❌ Sletning af medlemsoplysninger fejlede:', err.message)), {
+        scheduled: true,
+        timezone: 'Europe/Copenhagen'
+    });
+    console.log('⏰ Scheduled sletning af medlemsoplysninger efter fristerne hver nat kl. 04:30');
+}
+
+module.exports = { startMedlemSletning, resetDatabase, releaseInactiveCourts, startMidnightReset, startExpirationCheck, startInactivityCheck, startTournamentAutoSync, startHoldkampWatch, startHoldkampAutoAfslut, startPlannerVindueLuk, startUgentligBackup, ugentligBackup, indhentUgentligBackup, startSkaermLogOprydning, startSlettetOprydning, slettetOprydning, SLETTET_OPRYDNING_CRON, startUrPauser, startYoutubeVagt, startYoutubeSynlighed, youtubeSynlighed, startHoldKampdata };

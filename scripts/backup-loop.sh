@@ -28,13 +28,15 @@
 #
 # BACKUP_EEN_GANG=1: tag én backup og afslut (0 = god dump) — til afprøvning.
 # BACKUP_FOER_DEPLOY=1: kun databaserne, gemt som foerdeploy-*.sql.gz (de 5 nyeste
-#   beholdes), uden status.json — bruges af deploy.sh.
+#   beholdes, højst i FOERDEPLOY_DAGE dage), uden status.json — bruges af deploy.sh.
 # BACKUP_PROEV_NU=1: prøv den nyeste dump gendannet nu (0 = det lykkedes).
 # ---------------------------------------------------------------------------
 set -uo pipefail
 
 RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-14}"
 INTERVAL_HOURS="${BACKUP_INTERVAL_HOURS:-24}"
+# Kopierne før deploy: slettede medlemsoplysninger må ikke ligge i dem længere end 30 dage i alt
+FOERDEPLOY_DAGE=20
 # En dump af alle databaser fylder mange MB; under dette er den ikke rigtig
 MIN_BYTES="${BACKUP_MIN_BYTES:-20000}"
 DEST="${BACKUP_DEST:-/backups}"
@@ -201,7 +203,7 @@ lav_backup() {
     # Ryd kun op i gamle backups efter en god dump — ellers ville 14 dages
     # fejlede kørsler stille og roligt slette alle de gode
     ryd() {
-        find "$DEST" -maxdepth 1 -type f -name "$1" -mtime +"$RETENTION_DAYS" -print -delete | while read -r f; do
+        find "$DEST" -maxdepth 1 -type f -name "$1" -mtime +"${2:-$RETENTION_DAYS}" -print -delete | while read -r f; do
             log "Slettet gammel backup: $(basename "$f")"
         done
     }
@@ -209,6 +211,9 @@ lav_backup() {
     [ "$up_ok" = "true" ] && ryd 'uploads-*.tar.gz'
     if [ -z "$fejl" ]; then
         ryd 'db-*.sql.gz'
+        ryd 'foerdeploy-*.sql.gz' "$FOERDEPLOY_DAGE"
+        # Ny logfil hver dag, så de gamle kan udløbe (docker-compose: binlog-expire-logs-seconds)
+        mysql --defaults-file=/root/.my.cnf -e 'FLUSH BINARY LOGS' 2>/dev/null || log "Advarsel: databasens ændringslog kunne ikke skifte fil"
         skriv_status true "" "$up_ok"
         proeve_tid && { proev_gendannelse || true; }
         skriv_status true "" "$up_ok"

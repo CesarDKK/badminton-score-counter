@@ -11,6 +11,7 @@ const { kraevDel } = require('../config/klubstyring');
 const medlemmer = require('../config/medlemmer');
 const minside = require('../config/minside');
 const { koebenhavnNu } = require('./tournaments');
+const { rydTommeFamilier, slettesDatoer } = require('../config/medlemSletning');
 const bpKobling = require('../config/bpKobling');
 const { saesonNu } = require('../config/holdOpstilling');
 
@@ -66,15 +67,6 @@ async function gemFamilie(q, qOne, f) {
     return id;
 }
 
-// En familie uden medlemmer har intet formål: den og dens forældre fjernes
-async function rydTommeFamilier(q) {
-    await q('DELETE FROM medlem_familier WHERE id NOT IN (SELECT familie_id FROM medlemmer WHERE familie_id IS NOT NULL)');
-    await q('DELETE FROM medlem_kontakter WHERE familie_id NOT IN (SELECT id FROM medlem_familier)');
-    // Min side: et login til en familie, der er væk, har ingen familie mere
-    await q('DELETE FROM medlem_login_familier WHERE familie_id NOT IN (SELECT id FROM medlem_familier)');
-    await q('DELETE FROM medlem_invitationer WHERE familie_id NOT IN (SELECT id FROM medlem_familier)');
-}
-
 // Importen sender hele filen på én gang: kroppen læses her, efter login (se server.js)
 const storJson = express.json({ limit: '2mb' });
 
@@ -108,6 +100,7 @@ router.get('/', async (req, res, next) => {
                 // Et selvoprettet medlem, der ligner et, klubben har i forvejen (kun et vink)
                 ligner: m.selvoprettet ? minside.ligner(m, liste) : [],
                 mangler: mangler.get(m.id) || 0,
+                slettes: slettesDatoer(m.udmeldt),
                 hold: paaHold.filter(p => p.medlem_id === m.id).map(p => ({ navn: p.navn, venteliste: p.status === 'venteliste' }))
             })),
             familier: familier.map(f => ({

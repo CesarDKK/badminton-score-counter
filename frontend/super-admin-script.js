@@ -717,13 +717,13 @@ function renderClubs() {
 }
 
 // Klubstyring pr. klub: én hovedkontakt og en kontakt pr. del. Slået fra ser
-// klubben intet til det; det, der er tastet ind, bliver liggende til næste gang.
+// klubben intet til det, og medlemsoplysningerne slettes 90 dage efter.
 function klubstyringHtml(club) {
     const dele = club.klubstyring_dele || [];
     return `
         <div class="sa-klubstyring">
             <label class="sa-kontakt"><span><strong>Klubstyring</strong>
-                <small>Medlemmer, træningshold og senere kontingent. Klubben ser kun de dele, der er slået til herunder.</small></span>
+                <small>Medlemmer, træningshold og kontingent. Klubben ser kun de dele, der er slået til herunder.${club.klubstyring_slettes ? ` <strong>Medlemsoplysningerne slettes ${formatDate(club.klubstyring_slettes)}, hvis klubstyring ikke slås til igen.</strong>` : ''}</small></span>
                 <input type="checkbox" ${club.klubstyring ? 'checked' : ''} data-skift="saetKlubstyring(${club.id}, 'aktiv', this)"></label>
             ${club.klubstyring ? KLUBSTYRING_DELE.map(d => `
             <label class="sa-kontakt sa-kontakt--del"><span>${escapeHtml(d.navn)}<small>${escapeHtml(d.tekst)}</small></span>
@@ -738,6 +738,9 @@ async function saetKlubstyring(clubId, hvad, felt) {
     let dele = [...(club.klubstyring_dele || [])];
     if (hvad === 'aktiv') {
         aktiv = felt.checked;
+        if (!aktiv && !await confirmModal(`Slå klubstyring fra for ${club.name}?`,
+            'Siderne forsvinder med det samme. Medlemmer, hold og betalinger slettes 90 dage efter. Slås klubstyring til igen inden da, er alt der stadig. Klubben bør hente sine medlemmer og betalinger som fil først.',
+            { danger: true, okText: 'Slå fra' })) { renderClubs(); return; }
         // Første gang: alle dele er med, så klubben ser noget
         if (aktiv && !dele.length) dele = KLUBSTYRING_DELE.filter(d => !d.kunValgt).map(d => d.key);
     } else {
@@ -753,6 +756,7 @@ async function saetKlubstyring(clubId, hvad, felt) {
         const svar = await api.setClubKlubstyring(clubId, aktiv, dele);
         club.klubstyring = svar.klubstyring;
         club.klubstyring_dele = svar.klubstyring_dele;
+        club.klubstyring_slettes = svar.klubstyring_slettes;
     } catch (e) {
         notify('Klubstyring blev ikke ændret: ' + e.message, 'error');
     }

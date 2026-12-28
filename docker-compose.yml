@@ -35,7 +35,10 @@ services:
     # gang (15 × 18 + ca. 25) — rigeligt til 10–30 klubber. En ledig forbindelse
     # koster MySQL ca. 1–2 MB (tråd + buffere), så 300 er højst ca. 0,5 GB på en
     # lille Hetzner-maskine. Super-admin viser forbruget og advarer over 80 %.
-    command: ["--max-connections=${MYSQL_MAX_CONNECTIONS:-300}"]
+    # Ændringsloggen gemmes i 14 dage (standard er 30), så slettede medlemsoplysninger er
+    # væk overalt inden 30 dage. Backup-tjenesten skifter logfil hver dag — en fil, der
+    # stadig skrives i, udløber aldrig.
+    command: ["--max-connections=${MYSQL_MAX_CONNECTIONS:-300}", "--binlog-expire-logs-seconds=1209600"]
     # Kun tilgængelig fra selve serveren (host-side mysqldump/fejlsøgning).
     # Docker's egne iptables-regler omgår ufw, så "0.0.0.0:3306" ville udstille
     # databasen på den offentlige IP uanset firewall — bind derfor til localhost.

@@ -201,9 +201,20 @@ function aabn(id) {
     visFamilie(m);
     el('medlemHandlinger').hidden = !m;
     visAdgang(m);
+    visSlettes(m);
     if (m) el('medlemUdmeld').textContent = m.udmeldt ? 'Meld ind igen' : 'Meld ud';
     AdminUI.aabnSkuffe(el('medlemSkuffe'), { vedLuk: () => { aaben = null; } });
     if (!m) form.elements.fornavn.focus();
+}
+
+// Hvornår et udmeldt medlem slettes af sig selv (backend/config/medlemSletning.js)
+function visSlettes(m) {
+    const s = m && m.slettes;
+    el('medlemSlettes').hidden = !s;
+    if (!s) return;
+    el('medlemSlettes').textContent = s.kontakt > new Date().toLocaleDateString('sv-SE')
+        ? `${navn(m)}: kontaktoplysninger slettes ${dato(s.kontakt)}, resten ${dato(s.helt)}.`
+        : `${navn(m)}: kontaktoplysninger er slettet. Resten slettes ${dato(s.helt)}.`;
 }
 
 // Felterne til den valgte familie: navn og forældre. m = medlemmet i skuffen (eller null ved skift)
@@ -325,7 +336,7 @@ async function udmeld() {
     const m = medlemmer.find(x => x.id === aaben);
     if (!m || gemmer) return;
     if (!m.udmeldt && !await confirmDialog(`Meld ${navn(m)} ud?`,
-        `Medlemmet bliver stående på listen under Udmeldte og kan meldes ind igen.${(m.hold || []).length ? ' Medlemmet tages af sine træningshold.' : ''}`, { okText: 'Meld ud' })) return;
+        `Medlemmet bliver stående på listen under Udmeldte og kan meldes ind igen. Kontaktoplysninger slettes efter 3 år og resten efter 5 år.${(m.hold || []).length ? ' Medlemmet tages af sine træningshold.' : ''}`, { okText: 'Meld ud' })) return;
     gemmer = true;
     try {
         await api.udmeldMedlem(m.id, !m.udmeldt);

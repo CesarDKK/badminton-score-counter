@@ -61,7 +61,7 @@
 <main>
     <a class="tilbage" href="/">← BadmintonApp.dk</a>
     <h1>Privatlivspolitik</h1>
-    <p class="opdateret">Senest opdateret 23. december 2026</p>
+    <p class="opdateret">Senest opdateret 28. december 2026</p>
 
     <p>BadmintonApp.dk er et system til pointtælling, TV-skærme, holdkampe, turneringer og livestream for
         badmintonklubber, med åbne sider til klubstatistik og holdopstilling. Her står, hvilke oplysninger systemet behandler, hvorfor, og hvad du kan gøre.</p>
@@ -82,6 +82,29 @@
     <p>Oplysningerne bruges kun til at vise og tælle kampene i klubben. De sælges ikke og deles ikke med andre. Klubben kan selv rette og
         slette dem i admin, og klubbens backup indeholder dem. En slettet turnering eller holdkamp ligger i klubbens papirkurv i 30 dage,
         medmindre klubben sletter den for altid med det samme.</p>
+
+    <h2 id="klubstyring">Medlemmer, forældre og kontingent</h2>
+    <p>Nogle klubber bruger også BadmintonApp.dk til medlemmer, træningshold og kontingent. Klubben er dataansvarlig, og
+        BadmintonApp.dk behandler oplysningerne for klubben. Det drejer sig om:</p>
+    <ul>
+        <li>medlemmets navn, fødselsdato, køn, mail, telefon, adresse, medlemstype, ind- og udmeldelse og en kort note</li>
+        <li>forældres navn, mail og telefon, og hvilken familie de hører til</li>
+        <li>login til Min side: mail og adgangskode, som kun gemmes som hash</li>
+        <li>træningshold, venteliste og fremmøde</li>
+        <li>kontingent: beløb, og hvornår og hvordan der er betalt. Kort- og kontonumre gemmes ikke</li>
+    </ul>
+    <p>Oplysningerne ses kun af de personer i klubben, der har fået adgang, og af familien selv på Min side. CPR-numre gemmes ikke.</p>
+    <p><strong>Sletning sker automatisk:</strong></p>
+    <ul>
+        <li>Udmeldt medlem: kontaktoplysninger, køn og note 3 år efter udmeldelsen. Navn, fødselsdato, postnummer og by, medlemstype og
+            datoer 5 år efter udgangen af det år, medlemmet blev udmeldt, fordi kommuner kan kræve medlemslister gemt</li>
+        <li>Forældre og login: når familiens sidste medlem har været udmeldt i 3 år</li>
+        <li>Betalt kontingent: 6 år efter sæsonen eller betalingen. Ubetalt kontingent: 3 år efter sæsonen</li>
+        <li>Fremmøde: 1 år efter sæsonen</li>
+        <li>Holder klubben op med at bruge denne del, slettes det hele 90 dage efter</li>
+    </ul>
+    <p>Vil du se, rette eller have slettet dine oplysninger før, så skriv til din klub. Serveren står hos Hetzner i EU, siderne
+        leveres gennem Cloudflare, og mail sendes gennem Brevo.</p>
 
     <h2>Livestream og YouTube</h2>
     <p>Klubben kan sende baner live fra et USB-kamera i TV-PC'en. Billedet går direkte fra TV-PC'en til klubbens egen kanal hos
@@ -125,7 +148,7 @@
         <li><strong>Mindst mulig adgang:</strong> adgangen til kanalen bruges kun af serveren til de handlinger, der står ovenfor. Kun
             den driftsansvarlige har adgang til serveren og databaserne.</li>
         <li><strong>Sletning:</strong> fjerner klubben forbindelsen, tilbagekaldes adgangen hos Google, og tokenet, kanalens navn og id
-            og banernes stream-oplysninger slettes med det samme. Serverens backups slettes efter 14 dage. Lukkes klubbens afdeling,
+            og banernes stream-oplysninger slettes med det samme. Slettede oplysninger er væk fra serverens backups senest 30 dage efter. Lukkes klubbens afdeling,
             slettes klubbens database.</li>
         <li><strong>Sikkerhedsbrud:</strong> berører et sikkerhedsbrud oplysninger fra Google, får de berørte klubber og Google besked
             hurtigst muligt, og adgangen tilbagekaldes.</li>
@@ -213,7 +236,7 @@
             only shows the last characters of a stream key. A court's stream key is sent only to the TV PC filming that court, only while it
             is streaming, and is not written to logs. Only the operator has access to the server and databases. When a club removes the
             connection, the token is revoked at Google and the token, channel name and id and the courts' stream data are deleted
-            immediately; server backups are deleted after 14 days, and a club's database is deleted when its account is closed. If a
+            immediately; deleted data is gone from server backups within 30 days, and a club's database is deleted when its account is closed. If a
             security incident affects Google user data, the affected clubs and Google are notified as soon as possible and access is revoked.</p>
         <p>By connecting a channel, the club agrees to the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>; see also
             the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>. Access can be removed at any time in the club's

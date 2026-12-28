@@ -186,6 +186,18 @@ async function initialize() {
             console.log('✓ clubs.klubstyring/klubstyring_dele kolonner tilfoejet');
         }
 
+        // Hvornår klubstyring blev slået fra: 90 dage efter slettes medlemsoplysningerne (config/medlemSletning.js)
+        const ksFra = await query(
+            `SELECT COUNT(*) AS c FROM information_schema.columns
+             WHERE table_schema = 'badminton_master'
+               AND table_name = 'clubs'
+               AND column_name = 'klubstyring_fra'`
+        );
+        if (ksFra[0].c === 0) {
+            await query('ALTER TABLE clubs ADD COLUMN klubstyring_fra TIMESTAMP NULL DEFAULT NULL');
+            console.log('✓ clubs.klubstyring_fra kolonne tilfoejet');
+        }
+
         // Skærmenes hændelser (screens/haendelseslog.js) — idempotent
         await query(`
             CREATE TABLE IF NOT EXISTS skaerm_haendelser (

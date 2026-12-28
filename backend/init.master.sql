@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS clubs (
   slettes_at TIMESTAMP NULL DEFAULT NULL,
   klubstyring BOOLEAN NOT NULL DEFAULT FALSE,
   klubstyring_dele VARCHAR(200) NOT NULL DEFAULT '',
+  klubstyring_fra TIMESTAMP NULL DEFAULT NULL,
   INDEX idx_subdomain (subdomain),
   INDEX idx_is_active (is_active)
 ) ENGINE=InnoDB;
