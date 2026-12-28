@@ -1603,6 +1603,10 @@ class BadmintonAPI {
         return this.request(`/traening/hold/${holdId}/spillere/${medlemId}`, { method: 'DELETE' });
     }
 
+    async gemHaller(haller, omdoebt) {
+        return this.request('/traening/haller', { method: 'PUT', body: JSON.stringify({ haller, omdoebt }) });
+    }
+
     async gemFridage(fridage) {
         return this.request('/traening/fridage', { method: 'PUT', body: JSON.stringify({ fridage }) });
     }
@@ -1613,6 +1617,52 @@ class BadmintonAPI {
 
     async saetFremmoede(holdId, dato, medlemId, moedt) {
         return this.request(`/traening/hold/${holdId}/fremmoede`, { method: 'PUT', body: JSON.stringify({ dato, medlem_id: medlemId, moedt }) });
+    }
+
+    // ==================== Betaling (klubstyring) ====================
+
+    // → { mobilepay, mail, krav, sum }
+    async getBetaling() {
+        return this.request('/betaling');
+    }
+
+    async gemMobilepayNummer(nummer) {
+        return this.request('/betaling/mobilepay', { method: 'PUT', body: JSON.stringify({ nummer }) });
+    }
+
+    async markerBetalt(kravId, dato, maade) {
+        return this.request(`/betaling/krav/${kravId}/betalt`, { method: 'POST', body: JSON.stringify({ dato, maade }) });
+    }
+
+    async fortrydBetalt(kravId) {
+        return this.request(`/betaling/krav/${kravId}/betalt`, { method: 'DELETE' });
+    }
+
+    async sletBetalingskrav(kravId) {
+        return this.request(`/betaling/krav/${kravId}`, { method: 'DELETE' });
+    }
+
+    async getHoldMail(holdId, venteliste) {
+        return this.request(`/traening/hold/${holdId}/mail${venteliste ? '?venteliste=1' : ''}`);
+    }
+
+    // → { sendt, fejlet, uden }
+    async sendHoldMail(holdId, mail) {
+        return this.request(`/traening/hold/${holdId}/mail`, { method: 'POST', body: JSON.stringify(mail) }, 0);
+    }
+
+    // Kobling til spillerne på badmintonplayer.dk → { koblet, tvivl, flere }
+    async findBpSpillere() {
+        return this.request('/medlemmer/bp/find', { method: 'POST' }, 0);
+    }
+
+    async saetBpSpiller(medlemId, spillerId) {
+        return this.request(`/medlemmer/${medlemId}/bp`, { method: 'PUT', body: JSON.stringify({ spiller_id: spillerId }) });
+    }
+
+    // → { sendt, uden }
+    async sendRykker(medlemmer) {
+        return this.request('/betaling/rykker', { method: 'POST', body: JSON.stringify({ medlemmer }) });
     }
 
     // gem: false → kun et overblik over, hvad filen giver

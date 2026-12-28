@@ -42,6 +42,7 @@ async function kald(sti, method = 'GET', body) {
 
 const navn = (m) => `${m.fornavn} ${m.efternavn}`.trim();
 const dato = (iso) => (iso ? iso.split('-').reverse().join('.') : '');
+const kr = (n) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} kr.`;
 function status(tekst, fejl = false) {
     const s = el('msStatus');
     s.hidden = !tekst;
@@ -224,6 +225,7 @@ function aabnNy(erMig) {
 
 function tegn() {
     if (!data) return;
+    el('msUgeplan').hidden = !data.medHold;
     // Første gang: navnet skal på, før der kan oprettes medlemmer
     if (!data.mig.navn) {
         el('msProfilTitel').textContent = 'Hvem er du?';
@@ -257,6 +259,7 @@ function tegn() {
             <p class="am-lille">Der står ingen medlemmer på din side endnu. Tilføj dit barn, eller dig selv, hvis det er dig, der spiller. Er I medlem i forvejen, og kan du ikke se jer her, så har klubben en anden mail stående. Opret jer alligevel, så samler klubben det.</p></div>`;
     el('msVoksneDel').hidden = flere;
     el('msVoksne').innerHTML = flere ? '' : voksneKort(data.familier[0] || null);
+    hentQr();
 }
 
 // "Familien Holm (Alma og Emil)" — to familier kan hedde det samme
@@ -285,6 +288,49 @@ function voksneKort(f) {
         </section>`;
 }
 
+// Hvad koster holdet netop dette medlem? Halv pris, når medlemmet går på flere hold
+function prisTekst(m, h) {
+    const t = m.betaling && m.betaling.tilbud[h.id];
+    if (!t) return '';
+    const pris = t.betal < t.fuld ? `${kr(t.betal)} for sæsonen <span class="ms-rabat">(${kr(t.fuld)} − ${kr(t.fuld - t.betal)} rabat for flere hold)</span>` : `${kr(t.fuld)} for sæsonen`;
+    return `<br>${pris}${h.fuldt ? '. Betales først, når der er en plads' : ''}`;
+}
+
+// Kontingent for et medlem: hvad der er betalt, og hvad der mangler — med knap
+// til MobilePay (telefonen) og QR-kode (computeren), når klubben har et nummer
+function kontingent(m) {
+    const krav = m.betaling ? m.betaling.krav : [];
+    if (!krav.length) return '';
+    return `<div class="ms-kontingent"><p class="am-lille">Kontingent</p>${krav.map(k => `
+        <div class="ms-raekke ms-krav"><span><strong>${escapeHtml(k.hold)}</strong> <span class="am-lille">${escapeHtml(k.saeson)}</span>
+            <br><span class="am-lille">${kr(k.pris)}${k.rabat ? ` (${kr(k.fuld)} − ${kr(k.rabat)} rabat for flere hold)` : ''}</span>
+            ${k.rest > 0 ? `<br><span class="am-lille">${data.mobilepay ? `MobilePay ${escapeHtml(data.mobilepay)} · skriv <strong>${escapeHtml(k.tekst)}</strong>` : `Betal til klubben, og skriv <strong>${escapeHtml(k.tekst)}</strong>`}</span>` : ''}</span>
+            ${k.rest > 0
+                ? `<span class="ms-betal"><span class="maerke maerke--afventer">Mangler ${kr(k.rest)}</span>
+                    ${k.link ? `<a class="btn-primary btn-sm" href="${escapeHtml(k.link)}" target="_blank" rel="noopener">Betal med MobilePay</a>
+                    <img class="ms-qr" data-qr="${k.id}" alt="QR-kode til MobilePay: ${kr(k.rest)}, tekst ${escapeHtml(k.tekst)}" width="150" height="150" hidden>` : ''}</span>`
+                : '<span class="maerke maerke--vundet">Betalt</span>'}
+        </div>`).join('')}</div>`;
+}
+
+// QR-koderne hentes kun på en bred skærm: på telefonen kan man ikke scanne sin egen skærm
+const qrGemt = new Map();
+async function hentQr() {
+    if (!window.matchMedia('(min-width: 700px)').matches) return;
+    for (const img of document.querySelectorAll('.ms-qr[data-qr]')) {
+        const n = `${img.dataset.qr}|${img.alt}`;
+        try {
+            if (!qrGemt.has(n)) {
+                const svar = await fetch(`/api/minside/krav/${img.dataset.qr}/qr`, { cache: 'no-store', headers: { Authorization: 'Bearer ' + tokenNu } });
+                if (!svar.ok) continue;
+                qrGemt.set(n, URL.createObjectURL(await svar.blob()));
+            }
+            img.src = qrGemt.get(n);
+            img.hidden = false;
+        } catch { /* knappen og teksten står der stadig */ }
+    }
+}
+
 function medlemKort(m) {
     const aaben = aabentMedlem && aabentMedlem.id === m.id ? aabentMedlem.hvad : null;
     const paa = new Set(m.hold.map(h => h.id));
@@ -298,6 +344,7 @@ function medlemKort(m) {
                 <br><span class="am-lille">${escapeHtml(h.tidTekst || '')}${h.traener ? ` · Træner: ${escapeHtml(h.traener)}` : ''}</span></span>
                 <button type="button" class="btn-secondary btn-sm" data-goer="fra" data-hold="${h.id}">Meld fra</button></div>`).join('')}
             ${data.medHold && !m.hold.length ? '<p class="am-lille">Står ikke på noget hold endnu.</p>' : ''}
+            ${kontingent(m)}
             <div class="am-knaprad">
                 ${data.medHold && ledige.length ? `<button type="button" class="btn-primary btn-sm" data-goer="hold">${aaben === 'hold' ? 'Luk' : 'Meld til hold'}</button>` : ''}
                 <button type="button" class="btn-secondary btn-sm" data-goer="ret">${aaben === 'ret' ? 'Luk' : 'Ret oplysninger'}</button>
@@ -305,7 +352,7 @@ function medlemKort(m) {
             ${aaben === 'hold' ? `<div class="ms-hold">${ledige.map(h => `
                 <div class="ms-raekke"><span><strong>${escapeHtml(h.navn)}</strong>
                     <br><span class="am-lille">${escapeHtml(h.tidTekst || 'Tiden er ikke lagt endnu')}${h.traener ? ` · Træner: ${escapeHtml(h.traener)}` : ''}
-                    <br>${h.fuldt ? 'Holdet er fuldt' : (h.ledige == null ? 'Ledige pladser' : `${h.ledige} ${h.ledige === 1 ? 'ledig plads' : 'ledige pladser'}`)}</span></span>
+                    <br>${h.fuldt ? 'Holdet er fuldt' : (h.ledige == null ? 'Ledige pladser' : `${h.ledige} ${h.ledige === 1 ? 'ledig plads' : 'ledige pladser'}`)}${prisTekst(m, h)}</span></span>
                     <button type="button" class="${h.fuldt ? 'btn-secondary' : 'btn-primary'} btn-sm" data-goer="til" data-hold="${h.id}">${h.fuldt ? 'Skriv på venteliste' : 'Tilmeld'}</button></div>`).join('')}</div>` : ''}
             ${aaben === 'ret' ? `
             <form class="ms-ret">
@@ -350,13 +397,17 @@ function medlemKlik(e) {
             const svar = await kald(`/hold/${holdId}/tilmeld`, 'POST', { medlem_id: m.id });
             const h = data.hold.find(x => x.id === holdId);
             aabentMedlem = null;
-            await hent(svar.status === 'plads' ? `${m.fornavn} er tilmeldt ${h ? h.navn : 'holdet'}.` : `Holdet er fuldt. ${m.fornavn} står på ventelisten, og klubben giver besked, når der er en plads.`);
+            const t = m.betaling && m.betaling.tilbud[holdId];
+            await hent(svar.status === 'plads' ? `${m.fornavn} er tilmeldt ${h ? h.navn : 'holdet'}.${t ? ` Kontingentet er ${kr(t.betal)}. Se, hvordan du betaler, under ${m.fornavn}.` : ''}`
+                : `Holdet er fuldt. ${m.fornavn} står på ventelisten, og klubben giver besked, når der er en plads.`);
         });
     }
     if (hvad === 'fra') {
         const h = m.hold.find(x => x.id === holdId);
         goer(async () => {
-            if (!await confirmDialog(`Meld ${m.fornavn} fra ${h.navn}?`, h.status === 'plads' ? 'Pladsen bliver ledig for andre.' : `${m.fornavn} tages af ventelisten.`, { okText: 'Meld fra' })) return;
+            const skylder = m.betaling && m.betaling.krav.some(k => k.holdId === holdId);
+            if (!await confirmDialog(`Meld ${m.fornavn} fra ${h.navn}?`, (h.status === 'plads' ? 'Pladsen bliver ledig for andre.' : `${m.fornavn} tages af ventelisten.`)
+                + (skylder ? ' Kontingentet gælder hele sæsonen og skal stadig betales. Er tilmeldingen en fejl, så skriv til klubben.' : ''), { okText: 'Meld fra' })) return;
             await kald(`/hold/${holdId}/tilmeld/${m.id}`, 'DELETE');
             await hent(`${m.fornavn} er meldt fra ${h.navn}.`);
         });

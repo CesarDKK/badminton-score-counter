@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Betaling - Badminton Admin</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=5">
+    <link rel="icon" type="image/png" href="/favicon.png?v=5">
+    <link rel="stylesheet" href="fonts.css?v=2">
+    <link rel="stylesheet" href="fundament.css?v=4">
+    <link rel="stylesheet" href="styles.css?v=13">
+    <link rel="stylesheet" href="admin-menu.css?v=15">
+    <link rel="stylesheet" href="admin-styles.css?v=52">
+    <script src="js/theme-loader.js?v=16"></script>
+</head>
+<body class="am-side">
+    <div class="bg-glow"></div>
+    <div class="container">
+        <div class="am">
+            <nav class="am-menu" id="adminMenu" data-side="betaling" data-logud aria-label="Admin"></nav>
+            <main class="am-indhold">
+                <!-- Klubstyring: kassererens side med kontingent (betaling.js, backend/routes/betaling.js) -->
+                <div class="am-top">
+                    <h1 class="am-titel">Betaling <small id="betalingSum"></small></h1>
+                    <div class="am-top__knapper">
+                        <button type="button" class="btn-secondary" id="betalingFil" hidden>Gem som fil</button>
+                        <button type="button" class="btn-secondary" id="betalingRykAlle" hidden>Send rykker til alle</button>
+                    </div>
+                </div>
+                <section class="am-kort bt-mobilepay">
+                    <form id="mobilepayForm" class="bt-mobilepay__form" autocomplete="off">
+                        <label class="am-felt">Klubbens MobilePay-nummer<input type="text" name="nummer" inputmode="numeric" maxlength="7" placeholder="fx 123456"></label>
+                        <button type="submit" class="btn-secondary">Gem</button>
+                    </form>
+                    <p class="am-lille" id="mobilepayTekst"></p>
+                </section>
+                <div class="am-filtre">
+                    <input type="search" class="am-soeg" id="betalingSoeg" placeholder="Søg navn, hold eller betalingstekst" aria-label="Søg i betalinger">
+                    <span id="betalingChips" class="am-filtre"></span>
+                </div>
+                <p class="am-lille" id="betalingMail" hidden>Rykkere kan ikke sendes endnu, fordi mail ikke er sat op på serveren.</p>
+                <div class="am-kort am-kort--tabel" id="betalingListe"><p class="am-lille">Henter …</p></div>
+            </main>
+        </div>
+    </div>
+
+    <!-- Message Overlay -->
+    <div id="messageOverlay" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.9); z-index: 10000; justify-content: center; align-items: center;">
+        <div style="text-align: center; color: white; max-width: 600px; padding: 40px;">
+            <h1 id="messageTitle" style="font-size: 2.5em; margin-bottom: 30px; color: var(--color-accent);"></h1>
+            <p id="messageText" style="font-size: 1.5em; margin-bottom: 40px; line-height: 1.5;"></p>
+            <div id="messageButtons" style="display: flex; flex-wrap: wrap; gap: 20px; justify-content: center;"></div>
+        </div>
+    </div>
+
+    <script src="js/utils.js?v=4"></script>
+    <script src="js/api.js?v=77"></script>
+    <!-- Siden findes kun for klubber (js/auth-guard.js sender til login) -->
+    <script src="js/kun-login.js?v=1"></script>
+    <script src="js/ikoner.js?v=6"></script>
+    <script src="js/logo-match.js?v=2"></script>
+    <script src="js/admin-menu.js?v=8"></script>
+    <script src="js/admin-ui.js?v=2"></script>
+    <script src="js/nyheder-data.js?v=18"></script>
+    <script src="js/nyheder.js?v=5"></script>
+    <script src="js/session-vagt.js?v=2"></script>
+    <script src="js/auth-guard.js?v=4"></script>
+    <script src="js/medlem-fil.js?v=2"></script>
+    <script src="betaling.js?v=1"></script>
+</body>
+</html>

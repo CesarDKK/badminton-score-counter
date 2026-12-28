@@ -579,6 +579,23 @@ function kunIntern(req, res, next) {
 }
 app.use('/api/intern', kunIntern);
 
+// Passer fødselsdatoen på spilleren? Kun hovedbackenden (klubbens "Find på
+// BadmintonPlayer" under Medlemmer). Body: { season, par: [{ id, dato: 'DDMMÅÅ' }] }
+// → { svar: { id: true | false | null } }. Ét opslag pr. spiller gennem den fælles
+// pause; spillernummeret gemmes ikke (se profiler.foedtPasser).
+const FOEDT_PR_KALD = 12;
+app.post('/api/intern/foedt', async (req, res) => {
+    const season = String((req.body && req.body.season) || '').trim();
+    const par = Array.isArray(req.body && req.body.par) ? req.body.par : null;
+    if (!profiler.erSaeson(season) || !par || !par.length || par.length > FOEDT_PR_KALD
+        || !par.every((p) => p && profiler.erId(p.id) && /^\d{6}$/.test(String(p.dato)))) {
+        return res.status(400).json({ fejl: `Angiv season og 1–${FOEDT_PR_KALD} par af spiller-id og dato.` });
+    }
+    const svar = {};
+    for (const p of par) svar[String(p.id)] = await profiler.foedtPasser(p.id, season, String(p.dato));
+    res.json({ svar });
+});
+
 app.post('/api/intern/placeringer/start', (req, res) => {
     const b = req.body || {};
     const klubId = String(b.clubId || ''), klubNavn = String(b.clubName || '').trim().slice(0, 80);

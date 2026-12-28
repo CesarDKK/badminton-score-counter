@@ -1,0 +1,98 @@
+// Betaling (klubstyring, etape 5): regler uden database, så de kan testes for sig.
+// Ruterne står i routes/betaling.js.
+//
+// Kontingent er en pris pr. hold for hele sæsonen. Et medlem kan gå på flere hold:
+//   - Et hold UDEN rabat-flueben koster altid fuld pris.
+//   - Af de hold, der KAN give rabat, betales det dyreste fuldt og resten til halv
+//     pris. Går medlemmet også på et hold med altid fuld pris, er alle rabatholdene
+//     til halv pris (det fulde hold er da "det første").
+//   - Rabatten gælder pr. medlem. Der er ingen søskenderabat.
+// Der betales for hele sæsonen: et krav bliver stående, selv om medlemmet stopper.
+// MobilePay er ikke koblet på: kassereren markerer selv, hvad der er betalt.
+
+const MAADER = ['mobilepay', 'bank', 'kontant', 'andet'];
+const MAKS_PRIS = 50000;
+
+// Sæsonen, en slutdato hører til: '2027-06-30' → '2026/27' (sæsonen skifter 1. juli)
+function saeson(slut) {
+    const aar = Number(String(slut).slice(0, 4)), md = Number(String(slut).slice(5, 7));
+    const start = md < 7 ? aar - 1 : aar;
+    return `${start}/${String((start + 1) % 100).padStart(2, '0')}`;
+}
+// Det samme i SQL, ud fra holdets saeson_slut
+const SAESON_SQL = (felt) => `CONCAT(YEAR(${felt}) - IF(MONTH(${felt}) < 7, 1, 0), '/', LPAD(MOD(YEAR(${felt}) - IF(MONTH(${felt}) < 7, 1, 0) + 1, 100), 2, '0'))`;
+
+// Holdets pris fra et kald → { pris, rabat } eller { error }
+function normaliserPris(b) {
+    const tom = b == null || b.pris == null || String(b.pris).trim() === '';
+    const pris = tom ? 0 : Number(String(b.pris).replace(',', '.'));
+    if (!Number.isInteger(pris) || pris < 0 || pris > MAKS_PRIS) return { error: `Prisen skal være et helt antal kroner mellem 0 og ${MAKS_PRIS}` };
+    return { pris, rabat: pris > 0 && b.rabat === true };
+}
+
+const halv = (pris) => Math.ceil(pris / 2);
+
+// Ét medlems krav i én sæson: [{ id, fuld_pris, rabat, betalt }]
+// → Map id → { pris, rabat (kroner trukket fra), rest (mangler at blive betalt) }
+// Er der betalt for meget på ét krav (fx fuld pris, før et dyrere hold kom til og
+// gjorde dette til halv pris), går det overskydende til medlemmets andre krav.
+function beregn(krav) {
+    const ud = new Map();
+    const harFuldt = krav.some(k => !k.rabat && k.fuld_pris > 0);
+    const rabathold = krav.filter(k => k.rabat).sort((a, b) => b.fuld_pris - a.fuld_pris || a.id - b.id);
+    const fuldtRabathold = harFuldt || !rabathold.length ? null : rabathold[0].id;
+    for (const k of krav) {
+        const pris = k.rabat && k.id !== fuldtRabathold ? halv(k.fuld_pris) : k.fuld_pris;
+        ud.set(k.id, { pris, rabat: k.fuld_pris - pris, rest: 0 });
+    }
+    let pulje = krav.reduce((s, k) => s + Math.max(0, k.betalt - ud.get(k.id).pris), 0);
+    for (const k of [...krav].sort((a, b) => a.id - b.id)) {
+        const mangler = Math.max(0, ud.get(k.id).pris - k.betalt);
+        const fraPulje = Math.min(pulje, mangler);
+        pulje -= fraPulje;
+        ud.get(k.id).rest = mangler - fraPulje;
+    }
+    return ud;
+}
+
+// Alle krav → samme, grupperet pr. medlem og sæson
+function beregnAlle(krav) {
+    const grupper = new Map();
+    for (const k of krav) {
+        const n = `${k.medlem_id}|${k.saeson}`;
+        grupper.set(n, [...(grupper.get(n) || []), k]);
+    }
+    const ud = new Map();
+    for (const g of grupper.values()) for (const [id, v] of beregn(g)) ud.set(id, v);
+    return ud;
+}
+
+// Hvad koster et nyt hold for medlemmet oven i det, det har? → { fuld, betal }
+// betal er forskellen i den samlede pris, så rækkefølgen af tilmeldinger er ligegyldig.
+function tilbud(krav, nyt) {
+    const sum = (liste) => [...beregn(liste).values()].reduce((s, v) => s + v.pris, 0);
+    const med = [...krav, { id: Number.MAX_SAFE_INTEGER, fuld_pris: nyt.pris, rabat: !!nyt.rabat, betalt: 0 }];
+    return { fuld: nyt.pris, betal: Math.max(0, sum(med) - sum(krav)) };
+}
+
+// Teksten, medlemmet skriver i MobilePay, så kassereren kan finde betalingen
+const tekst = (id) => `K-${1000 + Number(id)}`;
+
+// Klubbens MobilePay-nummer: et erhvervsnummer på 5 eller 6 cifre. '' = intet nummer
+function tolkNummer(v) {
+    const n = String(v == null ? '' : v).replace(/\s+/g, '');
+    if (!n) return { nummer: '' };
+    return /^\d{5,6}$/.test(n) ? { nummer: n } : { error: 'MobilePay-nummeret skal være klubbens erhvervsnummer på 5 eller 6 cifre' };
+}
+
+// MobilePays betalingslink med nummer, beløb og låst tekst. Ingen integration:
+// linket åbner MobilePay med felterne udfyldt, og vi får ingen besked tilbage.
+function mobilepayLink(nummer, beloeb, kommentar) {
+    if (!nummer || !(beloeb > 0)) return null;
+    const p = new URLSearchParams({ phone: nummer, amount: String(beloeb), comment: String(kommentar).slice(0, 60), lock: '1' });
+    return `https://www.mobilepay.dk/erhverv/betalingslink/betalingslink-svar?${p}`;
+}
+
+const kr = (n) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} kr.`;
+
+module.exports = { MAADER, MAKS_PRIS, saeson, SAESON_SQL, normaliserPris, beregn, beregnAlle, tilbud, tekst, tolkNummer, mobilepayLink, kr };

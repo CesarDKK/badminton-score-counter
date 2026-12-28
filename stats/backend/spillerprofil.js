@@ -168,6 +168,23 @@ async function behandl() {
     }
 }
 
+/**
+ * Passer en fødselsdato (DDMMÅÅ) på spilleren? Bruges, når en klub kobler sine
+ * medlemmer til spillerne (hovedbackenden, routes/medlemmer.js).
+ * Spillernummeret (DDMMÅÅ-NN) sammenlignes her og nu og forlader aldrig denne
+ * funktion: det gemmes ikke, logges ikke og sendes ikke videre. → true, false,
+ * eller null hvis profilen ikke kunne læses.
+ */
+function passerFoedt(svar, ddmmyy) {
+    const nr = /^(\d{6})-\d{1,4}$/.exec(String((svar && svar.playernumber) || '').trim());
+    if (!nr || !/^\d{6}$/.test(String(ddmmyy))) return null;
+    return nr[1] === String(ddmmyy);
+}
+async function foedtPasser(id, season, ddmmyy, hent = bp.playerProfile) {
+    if (!erId(id) || !erSaeson(season)) return null;
+    try { return passerFoedt(await hent(String(id), String(season)), ddmmyy); } catch { return null; }
+}
+
 function venter(id, season) { return iGang.has(noegle(id, season)); }
 
 function senesteFejl(id, season) {
@@ -180,6 +197,6 @@ function senesteFejl(id, season) {
 function status() { return { iKoe: koe.length, koerer }; }
 
 module.exports = {
-    parseProfil, laesRaekke, medMix, laes, skriv, bestil, venter, senesteFejl, status,
+    parseProfil, laesRaekke, medMix, laes, skriv, bestil, venter, senesteFejl, status, passerFoedt, foedtPasser,
     erId, erSaeson, DIR, TTL_TIMER
 };

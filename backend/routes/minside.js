@@ -16,6 +16,8 @@ const ms = require('../config/minside');
 const mail = require('../config/mail');
 const medlemmer = require('../config/medlemmer');
 const traening = require('../config/traening');
+const betaling = require('../config/betaling');
+const betalingRuter = require('./betaling');
 const { koebenhavnNu } = require('./tournaments');
 
 router.use(kraevDel('minside'));
@@ -25,6 +27,7 @@ const T = (felt) => `TIME_FORMAT(${felt}, '%H:%i')`;
 const fejl = (status, tekst) => Object.assign(new Error(tekst), { status });
 const svarFejl = (res, next) => (e) => (e.status ? res.status(e.status).json({ error: e.message }) : next(e));
 const harTraening = (req) => (req.klubstyring || []).includes('traening');
+const harBetaling = (req) => harTraening(req) && (req.klubstyring || []).includes('betaling');
 const adresse = (req) => `https://${req.clubSubdomain}.${process.env.APP_DOMAIN || 'badmintonapp.dk'}/minside.html`;
 const klubNavn = (req) => req.klubNavn || 'klubben';
 
@@ -191,26 +194,32 @@ const mig = (req) => req.medlemLogin;
 
 // Holdene til mine familier: dem medlemmerne står på, og dem der er åbne for tilmelding
 async function holdFor(req, medlemIder, idag) {
-    if (!harTraening(req)) return { paa: [], aabne: [] };
+    if (!harTraening(req)) return { paa: [], aabne: [], plan: [] };
     const [hold, tider, optaget, paa] = await Promise.all([
-        query(`SELECT id, navn, gruppe, pladser, traener, tilmelding, ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut
+        query(`SELECT id, navn, gruppe, pladser, traener, tilmelding, pris, rabat, ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut
                FROM traeningshold WHERE saeson_slut >= ? ORDER BY FIELD(gruppe, 'ungdom', 'senior', 'motionist'), navn, id`, [idag]),
-        query(`SELECT hold_id, ugedag, ${T('fra')} AS fra, ${T('til')} AS til, baner FROM traeningshold_tider ORDER BY ugedag, fra, id`),
+        query(`SELECT hold_id, ugedag, ${T('fra')} AS fra, ${T('til')} AS til, baner, hal FROM traeningshold_tider ORDER BY ugedag, fra, id`),
         query("SELECT hold_id, COUNT(*) AS n FROM traeningshold_medlemmer WHERE status = 'plads' GROUP BY hold_id"),
         medlemIder.length ? query(`SELECT hold_id, medlem_id, status FROM traeningshold_medlemmer WHERE medlem_id IN (${medlemIder.map(() => '?').join(',')})`, medlemIder) : []
     ]);
     const vis = (h) => {
         const n = Number((optaget.find(o => o.hold_id === h.id) || {}).n || 0);
         return { id: h.id, navn: h.navn, gruppe: h.gruppe, traener: h.traener, pladser: h.pladser,
+            ...(harBetaling(req) ? { pris: h.pris, kanRabat: !!h.rabat, saeson: betaling.saeson(h.saeson_slut) } : {}),
             fuldt: h.pladser != null && n >= h.pladser, ledige: h.pladser == null ? null : Math.max(0, h.pladser - n),
             tidTekst: traening.tiderTekst(tider.filter(t => t.hold_id === h.id)) };
     };
     return {
         paa: paa.map(p => ({ medlem_id: p.medlem_id, status: p.status, hold: hold.find(h => h.id === p.hold_id) }))
             .filter(p => p.hold).map(p => ({ medlem_id: p.medlem_id, status: p.status, aaben: !!p.hold.tilmelding, ...vis(p.hold) })),
-        aabne: hold.filter(h => h.tilmelding).map(vis)
+        aabne: hold.filter(h => h.tilmelding).map(vis),
+        // Ugeplanen: alle sæsonens hold med tider og baner — ingen personer
+        plan: hold.map(h => ({ navn: h.navn, gruppe: h.gruppe, saeson_start: h.saeson_start, saeson_slut: h.saeson_slut,
+            tider: tider.filter(t => t.hold_id === h.id).map(({ ugedag, fra, til, baner, hal }) => ({ ugedag, fra, til, baner, hal })) })).filter(h => h.tider.length)
     };
 }
+
+router.holdFor = holdFor;
 
 const IND = (ider) => ider.map(() => '?').join(',');
 
@@ -234,8 +243,22 @@ router.get('/', async (req, res, next) => {
                                     JOIN medlem_familier f ON f.id = i.familie_id LEFT JOIN medlem_logins g ON g.id = i.af_login_id
                                     WHERE i.mail = ? AND i.udloeber > UTC_TIMESTAMP() ORDER BY i.id`, [l.mail]);
         const hold = await holdFor(req, liste.map(m => m.id), idag);
+        // Kontingent: hvad hvert medlem skal betale, og hvad et nyt hold vil koste netop det medlem
+        const medBetaling = harBetaling(req);
+        const krav = medBetaling ? await betalingRuter.kravForMedlemmer(query, liste.map(m => m.id)) : [];
+        const nummer = medBetaling ? await betalingRuter.mobilepayNummer() : '';
+        const betalingFor = (m) => {
+            const mine = krav.filter(k => k.medlem_id === m.id);
+            const paa = new Set(hold.paa.filter(p => p.medlem_id === m.id).map(p => p.id));
+            return {
+                krav: mine.filter(k => k.rest > 0 || k.betalt > 0).map(k => ({ id: k.id, holdId: k.hold_id, hold: k.hold_navn, saeson: k.saeson, fuld: k.fuld_pris, rabat: k.rabat, pris: k.pris, rest: k.rest,
+                    tekst: k.tekst, link: betaling.mobilepayLink(nummer, k.rest, k.tekst) })),
+                tilbud: Object.fromEntries(hold.aabne.filter(h => h.pris > 0 && !paa.has(h.id)).map(h => [h.id,
+                    betaling.tilbud(mine.filter(k => k.saeson === h.saeson).map(k => ({ id: k.id, fuld_pris: k.fuld_pris, rabat: k.kanRabat, betalt: k.betalt })), { pris: h.pris, rabat: h.kanRabat })]))
+            };
+        };
         res.json({
-            klub: klubNavn(req), idag, medHold: harTraening(req),
+            klub: klubNavn(req), idag, medHold: harTraening(req), medBetaling, mobilepay: nummer,
             mig: { mail: l.mail, navn: l.navn, telefon: l.telefon },
             invitationer: tilMig.map(i => ({ id: i.id, familie: i.familie, fra: i.fra || i.fra_mail || '' })),
             familier: familier.map(x => ({
@@ -245,7 +268,8 @@ router.get('/', async (req, res, next) => {
             })),
             medlemmer: liste.map(m => ({
                 ...m, selvoprettet: !!m.selvoprettet, aldersgruppe: medlemmer.aldersgruppe(m.foedselsdato, idag),
-                hold: hold.paa.filter(p => p.medlem_id === m.id).map(({ medlem_id, ...p }) => p)
+                hold: hold.paa.filter(p => p.medlem_id === m.id).map(({ medlem_id, ...p }) => p),
+                ...(medBetaling ? { betaling: betalingFor(m) } : {})
             })),
             hold: hold.aabne
         });
@@ -458,6 +482,8 @@ router.post('/hold/:id(\\d+)/tilmeld', kraevDel('traening'), async (req, res, ne
             const { n } = await qOne("SELECT COUNT(*) AS n FROM traeningshold_medlemmer WHERE hold_id = ? AND status = 'plads'", [h.id]);
             const s = traening.nyStatus(h.pladser, Number(n));
             await q('INSERT INTO traeningshold_medlemmer (hold_id, medlem_id, status) VALUES (?, ?, ?)', [h.id, m.id, s]);
+            // En plads på et hold med en pris giver et krav for sæsonen
+            await betalingRuter.synkHvisBetaling(req, q);
             return s;
         });
         res.status(201).json({ success: true, status });
@@ -466,7 +492,25 @@ router.post('/hold/:id(\\d+)/tilmeld', kraevDel('traening'), async (req, res, ne
     }
 });
 
-// DELETE /api/minside/hold/:id/tilmeld/:medlemId — meld fra igen (plads eller venteliste)
+// GET /api/minside/krav/:id/qr → QR-koden til MobilePay for et af mine medlemmers krav (SVG).
+// Til computeren: på telefonen bruges knappen, for man kan ikke scanne sin egen skærm.
+router.get('/krav/:id(\\d+)/qr', kraevDel('betaling'), async (req, res, next) => {
+    try {
+        const f = mig(req).familier;
+        const k = f.length ? await queryOne(`SELECT k.id, k.medlem_id FROM betalingskrav k JOIN medlemmer m ON m.id = k.medlem_id
+                                             WHERE k.id = ? AND m.familie_id IN (${IND(f)})`, [req.params.id, ...f]) : null;
+        if (!k) return res.status(404).json({ error: 'Kravet findes ikke' });
+        const mit = (await betalingRuter.kravForMedlemmer(query, [k.medlem_id])).find(x => x.id === k.id);
+        const link = betaling.mobilepayLink(await betalingRuter.mobilepayNummer(), mit.rest, mit.tekst);
+        if (!link) return res.status(404).json({ error: 'Der er ikke noget at betale med MobilePay' });
+        res.type('image/svg+xml').send(await require('qrcode').toString(link, { type: 'svg', margin: 2, width: 220 }));
+    } catch (error) {
+        next(error);
+    }
+});
+
+// DELETE /api/minside/hold/:id/tilmeld/:medlemId — meld fra igen (plads eller venteliste).
+// Kontingentet for sæsonen bliver stående: der betales for hele sæsonen.
 router.delete('/hold/:id(\\d+)/tilmeld/:medlemId(\\d+)', kraevDel('traening'), async (req, res, next) => {
     try {
         const m = await mitMedlem(queryOne, req, req.params.medlemId);

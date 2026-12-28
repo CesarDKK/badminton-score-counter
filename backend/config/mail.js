@@ -29,11 +29,12 @@ const enLinje = (v) => String(v == null ? '' : v).replace(/[\r\n]+/g, ' ').trim(
 
 // send({ til, emne, tekst }) → true, når mailen er afleveret til SMTP-serveren.
 // Kaster ikke: en mail, der ikke kan sendes, må ikke vælte det, den hører til.
-async function send({ til, emne, tekst }) {
+async function send({ til, emne, tekst, svarTil }) {
     const mail = { from: process.env.MAIL_FROM || 'Badmintonapp <noreply@badmintonapp.dk>', to: enLinje(til), subject: enLinje(emne).slice(0, 150), text: String(tekst || '') };
+    if (svarTil) mail.replyTo = enLinje(svarTil);
     try {
         if (process.env.MAIL_FIL) {
-            fs.appendFileSync(process.env.MAIL_FIL, JSON.stringify({ til: mail.to, emne: mail.subject, tekst: mail.text }) + '\n');
+            fs.appendFileSync(process.env.MAIL_FIL, JSON.stringify({ til: mail.to, emne: mail.subject, tekst: mail.text, ...(mail.replyTo ? { svarTil: mail.replyTo } : {}) }) + '\n');
             return true;
         }
         if (!process.env.SMTP_HOST) {

@@ -1,4 +1,4 @@
-// Klubstyring: medlemmer (og senere træningshold og betaling) som et tilvalg pr.
+// Klubstyring: medlemmer, træningshold, Min side og betaling som et tilvalg pr.
 // klub. Super-admin slår det til under klubbens række: en hovedkontakt
 // (clubs.klubstyring) og en kontakt pr. del (clubs.klubstyring_dele, kommaliste).
 //
@@ -14,7 +14,9 @@ const DELE = [
     // Træningshold bygger på medlemmerne: kraever slås til sammen med delen (normaliser)
     { key: 'traening', navn: 'Træningshold', tekst: 'Hold, venteliste, ferier og trænerens fremmøde', kraever: 'medlemmer' },
     // Min side: medlemmer og forældre logger selv ind (routes/minside.js). Ingen side i admin.
-    { key: 'minside', navn: 'Min side', tekst: 'Login for medlemmer og forældre, og tilmelding til hold', kraever: 'medlemmer' }
+    { key: 'minside', navn: 'Min side', tekst: 'Login for medlemmer og forældre, og tilmelding til hold', kraever: 'medlemmer' },
+    // Betaling: pris pr. hold, kassererens liste og betaling med MobilePay-link (routes/betaling.js)
+    { key: 'betaling', navn: 'Betaling', tekst: 'Kontingent pr. hold, rabat ved flere hold og kassererens liste', kraever: 'traening' }
 ];
 const NOEGLER = DELE.map(d => d.key);
 
@@ -35,7 +37,8 @@ function normaliser(body) {
     if (!body || typeof body.aktiv !== 'boolean') return { error: 'aktiv skal være true eller false' };
     if (body.dele !== undefined && !Array.isArray(body.dele)) return { error: 'dele skal være en liste' };
     const valgt = new Set(body.dele || []);
-    for (const d of DELE) if (d.kraever && valgt.has(d.key)) valgt.add(d.kraever);
+    // To gange, så en kæde følger med (betaling kræver træningshold, som kræver medlemmer)
+    for (let i = 0; i < 2; i++) for (const d of DELE) if (d.kraever && valgt.has(d.key)) valgt.add(d.kraever);
     const dele = NOEGLER.filter(k => valgt.has(k));
     return { aktiv: body.aktiv, dele };
 }

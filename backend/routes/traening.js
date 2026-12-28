@@ -14,6 +14,9 @@ const { maaSide, requirePage } = require('../middleware/pagePermission');
 const { traeningLimiter } = require('../middleware/rateLimiter');
 const { kraevDel } = require('../config/klubstyring');
 const traening = require('../config/traening');
+const betaling = require('../config/betaling');
+const { synkHvisBetaling, modtagere } = require('./betaling');
+const mail = require('../config/mail');
 const { aldersgruppe } = require('../config/medlemmer');
 const { koebenhavnNu } = require('./tournaments');
 
@@ -26,12 +29,19 @@ const se = (req, res, next) => (maaSide(req.user, 'traeningshold') || maaSide(re
 
 const D = (felt) => `DATE_FORMAT(${felt}, '%Y-%m-%d')`;
 const T = (felt) => `TIME_FORMAT(${felt}, '%H:%i')`;
-const HOLD = `id, navn, gruppe, ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut, pladser, traener, note, tilmelding`;
-const TIDER = `hold_id, ugedag, ${T('fra')} AS fra, ${T('til')} AS til, baner`;
+const HOLD = `id, navn, gruppe, ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut, pladser, traener, note, tilmelding, pris, rabat`;
+const TIDER = `hold_id, ugedag, ${T('fra')} AS fra, ${T('til')} AS til, baner, hal`;
 const hvem = (req) => String((req.user && req.user.username) || '').slice(0, 100);
 const fejl = (status, tekst) => Object.assign(new Error(tekst), { status });
 const svarFejl = (res, next) => (e) => (e.status ? res.status(e.status).json({ error: e.message }) : next(e));
 const navn = (m) => `${m.fornavn} ${m.efternavn}`.trim();
+
+// Klubbens haller ligger i settings: [{ navn, baner }]
+const HALLER = 'traening_haller';
+async function hentHaller() {
+    const r = await queryOne('SELECT setting_value FROM settings WHERE setting_key = ?', [HALLER]);
+    try { return traening.normaliserHaller(JSON.parse((r && r.setting_value) || '[]')).value || []; } catch { return []; }
+}
 
 const hentFridage = (q = query) => q(`SELECT ${D('fra')} AS fra, ${D('til')} AS til, navn FROM traening_fridage ORDER BY fra, id`);
 
@@ -84,8 +94,8 @@ router.get('/', se, async (req, res, next) => {
         const hold = styrer ? alleHold : alleHold.filter(h => mineHold.has(h.id));
         const tal = new Map(moedt.map(r => [`${r.hold_id}:${r.medlem_id}`, r]));
         res.json({
-            idag, standard: traening.standardSaeson(idag), fridage,
-            maaStyre: styrer, medMinside: (req.klubstyring || []).includes('minside'),
+            idag, standard: traening.standardSaeson(idag), fridage, haller: await hentHaller(),
+            maaStyre: styrer, medMinside: (req.klubstyring || []).includes('minside'), medBetaling: (req.klubstyring || []).includes('betaling'),
             // Til valget af trænere på et hold (kun for den, der styrer holdene)
             ...(styrer ? { brugere: brugere.map(b => ({ id: b.id, navn: b.username })) } : {}),
             hold: hold.map(h => {
@@ -95,7 +105,7 @@ router.get('/', se, async (req, res, next) => {
                     return { medlem_id: p.medlem_id, navn: navn(p), aldersgruppe: aldersgruppe(p.foedselsdato, idag), status: p.status,
                         moedt: f ? Number(f.moedt) : 0, gange: f ? Number(f.gange) : 0 };
                 });
-                return { ...h, iDag: traening.tiderIDag(h, mine, fridage, idag), tilmelding: !!h.tilmelding, ...(styrer ? { traenere: traenere.filter(t => t.hold_id === h.id).map(t => t.bruger_id) } : {}), tider: mine, tidTekst: traening.tiderTekst(mine), slut: h.saeson_slut < idag,
+                return { ...h, iDag: traening.tiderIDag(h, mine, fridage, idag), tilmelding: !!h.tilmelding, rabat: !!h.rabat, ...(styrer ? { traenere: traenere.filter(t => t.hold_id === h.id).map(t => t.bruger_id) } : {}), tider: mine, tidTekst: traening.tiderTekst(mine), slut: h.saeson_slut < idag,
                     spillere: spillere.filter(s => s.status === 'plads'), venteliste: spillere.filter(s => s.status === 'venteliste') };
             })
         });
@@ -117,21 +127,30 @@ router.get('/medlemmer', styr, async (req, res, next) => {
 });
 
 async function gemTider(q, holdId, tider) {
+    const haller = (await hentHaller()).map(h => h.navn);
+    for (const t of tider) if (!haller.includes(t.hal)) t.hal = '';
     await q('DELETE FROM traeningshold_tider WHERE hold_id = ?', [holdId]);
     for (const t of tider) {
-        await q('INSERT INTO traeningshold_tider (hold_id, ugedag, fra, til, baner) VALUES (?, ?, ?, ?, ?)', [holdId, t.ugedag, t.fra, t.til, t.baner]);
+        await q('INSERT INTO traeningshold_tider (hold_id, ugedag, fra, til, baner, hal) VALUES (?, ?, ?, ?, ?, ?)', [holdId, t.ugedag, t.fra, t.til, t.baner, t.hal || '']);
     }
 }
+
+// Holdets pris og rabat-flueben: kun når klubben har betaling slået til.
+// → { pris, rabat } | null (rør ikke prisen) | { error }
+const prisFra = (req) => ((req.klubstyring || []).includes('betaling') ? betaling.normaliserPris(req.body) : null);
 
 // POST /api/traening/hold
 router.post('/hold', styr, async (req, res, next) => {
     try {
         const v = traening.normaliserHold(req.body, koebenhavnNu().dato);
         if (v.error) return res.status(400).json({ error: v.error });
+        const pris = prisFra(req);
+        if (pris && pris.error) return res.status(400).json({ error: pris.error });
         const h = v.value.hold;
         const id = await transaktion(async ({ query: q }) => {
             const r = await q('INSERT INTO traeningshold (navn, gruppe, saeson_start, saeson_slut, pladser, traener, note, tilmelding) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
                 [h.navn, h.gruppe, h.saeson_start, h.saeson_slut, h.pladser, h.traener, h.note, h.tilmelding]);
+            if (pris) await q('UPDATE traeningshold SET pris = ?, rabat = ? WHERE id = ?', [pris.pris, pris.rabat, r.insertId]);
             await gemTider(q, r.insertId, v.value.tider);
             await gemTraenere(q, r.insertId, v.value.traenere);
             return r.insertId;
@@ -147,13 +166,18 @@ router.put('/hold/:id(\\d+)', styr, async (req, res, next) => {
     try {
         const v = traening.normaliserHold(req.body, koebenhavnNu().dato);
         if (v.error) return res.status(400).json({ error: v.error });
+        const pris = prisFra(req);
+        if (pris && pris.error) return res.status(400).json({ error: pris.error });
         const h = v.value.hold;
         await transaktion(async ({ query: q, queryOne: qOne }) => {
             await findHold(req.params.id, qOne);
             await q('UPDATE traeningshold SET navn = ?, gruppe = ?, saeson_start = ?, saeson_slut = ?, pladser = ?, traener = ?, note = ?, tilmelding = ? WHERE id = ?',
                 [h.navn, h.gruppe, h.saeson_start, h.saeson_slut, h.pladser, h.traener, h.note, h.tilmelding, req.params.id]);
+            if (pris) await q('UPDATE traeningshold SET pris = ?, rabat = ? WHERE id = ?', [pris.pris, pris.rabat, req.params.id]);
             await gemTider(q, req.params.id, v.value.tider);
             await gemTraenere(q, req.params.id, v.value.traenere);
+            // Ny pris: kravene, der ikke er betalt på, følger med
+            await synkHvisBetaling(req, q);
         });
         res.json({ success: true });
     } catch (error) {
@@ -193,6 +217,7 @@ router.post('/hold/:id(\\d+)/spillere', styr, async (req, res, next) => {
             const { n } = await qOne("SELECT COUNT(*) AS n FROM traeningshold_medlemmer WHERE hold_id = ? AND status = 'plads'", [h.id]);
             const s = traening.nyStatus(h.pladser, Number(n));
             await q('INSERT INTO traeningshold_medlemmer (hold_id, medlem_id, status) VALUES (?, ?, ?)', [h.id, m.id, s]);
+            await synkHvisBetaling(req, q);
             return s;
         });
         res.status(201).json({ success: true, status });
@@ -211,6 +236,8 @@ router.put('/hold/:id(\\d+)/spillere/:medlemId(\\d+)', styr, async (req, res, ne
         if (!r.affectedRows && !await queryOne('SELECT id FROM traeningshold_medlemmer WHERE hold_id = ? AND medlem_id = ?', [req.params.id, req.params.medlemId])) {
             return res.status(404).json({ error: 'Medlemmet står ikke på holdet' });
         }
+        // En plads på et hold med en pris giver et krav for sæsonen
+        if (status === 'plads') await synkHvisBetaling(req, query);
         res.json({ success: true });
     } catch (error) {
         next(error);
@@ -223,6 +250,83 @@ router.delete('/hold/:id(\\d+)/spillere/:medlemId(\\d+)', styr, async (req, res,
         const r = await query('DELETE FROM traeningshold_medlemmer WHERE hold_id = ? AND medlem_id = ?', [req.params.id, req.params.medlemId]);
         if (!r.affectedRows) return res.status(404).json({ error: 'Medlemmet står ikke på holdet' });
         res.json({ success: true });
+    } catch (error) {
+        next(error);
+    }
+});
+
+// ── Mail til et hold ──
+// Går til medlemmets egen mail og familiens voksne (kontakter og login) — én mail
+// pr. adresse, så ingen ser de andres. Lukket, indtil serveren kan sende mail.
+const SVARMAIL = 'klub_svarmail';
+const MAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const MAKS_MODTAGERE = 250;   // Brevos gratis niveau er ca. 300 mail om dagen
+
+async function holdModtagere(holdId, medVenteliste) {
+    const spillere = await query(`SELECT medlem_id FROM traeningshold_medlemmer WHERE hold_id = ?${medVenteliste ? '' : " AND status = 'plads'"}`, [holdId]);
+    const til = await modtagere(query, spillere.map(s => s.medlem_id));
+    return { adresser: [...new Set([...til.values()].flat())], uden: spillere.filter(s => !(til.get(s.medlem_id) || []).length).length, spillere: spillere.length };
+}
+
+// GET /api/traening/hold/:id/mail?venteliste=1 → hvem får den, og kan der sendes?
+router.get('/hold/:id(\\d+)/mail', styr, async (req, res) => {
+    try {
+        const h = await findHold(req.params.id);
+        const m = await holdModtagere(h.id, req.query.venteliste === '1');
+        const svar = await queryOne('SELECT setting_value FROM settings WHERE setting_key = ?', [SVARMAIL]);
+        const sidst = await query(`SELECT DATE_FORMAT(CONVERT_TZ(sendt, @@session.time_zone, '+00:00'), '%Y-%m-%dT%H:%i:%sZ') AS sendt, af, emne, antal FROM medlem_mails WHERE til = ? ORDER BY id DESC LIMIT 5`, [`Hold: ${h.navn}`.slice(0, 150)]);
+        res.json({ mail: mail.kanSende(), modtagere: m.adresser.length, spillere: m.spillere, uden: m.uden, svarTil: (svar && svar.setting_value) || '', sidst, maks: MAKS_MODTAGERE });
+    } catch (e) { svarFejl(res, () => res.status(500).json({ error: 'Kunne ikke hente modtagerne' }))(e); }
+});
+
+// POST /api/traening/hold/:id/mail  { emne, tekst, svarTil, venteliste } → { sendt, fejlet }
+router.post('/hold/:id(\\d+)/mail', styr, async (req, res, next) => {
+    try {
+        if (!mail.kanSende()) return res.status(503).json({ error: 'Der kan ikke sendes mail endnu, fordi mail ikke er sat op på serveren.', mailMangler: true });
+        const h = await findHold(req.params.id);
+        const b = req.body || {};
+        const emne = String(b.emne || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+        const tekst = String(b.tekst || '').replace(/\r\n/g, '\n').trim();
+        const svarTil = String(b.svarTil || '').trim().toLowerCase();
+        if (!emne) throw fejl(400, 'Skriv et emne');
+        if (tekst.length < 3) throw fejl(400, 'Skriv en besked');
+        if (tekst.length > 5000) throw fejl(400, 'Beskeden er for lang (højst 5.000 tegn)');
+        if (svarTil && (!MAIL_RE.test(svarTil) || svarTil.length > 150)) throw fejl(400, 'Mailadressen til svar er ikke gyldig');
+        const m = await holdModtagere(h.id, !!b.venteliste);
+        if (!m.adresser.length) throw fejl(400, 'Ingen på holdet har en mailadresse');
+        if (m.adresser.length > MAKS_MODTAGERE) throw fejl(400, `Der er ${m.adresser.length} modtagere, og der kan højst sendes til ${MAKS_MODTAGERE} ad gangen`);
+        // Højst tre mails til samme hold i timen: et dobbelttryk skal ikke give to mails
+        const nylig = await queryOne('SELECT COUNT(*) AS n FROM medlem_mails WHERE til = ? AND sendt > NOW() - INTERVAL 1 HOUR', [`Hold: ${h.navn}`.slice(0, 150)]);
+        if (Number(nylig.n) >= 3) throw fejl(429, 'Der er lige sendt tre mails til holdet. Vent lidt, før du sender en til.');
+
+        await query(`INSERT INTO settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`, [SVARMAIL, svarTil]);
+        const klub = req.klubNavn || 'klubben';
+        const krop = `${tekst}\n\n—\nSendt til ${h.navn} fra ${klub}.${svarTil ? ` Svar til ${svarTil}.` : ' Mailen kan ikke besvares.'}`;
+        let sendt = 0;
+        for (const til of m.adresser) if (await mail.send({ til, emne: `${klub}: ${emne}`, tekst: krop, svarTil: svarTil || undefined })) sendt++;
+        await query('INSERT INTO medlem_mails (af, til, emne, antal) VALUES (?, ?, ?, ?)', [hvem(req), `Hold: ${h.navn}`.slice(0, 150), emne, sendt]);
+        res.json({ success: true, sendt, fejlet: m.adresser.length - sendt, uden: m.uden });
+    } catch (e) { svarFejl(res, next)(e); }
+});
+
+// PUT /api/traening/haller  { haller: [{ navn, baner }] } — hele listen.
+// Får en hal nyt navn, følger træningstiderne med; fjernes den, står tiderne uden hal.
+router.put('/haller', styr, async (req, res, next) => {
+    try {
+        const v = traening.normaliserHaller(req.body && req.body.haller);
+        if (v.error) return res.status(400).json({ error: v.error });
+        const foer = await hentHaller();
+        const omdoeb = Array.isArray(req.body.omdoebt) ? req.body.omdoebt : [];
+        await transaktion(async ({ query: q }) => {
+            for (const o of omdoeb) {
+                const fra = String((o && o.fra) || ''), til = String((o && o.til) || '');
+                if (fra && fra !== til && foer.some(h => h.navn === fra) && v.value.some(h => h.navn === til)) await q('UPDATE traeningshold_tider SET hal = ? WHERE hal = ?', [til, fra]);
+            }
+            const navne = v.value.map(h => h.navn);
+            await q(`UPDATE traeningshold_tider SET hal = '' WHERE hal <> ''${navne.length ? ` AND hal NOT IN (${navne.map(() => '?').join(',')})` : ''}`, navne);
+            await q('INSERT INTO settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)', [HALLER, JSON.stringify(v.value)]);
+        });
+        res.json({ success: true, haller: v.value });
     } catch (error) {
         next(error);
     }
