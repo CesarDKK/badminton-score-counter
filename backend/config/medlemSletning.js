@@ -28,7 +28,7 @@ const FRISTER = {
 
 // Klubstyringens tabeller med personoplysninger — alle tømmes, når klubstyring har været slået fra i 90 dage
 const TABELLER = ['traening_fremmoede', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traeningshold_tider', 'traeningshold',
-    'traening_fridage', 'betalingskrav', 'medlem_mails', 'medlem_invitationer', 'medlem_login_koder', 'medlem_login_familier',
+    'traening_fridage', 'betalingskrav_poster', 'betalingskrav', 'medlem_mails', 'medlem_invitationer', 'medlem_login_koder', 'medlem_login_familier',
     'medlem_logins', 'medlemmer', 'medlem_kontakter', 'medlem_familier'];
 
 // Datoerne, et udmeldt medlem slettes på: { kontakt, helt } som ÅÅÅÅ-MM-DD, eller null
@@ -78,6 +78,7 @@ async function ryd(q, idag) {
         WHERE k.betalt > 0 AND ${foer(`GREATEST(${saesonSlut}, COALESCE(k.betalt_dato, k.saeson_start))`, FRISTER.betaltAar)}`, [idag]);
     await slet('ubetalt', `DELETE k FROM betalingskrav k LEFT JOIN traeningshold h ON h.id = k.hold_id AND h.saeson_start = k.saeson_start
         WHERE k.betalt = 0 AND ${foer(saesonSlut, FRISTER.ubetaltAar)}`, [idag]);
+    await q('DELETE FROM betalingskrav_poster WHERE krav_id NOT IN (SELECT id FROM betalingskrav)');
 
     await slet('fremmoede', `DELETE f FROM traening_fremmoede f JOIN traeningshold h ON h.id = f.hold_id WHERE ${foer('h.saeson_slut', FRISTER.fremmoedeAar)}`, [idag]);
     await slet('hold', `DELETE FROM traeningshold WHERE ${foer('saeson_slut', FRISTER.holdAar)}`, [idag]);

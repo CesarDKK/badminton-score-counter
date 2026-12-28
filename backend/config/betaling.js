@@ -85,6 +85,18 @@ function tolkNummer(v) {
     return /^\d{5,6}$/.test(n) ? { nummer: n } : { error: 'MobilePay-nummeret skal være klubbens erhvervsnummer på 5 eller 6 cifre' };
 }
 
+// Kontonumrene i klubbens regnskabsprogram. Et tomt felt står tomt i filen
+const KONTI = ['indtaegt', 'mobilepay', 'bank', 'kontant'];
+function tolkKonti(b) {
+    const konti = {};
+    for (const k of KONTI) {
+        const v = String((b && b[k]) == null ? '' : b[k]).replace(/\s+/g, '');
+        if (v && !/^\d{1,9}$/.test(v)) return { error: 'Et kontonummer er kun tal, højst 9 cifre' };
+        konti[k] = v;
+    }
+    return { konti };
+}
+
 // MobilePays betalingslink med nummer, beløb og låst tekst. Ingen integration:
 // linket åbner MobilePay med felterne udfyldt, og vi får ingen besked tilbage.
 // Adressen skal være qr.mobilepay.dk/paymentlink: det er den, MobilePays egen
@@ -99,4 +111,4 @@ function mobilepayLink(nummer, beloeb, kommentar) {
 
 const kr = (n) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} kr.`;
 
-module.exports = { MAADER, MAKS_PRIS, saeson, SAESON_SQL, normaliserPris, beregn, beregnAlle, tilbud, tekst, tolkNummer, mobilepayLink, kr };
+module.exports = { MAADER, MAKS_PRIS, saeson, SAESON_SQL, normaliserPris, beregn, beregnAlle, tilbud, tekst, tolkNummer, tolkKonti, mobilepayLink, kr };

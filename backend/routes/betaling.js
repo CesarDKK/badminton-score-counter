@@ -1,6 +1,7 @@
 // Betaling (klubstyring, etape 5): kassererens side. Hvem mangler at betale
-// kontingent, "Marker betalt" og rykker på mail. Filen til regnskabet laves i
-// browseren af det samme svar (frontend/betaling.js).
+// kontingent, "Marker betalt" og rykker på mail. Hver betaling er også en post med
+// sin egen dato (betalingskrav_poster); af dem laver browseren filen til klubbens
+// regnskabsprogram (frontend/js/regnskab-fil.js).
 // Reglerne for pris og rabat står i config/betaling.js.
 //
 // Der er ingen kobling til MobilePay: medlemmet betaler til klubbens nummer med
@@ -63,7 +64,17 @@ async function hentKrav(q = query, hvor = '', vaerdier = []) {
 // Alle et medlems krav i en sæson skal med, når beløbet regnes ud — derfor hentes de samlet
 const kravForMedlemmer = (q, ider) => (ider.length ? hentKrav(q, `WHERE k.medlem_id IN (${ider.map(() => '?').join(',')})`, ider) : []);
 
+// En bevægelse på et krav: penge ind, eller minus, når klubben betaler tilbage
+const skrivPost = (q, { kravId, dato, beloeb, maade, af }) =>
+    q('INSERT INTO betalingskrav_poster (krav_id, dato, beloeb, maade, af) VALUES (?, ?, ?, ?, ?)', [kravId, dato, beloeb, maade || '', af || '']);
+
+const gemteKonti = async () => {
+    const r = await queryOne("SELECT setting_value FROM settings WHERE setting_key = 'regnskab_konti'");
+    try { return betaling.tolkKonti(JSON.parse(r.setting_value)).konti || {}; } catch { return {}; }
+};
+
 module.exports = router;
+module.exports.skrivPost = skrivPost;
 module.exports.synkKrav = synkKrav;
 module.exports.synkHvisBetaling = synkHvisBetaling;
 module.exports.hentKrav = hentKrav;
@@ -109,6 +120,32 @@ router.put('/mobilepay', async (req, res, next) => {
     }
 });
 
+// GET /api/betaling/regnskab?fra=&til= → { konti, poster: [{ dato, beloeb, maade, tekst, navn, hold_navn, saeson }] }
+// Pengene ind (og ud) i perioden, ældste først
+router.get('/regnskab', async (req, res, next) => {
+    try {
+        const fra = tolkDato(req.query.fra), til = tolkDato(req.query.til);
+        if (!fra || !til || fra > til) return res.status(400).json({ error: 'Vælg en periode, hvor første dag ligger før sidste dag' });
+        const poster = await query(`SELECT p.krav_id, ${D('p.dato')} AS dato, p.beloeb, p.maade, k.medlem_navn AS navn, k.hold_navn, k.saeson
+            FROM betalingskrav_poster p JOIN betalingskrav k ON k.id = p.krav_id WHERE p.dato BETWEEN ? AND ? ORDER BY p.dato, p.id`, [fra, til]);
+        res.json({ konti: await gemteKonti(), poster: poster.map(({ krav_id, ...p }) => ({ ...p, tekst: betaling.tekst(krav_id) })) });
+    } catch (error) {
+        next(error);
+    }
+});
+
+// PUT /api/betaling/konti  { indtaegt, mobilepay, bank, kontant } — kontonumre i klubbens regnskabsprogram
+router.put('/konti', async (req, res, next) => {
+    try {
+        const v = betaling.tolkKonti(req.body);
+        if (v.error) return res.status(400).json({ error: v.error });
+        await query(`INSERT INTO settings (setting_key, setting_value) VALUES ('regnskab_konti', ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`, [JSON.stringify(v.konti)]);
+        res.json({ success: true, konti: v.konti });
+    } catch (error) {
+        next(error);
+    }
+});
+
 // POST /api/betaling/krav/:id/betalt  { dato, maade } — det, der mangler på kravet, er betalt
 router.post('/krav/:id(\\d+)/betalt', async (req, res, next) => {
     try {
@@ -123,6 +160,7 @@ router.post('/krav/:id(\\d+)/betalt', async (req, res, next) => {
             const mit = (await kravForMedlemmer(q, [k.medlem_id])).find(x => x.id === k.id);
             if (!(mit.rest > 0)) throw fejl(400, 'Der mangler ikke noget på dette krav');
             await q('UPDATE betalingskrav SET betalt = betalt + ?, betalt_dato = ?, betalt_maade = ?, betalt_af = ? WHERE id = ?', [mit.rest, dato, maade, hvem(req), k.id]);
+            await skrivPost(q, { kravId: k.id, dato, beloeb: mit.rest, maade, af: hvem(req) });
         });
         res.json({ success: true });
     } catch (error) {
@@ -133,11 +171,14 @@ router.post('/krav/:id(\\d+)/betalt', async (req, res, next) => {
 // DELETE /api/betaling/krav/:id/betalt — fortryd: der er ikke betalt noget på kravet
 router.delete('/krav/:id(\\d+)/betalt', async (req, res, next) => {
     try {
-        const r = await query("UPDATE betalingskrav SET betalt = 0, betalt_dato = NULL, betalt_maade = '', betalt_af = ? WHERE id = ? AND betalt > 0", [hvem(req), req.params.id]);
-        if (!r.affectedRows) return res.status(404).json({ error: 'Kravet findes ikke længere, eller er ikke markeret som betalt' });
+        await transaktion(async ({ query: q }) => {
+            const r = await q("UPDATE betalingskrav SET betalt = 0, betalt_dato = NULL, betalt_maade = '', betalt_af = ? WHERE id = ? AND betalt > 0", [hvem(req), req.params.id]);
+            if (!r.affectedRows) throw fejl(404, 'Kravet findes ikke længere, eller er ikke markeret som betalt');
+            await q('DELETE FROM betalingskrav_poster WHERE krav_id = ?', [req.params.id]);
+        });
         res.json({ success: true });
     } catch (error) {
-        next(error);
+        svarFejl(res, next)(error);
     }
 });
 

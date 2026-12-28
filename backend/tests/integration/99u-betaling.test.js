@@ -121,6 +121,31 @@ test('der betales for hele sæsonen: kravet bliver, når medlemmet stopper — m
     assert.deepEqual([(await krav('Bo', 'U11')).fuld_pris, (await krav('Dan', 'U11')).fuld_pris], [900, 800]);
 });
 
+test('regnskabet: en post pr. betaling med sin egen dato, også når der betales to gange på samme krav', async () => {
+    const regnskab = async (fra, til) => ok(await som(K)(`/api/betaling/regnskab?fra=${fra}&til=${til}`)).poster;
+    assert.equal((await som(K)('/api/betaling/regnskab?fra=2026-02-01&til=2026-01-01')).status, 400);
+    assert.equal((await som(K)('/api/betaling/konti', 'PUT', { indtaegt: 'abc' })).status, 400);
+    ok(await som(K)('/api/betaling/konti', 'PUT', { indtaegt: '1000', mobilepay: '55010' }));
+    assert.deepEqual(ok(await som(K)('/api/betaling/regnskab?fra=2020-01-01&til=2020-01-31')), { konti: { indtaegt: '1000', mobilepay: '55010', bank: '', kontant: '' }, poster: [] });
+
+    // Eva betaler halv pris på U11, fordi hun også går på U13. U13 var en fejl: U11 stiger til fuld pris, og hun betaler resten
+    M.Eva = ok(await som(K)('/api/medlemmer', 'POST', { fornavn: 'Eva', efternavn: 'Holm', foedselsdato: '2015-05-05' })).id;
+    ok(await paa('u11', 'Eva'));
+    ok(await paa('u13', 'Eva'));
+    const u11 = await krav('Eva', 'U11');
+    ok(await som(K)(`/api/betaling/krav/${u11.id}/betalt`, 'POST', { dato: '2026-01-10', maade: 'bank' }));
+    ok(await som(K)(`/api/traening/hold/${H.u13}/spillere/${M.Eva}`, 'DELETE'));
+    ok(await som(K)(`/api/betaling/krav/${(await krav('Eva', 'U13')).id}`, 'DELETE'));
+    ok(await som(K)(`/api/betaling/krav/${u11.id}/betalt`, 'POST', { dato: '2026-02-05', maade: 'mobilepay' }));
+    assert.deepEqual(await regnskab('2026-01-01', '2026-01-31'), [{ dato: '2026-01-10', beloeb: 450, maade: 'bank', navn: 'Eva Holm', hold_navn: 'U11', saeson: u11.saeson, tekst: u11.tekst }]);
+    assert.deepEqual((await regnskab('2026-02-01', '2026-02-28')).map(p => [p.dato, p.beloeb, p.maade]), [['2026-02-05', 450, 'mobilepay']]);
+
+    // Fortrydes betalingen, er posterne væk; ryd op, så de næste test ser det samme som før
+    ok(await som(K)(`/api/betaling/krav/${u11.id}/betalt`, 'DELETE'));
+    assert.deepEqual(await regnskab('2026-01-01', '2026-02-28'), []);
+    ok(await som(K)(`/api/medlemmer/${M.Eva}`, 'DELETE'));
+});
+
 test('MobilePay-nummeret og Min side: familien ser sit eget kontingent med link og QR-kode', async () => {
     assert.equal((await som(K)('/api/betaling/mobilepay', 'PUT', { nummer: '20112233' })).status, 400, 'et privat nummer');
     ok(await som(K)('/api/betaling/mobilepay', 'PUT', { nummer: '12 34 56' }));
