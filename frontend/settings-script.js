@@ -301,7 +301,57 @@ async function tilpasTilKlubAdmin() {
         if (api.isSuperAdgangSession()) { skjulEmne('adgangskode'); return; }
         document.getElementById('currentPasswordWrap').hidden = false;
         document.getElementById('adgangskodeHjaelp').textContent = 'Din egen kode til admin. De andre brugeres koder ændres ikke.';
+        visEksterneKonti(mode.eksternLogin || []);
     } catch { /* lokal installation */ }
+}
+
+// Adgangskode: brugerens egen Google- eller Microsoft-konto. Koblingen laves,
+// mens man er logget ind — en konto, ingen har koblet på, giver ikke adgang.
+async function visEksterneKonti(udbydere) {
+    const EL = window.EksternLogin;
+    const liste = document.getElementById('eksternKontiListe');
+    const rækker = [];
+    for (const u of udbydere.filter(x => EL.NAVNE[x])) {
+        try { rækker.push({ u, ...(await api.request(`/${u}/kobling`)) }); } catch { /* udbyderen vises ikke */ }
+    }
+    document.getElementById('eksternKonti').hidden = !rækker.length;
+    liste.textContent = '';
+    for (const r of rækker) {
+        const linje = document.createElement('div');
+        linje.className = 'am-linje ekstern-konto';
+        const tekst = document.createElement('span');
+        tekst.textContent = r.koblet ? `${EL.NAVNE[r.u]}: ${r.koblet}` : `${EL.NAVNE[r.u]}: ikke koblet på`;
+        const knap = document.createElement('button');
+        knap.type = 'button';
+        knap.className = 'btn-secondary btn-sm';
+        knap.dataset.udbyder = r.u;
+        knap.textContent = r.koblet ? 'Fjern' : `Kobl ${EL.NAVNE[r.u]} på`;
+        knap.addEventListener('click', async () => {
+            knap.disabled = true;
+            try {
+                if (r.koblet) {
+                    await api.request(`/${r.u}/kobling`, { method: 'DELETE' });
+                    AdminUI.kvittering(`${EL.NAVNE[r.u]}-kontoen er fjernet`);
+                    visEksterneKonti(udbydere);
+                } else {
+                    await EL.start(r.u, 'kobl', { Authorization: 'Bearer ' + sessionStorage.getItem('authToken') });
+                }
+            } catch (e) {
+                knap.disabled = false;
+                showMessage('Fejl', e.message);
+            }
+        });
+        linje.append(tekst, knap);
+        liste.appendChild(linje);
+    }
+    // Tilbage fra udbyderen: settings.html?konto=koblet#adgangskode
+    const p = new URLSearchParams(window.location.search);
+    const svar = p.get('konto');
+    if (!svar) return;
+    p.delete('konto');
+    history.replaceState(null, '', window.location.pathname + (p.toString() ? '?' + p : '') + window.location.hash);
+    if (svar === 'koblet') AdminUI.kvittering('Kontoen er koblet på');
+    else showMessage('Fejl', EL.tekst(svar.replace(/^fejl-/, '')));
 }
 
 function setupEventListeners() {

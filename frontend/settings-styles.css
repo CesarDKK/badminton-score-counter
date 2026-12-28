@@ -382,3 +382,8 @@
 .tv-vejledning__galt {
     margin: 10px 0 0;
 }
+
+/* Adgangskode: brugerens egen Google- eller Microsoft-konto */
+.ekstern-konti { margin-top: 28px; }
+.ekstern-konti__titel { margin: 0 0 6px; font-size: 1em; }
+.ekstern-konto { justify-content: space-between; align-items: center; margin: 8px 0 0; }

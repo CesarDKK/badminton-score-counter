@@ -253,7 +253,10 @@ router.delete('/logins/:id(\\d+)/familier/:familieId(\\d+)', async (req, res, ne
             const r = l ? await q('DELETE FROM medlem_login_familier WHERE login_id = ? AND familie_id = ?', [l.id, req.params.familieId]) : { affectedRows: 0 };
             if (!r.affectedRows) throw Object.assign(new Error('Adgangen findes ikke længere'), { status: 404 });
             const { n } = await qOne('SELECT COUNT(*) AS n FROM medlem_login_familier WHERE login_id = ?', [l.id]);
-            if (!Number(n)) await q('DELETE FROM medlem_logins WHERE id = ?', [l.id]);
+            if (!Number(n)) {
+                await q('DELETE FROM medlem_logins WHERE id = ?', [l.id]);
+                await q("DELETE FROM eksterne_logins WHERE slags = 'medlem' AND ejer_id = ?", [l.id]);
+            }
         });
         res.json({ success: true });
     } catch (error) {

@@ -251,6 +251,15 @@ const minsideLoginLimiter = rateLimit({
     message: { error: 'For mange forsøg lige nu. Vent ti minutter, og prøv igen.' },
     skip: erLokaltNet,
 });
+// Login med Google m.fl. (routes/eksternLogin.js): turen ud og hjem er tre kald
+const eksternLoginLimiter = rateLimit({
+    ...FAELLES,
+    windowMs: 10 * 60 * 1000,
+    max: 60,
+    keyGenerator: (req) => 'ekstern-login:' + graenseIp(req),
+    message: { error: 'For mange forsøg lige nu. Vent ti minutter, og prøv igen.' },
+    skip: erLokaltNet,
+});
 const minsideLimiter = rateLimit({
     ...FAELLES,
     windowMs: 60 * 1000,
@@ -282,6 +291,7 @@ module.exports = {
     medlemLimiter,
     minsideLoginLimiter,
     minsideLimiter,
+    eksternLoginLimiter,
     traeningLimiter,
     betalingLimiter,
     offentligLimiter,
