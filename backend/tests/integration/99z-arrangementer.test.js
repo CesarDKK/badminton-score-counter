@@ -61,6 +61,17 @@ test('familien ser kun det, der passer i alder, og ingen andre deltagere', async
     assert.ok(!JSON.stringify(side).includes('Bo Holm') && !JSON.stringify(a).includes(`"medlem_id":${M.Bo}`));
 });
 
+test('arrangementets eget link er åbent for alle, uden deltagere, og kun når det er åbnet', async () => {
+    const se = (id) => kald(`/api/klub-arrangement/${id}`, { host: K.host });
+    const a = ok(await se(A.lejr));
+    assert.deepEqual([a.klub, a.navn, a.pris, a.alderTekst, a.kan, a.faa, a.fuldt], ['Lejrklubben', 'Sommerlejr', 500, '8–14 år', true, true, false]);
+    assert.ok(!/Bo|medlem|ledige|pladser|spoergsmaal|T-shirt/.test(JSON.stringify(a)), JSON.stringify(a));
+    for (const id of [A.kladde, 999999, 'x']) assert.equal((await se(id)).status, 404, String(id));
+    ok(await dele(['betaling', 'minside']));
+    assert.equal((await se(A.lejr)).status, 404, 'delen er slået fra');
+    ok(await dele(['betaling', 'arrangementer']));
+});
+
 test('tilmelding giver plads og krav; framelding før fristen fjerner et ubetalt krav', async () => {
     assert.equal((await til(A.lejr, 'Emil', {})).status, 400, 'for ung');
     assert.equal((await til(A.lejr, 'Bo', {})).status, 404, 'ikke min familie');

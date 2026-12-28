@@ -6,6 +6,7 @@
 // bruger ikke js/api.js, som hører til admin, tablets og TV.
 
 const { escapeHtml } = window.BadmintonUtils;
+const { MAANED, kortDato, tid: arrTid, top: arrTop } = window.ArrTekst;
 const el = (id) => document.getElementById(id);
 const NOEGLE = 'minsideToken';
 
@@ -59,15 +60,42 @@ const visFejl = (e) => { if (!e.stille) status(e.message, true); };
 // passer med et af klubbens åbne hold — teksten i adressen kan enhver have skrevet.
 const OENSKE = 'minsideHold';
 let oensketHold = '';
+function huske(noegle, v) {
+    try { v ? sessionStorage.setItem(noegle, v) : sessionStorage.removeItem(noegle); } catch { /* huskes, til siden lukkes */ }
+}
 function saetOenske(navn) {
     oensketHold = navn || '';
-    try { oensketHold ? sessionStorage.setItem(OENSKE, oensketHold) : sessionStorage.removeItem(OENSKE); } catch { /* huskes, til siden lukkes */ }
+    huske(OENSKE, oensketHold);
+}
+// Det samme for "Tilmeld" på et arrangements egen side (minside.html?arrangement=<nr.>).
+// Navnet hentes hos serveren, så login-siden kan skrive, hvad man er i gang med.
+const OENSKE_ARR = 'minsideArrangement';
+let oensketArr = 0;
+let arrInfo = null;   // det åbne svar fra /api/klub-arrangement/:id
+function saetArr(id) {
+    oensketArr = id || 0;
+    if (!oensketArr) arrInfo = null;
+    huske(OENSKE_ARR, oensketArr);
+}
+async function hentArrInfo() {
+    if (!oensketArr) return;
+    try {
+        const svar = await fetch(`/api/klub-arrangement/${oensketArr}`, { cache: 'no-store' });
+        if (svar.ok) arrInfo = await svar.json();
+        else if (svar.status === 404) saetArr(0);
+    } catch { /* siden virker uden */ }
 }
 (() => {
-    try { oensketHold = sessionStorage.getItem(OENSKE) || ''; } catch { /* privat fane */ }
-    const q = new URLSearchParams(location.search).get('hold');
-    if (q) {
-        saetOenske(q.slice(0, 200));
+    try {
+        oensketHold = sessionStorage.getItem(OENSKE) || '';
+        oensketArr = Number(sessionStorage.getItem(OENSKE_ARR)) || 0;
+    } catch { /* privat fane */ }
+    const p = new URLSearchParams(location.search);
+    const q = p.get('hold'), a = /^\d{1,9}$/.test(p.get('arrangement') || '') ? Number(p.get('arrangement')) : 0;
+    if (q || a) {
+        // Kun det sidste, man trykkede på
+        saetOenske(a ? '' : q.slice(0, 200));
+        saetArr(a);
         history.replaceState(null, '', location.pathname + location.hash);
     }
 })();
@@ -104,7 +132,8 @@ function visDel(id) {
 
 function visLogin(besked) {
     visDel('msLogin');
-    el('msLoginHold').hidden = !oensketHold || !medTraening;
+    el('msLoginHold').hidden = !arrInfo && (!oensketHold || !medTraening);
+    el('msLoginHold').textContent = `Log ind, eller opret dig, så kan du ${arrInfo ? `melde til ${arrInfo.navn}` : 'melde til holdet'} bagefter.`;
     status(besked || '');
 }
 
@@ -137,7 +166,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
         // Uden mail på serveren kan en mail ikke bekræftes: så er oprettelse og glemt adgangskode lukket
-        const st = await (await fetch('/api/minside/status', { cache: 'no-store' })).json();
+        const [st] = await Promise.all([fetch('/api/minside/status', { cache: 'no-store' }).then(r => r.json()), hentArrInfo()]);
         el('msGlemt').hidden = el('msOpret').hidden = !st.mail;
         medTraening = (mode.klubstyring || []).includes('traening');
         el('msLoginPlan').hidden = !medTraening;
@@ -215,7 +244,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     });
     el('msProfilFortryd').addEventListener('click', () => tegn());
-    el('msLogud').addEventListener('click', () => { gemToken(null); data = null; aabentMedlem = null; saetOenske(''); visLogin('Du er logget ud.'); });
+    el('msLogud').addEventListener('click', () => { gemToken(null); data = null; aabentMedlem = null; saetOenske(''); saetArr(0); visLogin('Du er logget ud.'); });
     el('msLogudAlle').addEventListener('click', async () => {
         if (!await spoerg('Log ud alle steder?', ['Du bliver logget ud på alle telefoner og computere, også her.'], 'Log ud')) return;
         goer(async () => {
@@ -239,7 +268,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             el('msNy').hidden = true;
             el('msNyKnapper').hidden = false;
             // Næste skridt er næsten altid et hold — så listen står åben med det samme
-            const valgtHold = data.medHold && !!oensket();
+            const valgtHold = !!arrInfo || (data.medHold && !!oensket());
             aabentMedlem = data.medHold && !valgtHold && data.hold.length ? { id: svar.id, hvad: 'hold' } : null;
             await hent(`${f.fornavn.value.trim()} er tilføjet.${aabentMedlem ? ' Vælg et hold herunder.' : ''}`);
             if (aabentMedlem) visKort(svar.id);
@@ -335,7 +364,7 @@ function tegn() {
                 <button type="button" class="btn-secondary" data-svar="nej" data-id="${i.id}">Nej tak</button></div>
         </section>`).join('');
 
-    el('msOensket').innerHTML = oenskeKort();
+    el('msOensket').innerHTML = arrOenske() || oenskeKort();
     el('msBetaling').innerHTML = betalingKort();
     el('msNaeste').innerHTML = naesteKort();
     el('msArrangementer').innerHTML = arrangementerKort();
@@ -427,7 +456,6 @@ function betalingKort() {
 // ── Næste træning for hver i familien ──
 
 const UGEDAG = ['søn', 'man', 'tir', 'ons', 'tor', 'fre', 'lør'];
-const MAANED = ['januar', 'februar', 'marts', 'april', 'maj', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'december'];
 
 function naesteKort() {
     if (!data.medHold) return '';
@@ -449,23 +477,28 @@ function naesteKort() {
 
 // ── Arrangementer: sommerlejr, klubmesterskab … Reglerne står i backend/config/arrangementer.js ──
 
-const kortDato = (iso) => { const d = new Date(iso + 'T00:00:00Z'); return `${d.getUTCDate()}. ${MAANED[d.getUTCMonth()]}`; };
-function arrTid(a) {
-    const kl = (t) => t.replace(':', '.');
-    if (a.slut === a.start) return `${kortDato(a.start)}${a.start_kl ? ` kl. ${kl(a.start_kl)}${a.slut_kl ? `–${kl(a.slut_kl)}` : ''}` : ''}`;
-    return `${kortDato(a.start)}${a.start_kl ? ` kl. ${kl(a.start_kl)}` : ''} til ${kortDato(a.slut)}${a.slut_kl ? ` kl. ${kl(a.slut_kl)}` : ''}`;
+function arrangementerKort() {
+    const liste = (data.arrangementer || []).filter(a => !arrInfo || a.id !== oensketArr);   // det valgte står øverst
+    return liste.length ? `<h2 class="ms-h2">Arrangementer</h2>${liste.map(arrKort).join('')}` : '';
 }
 
-function arrangementerKort() {
-    const liste = data.arrangementer || [];
-    return liste.length ? `<h2 class="ms-h2">Arrangementer</h2>${liste.map(arrKort).join('')}` : '';
+// Arrangementet fra linket, øverst på siden, til man er færdig med det
+function arrOenske() {
+    if (!arrInfo) return '';
+    const a = (data.arrangementer || []).find(x => x.id === oensketArr);
+    const luk = (tekst) => `<div class="am-knaprad"><button type="button" class="btn-secondary" data-arrluk>${tekst}</button></div>`;
+    if (a) return `<h2 class="ms-h2">Tilmelding</h2>${arrKort(a)}${luk(a.mine.length ? 'Færdig' : 'Ikke nu')}`;
+    // Ingen i familien kan tilmeldes: ingen medlemmer endnu, forkert alder, eller tilmeldingen er lukket
+    return `<h2 class="ms-h2">Tilmelding</h2><section class="am-kort ms-arr">${arrTop(arrInfo)}
+        <p class="ms-tekst">${!arrInfo.kan ? (arrInfo.aflyst ? 'Arrangementet er aflyst.' : 'Tilmeldingen er lukket.')
+        : !data.medlemmer.length ? 'Tilføj først den, der skal med, herunder. Så kan du tilmelde bagefter.'
+        : `${arrInfo.alderTekst ? `Aldersgrænse: ${escapeHtml(arrInfo.alderTekst.toLowerCase())}. ` : ''}Ingen i familien kan tilmeldes. Skal en anden med, så tilføj personen længere nede.`}</p></section>${luk('Ikke nu')}`;
 }
 
 const harValg = (a) => a.raekker.length > 0 || !!a.spoergsmaal;
 const erAabent = (a, m) => aabentArr && aabentArr.arr === a.id && aabentArr.medlem === m.id;
 
 function arrKort(a) {
-    const d = new Date(a.start + 'T00:00:00Z');
     const plads = !a.kan ? '' : a.fuldt ? '<span class="maerke maerke--afventer">Fuldt</span>'
         : a.ledige != null && a.ledige <= 5 ? `<span class="maerke maerke--afventer">${a.ledige} ${a.ledige === 1 ? 'plads' : 'pladser'} tilbage</span>` : '';
     const medlem = (id) => data.medlemmer.find(m => m.id === id);
@@ -473,11 +506,10 @@ function arrKort(a) {
     const uden = a.kan ? a.udenFoedselsdato.map(medlem) : [];
     return `
         <section class="am-kort ms-arr" data-arr="${a.id}">
-            <div class="ms-arr__top"><span class="ms-blad" aria-hidden="true"><small>${MAANED[d.getUTCMonth()].slice(0, 3)}</small><b>${d.getUTCDate()}</b></span>
-                <div><h3 class="ms-h3">${escapeHtml(a.navn)}</h3><p class="ms-tekst">${arrTid(a)}${a.sted ? `<br>${escapeHtml(a.sted)}` : ''}</p></div></div>
+            ${arrTop(a)}
             ${a.aflyst ? '<p><span class="maerke maerke--afventer">Aflyst</span></p>' : `
             ${a.tekst ? `<p class="ms-arr__tekst">${escapeHtml(a.tekst)}</p>` : ''}
-            <p class="ms-tekst">${[a.pris ? `<strong>${kr(a.pris)}</strong>${a.mine.length + kan.length > 1 ? ' pr. deltager' : ''}` : '', a.alderTekst, a.kan ? `Tilmeld senest ${kortDato(a.frist)}` : 'Tilmeldingen er lukket'].filter(Boolean).join('. ')} ${plads}</p>`}
+            <p class="ms-tekst">${[a.pris ? `<strong>${kr(a.pris)}</strong>${a.mine.length + kan.length > 1 ? ' pr. deltager' : ''}` : '', a.alderTekst, a.kan ? `Tilmeld senest ${kortDato(a.frist)}` : 'Tilmeldingen er lukket'].filter(Boolean).join('. ').replace('kr.</strong>. ', 'kr.</strong> ')} ${plads}</p>`}
             ${a.mine.map(t => arrMin(a, t, medlem(t.medlem_id))).join('')}
             ${uden.map(m => `<p class="ms-lille">${escapeHtml(m.fornavn)} kan ikke tilmeldes, før klubben har fødselsdatoen. Skriv til klubben.</p>`).join('')}
             ${kan.some(m => !erAabent(a, m)) ? `<div class="am-knaprad">${kan.filter(m => !erAabent(a, m)).map(m => `<button type="button" class="${a.fuldt ? 'btn-secondary' : 'btn-primary'}" data-arrgoer="til" data-medlem-id="${m.id}">${a.fuldt ? `Skriv ${escapeHtml(m.fornavn)} på venteliste` : `Tilmeld ${escapeHtml(m.fornavn)}`}</button>`).join('')}</div>` : ''}
@@ -525,6 +557,7 @@ function arrSend(a, m, valg, ret) {
 }
 
 async function arrKlik(e) {
+    if (e.target.closest('[data-arrluk]')) { saetArr(0); aabentArr = null; status(''); return tegn(); }
     const k = e.target.closest('[data-arrgoer]');
     if (!k) return;
     const a = data.arrangementer.find(x => x.id === Number(k.closest('[data-arr]').dataset.arr));

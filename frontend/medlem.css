@@ -75,6 +75,8 @@
 .ms-arr__tekst { white-space: pre-line; overflow-wrap: anywhere; }
 .ms-arr .ms-hold { margin-top: 14px; padding-bottom: 0; }
 .ms-arr__valg { display: flex; gap: 20px; }
+.ms-arr > a.btn-primary { margin-top: 14px; }
+#msOensket > .am-knaprad { margin-bottom: 22px; }
 .ms-valg { margin: 10px 0; padding: 0; border: 0; }
 .ms-valg legend { padding: 0; color: var(--text-secondary); }
 .ms-valg label { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }

@@ -108,4 +108,7 @@ function normaliserValg(a, b, kraev) {
     return { value: { raekker: a.raekker.filter(r => valgt.includes(r)), svar } };
 }
 
-module.exports = { MAKS_RAEKKER, tolkRaekker, laesRaekker, normaliser, alder, passerAlder, alderTekst, aabenForTilmelding, normaliserValg };
+// Arrangementets eget link, som kan læses uden login (nginx.conf sender det til arrangement.html)
+const link = (req, id) => `https://${req.clubSubdomain}.${process.env.APP_DOMAIN || 'badmintonapp.dk'}/arrangement/${id}`;
+
+module.exports = { MAKS_RAEKKER, tolkRaekker, laesRaekker, normaliser, alder, passerAlder, alderTekst, aabenForTilmelding, normaliserValg, link };

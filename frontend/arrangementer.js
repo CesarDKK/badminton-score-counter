@@ -41,7 +41,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const k = e.target.closest('[data-goer]');
         if (!k) return;
         const id = Number(k.closest('[data-arr]').dataset.arr);
-        ({ ret: aabn, deltagere: aabnDeltagere, mail: aabnMail })[k.dataset.goer](id);
+        ({ ret: aabn, deltagere: aabnDeltagere, mail: aabnMail, link: kopierLink })[k.dataset.goer](id);
     });
     el('arrForm').addEventListener('submit', (e) => { e.preventDefault(); gem(); });
     el('arrAflys').addEventListener('click', aflys);
@@ -100,9 +100,16 @@ function kort(a) {
             <div class="am-knaprad">
                 <button type="button" class="btn-secondary btn-sm" data-goer="deltagere">Deltagere</button>
                 ${data.mail && n + a.venteliste.length ? '<button type="button" class="btn-secondary btn-sm" data-goer="mail">Mail</button>' : ''}
+                ${a.aaben && !a.aflyst && !a.forbi ? '<button type="button" class="btn-secondary btn-sm" data-goer="link">Kopiér link</button>' : ''}
                 ${a.aflyst ? '' : '<button type="button" class="btn-secondary btn-sm" data-goer="ret">Ret</button>'}
             </div>
         </section>`;
+}
+
+// Arrangementets egen side: kan læses uden login, og "Tilmeld" fører til Min side
+async function kopierLink(id) {
+    const adr = `${location.origin}/arrangement/${id}`;
+    try { await navigator.clipboard.writeText(adr); AdminUI.kvittering('Linket er kopieret'); } catch { showMessage('Kopiér linket', adr); }
 }
 
 // ── Skuffen: ét arrangement ──

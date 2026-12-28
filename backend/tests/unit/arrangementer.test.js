@@ -65,3 +65,7 @@ test('et arrangement giver ikke rabat på holdene, og for meget betalt går ikke
 test('delen slår Min side og Medlemmer til med sig', () => {
     assert.deepEqual(normaliser({ aktiv: true, dele: ['arrangementer'] }).dele, ['medlemmer', 'minside', 'arrangementer']);
 });
+
+test('arrangementets eget link ligger på klubbens adresse', () => {
+    assert.match(require('../../config/arrangementer').link({ clubSubdomain: 'testklub' }, 12), /^https:\/\/testklub\.[a-z.]+\/arrangement\/12$/);
+});
