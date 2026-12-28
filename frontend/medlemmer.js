@@ -52,6 +52,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     el('medlemForm').addEventListener('submit', (e) => { e.preventDefault(); gem(); });
     el('medlemFamilie').addEventListener('change', () => visFamilie(null));
     el('medlemUdmeld').addEventListener('click', udmeld);
+    el('medlemMail').addEventListener('click', () => MedlemMail.aabn());
+    el('medlemSkrivKnap').addEventListener('click', () => {
+        const m = medlemmer.find(x => x.id === aaben);
+        if (m) MedlemMail.aabn({ medlemmer: [{ id: m.id, navn: navn(m) }] });
+    });
     el('medlemSlet').addEventListener('click', slet);
     el('medlemEksport').addEventListener('click', eksporter);
     el('medlemBp').addEventListener('click', findBp);
@@ -116,6 +121,7 @@ function tegn() {
     el('medlemAntal').textContent = medlemmer.length
         ? `${aktive.length} ${aktive.length === 1 ? 'aktiv' : 'aktive'}${iBrug ? ` · ${iBrug} ${iBrug === 1 ? 'familie' : 'familier'}` : ''}` : '';
     el('medlemEksport').hidden = !medlemmer.length;
+    el('medlemMail').hidden = !aktive.length;
     el('medlemMinside').hidden = !medMinside;
     if (medMinside) {
         const nye = medlemmer.filter(m => m.selvoprettet && (m.ligner || []).length && !m.udmeldt).length;
@@ -200,6 +206,9 @@ function aabn(id) {
     el('medlemFamilie').value = m && m.familie_id ? String(m.familie_id) : '';
     visFamilie(m);
     el('medlemHandlinger').hidden = !m;
+    // Mail til medlemmet selv og de voksne i familien: kun når der er en adresse
+    const fam = m && familieAf(m);
+    el('medlemSkriv').hidden = !m || !(m.mail || (fam && [...fam.kontakter, ...(fam.logins || [])].some(k => k.mail)));
     visAdgang(m);
     visSlettes(m);
     if (m) el('medlemUdmeld').textContent = m.udmeldt ? 'Meld ind igen' : 'Meld ud';

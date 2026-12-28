@@ -68,6 +68,11 @@ spærrer en afmelding som standard for den afsender, mailen kom fra. Derfor har 
 super-admin → Login og mail (`MAIL_FROM_KODER`). Tomt felt = samme afsender som resten.
 Holdmails, rykkere og invitationer bruger den almindelige afsender.
 
+Klubbernes nyhedsbreve kan også få deres egen afsender: **Afsender til nyhedsbreve**
+(`MAIL_FROM_NYHEDER`). Så rammer Brevos egen afmelding kun nyhedsbrevene, ikke
+praktiske beskeder. Appen har desuden sit eget afmeld-link i hvert nyhedsbrev
+(`medlem_nyhedsbrev_fra` hos klubben) og sender det med som `List-Unsubscribe`.
+
 **Svar til** (`MAIL_SVAR_TIL`) er svaradressen på mails, der ikke har deres egen. Med en
 svaradresse viser Apple Mail ikke afmeld-knappen, men Brevos `List-Unsubscribe` er stadig
 i mailen (set i kildeteksten 28. december 2026), så Gmail og andre kan vise den. Den
@@ -85,4 +90,8 @@ personen selv har bedt om det. Åbn ikke for andre afsendere end den til koder.
   som hash i databasen, rate limiting på "glemt adgangskode", og svaret er
   det samme uanset om adressen findes.
 - Brevo skal nævnes som databehandler i `marketing/privatliv.html`.
-- Gratis niveau hos Brevo: ca. 300 mails om dagen (tjek aktuelle vilkår).
+- Gratis niveau hos Brevo: 300 mails om dagen. Resten stilles i kø (op til 1.000), så
+  koder til login kommer for sent (set 28. december 2026). Derfor holder appen 50 mails
+  fri, når en klub skriver til mange (`backend/config/mailLoft.js`). Loftet står i
+  super-admin → Login og mail, **Mails pr. dag** (`MAIL_DAGLOFT`); skriv 0 på et niveau
+  uden dagligt loft.

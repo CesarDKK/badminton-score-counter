@@ -37,16 +37,19 @@ const enLinje = (v) => String(v == null ? '' : v).replace(/[\r\n]+/g, ' ').trim(
 // Afsenderen. Mails med koder (login, glemt adgangskode) kan have deres egen: Brevo
 // sætter selv "Afmeld" på alle mails, og en afmelding spærrer for den afsender, mailen
 // kom fra. Med hver sin afsender mister den, der afmelder en rykker, ikke sine koder.
-const afsender = (koder) => (koder && noegle('MAIL_FROM_KODER')) || noegle('MAIL_FROM') || 'Badmintonapp <noreply@badmintonapp.dk>';
+// Det samme gælder nyhedsbreve: den, der afmelder ét, skal stadig have beskeder om aflyst træning.
+const afsender = (koder, nyhedsbrev) => (koder && noegle('MAIL_FROM_KODER')) || (nyhedsbrev && noegle('MAIL_FROM_NYHEDER')) || noegle('MAIL_FROM') || 'Badmintonapp <noreply@badmintonapp.dk>';
 
 // Afleverer mailen. true = afleveret, false = ingen mail sat op. Kaster, hvis SMTP-serveren afviser.
-async function aflever({ til, emne, tekst, svarTil, koder }) {
-    const mail = { from: afsender(koder), to: enLinje(til), subject: enLinje(emne).slice(0, 150), text: String(tekst || '') };
+// afmeld: adressen, der afmelder nyhedsbreve med ét kald (RFC 8058).
+async function aflever({ til, emne, tekst, svarTil, koder, nyhedsbrev, afmeld }) {
+    const mail = { from: afsender(koder, nyhedsbrev), to: enLinje(til), subject: enLinje(emne).slice(0, 150), text: String(tekst || '') };
     // Uden egen svaradresse bruges den fælles fra super-admin
     const svar = enLinje(svarTil) || noegle('MAIL_SVAR_TIL');
     if (svar) mail.replyTo = svar;
+    if (afmeld) mail.headers = { 'List-Unsubscribe': `<${enLinje(afmeld)}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' };
     if (process.env.MAIL_FIL) {
-        fs.appendFileSync(process.env.MAIL_FIL, JSON.stringify({ fra: mail.from, til: mail.to, emne: mail.subject, tekst: mail.text, ...(mail.replyTo ? { svarTil: mail.replyTo } : {}) }) + '\n');
+        fs.appendFileSync(process.env.MAIL_FIL, JSON.stringify({ fra: mail.from, til: mail.to, emne: mail.subject, tekst: mail.text, ...(mail.replyTo ? { svarTil: mail.replyTo } : {}), ...(afmeld ? { afmeld } : {}) }) + '\n');
         return true;
     }
     if (!noegle('SMTP_HOST')) {
@@ -64,7 +67,10 @@ async function aflever({ til, emne, tekst, svarTil, koder }) {
 // Kaster ikke: en mail, der ikke kan sendes, må ikke vælte det, den hører til.
 async function send(mail) {
     try {
-        return await aflever(mail);
+        const ok = await aflever(mail);
+        // Tælles med i udbyderens loft pr. dag (også koder)
+        if (ok) await require('./mailLoft').tael();
+        return ok;
     } catch (e) {
         console.error(`[mail] kunne ikke sendes ("${enLinje(mail.emne)}"): ${e.message}`);
         return false;
@@ -81,4 +87,4 @@ async function proev(mail) {
     }
 }
 
-module.exports = { send, proev, kanSende, egenKodeAfsender: () => !!noegle('MAIL_FROM_KODER') };
+module.exports = { send, proev, kanSende, egenKodeAfsender: () => !!noegle('MAIL_FROM_KODER'), egenNyhedsAfsender: () => !!noegle('MAIL_FROM_NYHEDER') };

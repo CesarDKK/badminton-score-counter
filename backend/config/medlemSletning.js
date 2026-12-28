@@ -17,6 +17,7 @@
 //   Login uden familie       30 dage
 //   Koder og invitationer    dagen efter udløb
 //   Oversigt over mails      2 år
+//   Afmeldt nyhedsbrev       når adressen ikke længere hører til nogen i klubben
 //   Klubstyring slået fra    alt 90 dage efter
 //   Klubbens brugere         3 år uden login (config/klubBrugere.js, alle klubber)
 //
@@ -28,7 +29,7 @@ const FRISTER = {
 
 // Klubstyringens tabeller med personoplysninger — alle tømmes, når klubstyring har været slået fra i 90 dage
 const TABELLER = ['traening_fremmoede', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traeningshold_tider', 'traeningshold',
-    'traening_fridage', 'betalingskrav', 'medlem_mails', 'medlem_invitationer', 'medlem_login_koder', 'medlem_login_familier',
+    'traening_fridage', 'betalingskrav', 'medlem_mails', 'medlem_nyhedsbrev_fra', 'medlem_invitationer', 'medlem_login_koder', 'medlem_login_familier',
     'medlem_logins', 'medlemmer', 'medlem_kontakter', 'medlem_familier'];
 
 // Datoerne, et udmeldt medlem slettes på: { kontakt, helt } som ÅÅÅÅ-MM-DD, eller null
@@ -95,6 +96,8 @@ async function ryd(q, idag) {
     await q('DELETE FROM medlem_login_koder WHERE udloeber < UTC_TIMESTAMP() - INTERVAL 1 DAY');
     await q('DELETE FROM medlem_invitationer WHERE udloeber < UTC_TIMESTAMP() - INTERVAL 1 DAY');
     await slet('mails', `DELETE FROM medlem_mails WHERE ${foer('sendt', FRISTER.mailAar)}`, [idag]);
+    await slet('nyhedsbrev', `DELETE FROM medlem_nyhedsbrev_fra WHERE mail NOT IN (SELECT mail FROM medlemmer)
+        AND mail NOT IN (SELECT mail FROM medlem_kontakter) AND mail NOT IN (SELECT mail FROM medlem_logins)`);
     return antal;
 }
 
