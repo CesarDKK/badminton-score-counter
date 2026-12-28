@@ -68,9 +68,10 @@ spærrer en afmelding som standard for den afsender, mailen kom fra. Derfor har 
 super-admin → Login og mail (`MAIL_FROM_KODER`). Tomt felt = samme afsender som resten.
 Holdmails, rykkere og invitationer bruger den almindelige afsender.
 
-**Svar til** (`MAIL_SVAR_TIL`) er svaradressen på mails, der ikke har deres egen. Jesper så
-28. december 2026, at Apple Mail ikke viste afmeld-knappen på en mail med svaradresse. Om
-Brevo så også udelader selve linjen, er ikke bekræftet; det ses i mailens kildetekst.
+**Svar til** (`MAIL_SVAR_TIL`) er svaradressen på mails, der ikke har deres egen. Med en
+svaradresse viser Apple Mail ikke afmeld-knappen, men Brevos `List-Unsubscribe` er stadig
+i mailen (set i kildeteksten 28. december 2026), så Gmail og andre kan vise den. Den
+særskilte afsender til koder er derfor nødvendig under alle omstændigheder.
 
 Får en person ikke koder, fordi selve kodemailen er afmeldt: Brevo → *Settings →
 Transactional emails → Blocked or Unsubscribed contacts*, og åbn igen — kun når
