@@ -1743,8 +1743,8 @@ async function fjernYoutube() {
     }
 }
 
-// ==================== LOGIN OG MAIL ====================
-// Nøglerne til login med Google og Microsoft og opsætningen af mail (SMTP).
+// ==================== LOGIN, MAIL OG SMS ====================
+// Nøglerne til login med Google og Microsoft og opsætningen af mail (SMTP) og SMS (Brevo).
 // Serveren (config/serverNoegler.js) sender aldrig en hemmelig værdi tilbage —
 // kun om den er gemt. Et tomt hemmeligt felt beholder det gemte.
 const NOEGLE_KORT = [
@@ -1766,9 +1766,15 @@ const NOEGLE_KORT = [
             ['MAIL_FROM', 'Afsender', 'Badmintonapp <noreply@badmintonapp.dk>']],
         trin: ['Hos Brevo findes server, brugernavn og SMTP-nøgle under <strong>SMTP &amp; API</strong>.',
             'Afsenderens domæne skal være godkendt hos udbyderen (DNS-poster), og serverens IP skal stå som godkendt afsender. Ellers bliver mailen afvist eller havner i spam.',
-            'Gem, og brug <strong>Send en testmail</strong> nedenfor. Fejler den, vises udbyderens egen fejlbesked.'] }
+            'Gem, og brug <strong>Send en testmail</strong> nedenfor. Fejler den, vises udbyderens egen fejlbesked.'] },
+    { gruppe: 'sms', titel: 'SMS (Brevo)', sat: 'Serveren kan sende SMS. Ingen funktion hos klubberne bruger det endnu.', ikke: 'der sendes ingen SMS',
+        felter: [['SMS_API_KEY', 'API-nøgle', 'xkeysib-…'], ['SMS_AFSENDER', 'Afsender (højst 11 tegn)', 'Badminton']],
+        trin: ['Hos Brevo købes SMS-kreditter under <strong>My Plan</strong> → <strong>SMS &amp; WhatsApp messages</strong>. Hver SMS koster, også testen her.',
+            'Lav en nøgle under <strong>SMTP &amp; API</strong> → <strong>API keys</strong>. Den begynder med <code>xkeysib-</code> og er ikke den samme som SMTP-nøglen til mail.',
+            'Afsenderen er det navn, modtageren ser. Brevo kan kræve, at navnet er registreret hos dem først.',
+            'Gem, og brug <strong>Send en test-SMS</strong> nedenfor. Fejler den, vises Brevos egen fejlbesked.'] }
 ];
-const NOEGLE_HEMMELIG = ['GOOGLE_CLIENT_SECRET', 'MICROSOFT_CLIENT_SECRET', 'SMTP_PASS'];
+const NOEGLE_HEMMELIG = ['GOOGLE_CLIENT_SECRET', 'MICROSOFT_CLIENT_SECRET', 'SMTP_PASS', 'SMS_API_KEY'];
 
 async function loadNoegler() {
     const holder = document.getElementById('noeglerKort');
@@ -1804,7 +1810,11 @@ function renderNoegler(s, besked) {
         const test = k.gruppe === 'mail' ? `<div class="nk-test"${s.mailVirker ? '' : ' hidden'}>
                 <div class="form-group"><label for="nkTestTil">Send en testmail til</label>
                 <input type="email" id="nkTestTil" placeholder="din@mail.dk" autocomplete="email"></div>
-                <button type="button" class="btn-secondary" data-testmail>Send en testmail</button></div>` : '';
+                <button type="button" class="btn-secondary" data-testmail>Send en testmail</button></div>`
+            : k.gruppe === 'sms' ? `<div class="nk-test"${s.smsVirker ? '' : ' hidden'}>
+                <div class="form-group"><label for="nkTestSmsTil">Send en test-SMS til (koster én SMS)</label>
+                <input type="tel" id="nkTestSmsTil" placeholder="20 11 22 33" autocomplete="tel"></div>
+                <button type="button" class="btn-secondary" data-testsms>Send en test-SMS</button></div>` : '';
         return `<div class="card nk-kort" data-gruppe="${k.gruppe}">
             <div class="card-title">${escapeHtml(k.titel)}</div>
             <div class="yt-status">${status}</div>
@@ -1843,6 +1853,7 @@ document.addEventListener('click', async (e) => {
         const navn = NOEGLE_KORT.find(k => k.gruppe === gruppe).titel;
         const ok = await confirmModal(`Fjern ${navn}?`, gruppe === 'mail'
             ? 'Serveren sender ingen mail, før opsætningen er skrevet ind igen.'
+            : gruppe === 'sms' ? 'Serveren sender ingen SMS, før opsætningen er skrevet ind igen.'
             : 'Ingen kan logge ind med den udbyder, før nøglerne er skrevet ind igen. Login med adgangskode virker stadig.', { danger: true, okText: 'Fjern' });
         if (!ok) return;
         try {
@@ -1863,6 +1874,20 @@ document.addEventListener('click', async (e) => {
         } finally {
             knap.disabled = false;
             knap.textContent = 'Send en testmail';
+        }
+    } else if ('testsms' in knap.dataset) {
+        const til = document.getElementById('nkTestSmsTil').value.trim();
+        if (!til) return showMsg(msgEl, 'Skriv, hvem test-SMS\'en skal sendes til', 'error');
+        knap.disabled = true;
+        knap.textContent = 'Sender…';
+        try {
+            await api.sendSuperAdminTestSms(til);
+            showMsg(msgEl, `Test-SMS'en er afleveret til Brevo. Se efter på ${til}.`, 'success');
+        } catch (err) {
+            showMsg(msgEl, err.message || 'SMS\'en blev ikke sendt', 'error');
+        } finally {
+            knap.disabled = false;
+            knap.textContent = 'Send en test-SMS';
         }
     }
 });

@@ -1358,7 +1358,7 @@ class BadmintonAPI {
         return this.request('/super-admin/youtube', { method: 'DELETE' });
     }
 
-    // Login og mail (super-admin): nøgler til Google og Microsoft, og SMTP
+    // Login og mail (super-admin): nøgler til Google og Microsoft, SMTP og SMS
     async getSuperAdminNoegler() {
         return this.request('/super-admin/noegler');
     }
@@ -1374,6 +1374,10 @@ class BadmintonAPI {
     async sendSuperAdminTestmail(til) {
         // SMTP-serveren kan være længe om at svare (eller om ikke at svare)
         return this.request('/super-admin/noegler/mail/test', { method: 'POST', body: JSON.stringify({ til }), timeout: 45000 });
+    }
+
+    async sendSuperAdminTestSms(til) {
+        return this.request('/super-admin/noegler/sms/test', { method: 'POST', body: JSON.stringify({ til }), timeout: 30000 });
     }
 
     async saveSuperAdminYoutubeKvote(graense) {

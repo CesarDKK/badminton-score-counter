@@ -389,7 +389,8 @@ Flere råd: [INSTALL.md → Fejlfinding](INSTALL.md#13-fejlfinding).
 | [docs/youtube-api-opsaetning.md](docs/youtube-api-opsaetning.md) | YouTube-opsætning hos Google |
 | [docs/placeringer-udtraek.md](docs/placeringer-udtraek.md) | Udtræk af placeringer til Excel |
 | [docs/statistik-site.md](docs/statistik-site.md) | Klubstatistikken |
-| [docs/mail-brevo-opsaetning.md](docs/mail-brevo-opsaetning.md) | Mail via Brevo (ikke i brug endnu) |
+| [docs/mail-brevo-opsaetning.md](docs/mail-brevo-opsaetning.md) | Mail via Brevo |
+| [docs/sms-brevo-opsaetning.md](docs/sms-brevo-opsaetning.md) | SMS via Brevo (slukket, ikke i brug endnu) |
 | [docs/drift-mysql-84.md](docs/drift-mysql-84.md) | Skiftet til MySQL 8.4 |
 | [planner/README.md](planner/README.md), [docs/planner-design.md](docs/planner-design.md) | Tidsplanlæggeren |
 | [kiosk/README.md](kiosk/README.md) | TV-billedet til PC og Raspberry Pi |
