@@ -87,10 +87,14 @@ function tolkNummer(v) {
 
 // MobilePays betalingslink med nummer, beløb og låst tekst. Ingen integration:
 // linket åbner MobilePay med felterne udfyldt, og vi får ingen besked tilbage.
+// Adressen skal være qr.mobilepay.dk/paymentlink: det er den, MobilePays egen
+// QR-kode indeholder, og den eneste appens scanner genkender. Den lange adresse på
+// www.mobilepay.dk (…/betalingslink-svar) sender bare videre hertil, og en QR-kode
+// med den afvises af appen ("kan ikke genkende QR-koden").
 function mobilepayLink(nummer, beloeb, kommentar) {
     if (!nummer || !(beloeb > 0)) return null;
     const p = new URLSearchParams({ phone: nummer, amount: String(beloeb), comment: String(kommentar).slice(0, 60), lock: '1' });
-    return `https://www.mobilepay.dk/erhverv/betalingslink/betalingslink-svar?${p}`;
+    return `https://qr.mobilepay.dk/paymentlink?${p}`;
 }
 
 const kr = (n) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} kr.`;

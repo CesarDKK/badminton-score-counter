@@ -59,9 +59,11 @@ function tegn() {
     const s = data.sum;
     el('betalingSum').textContent = data.krav.length
         ? (s.mangler ? `Mangler ${kr(s.mangler)} fra ${s.medlemmer} ${s.medlemmer === 1 ? 'medlem' : 'medlemmer'}` : 'Alt er betalt') : '';
+    // Uden nummer får medlemmerne hverken knap eller QR-kode: sig det tydeligt til kassereren
+    el('mobilepayMangler').hidden = !!data.mobilepay;
     el('mobilepayTekst').textContent = data.mobilepay
         ? 'Medlemmerne får en knap og en QR-kode til MobilePay med beløb og tekst udfyldt. I får ikke besked fra MobilePay: find betalingen på teksten, og marker den her.'
-        : 'Skriv klubbens erhvervsnummer til MobilePay (5 eller 6 cifre), så får medlemmerne en knap og en QR-kode med beløb og tekst udfyldt. Uden nummer ser de kun beløbet.';
+        : 'Skriv klubbens erhvervsnummer til MobilePay (5 eller 6 cifre), så får medlemmerne en knap og en QR-kode med beløb og tekst udfyldt. Uden nummer ser de kun beløbet og kan ikke betale med MobilePay fra Min side.';
     el('betalingMail').hidden = data.mail || !data.krav.some(k => k.rest > 0);
     el('betalingFil').hidden = !data.krav.length;
 

@@ -160,7 +160,7 @@ test('rykker: én mail pr. medlem til familiens voksne, og kun for det, der mang
     assert.match(mor1.emne, /Kontingent for Alma Holm mangler/);
     assert.match(mor1.tekst, /U11 \(\d{4}\/\d{2}\): 450 kr\. — skriv K-\d{4} i MobilePay/);
     assert.match(mor1.tekst, /MobilePay til 123456/);
-    assert.match(mor1.tekst, /betalingslink-svar\?phone=123456&amount=450/);
+    assert.match(mor1.tekst, /qr\.mobilepay\.dk\/paymentlink\?phone=123456&amount=450/);
     assert.ok(!/Bo|Carl|Dan/.test(mor1.tekst));
     assert.ok((await krav('Alma', 'U11')).rykket && !(await krav('Bo', 'U11')).rykket);
     assert.equal((await som(K)('/api/betaling/rykker', 'POST', { medlemmer: [] })).status, 400);

@@ -32,7 +32,7 @@
                         <label class="am-felt">Klubbens MobilePay-nummer<input type="text" name="nummer" inputmode="numeric" maxlength="7" placeholder="fx 123456"></label>
                         <button type="submit" class="btn-secondary">Gem</button>
                     </form>
-                    <p class="am-lille" id="mobilepayTekst"></p>
+                    <p class="am-lille"><span class="maerke maerke--afventer" id="mobilepayMangler" hidden>MobilePay-nummer mangler</span> <span id="mobilepayTekst"></span></p>
                 </section>
                 <div class="am-filtre">
                     <input type="search" class="am-soeg" id="betalingSoeg" placeholder="Søg navn, hold eller betalingstekst" aria-label="Søg i betalinger">
@@ -66,6 +66,6 @@
     <script src="js/session-vagt.js?v=2"></script>
     <script src="js/auth-guard.js?v=4"></script>
     <script src="js/medlem-fil.js?v=2"></script>
-    <script src="betaling.js?v=1"></script>
+    <script src="betaling.js?v=2"></script>
 </body>
 </html>
