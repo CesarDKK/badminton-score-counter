@@ -8,7 +8,7 @@
 //                            BadmintonPlayer og familien: 3 år efter udmeldelsen
 //   Udmeldt medlem, trin 2   resten: 5 hele kalenderår efter udmeldelsesåret
 //                            (kommuner kræver medlemslister gemt i 5 år)
-//   Samtykke til billeder   sammen med trin 1 (alle svar, også de gamle)
+//   Nej til billeder         sammen med trin 1 (også de gamle valg)
 //   Forældre og login        når familien ikke har flere medlemmer (trin 1)
 //   Betalt kontingent        6 år efter sæsonen eller betalingen, den seneste
 //   Ubetalt kontingent       3 år efter sæsonen
@@ -30,7 +30,7 @@ const FRISTER = {
 // Klubstyringens tabeller med personoplysninger — alle tømmes, når klubstyring har været slået fra i 90 dage
 const TABELLER = ['traening_fremmoede', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traeningshold_tider', 'traeningshold',
     'traening_fridage', 'betalingskrav', 'medlem_mails', 'medlem_invitationer', 'medlem_login_koder', 'medlem_login_familier',
-    'medlem_logins', 'medlem_samtykker', 'medlemmer', 'medlem_kontakter', 'medlem_familier'];
+    'medlem_logins', 'medlem_billedvalg', 'medlemmer', 'medlem_kontakter', 'medlem_familier'];
 
 // Datoerne, et udmeldt medlem slettes på: { kontakt, helt } som ÅÅÅÅ-MM-DD, eller null
 function slettesDatoer(udmeldt) {
@@ -87,8 +87,8 @@ async function ryd(q, idag) {
     }
     for (const t of ['traeningshold_medlemmer', 'traening_fremmoede']) await q(`DELETE FROM ${t} WHERE medlem_id NOT IN (SELECT id FROM medlemmer)`);
 
-    // Svarene om billeder følger kontaktoplysningerne: de har navn og mail på forældrene
-    await slet('samtykker', `DELETE s FROM medlem_samtykker s LEFT JOIN medlemmer m ON m.id = s.medlem_id
+    // Valgene om billeder følger kontaktoplysningerne: de har navn og mail på forældrene
+    await slet('billedvalg', `DELETE s FROM medlem_billedvalg s LEFT JOIN medlemmer m ON m.id = s.medlem_id
         WHERE m.id IS NULL OR m.udmeldt <= DATE_SUB(?, INTERVAL ${FRISTER.kontaktAar} YEAR)`, [idag]);
 
     await rydTommeFamilier(q);

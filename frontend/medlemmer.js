@@ -15,6 +15,7 @@ const FILTRE = [
     ['senior', 'Senior', (m) => !m.udmeldt && m.type === 'senior'],
     ['motionist', 'Motionist', (m) => !m.udmeldt && m.type === 'motionist'],
     ['passiv', 'Passiv', (m) => !m.udmeldt && m.type === 'passiv'],
+    ['nejbilleder', 'Nej til billeder', (m) => !m.udmeldt && !!m.nejTilBilleder],
     ['udmeldt', 'Udmeldte', (m) => !!m.udmeldt]
 ];
 const MAKS_FORAELDRE = 2;   // felter i skuffen (serveren tager op til fire fra en fil)
@@ -23,9 +24,8 @@ let medlemmer = [];
 let familier = [];
 let medHold = false;   // klubben har Træningshold: listen viser holdene
 let medMinside = false;   // klubben har Min side: medlemmer og forældre logger selv ind
-let medSamtykke = false;   // klubben har Samtykke til billeder
-let billedSvar = '';     // '', 'ja', 'nej', 'mangler' eller 'maaikke'
-let billedHold = '';
+let medBilleder = false;   // klubben har Nej til billeder
+let holdValg = '';         // holdet under "Nej til billeder"
 let filter = 'alle';
 let aaben = null;      // id på medlemmet i skuffen, 'ny' eller null
 let gemmer = false;
@@ -52,11 +52,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         const r = e.target.closest('[data-medlem]');
         if (r) aabn(Number(r.dataset.medlem));
     });
-    el('medlemBilledSvar').addEventListener('change', (e) => { billedSvar = e.target.value; tegn(); });
-    el('medlemBilledHold').addEventListener('change', (e) => { billedHold = e.target.value; tegn(); });
-    el('medlemSamtykkeIndhold').addEventListener('click', (e) => {
-        const k = e.target.closest('[data-samtykke]');
-        if (k) gemSamtykke(k.dataset.samtykke);
+    el('medlemHoldValg').addEventListener('change', (e) => { holdValg = e.target.value; tegn(); });
+    el('medlemBillederIndhold').addEventListener('click', (e) => {
+        const k = e.target.closest('[data-billeder]');
+        if (k) gemBilleder(k.dataset.billeder);
     });
     el('medlemForm').addEventListener('submit', (e) => { e.preventDefault(); gem(); });
     el('medlemFamilie').addEventListener('change', () => visFamilie(null));
@@ -109,7 +108,7 @@ async function hent() {
         familier = svar.familier || [];
         medHold = !!svar.medHold;
         medMinside = !!svar.medMinside;
-        medSamtykke = !!svar.medSamtykke;
+        medBilleder = !!svar.medBilleder;
         tegn();
     } catch (e) {
         el('medlemListe').innerHTML = `<p class="tekst-fare">Medlemmerne kunne ikke hentes: ${escapeHtml(e.message)}</p>`;
@@ -142,7 +141,7 @@ function tegn() {
         .map(([id, tekst, antal]) => `<button type="button" class="am-chip" data-filter="${id}" aria-pressed="${id === filter}">${tekst} <span>${antal}</span></button>`)
         .join('');
 
-    tegnBilledFilter();
+    tegnHoldValg();
     const liste = el('medlemListe');
     if (!medlemmer.length) {
         liste.innerHTML = `<p>Der er ingen medlemmer endnu.</p>
@@ -153,14 +152,14 @@ function tegn() {
     // Et telefonnummer findes, uanset hvordan mellemrummene står
     const cifre = /^[\d\s+()-]{3,}$/.test(soeg) ? soeg.replace(/\D/g, '') : '';
     const hvem = FILTRE.find(f => f[0] === filter)[2];
-    const viste = medlemmer.filter(hvem).filter(passerBilleder).filter(m => {
+    const viste = medlemmer.filter(hvem).filter(paaHoldValg).filter(m => {
         if (!soeg) return true;
         const f = familieAf(m);
         return [navn(m), m.mail, m.telefon, f && f.navn, ...(f ? f.kontakter.flatMap(k => [k.navn, k.mail, k.telefon]) : [])]
             .some(t => t && (t.toLowerCase().includes(soeg) || (cifre && t.replace(/\D/g, '').includes(cifre))));
     });
     if (!viste.length) {
-        liste.innerHTML = '<p class="am-lille">Ingen medlemmer passer på det, du har valgt.</p>';
+        liste.innerHTML = '<p class="am-lille">Ingen medlemmer passer på søgningen.</p>';
         return;
     }
     const raekker = viste.map(m => {
@@ -174,7 +173,7 @@ function tegn() {
                     <span class="maerke maerke--kategori">${escapeHtml(gruppe)}</span>
                     ${m.udmeldt ? `<span class="maerke maerke--neutral">Udmeldt ${dato(m.udmeldt)}</span>` : ''}
                     ${m.selvoprettet ? `<span class="maerke ${(m.ligner || []).length ? 'maerke--afventer' : 'maerke--neutral'}">${(m.ligner || []).length ? 'Ligner et medlem' : 'Oprettet selv'}</span>` : ''}
-                    ${samtykkeMaerke(m)}
+                    ${m.nejTilBilleder ? '<span class="maerke maerke--neutral">Nej til billeder</span>' : ''}
                     ${m.mangler ? `<span class="maerke maerke--afventer">Mangler ${String(m.mangler).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} kr.</span>` : ''}
                     ${under ? `<div class="am-lille">${escapeHtml(under)}</div>` : ''}</td>
                 ${medHold ? `<td data-navn="Hold">${(m.hold || []).map(h => escapeHtml(h.navn) + (h.venteliste ? ' <span class="am-lille">· venteliste</span>' : '')).join('<br>')}</td>` : ''}
@@ -214,90 +213,65 @@ function aabn(id) {
     el('medlemHandlinger').hidden = !m;
     visAdgang(m);
     visSlettes(m);
-    visSamtykke(m);
+    visBilleder(m);
     if (m) el('medlemUdmeld').textContent = m.udmeldt ? 'Meld ind igen' : 'Meld ud';
     AdminUI.aabnSkuffe(el('medlemSkuffe'), { vedLuk: () => { aaben = null; } });
     if (!m) form.elements.fornavn.focus();
 }
 
-// ── Samtykke til billeder (backend/config/samtykke.js) ──
+// ── Nej til billeder (backend/config/billeder.js): klubben ser kun dem, der har sagt nej ──
 
-const BILLED_SVAR = [['', 'Billeder: alle svar'], ['ja', 'Må vises på billeder'], ['maaikke', 'Må ikke vises på billeder'], ['nej', 'Har sagt nej'], ['mangler', 'Har ikke svaret'], ['trukket', 'Nej efter et ja']];
-
-// Valgene ved siden af typerne: svar og (med Træningshold) hold
-function tegnBilledFilter() {
-    el('medlemBilleder').hidden = !medSamtykke || !medlemmer.length;
-    if (!medSamtykke) return;
-    const antal = (id) => medlemmer.filter(m => !m.udmeldt && paaBilledHold(m) && harBilledSvar(m, id)).length;
-    const holdene = [...new Set(medlemmer.filter(m => !m.udmeldt).flatMap(m => (m.hold || []).map(h => h.navn)))].sort((a, b) => a.localeCompare(b, 'da'));
-    if (!holdene.includes(billedHold)) billedHold = '';
-    el('medlemBilledSvar').innerHTML = BILLED_SVAR.map(([id, t]) => `<option value="${id}">${t}${id ? ` (${antal(id)})` : ''}</option>`).join('');
-    el('medlemBilledSvar').value = billedSvar;
-    el('medlemBilledHold').hidden = !holdene.length;
-    el('medlemBilledHold').innerHTML = '<option value="">Alle hold</option>' + holdene.map(h => `<option value="${escapeHtml(h)}">${escapeHtml(h)}</option>`).join('');
-    el('medlemBilledHold').value = billedHold;
+// Under "Nej til billeder" kan der vælges et hold (kun de hold, nogen har sagt nej på)
+function tegnHoldValg() {
+    const valg = el('medlemHoldValg');
+    const nej = medlemmer.filter(m => !m.udmeldt && m.nejTilBilleder);
+    const holdene = [...new Set(nej.flatMap(m => (m.hold || []).map(h => h.navn)))].sort((a, b) => a.localeCompare(b, 'da'));
+    if (!holdene.includes(holdValg)) holdValg = '';
+    valg.hidden = filter !== 'nejbilleder' || !holdene.length;
+    valg.innerHTML = '<option value="">Alle hold</option>' + holdene.map(h => `<option value="${escapeHtml(h)}">${escapeHtml(h)}</option>`).join('');
+    valg.value = holdValg;
 }
+const paaHoldValg = (m) => filter !== 'nejbilleder' || !holdValg || (m.hold || []).some(h => h.navn === holdValg);
 
-const paaBilledHold = (m) => !billedHold || (m.hold || []).some(h => h.navn === billedHold);
-function harBilledSvar(m, id) {
-    const s = m.samtykke || {};
-    return !id || (id === 'maaikke' ? s.svar !== 'ja' : id === 'mangler' ? !s.svar : id === 'trukket' ? !!s.trukket : s.svar === id);
-}
-const passerBilleder = (m) => !medSamtykke || (paaBilledHold(m) && harBilledSvar(m, billedSvar));
+const tidAf = (utc) => { const d = new Date(utc), o = { timeZone: 'Europe/Copenhagen' };
+    return `${d.toLocaleDateString('da-DK', { ...o, day: '2-digit', month: '2-digit', year: 'numeric' })} kl. ${d.toLocaleTimeString('da-DK', { ...o, hour: '2-digit', minute: '2-digit' })}`; };
 
-// I listen vises svaret kun, når man leder efter det — og altid, når et ja er blevet til et nej
-function samtykkeMaerke(m) {
-    const s = medSamtykke && m.samtykke;
-    if (!s) return '';
-    if (s.trukket) return `<span class="maerke maerke--afventer">Billeder: nej siden ${dagAf(s.trukket)}</span>`;
-    if (!billedSvar) return '';
-    return s.svar === 'ja' ? '<span class="maerke maerke--vundet">Billeder: ja</span>' : `<span class="maerke maerke--neutral">Billeder: ${s.svar ? 'nej' : 'ikke svaret'}</span>`;
-}
-
-const dagAf = (utc) => new Date(utc).toLocaleDateString('da-DK', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Copenhagen' });
-const tidAf = (utc) => `${dagAf(utc)} kl. ${new Date(utc).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Copenhagen' })}`;
-
-async function visSamtykke(m) {
-    el('medlemSamtykke').hidden = !m || !medSamtykke;
-    const ud = el('medlemSamtykkeIndhold');
+async function visBilleder(m) {
+    el('medlemBilleder').hidden = !m || !medBilleder;
+    const ud = el('medlemBillederIndhold');
     ud.innerHTML = '';
-    if (!m || !medSamtykke) return;
+    if (!m || !medBilleder) return;
     let s;
-    try { s = await api.getSamtykke(m.id); } catch (e) {
-        if (aaben === m.id) ud.innerHTML = `<p class="tekst-fare">Svarene kunne ikke hentes: ${escapeHtml(e.message)}</p>`;
+    try { s = await api.getBilledvalg(m.id); } catch (e) {
+        if (aaben === m.id) ud.innerHTML = `<p class="tekst-fare">Kunne ikke hentes: ${escapeHtml(e.message)}</p>`;
         return;
     }
     if (aaben !== m.id) return;   // en anden er åbnet imens
-    const fra = (r) => r.som === 'klub' ? `${r.navn}, skrevet ind af ${r.af || 'klubben'}` : `${r.navn || r.mail}${r.navn ? ` (${r.mail})` : ''}${r.som === 'selv' ? ', medlemmet selv' : ''}`;
+    const fra = (r) => r.som === 'klub' ? `${r.navn}, skrevet ind af ${r.af || 'klubben'}` : `${r.navn || r.mail}${r.navn ? ` (${r.mail})` : ''}`;
     ud.innerHTML = `
-        <p><strong>${s.svar === 'ja' ? 'Ja, må vises på billeder' : s.svar === 'nej' ? 'Nej, må ikke vises på billeder' : 'Ikke svaret. Det tæller som nej'}</strong></p>
-        ${s.trukket ? `<p>Svaret blev ændret fra ja til nej ${dagAf(s.trukket)}. Ligger der billeder på klubbens hjemmeside eller sociale medier, skal de tages ned.</p>` : ''}
-        ${s.historik.length ? `<details class="medlem-svar"><summary>Hvem har svaret, og til hvilken tekst?</summary>
-            ${s.historik.map(r => `<p><strong>${r.svar === 'ja' ? 'Ja' : 'Nej'}</strong> ${tidAf(r.tid)}<br>${escapeHtml(fra(r))}</p>`).join('')}
-            <p class="am-lille">${escapeHtml(s.historik[0].tekst).replace(/\n/g, '<br>')}</p></details>`
-        : `<p class="am-lille">${escapeHtml(s.spoergsmaal)}</p>`}
-        <details class="medlem-svar"><summary>Skriv et svar ind for familien</summary>
-            <p class="am-lille">Brug det kun, når familien ikke selv kan svare på Min side. Svaret erstatter de tidligere. Under 15 år skal det komme fra en forælder, fra 15 år fra medlemmet selv.</p>
-            <label class="am-felt">Hvem har svaret?<input type="text" id="medlemSamtykkeNavn" maxlength="120" autocomplete="off"></label>
-            <div class="am-knaprad"><button type="button" class="btn-secondary btn-sm" data-samtykke="ja">Gem ja</button><button type="button" class="btn-secondary btn-sm" data-samtykke="nej">Gem nej</button></div>
+        ${s.nej ? `<p><strong>Har sagt nej til billeder</strong></p><p>Vis ikke ${escapeHtml(m.fornavn)} på klubbens hjemmeside eller sociale medier, og tag de billeder ned, der ligger der.</p>`
+        : '<p class="am-lille">Ingen har sagt nej. Klubben må vise almindelige billeder fra træning, kampe og stævner. Spørg altid først ved portrætter og reklame for sponsorer.</p>'}
+        ${s.historik.map(r => `<p class="am-lille"><strong>${r.valg === 'nej' ? 'Nej' : 'Nej taget tilbage'}</strong> ${tidAf(r.tid)}, ${escapeHtml(fra(r))}</p>`).join('')}
+        <details class="medlem-svar"><summary>${s.nej ? 'Tag nejet tilbage for familien' : 'Skriv et nej ind for familien'}</summary>
+            <p class="am-lille">${s.nej ? 'Gør det kun, når den, der sagde nej, selv har bedt om det. Er forældre uenige, gælder nej.' : 'Til familier, der ikke selv kan gøre det på Min side.'}</p>
+            <label class="am-felt">Hvem har sagt det?<input type="text" id="medlemBillederNavn" maxlength="120" autocomplete="off"></label>
+            <div class="am-knaprad"><button type="button" class="btn-secondary btn-sm" data-billeder="${s.nej ? 'ok' : 'nej'}">${s.nej ? 'Tag nejet tilbage' : 'Gem nej'}</button></div>
         </details>`;
 }
 
-async function gemSamtykke(svar) {
+async function gemBilleder(valg) {
     const m = medlemmer.find(x => x.id === aaben);
-    const fra = el('medlemSamtykkeNavn').value.trim();
     if (!m || gemmer) return;
-    if (!fra) return showMessage('Hvem har svaret?', 'Skriv navnet på den, der har svaret, så klubben kan vise det senere.');
-    if (svar === 'ja' && m.samtykke.svar === 'nej' && !await confirmDialog(`Ret ${navn(m)} fra nej til ja?`,
-        'Familien har sagt nej. Er forældrene uenige, gælder nej. Ret kun, når den, der sagde nej, selv har ændret mening.', { okText: 'Ret til ja' })) return;
+    const fra = el('medlemBillederNavn').value.trim();
+    if (!fra) return showMessage('Hvem har sagt det?', 'Skriv navnet på den, der har bedt om det.');
     gemmer = true;
     try {
-        await api.gemSamtykke(m.id, svar, fra);
-        AdminUI.kvittering('Svaret er gemt');
+        await api.gemBilledvalg(m.id, valg, fra);
+        AdminUI.kvittering('Gemt');
         await hent();
-        visSamtykke(medlemmer.find(x => x.id === aaben));
+        visBilleder(medlemmer.find(x => x.id === aaben));
     } catch (e) {
-        fejl('Svaret blev ikke gemt', e);
+        fejl('Det blev ikke gemt', e);
     } finally {
         gemmer = false;
     }

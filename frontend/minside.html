@@ -91,7 +91,7 @@
                 <div id="msInvitationer"></div>
                 <div id="msOensket"></div>
                 <div id="msBetaling"></div>
-                <div id="msSamtykkeTop"></div>
+                <div id="msBillederTop"></div>
                 <div id="msNaeste"></div>
                 <div id="msMedlemmer"></div>
                 <div class="am-knaprad" id="msNyKnapper">
@@ -111,6 +111,10 @@
                         </div>
                         <label class="am-felt" id="msNyFamilieFelt" hidden>Familie<select name="familie_id" id="msNyFamilie"></select>
                             <small>Vælg en ny familie, hvis barnet har en anden forælder end resten. De voksne i én familie kan ikke se dine andre familier.</small></label>
+                        <div id="msNyBilleder" hidden>
+                            <p class="ms-tekst" id="msNyBillederTekst"></p>
+                            <label class="ms-flueben"><input type="checkbox" name="nejTilBilleder"> <span>Nej, vis ikke billeder af <span id="msNyBillederHvem"></span></span></label>
+                        </div>
                         <div class="am-knaprad"><button type="submit" class="btn-primary" id="msNyGem">Tilføj</button> <button type="button" class="btn-secondary" id="msNyFortryd">Fortryd</button></div>
                     </form>
                 </section>
@@ -120,7 +124,7 @@
                     <div id="msVoksne"></div>
                 </div>
 
-                <div id="msSamtykke"></div>
+                <div id="msBilleder"></div>
 
                 <div class="ms-fod">
                     <a class="ms-link" id="msKontakt" hidden></a>

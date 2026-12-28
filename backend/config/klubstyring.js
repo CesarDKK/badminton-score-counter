@@ -18,8 +18,8 @@ const DELE = [
     { key: 'minside', navn: 'Min side', tekst: 'Login for medlemmer og forældre, og tilmelding til hold', kraever: 'medlemmer' },
     // Betaling: pris pr. hold, kassererens liste og betaling med MobilePay-link (routes/betaling.js)
     { key: 'betaling', navn: 'Betaling', tekst: 'Kontingent pr. hold, rabat ved flere hold og kassererens liste', kraever: 'traening' },
-    // Samtykke: forældre og medlemmer svarer på Min side, klubben ser det på Medlemmer (config/samtykke.js)
-    { key: 'samtykke', navn: 'Samtykke til billeder', tekst: 'Forældre og medlemmer svarer ja eller nej på Min side', kraever: 'minside' }
+    // Billeder: familien kan sige nej på Min side, klubben ser det på Medlemmer (config/billeder.js)
+    { key: 'billeder', navn: 'Nej til billeder', tekst: 'Familier kan på Min side sige nej til, at klubben viser billeder', kraever: 'minside' }
 ];
 const NOEGLER = DELE.map(d => d.key);
 

@@ -17,7 +17,7 @@ const mail = require('../config/mail');
 const medlemmer = require('../config/medlemmer');
 const traening = require('../config/traening');
 const betaling = require('../config/betaling');
-const samtykke = require('../config/samtykke');
+const billeder = require('../config/billeder');
 const betalingRuter = require('./betaling');
 const { koebenhavnNu } = require('./tournaments');
 
@@ -29,7 +29,7 @@ const fejl = (status, tekst) => Object.assign(new Error(tekst), { status });
 const svarFejl = (res, next) => (e) => (e.status ? res.status(e.status).json({ error: e.message }) : next(e));
 const harTraening = (req) => (req.klubstyring || []).includes('traening');
 const harBetaling = (req) => harTraening(req) && (req.klubstyring || []).includes('betaling');
-const harSamtykke = (req) => (req.klubstyring || []).includes('samtykke');
+const harBilleder = (req) => (req.klubstyring || []).includes('billeder');
 const adresse = (req) => `https://${req.clubSubdomain}.${process.env.APP_DOMAIN || 'badmintonapp.dk'}/minside.html`;
 const klubNavn = (req) => req.klubNavn || 'klubben';
 
@@ -259,16 +259,14 @@ router.get('/', async (req, res, next) => {
         // Klubbens adresse til svar på mails ("Skriv til holdet"), så familien kan spørge klubben
         const kontakt = (await queryOne("SELECT setting_value FROM settings WHERE setting_key = 'klub_svarmail'") || {}).setting_value || '';
         const nummer = medBetaling ? await betalingRuter.mobilepayNummer() : '';
-        // Samtykke til billeder: hvad der gælder for hvert medlem, mit eget svar, og hvad jeg må svare
-        const medSamtykke = harSamtykke(req);
-        const svar = medSamtykke ? await samtykke.hent(query, liste.map(m => m.id)) : new Map();
-        const samtykkeFor = (m) => {
-            const raekker = svar.get(m.id) || [];
-            const s = samtykke.status(m, raekker, idag);
-            const r = samtykke.ret(l, m, liste.filter(x => x.familie_id === m.familie_id), raekker, idag);
-            const mit = samtykke.gaeldende(raekker).find(x => x.som !== 'klub' && x.login_id === l.id);
-            return { svar: s.svar, mit: mit ? mit.svar : null, fra: !s.raekke ? null : s.raekke.som === 'klub' ? 'klub' : s.raekke.login_id === l.id ? 'mig' : 'anden',
-                ja: r.ja, nej: r.nej, grund: r.grund };
+        // Billeder: gælder der et nej, og hvad kan jeg vælge?
+        const medBilleder = harBilleder(req);
+        const valg = medBilleder ? await billeder.hent(query, liste.map(m => m.id)) : new Map();
+        const billederFor = (m) => {
+            const raekker = valg.get(m.id) || [];
+            const n = billeder.nej(m, raekker, idag);
+            const k = billeder.kan(l, m, raekker, idag);
+            return { nej: !!n, fra: !n ? null : n.som === 'klub' ? 'klub' : n.login_id === l.id ? 'mig' : 'anden', kanNej: k.nej, kanOk: k.ok };
         };
         const betalingFor = (m) => {
             const mine = krav.filter(k => k.medlem_id === m.id);
@@ -282,7 +280,7 @@ router.get('/', async (req, res, next) => {
         };
         res.json({
             klub: klubNavn(req), idag, medHold: harTraening(req), medBetaling, mobilepay: nummer, kontakt,
-            ...(medSamtykke ? { samtykke: samtykke.tekstFor(klubNavn(req)) } : {}),
+            ...(medBilleder ? { billeder: billeder.tekstFor(klubNavn(req)) } : {}),
             mig: { mail: l.mail, navn: l.navn, telefon: l.telefon },
             invitationer: tilMig.map(i => ({ id: i.id, familie: i.familie, fra: i.fra || i.fra_mail || '' })),
             familier: familier.map(x => ({
@@ -294,7 +292,7 @@ router.get('/', async (req, res, next) => {
                 ...m, selvoprettet: !!m.selvoprettet, aldersgruppe: medlemmer.aldersgruppe(m.foedselsdato, idag),
                 hold: hold.paa.filter(p => p.medlem_id === m.id).map(({ medlem_id, ...p }) => p),
                 ...(medBetaling ? { betaling: betalingFor(m) } : {}),
-                ...(medSamtykke ? { samtykke: samtykkeFor({ ...m, type }) } : {})
+                ...(medBilleder ? { billeder: billederFor({ ...m, type }) } : {})
             })),
             hold: hold.aabne
         });
@@ -349,7 +347,7 @@ function minFamilie(req, id) {
 
 const KONTAKT = ['mail', 'telefon', 'adresse', 'postnr', 'bynavn'];
 
-// POST /api/minside/medlemmer  { fornavn, efternavn, foedselsdato, koen, erMig, familie_id }
+// POST /api/minside/medlemmer  { fornavn, efternavn, foedselsdato, koen, erMig, familie_id, nejTilBilleder }
 // Et nyt medlem i en af mine familier: et barn, eller mig selv (erMig).
 // familie_id er en af mine familier eller 'ny' (en ny familie, fx et barn med
 // andre forældre end resten). Har jeg ingen familie endnu, oprettes den her.
@@ -388,6 +386,10 @@ router.post('/medlemmer', async (req, res, next) => {
             const r = await q(`INSERT INTO medlemmer (fornavn, efternavn, foedselsdato, koen, type, mail, telefon, adresse, postnr, bynavn, indmeldt, familie_id, selvoprettet, aendret_af)
                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE, 'Min side')`,
                 [m.fornavn, m.efternavn, m.foedselsdato, m.koen, m.type, m.mail, m.telefon, m.adresse, m.postnr, m.bynavn, idag, fid]);
+            if (b.nejTilBilleder === true && harBilleder(req)) {
+                const som = b.erMig && !billeder.under15(m, idag) ? 'selv' : 'familie';
+                await billeder.gem(q, { medlem_id: r.insertId, valg: 'nej', som, login_id: l.id, navn: l.navn, mail: l.mail });
+            }
             return r.insertId;
         });
         res.status(201).json({ success: true, id });
@@ -418,28 +420,23 @@ router.put('/medlemmer/:id(\\d+)', async (req, res, next) => {
     }
 });
 
-// POST /api/minside/medlemmer/:id/samtykke  { svar: 'ja'|'nej', version } — samtykke til billeder.
-// version: den tekst, personen har læst. Hvem der må svare, står i config/samtykke.js.
-router.post('/medlemmer/:id(\\d+)/samtykke', kraevDel('samtykke'), async (req, res, next) => {
+// PUT /api/minside/medlemmer/:id/billeder  { valg: 'nej'|'ok' } — sig nej til, at klubben
+// viser billeder, eller tag nejet tilbage. Hvem der kan hvad, står i config/billeder.js.
+router.put('/medlemmer/:id(\\d+)/billeder', kraevDel('billeder'), async (req, res, next) => {
     try {
-        const { svar, version } = req.body || {};
-        if (!['ja', 'nej'].includes(svar)) return res.status(400).json({ error: 'Vælg ja eller nej' });
-        if (version !== samtykke.VERSION) return res.status(409).json({ error: 'Teksten er ændret. Genindlæs siden, og svar igen.' });
+        const { valg } = req.body || {};
+        if (!['nej', 'ok'].includes(valg)) return res.status(400).json({ error: 'Ukendt valg' });
         const idag = koebenhavnNu().dato;
         const l = mig(req);
         await transaktion(async ({ query: q, queryOne: qOne }) => {
-            const { familie_id } = await mitMedlem(qOne, req, req.params.id);
-            const familie = await q(`SELECT id, fornavn, efternavn, mail, type, ${D('foedselsdato')} AS foedselsdato FROM medlemmer
-                                     WHERE familie_id = ? AND udmeldt IS NULL FOR UPDATE`, [familie_id]);
-            const m = familie.find(x => x.id === Number(req.params.id));
-            if (!m) throw fejl(404, 'Medlemmet findes ikke');
-            const raekker = (await samtykke.hent(q, [m.id])).get(m.id) || [];
-            const r = samtykke.ret(l, m, familie, raekker, idag);
-            if (!r[svar]) throw fejl(403, r.grund === 'barn' ? 'Under 15 år er det en forælder, der svarer' : `${m.fornavn} er fyldt 15 år og svarer selv med sit eget login`);
-            // Samme svar igen (fx et dobbelttryk) giver ikke en række mere
-            const mit = samtykke.gaeldende(raekker).find(x => x.som !== 'klub' && x.login_id === l.id);
-            if (mit && mit.svar === svar && mit.som === r.som && mit.version === samtykke.VERSION) return;
-            await samtykke.gem(q, klubNavn(req), { medlem_id: m.id, svar, som: r.som, login_id: l.id, navn: l.navn, mail: l.mail });
+            const { id } = await mitMedlem(qOne, req, req.params.id);
+            // Låst, så to tryk på samme tid ikke giver to rækker
+            const m = await qOne(`SELECT id, fornavn, efternavn, mail, type, ${D('foedselsdato')} AS foedselsdato FROM medlemmer WHERE id = ? FOR UPDATE`, [id]);
+            const raekker = (await billeder.hent(q, [id])).get(id) || [];
+            const k = billeder.kan(l, m, raekker, idag);
+            if (!k[valg] && !!billeder.nej(m, raekker, idag) === (valg === 'nej')) return;   // det gælder allerede (dobbelttryk)
+            if (!k[valg]) throw fejl(403, valg === 'ok' ? 'Kun den, der sagde nej, kan ændre det' : `${m.fornavn} har selv valgt`);
+            await billeder.gem(q, { medlem_id: id, valg, som: k.som, login_id: l.id, navn: l.navn, mail: l.mail });
         });
         res.json({ success: true });
     } catch (error) {

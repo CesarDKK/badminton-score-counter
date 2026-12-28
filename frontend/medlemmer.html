@@ -32,10 +32,7 @@
                 <div class="am-filtre">
                     <input type="search" class="am-soeg" id="medlemSoeg" placeholder="Søg navn, telefon eller mail" aria-label="Søg i medlemmer">
                     <span id="medlemChips" class="am-filtre"></span>
-                    <span id="medlemBilleder" class="am-filtre" hidden>
-                        <select id="medlemBilledSvar" aria-label="Samtykke til billeder"></select>
-                        <select id="medlemBilledHold" aria-label="Hold"></select>
-                    </span>
+                    <select id="medlemHoldValg" aria-label="Hold" hidden></select>
                 </div>
                 <p class="am-lille" id="medlemMinside" hidden></p>
                 <section class="am-kort bp-kort" id="medlemBpKort" hidden></section>
@@ -90,9 +87,9 @@
                     <h3 class="skuffe__afsnit">Min side</h3>
                     <div id="medlemAdgangListe"></div>
                 </div>
-                <div id="medlemSamtykke" hidden>
-                    <h3 class="skuffe__afsnit">Samtykke til billeder</h3>
-                    <div id="medlemSamtykkeIndhold"></div>
+                <div id="medlemBilleder" hidden>
+                    <h3 class="skuffe__afsnit">Billeder</h3>
+                    <div id="medlemBillederIndhold"></div>
                 </div>
                 <div id="medlemHandlinger" hidden>
                     <h3 class="skuffe__afsnit">Udmeldelse og sletning</h3>

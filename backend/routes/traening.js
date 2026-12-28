@@ -17,7 +17,7 @@ const traening = require('../config/traening');
 const betaling = require('../config/betaling');
 const { synkHvisBetaling, modtagere } = require('./betaling');
 const mail = require('../config/mail');
-const samtykke = require('../config/samtykke');
+const billeder = require('../config/billeder');
 const { aldersgruppe } = require('../config/medlemmer');
 const { koebenhavnNu } = require('./tournaments');
 
@@ -367,14 +367,13 @@ router.get('/hold/:id(\\d+)/fremmoede', se, async (req, res, next) => {
         const familier = [...new Set(spillere.map(s => s.familie_id).filter(Boolean))];
         const kontakter = familier.length
             ? await query(`SELECT familie_id, navn, telefon FROM medlem_kontakter WHERE familie_id IN (${familier.map(() => '?').join(',')}) ORDER BY id`, familier) : [];
-        // Klubber med samtykke til billeder: hvem træneren ikke må vise (nej og ikke svaret er det samme her)
-        const medSamtykke = (req.klubstyring || []).includes('samtykke');
-        const svar = medSamtykke ? await samtykke.hent(query, spillere.map(s => s.medlem_id)) : null;
+        // Hvem har sagt nej til billeder? Kun navnene — ikke hvem i familien, der sagde det
+        const valg = (req.klubstyring || []).includes('billeder') ? await billeder.hent(query, spillere.map(s => s.medlem_id)) : new Map();
         const dagensTider = dato ? tider.filter(t => t.ugedag === traening.ugedagAf(dato)) : [];
         res.json({
             idag, dato, dage,
             hold: { id: h.id, navn: h.navn, traener: h.traener, tidTekst: traening.tiderTekst(dagensTider.length ? dagensTider : tider) },
-            ...(medSamtykke ? { udenBilleder: spillere.filter(s => samtykke.status(s, svar.get(s.medlem_id) || [], idag).svar !== 'ja').map(navn) } : {}),
+            nejTilBilleder: spillere.filter(s => billeder.nej(s, valg.get(s.medlem_id) || [], idag)).map(navn),
             spillere: spillere.map(s => {
                 const k = kontakter.find(x => x.familie_id === s.familie_id && x.telefon) || null;
                 return { medlem_id: s.medlem_id, navn: navn(s), moedt: s.moedt === null || s.moedt === undefined ? null : !!s.moedt,
