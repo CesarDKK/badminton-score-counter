@@ -73,7 +73,8 @@ test('MobilePay: nummer på 5 eller 6 cifre, link med beløb og låst tekst', ()
     for (const n of ['1234', '1234567', '20112233', 'abcde']) assert.ok(b.tolkNummer(n).error, n);
     assert.equal(b.tekst(41), 'K-1041');
     const link = new URL(b.mobilepayLink('123456', 600, b.tekst(41)));
-    assert.equal(link.host, 'www.mobilepay.dk');
+    assert.equal(link.host, 'qr.mobilepay.dk', 'adressen, MobilePay-appens scanner genkender');
+    assert.equal(link.pathname, '/paymentlink');
     assert.deepEqual(Object.fromEntries(link.searchParams), { phone: '123456', amount: '600', comment: 'K-1041', lock: '1' });
     assert.equal(b.mobilepayLink('', 600, 'K-1'), null, 'uden nummer er der intet link');
     assert.equal(b.mobilepayLink('123456', 0, 'K-1'), null);
