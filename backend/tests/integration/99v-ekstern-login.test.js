@@ -296,3 +296,47 @@ test('super-admin: mail gemmes krypteret, vises ikke igen, og testmailen bruger 
     assert.deepEqual(s.mail.felter.SMTP_PASS, { gemt: false });
     assert.equal((await rodQuery('badminton_master', "SELECT noegle FROM indstillinger WHERE noegle LIKE 'srv\\_%'")).length, 0);
 });
+
+test('super-admin: SMS er slukket, til nøglen er gemt; test-SMS går til Brevo med opsætningen', async () => {
+    const faaet = [];
+    let status = 201;
+    const brevo = http.createServer((req, res) => {
+        let krop = '';
+        req.on('data', (d) => { krop += d; });
+        req.on('end', () => {
+            faaet.push({ noegle: req.headers['api-key'], ...JSON.parse(krop) });
+            res.writeHead(status, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify(status === 201 ? { messageId: 1 } : { code: 'not_enough_credits', message: 'Not enough credits' }));
+        });
+    });
+    await new Promise(r => brevo.listen(PORT - 4, '127.0.0.1', r));
+    try {
+        const N = 'xkeysib-opdigtet-1234567890';
+        assert.equal(ok(await noegler()).smsVirker, false);
+        assert.equal((await noegler('/sms/test', 'POST', { til: '20112233' })).status, 502);
+        assert.equal((await kald('/api/super-admin/noegler/sms/test', { method: 'POST', host: ADMIN_HOST, token: K.adminToken, body: { til: '20112233' } })).status, 403);
+        assert.equal(faaet.length, 0);
+
+        const s = ok(await noegler('/sms', 'PUT', { SMS_API_KEY: N, SMS_AFSENDER: 'Badminton' }));
+        assert.equal(s.smsVirker, true);
+        assert.deepEqual(s.sms.felter, { SMS_API_KEY: { gemt: true }, SMS_AFSENDER: { vaerdi: 'Badminton' } });
+        const [r] = await rodQuery('badminton_master', "SELECT vaerdi FROM indstillinger WHERE noegle = 'srv_sms_api_key'");
+        assert.match(r.vaerdi, /^v1:/);
+
+        assert.equal((await noegler('/sms/test', 'POST', { til: '+46701122334' })).status, 400);
+        ok(await noegler('/sms/test', 'POST', { til: '20 11 22 33' }));
+        assert.equal(faaet.length, 1);
+        assert.equal(faaet[0].noegle, N);
+        assert.equal(faaet[0].recipient, '4520112233');
+        assert.equal(faaet[0].sender, 'Badminton');
+        assert.equal(faaet[0].type, 'transactional');
+
+        status = 402;
+        const fejl = await noegler('/sms/test', 'POST', { til: '20112233' });
+        assert.equal(fejl.status, 502);
+        assert.match(fejl.body.error, /Not enough credits/);
+        assert.equal(ok(await noegler('/sms', 'DELETE')).smsVirker, false);
+    } finally {
+        await new Promise(r => brevo.close(r));
+    }
+});

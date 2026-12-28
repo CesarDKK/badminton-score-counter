@@ -12,6 +12,7 @@ const youtubeKlient = require('../config/youtubeKlient');
 const serverNoegler = require('../config/serverNoegler');
 const eksternLogin = require('../config/eksternLogin');
 const mail = require('../config/mail');
+const sms = require('../config/sms');
 const youtubeKvote = require('../config/youtubeKvote');
 const hetzner = require('../config/hetzner');
 const fs = require('fs');
@@ -1166,7 +1167,7 @@ router.delete('/youtube', superAdminAuth, async (req, res, next) => {
 });
 
 // ==================== LOGIN OG MAIL (serverens nøgler) ====================
-// Nøglerne til login med Google og Microsoft og opsætningen af mail (SMTP),
+// Nøglerne til login med Google og Microsoft og opsætningen af mail (SMTP) og SMS (Brevo),
 // fælles for hele serveren (config/serverNoegler.js). Hemmelige værdier sendes
 // aldrig tilbage — kun om de er gemt.
 
@@ -1174,7 +1175,8 @@ function noeglerStatus() {
     return {
         ...serverNoegler.status(),
         retur: { google: eksternLogin.returAdresse('google'), microsoft: eksternLogin.returAdresse('microsoft') },
-        mailVirker: mail.kanSende()
+        mailVirker: mail.kanSende(),
+        smsVirker: sms.kanSende()
     };
 }
 
@@ -1200,7 +1202,7 @@ router.put('/noegler/:gruppe', klubstyringLimiter, superAdminAuth, async (req, r
     } catch (error) { next(error); }
 });
 
-// DELETE /api/super-admin/noegler/:gruppe — login med udbyderen (eller mail) holder op med at virke
+// DELETE /api/super-admin/noegler/:gruppe — login med udbyderen (eller mail og SMS) holder op med at virke
 router.delete('/noegler/:gruppe', klubstyringLimiter, superAdminAuth, async (req, res, next) => {
     try {
         const gruppe = req.params.gruppe;
@@ -1219,6 +1221,17 @@ router.post('/noegler/mail/test', klubstyringLimiter, superAdminAuth, async (req
         const svar = await mail.proev({ til, emne: 'Testmail fra Badmintonapp',
             tekst: 'Denne mail er sendt fra super-admin for at prøve opsætningen af mail.\n\nNår du kan læse den, virker det.' });
         if (!svar.ok) return res.status(502).json({ error: `Mailen blev ikke sendt: ${svar.fejl}` });
+        res.json({ success: true });
+    } catch (error) { next(error); }
+});
+
+// POST /api/super-admin/noegler/sms/test — { til }: sender én test-SMS (den koster som en rigtig)
+router.post('/noegler/sms/test', klubstyringLimiter, superAdminAuth, async (req, res, next) => {
+    try {
+        const til = sms.danskNummer(req.body && req.body.til);
+        if (!til) return res.status(400).json({ error: 'Skriv et dansk telefonnummer (8 cifre)' });
+        const svar = await sms.send({ til, tag: 'test', tekst: 'Test fra Badmintonapp. Når du kan læse den her, virker SMS.' });
+        if (!svar.ok) return res.status(502).json({ error: `SMS'en blev ikke sendt: ${svar.fejl}` });
         res.json({ success: true });
     } catch (error) { next(error); }
 });

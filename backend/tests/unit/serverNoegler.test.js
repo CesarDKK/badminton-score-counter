@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 
 process.env.JWT_SECRET = 'unit-opdigtet-hemmelighed-0123456789abcdef';
 const sn = require('../../config/serverNoegler');
-const ENV = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'MICROSOFT_CLIENT_ID', 'MICROSOFT_CLIENT_SECRET', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'MAIL_FROM'];
+const ENV = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'MICROSOFT_CLIENT_ID', 'MICROSOFT_CLIENT_SECRET', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'MAIL_FROM', 'SMS_API_KEY', 'SMS_AFSENDER'];
 beforeEach(() => { for (const n of ENV) delete process.env[n]; sn._saet({}); });
 
 const GID = '1234-abc.apps.googleusercontent.com';
@@ -31,6 +31,14 @@ test('forbered: mail — port, afsender og adgangskode til brugernavnet', () => 
     // Ingen linjeskift i afsenderen: den står i mailens hoved
     assert.match(sn.forbered('mail', { SMTP_HOST: 'mail.example.dk', MAIL_FROM: 'a@b.dk\r\nBcc: alle@example.dk' }).error, /Afsenderen/);
     assert.ok(sn.forbered('mail', { SMTP_HOST: 'mail.example.dk', MAIL_FROM: 'noreply@badmintonapp.dk' }).vaerdier);
+});
+
+test('forbered: sms — API-nøglen er ikke SMTP-nøglen, og afsenderen er højst 11 tegn', () => {
+    const N = 'xkeysib-opdigtet-1234567890';
+    assert.ok(sn.forbered('sms', { SMS_API_KEY: N, SMS_AFSENDER: 'Badminton' }).vaerdier);
+    assert.match(sn.forbered('sms', { SMS_API_KEY: 'xsmtpsib-opdigtet-1234567890', SMS_AFSENDER: 'Badminton' }).error, /xkeysib/);
+    assert.match(sn.forbered('sms', { SMS_API_KEY: N }).error, /Udfyld/);
+    for (const a of ['Badmintonapp', 'Min klub', 'Rødovre', '12345678', 'ab']) assert.match(sn.forbered('sms', { SMS_API_KEY: N, SMS_AFSENDER: a }).error, /3-11 tegn/, a);
 });
 
 test('et tomt hemmeligt felt beholder det gemte — de andre felter kan rettes uden at skrive det igen', () => {
