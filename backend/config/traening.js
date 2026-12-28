@@ -127,8 +127,19 @@ function tiderIDag(hold, tider, fridage, idag) {
     return tider.filter(t => t.ugedag === u).sort((a, b) => a.fra.localeCompare(b.fra)).map(({ fra, til, baner, hal }) => ({ fra, til, baner, hal: hal || '' }));
 }
 
-// "Mandag og onsdag 17.00–18.30 · bane 1–4" — samme tid på flere dage samles
-function tiderTekst(tider) {
+// Holdets næste træning (uden ferier) → { dato, fra, til, baner, hal } | null.
+// kl er klokken nu ("HH:MM"): en træning, der er slut i dag, tæller ikke med.
+function naesteTraening(hold, tider, fridage, idag, kl = '00:00') {
+    for (const dato of traeningsdage(hold, tider, fridage, idag, plusDage(idag, 120))) {
+        const t = tider.filter(x => x.ugedag === ugedagAf(dato) && (dato > idag || x.til > kl)).sort((a, b) => a.fra.localeCompare(b.fra))[0];
+        if (t) return { dato, fra: t.fra, til: t.til, baner: t.baner || '', hal: t.hal || '' };
+    }
+    return null;
+}
+
+// Tiderne som linjer: samme tid og sted på flere dage samles.
+// → [{ dage: 'Mandag og onsdag', kl: '17.00–18.30', hal: 'Hal 1', bane: 'bane 1–4' }]
+function tiderLinjer(tider) {
     const grupper = new Map();
     for (const t of tider) {
         const n = `${t.fra}|${t.til}|${t.baner}|${t.hal || ''}`;
@@ -140,9 +151,13 @@ function tiderTekst(tider) {
     };
     return [...grupper].map(([n, d]) => {
         const [fra, til, baner, hal] = n.split('|');
-        return `${dageTekst(d)} ${fra.replace(':', '.')}–${til.replace(':', '.')}${hal ? ` · ${hal}` : ''}${baner ? ` · ${/^[\d\s,–-]+$/.test(baner) ? 'bane ' : ''}${baner}` : ''}`;
-    }).join(' · ');
+        return { dage: dageTekst(d), kl: `${fra.replace(':', '.')}–${til.replace(':', '.')}`, hal,
+            bane: baner ? `${/^[\d\s,–-]+$/.test(baner) ? 'bane ' : ''}${baner}` : '' };
+    });
 }
+
+// "Mandag og onsdag 17.00–18.30 · bane 1–4"
+const tiderTekst = (tider) => tiderLinjer(tider).map(l => [`${l.dage} ${l.kl}`, l.hal, l.bane].filter(Boolean).join(' · ')).join(' · ');
 
 // Får et nyt medlem plads, eller kommer det på ventelisten?
 const nyStatus = (pladser, optaget) => (pladser === null || pladser === undefined || optaget < pladser ? 'plads' : 'venteliste');
@@ -150,5 +165,5 @@ const nyStatus = (pladser, optaget) => (pladser === null || pladser === undefine
 module.exports = {
     normaliserHaller,
     GRUPPER, UGEDAGE, tolkTid, standardSaeson, normaliserHold, normaliserFridage,
-    ugedagAf, traeningsdage, fremmoedeDage, tiderIDag, tiderTekst, nyStatus
+    ugedagAf, traeningsdage, fremmoedeDage, tiderIDag, naesteTraening, tiderLinjer, tiderTekst, nyStatus
 };

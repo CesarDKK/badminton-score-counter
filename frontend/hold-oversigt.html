@@ -4,28 +4,38 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex">
-    <title>Træningshold</title>
+    <title>Træning</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=5">
     <link rel="icon" type="image/png" href="/favicon.png?v=5">
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=4">
     <link rel="stylesheet" href="styles.css?v=14">
-    <link rel="stylesheet" href="admin-menu.css?v=16">
+    <link rel="stylesheet" href="admin-menu.css?v=17">
     <link rel="stylesheet" href="admin-styles.css?v=52">
+    <link rel="stylesheet" href="medlem.css?v=1">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
 <body class="am-side ho-side">
-    <!-- Klubstyring: klubbens åbne træningshold, lavet til at blive vist i en ramme
-         (iframe) på klubbens egen hjemmeside. Åben for alle, og viser ingen personer:
-         hold-oversigt.js, backend/routes/klubHold.js. -->
+    <div class="bg-glow"></div>
+    <!-- Klubstyring: klubbens åbne træningshold og ugeplan. Kan stå alene eller i en ramme
+         (iframe) på klubbens egen hjemmeside. Åben for alle, kræver aldrig login, og viser
+         ingen personer: hold-oversigt.js, backend/routes/klubHold.js. -->
     <main class="ho">
-        <h1 class="ho-titel" id="hoTitel">Træningshold</h1>
-        <div id="hoListe"><p class="am-lille">Henter …</p></div>
-        <p class="am-lille ho-fod" id="hoFod" hidden></p>
-        <section id="hoPlan" hidden><h2 class="ho-gruppe">Ugeplan</h2><div id="hoPlanInd"></div></section>
+        <div class="ms-top">
+            <div><p class="ms-klub" id="hoKlub"></p><h1 class="am-titel">Træning</h1></div>
+            <a class="btn-secondary btn-sm" id="hoMinside" href="minside.html" hidden>Min side</a>
+        </div>
+        <p class="ms-tekst" id="hoBesked">Henter …</p>
+        <div class="ho-faner" id="hoFaner" hidden>
+            <button type="button" data-fane="hold" aria-pressed="true">Find et hold</button>
+            <button type="button" data-fane="ugeplan" aria-pressed="false">Ugeplan</button>
+        </div>
+        <div class="ho-filter" id="hoFilter" role="group" aria-label="Vis hold for" hidden></div>
+        <section id="hoListe" aria-label="Hold" hidden></section>
+        <section id="hoPlan" aria-label="Ugeplan" hidden></section>
     </main>
     <script src="js/utils.js?v=4"></script>
     <script src="js/ugeplan.js?v=1"></script>
-    <script src="hold-oversigt.js?v=2"></script>
+    <script src="hold-oversigt.js?v=3"></script>
 </body>
 </html>
