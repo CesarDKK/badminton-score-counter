@@ -19,7 +19,8 @@ router.get('/', offentligLimiter, kraevDel('traening'), async (req, res, next) =
         res.json({
             klub: req.klubNavn || '',
             minside: dele.includes('minside'),
-            // Ugeplanen: alle sæsonens hold, også dem der ikke er åbne for tilmelding
+            // Ugeplanen: alle sæsonens hold, også dem der ikke er åbne for tilmelding,
+            // og datoerne på de træninger, der er aflyst
             plan,
             // Ferier og lukkedage, der ikke er forbi, så planen ikke lover træning i juleferien
             fridage,

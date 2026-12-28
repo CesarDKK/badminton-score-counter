@@ -341,7 +341,7 @@ test('haller: klubben skriver sine haller, tiderne får en hal, og et nyt navn f
     const r = await kald('/api/klub-hold', { host: K.host });
     assert.deepEqual(r.body.plan.find(h => h.navn === 'Elite').tider, [{ ugedag: 4, fra: '19:00', til: '21:00', baner: '1-2', hal: 'Hal 2' }]);
     assert.ok(r.body.plan.some(h => h.navn === 'U13') && !r.body.hold.some(h => h.navn === 'Elite'), 'planen har også de hold, der ikke er åbne for tilmelding');
-    assert.deepEqual(Object.keys(r.body.plan[0]).sort(), ['gruppe', 'navn', 'saeson_slut', 'saeson_start', 'tider']);
+    assert.deepEqual(Object.keys(r.body.plan[0]).sort(), ['aflyst', 'gruppe', 'navn', 'saeson_slut', 'saeson_start', 'tider']);
     for (const hemmeligt of ['Hemmelig', 'Alma', 'Holm', 'example.dk', 'pladser']) assert.ok(!JSON.stringify(r.body).includes(hemmeligt), hemmeligt);
 
     ok(await som(K)('/api/traening/haller', 'PUT', { haller: [{ navn: 'Hal 1', baner: 5 }] }));

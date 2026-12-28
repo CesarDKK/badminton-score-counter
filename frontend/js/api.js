@@ -1696,6 +1696,20 @@ class BadmintonAPI {
         return this.request(`/betaling/krav/${kravId}`, { method: 'DELETE' });
     }
 
+    // Aflys én træning: de næste træninger, og hvem der får besked
+    async getAflysning(holdId) {
+        return this.request(`/aflysning/hold/${holdId}`);
+    }
+
+    // → { mail, sendt, fejlet, uden }. Mailene sendes, før serveren svarer: længere tid end normalt
+    async aflysTraening(holdId, dato, besked) {
+        return this.request(`/aflysning/hold/${holdId}`, { method: 'POST', body: JSON.stringify({ dato, besked }), timeout: 60000 });
+    }
+
+    async fortrydAflysning(holdId, dato) {
+        return this.request(`/aflysning/hold/${holdId}/${dato}`, { method: 'DELETE', timeout: 60000 });
+    }
+
     async getHoldMail(holdId, venteliste) {
         return this.request(`/traening/hold/${holdId}/mail${venteliste ? '?venteliste=1' : ''}`);
     }

@@ -70,6 +70,10 @@
 .ms-blad small { display: block; padding: 2px 0; background: var(--color-knap, var(--color-accent)); color: var(--color-on-accent); font-size: 0.76rem; font-weight: 600; line-height: 1.3; }
 .ms-blad b { display: block; padding: 5px 0 3px; font-family: var(--font-display); font-size: 1.7rem; font-weight: 400; line-height: 1; color: #fff; }
 
+.ms-naeste .er-aflyst .ms-blad small { background: var(--color-danger-text); color: #000; }
+.ms-naeste .er-aflyst s { color: var(--text-muted); }
+.ms-besked { display: block; white-space: pre-line; overflow-wrap: anywhere; }
+
 /* ── Familien: et kort pr. medlem ── */
 .ms-medlem__top { display: flex; align-items: center; gap: 10px; }
 .ms-hold { padding: 14px 0; border-top: 1px solid rgba(255, 255, 255, 0.09); }
@@ -144,6 +148,7 @@
 .ho-dag .ho-kl { font-variant-numeric: tabular-nums; color: #fff; }
 .ho-dag strong { color: #fff; }
 .ho-dag li > .ms-lille { grid-column: 2; }
+.ho-aflyst { grid-column: 2; font-weight: 600; color: var(--color-danger-text); }
 .ho-dag .er-ungdom { border-left-color: #4fb3d9; }
 .ho-dag .er-senior { border-left-color: #e0a63a; }
 .ho-dag .er-motionist { border-left-color: #5fc08a; }
@@ -159,5 +164,5 @@
     .ms-dialog div { display: flex; flex-direction: row-reverse; justify-content: flex-start; }
     .ho-dage { grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); align-items: start; }
     .ho-dag li { grid-template-columns: 1fr; }
-    .ho-dag li > .ms-lille { grid-column: 1; }
+    .ho-dag li > .ms-lille, .ho-aflyst { grid-column: 1; }
 }

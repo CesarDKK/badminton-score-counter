@@ -484,19 +484,27 @@ const MAANED = ['januar', 'februar', 'marts', 'april', 'maj', 'juni', 'juli', 'a
 
 function naesteKort() {
     if (!data.medHold) return '';
-    const liste = data.medlemmer.flatMap(m => m.hold.filter(h => h.status === 'plads' && h.naeste).map(h => ({ m, h, n: h.naeste })))
-        .sort((a, b) => (a.n.dato + a.n.fra).localeCompare(b.n.dato + b.n.fra)).slice(0, 6);
+    const mine = data.medlemmer.flatMap(m => m.hold.filter(h => h.status === 'plads').map(h => ({ m, h })));
+    const tid = (x) => x.n.dato + x.n.fra;
+    // De aflyste de næste to uger står altid med; ellers den næste træning på hvert hold
+    const omTo = new Date(Date.parse(data.idag + 'T00:00:00Z') + 14 * 86400000).toISOString().slice(0, 10);
+    const liste = [...mine.filter(x => x.h.naeste).map(x => ({ ...x, n: x.h.naeste })).sort((a, b) => tid(a).localeCompare(tid(b))).slice(0, 6),
+        ...mine.flatMap(x => x.h.aflyste.filter(a => a.dato <= omTo).map(a => ({ ...x, n: a, aflyst: true })))]
+        .sort((a, b) => tid(a).localeCompare(tid(b)));
     const link = '<a class="ms-link" href="hold-oversigt.html#ugeplan">Se ugeplanen for alle hold</a>';
     if (!liste.length) return data.medlemmer.length ? `<p>${link}</p>` : '';
     const idag = new Date(data.idag + 'T00:00:00Z');
     return `
         <h2 class="ms-h2">Næste træning</h2>
-        <section class="am-kort"><ul class="ms-naeste">${liste.map(({ m, h, n }) => {
+        <section class="am-kort"><ul class="ms-naeste">${liste.map(({ m, h, n, aflyst }) => {
         const d = new Date(n.dato + 'T00:00:00Z');
         const om = Math.round((d - idag) / 86400000);
         const dag = om === 0 ? 'I dag' : om === 1 ? 'I morgen' : `${d.getUTCDate()}. ${MAANED[d.getUTCMonth()]}`;
-        return `<li><span class="ms-blad" aria-hidden="true"><small>${UGEDAG[d.getUTCDay()]}</small><b>${d.getUTCDate()}</b></span>
-                <span><strong>${escapeHtml(m.fornavn)}</strong>, ${escapeHtml(h.navn)}<br><span class="ms-tekst">${dag} kl. ${n.fra.replace(':', '.')}–${n.til.replace(':', '.')}${n.hal ? `, ${escapeHtml(n.hal)}` : ''}</span></span></li>`;
+        const hvornaar = `${dag} kl. ${n.fra.replace(':', '.')}–${n.til.replace(':', '.')}${n.hal ? `, ${escapeHtml(n.hal)}` : ''}`;
+        return `<li${aflyst ? ' class="er-aflyst"' : ''}><span class="ms-blad" aria-hidden="true"><small>${UGEDAG[d.getUTCDay()]}</small><b>${d.getUTCDate()}</b></span>
+                <span><strong>${escapeHtml(m.fornavn)}</strong>, ${escapeHtml(h.navn)}<br>${aflyst
+        ? `<span class="maerke maerke--fare">Aflyst</span> <s>${hvornaar}</s>${n.besked ? `<span class="ms-tekst ms-besked">${escapeHtml(n.besked)}</span>` : ''}`
+        : `<span class="ms-tekst">${hvornaar}</span>`}</span></li>`;
     }).join('')}</ul></section>${link}`;
 }
 

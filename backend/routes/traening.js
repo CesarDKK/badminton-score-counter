@@ -14,6 +14,7 @@ const { maaSide, requirePage } = require('../middleware/pagePermission');
 const { traeningLimiter } = require('../middleware/rateLimiter');
 const { kraevDel } = require('../config/klubstyring');
 const traening = require('../config/traening');
+const aflysning = require('../config/aflysning');
 const betaling = require('../config/betaling');
 const { synkHvisBetaling, modtagere } = require('./betaling');
 const mail = require('../config/mail');
@@ -45,6 +46,8 @@ async function hentHaller() {
 }
 
 const hentFridage = (q = query) => q(`SELECT ${D('fra')} AS fra, ${D('til')} AS til, navn FROM traening_fridage ORDER BY fra, id`);
+
+const hentTider = (holdId) => query(`SELECT ${TIDER} FROM traeningshold_tider WHERE hold_id = ? ORDER BY ugedag, fra`, [holdId]);
 
 async function findHold(id, qOne = queryOne) {
     const h = await qOne(`SELECT ${HOLD} FROM traeningshold WHERE id = ?`, [id]);
@@ -82,7 +85,8 @@ router.get('/', se, async (req, res, next) => {
         // Kun brugere, der stadig findes: en slettet brugers kobling tæller ikke
         const traenere = await query('SELECT t.hold_id, t.bruger_id FROM traeningshold_traenere t JOIN club_admins c ON c.id = t.bruger_id');
         const mineHold = new Set(traenere.filter(t => t.bruger_id === brugerId(req)).map(t => t.hold_id));
-        const [alleHold, tider, paa, moedt, fridage, brugere] = await Promise.all([
+        const klNu = aflysning.klokkenNu();
+        const [alleHold, tider, paa, moedt, fridage, brugere, aflysninger] = await Promise.all([
             query(`SELECT ${HOLD} FROM traeningshold ORDER BY FIELD(gruppe, 'ungdom', 'senior', 'motionist'), navn, id`),
             query(`SELECT ${TIDER} FROM traeningshold_tider ORDER BY ugedag, fra, id`),
             query(`SELECT hm.hold_id, hm.medlem_id, hm.status, m.fornavn, m.efternavn, ${D('m.foedselsdato')} AS foedselsdato
@@ -90,13 +94,15 @@ router.get('/', se, async (req, res, next) => {
                    ORDER BY hm.tilmeldt, hm.id`),
             query(`SELECT hold_id, medlem_id, SUM(moedt) AS moedt, COUNT(*) AS gange FROM traening_fremmoede GROUP BY hold_id, medlem_id`),
             hentFridage(),
-            styrer ? query('SELECT id, username FROM club_admins ORDER BY username') : []
+            styrer ? query('SELECT id, username FROM club_admins ORDER BY username') : [],
+            aflysning.hent(query, idag)
         ]);
         const hold = styrer ? alleHold : alleHold.filter(h => mineHold.has(h.id));
         const tal = new Map(moedt.map(r => [`${r.hold_id}:${r.medlem_id}`, r]));
         res.json({
             idag, standard: traening.standardSaeson(idag), fridage, haller: await hentHaller(),
             maaStyre: styrer, medMinside: (req.klubstyring || []).includes('minside'), medBetaling: (req.klubstyring || []).includes('betaling'),
+            medAflysning: (req.klubstyring || []).includes('aflysning'),
             // Til valget af trænere på et hold (kun for den, der styrer holdene)
             ...(styrer ? { brugere: brugere.map(b => ({ id: b.id, navn: b.username })) } : {}),
             hold: hold.map(h => {
@@ -106,7 +112,7 @@ router.get('/', se, async (req, res, next) => {
                     return { medlem_id: p.medlem_id, navn: navn(p), aldersgruppe: aldersgruppe(p.foedselsdato, idag), status: p.status,
                         moedt: f ? Number(f.moedt) : 0, gange: f ? Number(f.gange) : 0 };
                 });
-                return { ...h, iDag: traening.tiderIDag(h, mine, fridage, idag), tilmelding: !!h.tilmelding, rabat: !!h.rabat, ...(styrer ? { traenere: traenere.filter(t => t.hold_id === h.id).map(t => t.bruger_id) } : {}), tider: mine, tidTekst: traening.tiderTekst(mine), slut: h.saeson_slut < idag,
+                return { ...h, iDag: traening.tiderIDag(h, mine, fridage, idag), aflyste: aflysning.aflyste(h, mine, fridage, aflysninger.filter(a => a.hold_id === h.id), idag, klNu), tilmelding: !!h.tilmelding, rabat: !!h.rabat, ...(styrer ? { traenere: traenere.filter(t => t.hold_id === h.id).map(t => t.bruger_id) } : {}), tider: mine, tidTekst: traening.tiderTekst(mine), slut: h.saeson_slut < idag,
                     spillere: spillere.filter(s => s.status === 'plads'), venteliste: spillere.filter(s => s.status === 'venteliste') };
             })
         });
@@ -191,7 +197,7 @@ router.delete('/hold/:id(\\d+)', styr, async (req, res, next) => {
     try {
         await transaktion(async ({ query: q, queryOne: qOne }) => {
             await findHold(req.params.id, qOne);
-            for (const t of ['traeningshold_tider', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traening_fremmoede']) {
+            for (const t of ['traeningshold_tider', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traening_fremmoede', 'traening_aflysninger']) {
                 await q(`DELETE FROM ${t} WHERE hold_id = ?`, [req.params.id]);
             }
             await q('DELETE FROM traeningshold WHERE id = ?', [req.params.id]);
@@ -356,7 +362,8 @@ router.get('/hold/:id(\\d+)/fremmoede', se, async (req, res, next) => {
     try {
         const idag = koebenhavnNu().dato;
         const h = await findEgetHold(req);
-        const tider = await query(`SELECT ${TIDER} FROM traeningshold_tider WHERE hold_id = ? ORDER BY ugedag, fra`, [h.id]);
+        const tider = await hentTider(h.id);
+        const aflyste = await query(`SELECT ${D('dato')} AS dato, besked, af FROM traening_aflysninger WHERE hold_id = ?`, [h.id]);
         const { dage, valgt } = traening.fremmoedeDage(h, tider, await hentFridage(), idag);
         const dato = dage.includes(req.query.dato) ? req.query.dato : valgt;
         const spillere = await query(
@@ -372,6 +379,9 @@ router.get('/hold/:id(\\d+)/fremmoede', se, async (req, res, next) => {
         const dagensTider = dato ? tider.filter(t => t.ugedag === traening.ugedagAf(dato)) : [];
         res.json({
             idag, dato, dage,
+            medAflysning: (req.klubstyring || []).includes('aflysning'),
+            aflyste: aflyste.map(a => a.dato).filter(d => dage.includes(d)),
+            aflyst: aflyste.filter(a => a.dato === dato).map(({ besked, af }) => ({ besked, af }))[0] || null,
             hold: { id: h.id, navn: h.navn, traener: h.traener, tidTekst: traening.tiderTekst(dagensTider.length ? dagensTider : tider) },
             nejTilBilleder: spillere.filter(s => billeder.nej(s, valg.get(s.medlem_id) || [], idag)).map(navn),
             spillere: spillere.map(s => {
@@ -393,9 +403,12 @@ router.put('/hold/:id(\\d+)/fremmoede', se, async (req, res, next) => {
         const { dato, medlem_id: medlemId, moedt } = req.body || {};
         if (![true, false, null].includes(moedt)) return res.status(400).json({ error: 'moedt skal være true, false eller null' });
         const h = await findEgetHold(req);
-        const tider = await query(`SELECT ${TIDER} FROM traeningshold_tider WHERE hold_id = ?`, [h.id]);
+        const tider = await hentTider(h.id);
         if (!traening.fremmoedeDage(h, tider, await hentFridage(), idag).dage.includes(dato) || dato > idag) {
             return res.status(400).json({ error: 'Der kan kun føres fremmøde på holdets træningsdage, til og med i dag' });
+        }
+        if (await queryOne('SELECT hold_id FROM traening_aflysninger WHERE hold_id = ? AND dato = ?', [h.id, dato])) {
+            return res.status(400).json({ error: 'Træningen er aflyst den dag' });
         }
         if (!await queryOne("SELECT id FROM traeningshold_medlemmer WHERE hold_id = ? AND medlem_id = ? AND status = 'plads'", [h.id, Number(medlemId) || 0])) {
             return res.status(400).json({ error: 'Spilleren står ikke på holdet' });
@@ -412,4 +425,6 @@ router.put('/hold/:id(\\d+)/fremmoede', se, async (req, res, next) => {
     }
 });
 
+// Aflysning af én træning (routes/aflysning.js) bruger samme adgangsregel
+Object.assign(router, { se, findEgetHold, hentTider, hentFridage });
 module.exports = router;

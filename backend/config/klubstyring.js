@@ -19,7 +19,9 @@ const DELE = [
     // Betaling: pris pr. hold, kassererens liste og betaling med MobilePay-link (routes/betaling.js)
     { key: 'betaling', navn: 'Betaling', tekst: 'Kontingent pr. hold, rabat ved flere hold og kassererens liste', kraever: 'traening' },
     // Billeder: familien kan sige nej på Min side, klubben ser det på Medlemmer (config/billeder.js)
-    { key: 'billeder', navn: 'Nej til billeder', tekst: 'Familier kan på Min side sige nej til, at klubben viser billeder', kraever: 'minside' }
+    { key: 'billeder', navn: 'Nej til billeder', tekst: 'Familier kan på Min side sige nej til, at klubben viser billeder', kraever: 'minside' },
+    // Aflysning: aflys én træning og giv holdet besked på mail (routes/aflysning.js). Ingen side i admin.
+    { key: 'aflysning', navn: 'Aflys træning', tekst: 'Træneren eller klubben aflyser en træning, og holdet får mail', kraever: 'traening' }
 ];
 const NOEGLER = DELE.map(d => d.key);
 
