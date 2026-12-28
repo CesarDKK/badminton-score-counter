@@ -416,9 +416,15 @@ function medlemKlik(e) {
     if (hvad === 'fra') {
         const h = m.hold.find(x => x.id === holdId);
         goer(async () => {
-            const skylder = m.betaling && m.betaling.krav.some(k => k.holdId === holdId);
+            // Teksten om kontingent skal passe til, hvad der faktisk mangler: intet krav
+            // (hold uden pris, venteliste) = ingen tekst; betalt = ingen "skal stadig betales"
+            const krav = m.betaling && m.betaling.krav.find(k => k.holdId === holdId);
+            const omKontingent = !krav ? ''
+                : krav.rest <= 0 ? ' Kontingentet for sæsonen er betalt.'
+                : krav.rest < krav.pris ? ` Kontingentet gælder hele sæsonen, og de sidste ${kr(krav.rest)} skal stadig betales.`
+                : ' Kontingentet gælder hele sæsonen og skal stadig betales.';
             if (!await confirmDialog(`Meld ${m.fornavn} fra ${h.navn}?`, (h.status === 'plads' ? 'Pladsen bliver ledig for andre.' : `${m.fornavn} tages af ventelisten.`)
-                + (skylder ? ' Kontingentet gælder hele sæsonen og skal stadig betales. Er tilmeldingen en fejl, så skriv til klubben.' : ''), { okText: 'Meld fra' })) return;
+                + (krav ? `${omKontingent} Er tilmeldingen en fejl, så skriv til klubben.` : ''), { okText: 'Meld fra' })) return;
             await kald(`/hold/${holdId}/tilmeld/${m.id}`, 'DELETE');
             await hent(`${m.fornavn} er meldt fra ${h.navn}.`);
         });
