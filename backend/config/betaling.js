@@ -30,6 +30,9 @@ function normaliserPris(b) {
     return { pris, rabat: pris > 0 && b.rabat === true };
 }
 
+// Det, klubben har fået: betalt minus det, der er betalt tilbage
+const netto = (k) => k.betalt - (k.tilbagebetalt || 0);
+
 const halv = (pris) => Math.ceil(pris / 2);
 
 // Ét medlems krav i én sæson: [{ id, fuld_pris, rabat, betalt }]
@@ -45,9 +48,9 @@ function beregn(krav) {
         const pris = k.rabat && k.id !== fuldtRabathold ? halv(k.fuld_pris) : k.fuld_pris;
         ud.set(k.id, { pris, rabat: k.fuld_pris - pris, rest: 0 });
     }
-    let pulje = krav.reduce((s, k) => s + Math.max(0, k.betalt - ud.get(k.id).pris), 0);
+    let pulje = krav.reduce((s, k) => s + Math.max(0, netto(k) - ud.get(k.id).pris), 0);
     for (const k of [...krav].sort((a, b) => a.id - b.id)) {
-        const mangler = Math.max(0, ud.get(k.id).pris - k.betalt);
+        const mangler = Math.max(0, ud.get(k.id).pris - netto(k));
         const fraPulje = Math.min(pulje, mangler);
         pulje -= fraPulje;
         ud.get(k.id).rest = mangler - fraPulje;
@@ -55,17 +58,22 @@ function beregn(krav) {
     return ud;
 }
 
-// Alle krav → samme, grupperet pr. medlem og sæson
+// Alle krav → samme, grupperet pr. medlem og sæson. Hvert arrangement regnes for sig:
+// det giver ikke rabat på holdene og får det heller ikke.
 function beregnAlle(krav) {
     const grupper = new Map();
     for (const k of krav) {
-        const n = `${k.medlem_id}|${k.saeson}`;
+        const n = `${k.medlem_id}|${k.saeson}|${k.arrangement_id || 0}`;
         grupper.set(n, [...(grupper.get(n) || []), k]);
     }
     const ud = new Map();
     for (const g of grupper.values()) for (const [id, v] of beregn(g)) ud.set(id, v);
     return ud;
 }
+
+// Skal der betales noget tilbage? Kun på et arrangement, man er meldt fra i tide
+// (prisen er så 0). For meget betalt kontingent går til medlemmets andre hold.
+const tilbage = (k, pris) => (k.arrangement_id ? Math.max(0, netto(k) - pris) : 0);
 
 // Hvad koster et nyt hold for medlemmet oven i det, det har? → { fuld, betal }
 // betal er forskellen i den samlede pris, så rækkefølgen af tilmeldinger er ligegyldig.
@@ -111,4 +119,4 @@ function mobilepayLink(nummer, beloeb, kommentar) {
 
 const kr = (n) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} kr.`;
 
-module.exports = { MAADER, MAKS_PRIS, saeson, SAESON_SQL, normaliserPris, beregn, beregnAlle, tilbud, tekst, tolkNummer, tolkKonti, mobilepayLink, kr };
+module.exports = { MAADER, MAKS_PRIS, saeson, SAESON_SQL, normaliserPris, beregn, beregnAlle, netto, tilbage, tilbud, tekst, tolkNummer, tolkKonti, mobilepayLink, kr };

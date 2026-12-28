@@ -19,6 +19,7 @@ const SIDEFILER = {
     'frontend/fremmoede.html': '',
     'frontend/betaling.html': '',
     'frontend/boerneattester.html': '',
+    'frontend/arrangementer.html': '',
     'opstilling/frontend/index.html': '../'
 };
 const punkter = (ret, klub = true, dele = []) => synligMenu(ret, klub, dele).map(p => p.id || `[${p.gruppe}]`);
@@ -38,7 +39,7 @@ test('en bruger med få sider ser kun dem — og ingen tomme grupper', () => {
     assert.deepEqual(punkter(['devicetokens']), ['oversigt', '[I hallen]', 'devicetokens', '[Opsætning]', 'nyheder']);
     assert.deepEqual(punkter([]), ['oversigt', '[Opsætning]', 'nyheder']);
     assert.equal(punkter(null).filter(x => x[0] !== '[').length, MENU.filter(p => p.id && !p.klubstyring).length);
-    assert.equal(punkter(null, true, ['medlemmer', 'traening', 'betaling', 'boerneattester']).filter(x => x[0] !== '[').length, MENU.filter(p => p.id && !p.udpeget).length);
+    assert.equal(punkter(null, true, ['medlemmer', 'traening', 'betaling', 'boerneattester', 'arrangementer']).filter(x => x[0] !== '[').length, MENU.filter(p => p.id && !p.udpeget).length);
 });
 
 test('kun holdleder: ingen baneoversigt', () => {

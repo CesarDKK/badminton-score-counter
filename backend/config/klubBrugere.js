@@ -30,6 +30,7 @@ const SIDER = [
     { key: 'fremmoede', navn: 'Fremmøde', klubstyring: 'traening' },
     // Betaling: kassererens side med kontingent
     { key: 'betaling', navn: 'Betaling', klubstyring: 'betaling' },
+    { key: 'arrangementer', navn: 'Arrangementer', klubstyring: 'arrangementer' },
     // Brugere: opret, slet og ret andres adgang. Den, der har den, kan give
     // andre (også nye brugere) adgang til alle sider.
     { key: 'users', navn: 'Brugere' }

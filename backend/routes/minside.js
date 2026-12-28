@@ -20,6 +20,8 @@ const aflysning = require('../config/aflysning');
 const betaling = require('../config/betaling');
 const billeder = require('../config/billeder');
 const betalingRuter = require('./betaling');
+const arr = require('../config/arrangementer');
+const arrangementer = require('./arrangementer');
 const { koebenhavnNu } = require('./tournaments');
 
 router.use(kraevDel('minside'));
@@ -31,6 +33,7 @@ const svarFejl = (res, next) => (e) => (e.status ? res.status(e.status).json({ e
 const harTraening = (req) => (req.klubstyring || []).includes('traening');
 const harBetaling = (req) => harTraening(req) && (req.klubstyring || []).includes('betaling');
 const harBilleder = (req) => (req.klubstyring || []).includes('billeder');
+const harArrangementer = (req) => (req.klubstyring || []).includes('arrangementer');
 const adresse = (req) => `https://${req.clubSubdomain}.${process.env.APP_DOMAIN || 'badmintonapp.dk'}/minside.html`;
 const klubNavn = (req) => req.klubNavn || 'klubben';
 
@@ -278,10 +281,10 @@ router.get('/', async (req, res, next) => {
             const mine = krav.filter(k => k.medlem_id === m.id);
             const paa = new Set(hold.paa.filter(p => p.medlem_id === m.id).map(p => p.id));
             return {
-                krav: mine.filter(k => k.rest > 0 || k.betalt > 0).map(k => ({ id: k.id, holdId: k.hold_id, hold: k.hold_navn, saeson: k.saeson, fuld: k.fuld_pris, rabat: k.rabat, pris: k.pris, rest: k.rest,
+                krav: mine.filter(k => k.rest > 0 || k.betalt > 0).map(k => ({ id: k.id, holdId: k.hold_id, arrangementId: k.arrangement_id, tilbage: k.tilbage, hold: k.hold_navn, saeson: k.saeson, fuld: k.fuld_pris, rabat: k.rabat, pris: k.pris, rest: k.rest,
                     tekst: k.tekst, link: betaling.mobilepayLink(nummer, k.rest, k.tekst) })),
                 tilbud: Object.fromEntries(hold.aabne.filter(h => h.pris > 0 && !paa.has(h.id)).map(h => [h.id,
-                    betaling.tilbud(mine.filter(k => k.saeson === h.saeson).map(k => ({ id: k.id, fuld_pris: k.fuld_pris, rabat: k.kanRabat, betalt: k.betalt })), { pris: h.pris, rabat: h.kanRabat })]))
+                    betaling.tilbud(mine.filter(k => k.saeson === h.saeson && !k.arrangement_id).map(k => ({ id: k.id, fuld_pris: k.fuld_pris, rabat: k.kanRabat, betalt: k.betalt })), { pris: h.pris, rabat: h.kanRabat })]))
             };
         };
         res.json({
@@ -300,7 +303,8 @@ router.get('/', async (req, res, next) => {
                 ...(medBetaling ? { betaling: betalingFor(m) } : {}),
                 ...(medBilleder ? { billeder: billederFor({ ...m, type }) } : {})
             })),
-            hold: hold.aabne
+            hold: hold.aabne,
+            arrangementer: harArrangementer(req) ? await arrangementer.forFamilie(req, liste, idag) : []
         });
     } catch (error) {
         next(error);
@@ -544,6 +548,68 @@ router.post('/hold/:id(\\d+)/tilmeld', kraevDel('traening'), async (req, res, ne
             return s;
         });
         res.status(201).json({ success: true, status });
+    } catch (error) {
+        svarFejl(res, next)(error);
+    }
+});
+
+// Arrangementer: tilmelding af et medlem i mine familier. Til og med fristen kan man
+// melde til, rette valget og melde fra; derefter er det klubben, der gør det.
+const arrDel = kraevDel('arrangementer');
+const LUKKET = 'Tilmeldingen er lukket. Skriv til klubben.';
+
+// POST /api/minside/arrangementer/:id/tilmeld  { medlem_id, raekker, svar } → { status }
+router.post('/arrangementer/:id(\\d+)/tilmeld', arrDel, async (req, res, next) => {
+    try {
+        const status = await transaktion(async ({ query: q, queryOne: qOne }) => {
+            const m = await mitMedlem(qOne, req, req.body && req.body.medlem_id);
+            const a = await arrangementer.find(qOne, req.params.id, true);
+            if (!arr.aabenForTilmelding(a, koebenhavnNu().dato)) throw fejl(400, LUKKET);
+            const passer = arr.passerAlder(a, m.foedselsdato);
+            if (passer === 'ukendt') throw fejl(400, `Klubben mangler ${m.fornavn}s fødselsdato. Skriv til klubben.`);
+            if (passer === 'nej') throw fejl(400, `${a.navn} er for ${arr.alderTekst(a).toLowerCase()}`);
+            const v = arr.normaliserValg(a, req.body, true);
+            if (v.error) throw fejl(400, v.error);
+            const s = await arrangementer.saetPaa(q, qOne, a, m, v.value);
+            await betalingRuter.synkHvisBetaling(req, q);
+            return s;
+        });
+        res.status(201).json({ success: true, status });
+    } catch (error) {
+        svarFejl(res, next)(error);
+    }
+});
+
+// PUT /api/minside/arrangementer/:id/tilmeld/:medlemId  { raekker, svar }
+router.put('/arrangementer/:id(\\d+)/tilmeld/:medlemId(\\d+)', arrDel, async (req, res, next) => {
+    try {
+        const m = await mitMedlem(queryOne, req, req.params.medlemId);
+        const a = await arrangementer.find(queryOne, req.params.id);
+        if (!arr.aabenForTilmelding(a, koebenhavnNu().dato)) throw fejl(400, LUKKET);
+        const v = arr.normaliserValg(a, req.body, true);
+        if (v.error) throw fejl(400, v.error);
+        if (!await queryOne('SELECT id FROM arrangement_tilmeldinger WHERE arrangement_id = ? AND medlem_id = ?', [a.id, m.id])) throw fejl(404, `${m.fornavn} er ikke tilmeldt`);
+        await query('UPDATE arrangement_tilmeldinger SET raekker = ?, svar = ? WHERE arrangement_id = ? AND medlem_id = ?', [JSON.stringify(v.value.raekker), v.value.svar, a.id, m.id]);
+        res.json({ success: true });
+    } catch (error) {
+        svarFejl(res, next)(error);
+    }
+});
+
+// DELETE /api/minside/arrangementer/:id/tilmeld/:medlemId — en plads kan kun opgives til og
+// med fristen; ventelisten kan man altid forlade
+router.delete('/arrangementer/:id(\\d+)/tilmeld/:medlemId(\\d+)', arrDel, async (req, res, next) => {
+    try {
+        await transaktion(async ({ query: q, queryOne: qOne }) => {
+            const m = await mitMedlem(qOne, req, req.params.medlemId);
+            const a = await arrangementer.find(qOne, req.params.id, true);
+            const t = await qOne('SELECT id, status FROM arrangement_tilmeldinger WHERE arrangement_id = ? AND medlem_id = ?', [a.id, m.id]);
+            if (!t) throw fejl(404, `${m.fornavn} er ikke tilmeldt`);
+            if (t.status === 'plads' && !a.aflyst && koebenhavnNu().dato > a.frist) throw fejl(400, 'Fristen er gået, så tilmeldingen er bindende. Skriv til klubben.');
+            await q('DELETE FROM arrangement_tilmeldinger WHERE id = ?', [t.id]);
+            await betalingRuter.synkHvisBetaling(req, q);
+        });
+        res.json({ success: true });
     } catch (error) {
         svarFejl(res, next)(error);
     }

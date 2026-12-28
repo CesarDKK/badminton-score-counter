@@ -23,7 +23,9 @@ const DELE = [
     // Aflysning: aflys én træning og giv holdet besked på mail (routes/aflysning.js). Ingen side i admin.
     { key: 'aflysning', navn: 'Aflys træning', tekst: 'Træneren eller klubben aflyser en træning, og holdet får mail', kraever: 'traening' },
     // Børneattester: kun for de brugere, klubben udpeger (routes/boerneattester.js)
-    { key: 'boerneattester', navn: 'Børneattester', tekst: 'Hvem mangler en attest, og hvornår den er indhentet. Kun for dem, klubben udpeger' }
+    { key: 'boerneattester', navn: 'Børneattester', tekst: 'Hvem mangler en attest, og hvornår den er indhentet. Kun for dem, klubben udpeger' },
+    // Arrangementer: tilmelding sker på Min side. Med Betaling kan de have en pris (routes/arrangementer.js)
+    { key: 'arrangementer', navn: 'Arrangementer', tekst: 'Sommerlejr, klubmesterskab og andet med tilmelding på Min side', kraever: 'minside' }
 ];
 const NOEGLER = DELE.map(d => d.key);
 

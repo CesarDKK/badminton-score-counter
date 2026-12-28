@@ -21,6 +21,7 @@ const ALLE_SIDER = [
     { key: 'traeningshold', label: 'Træningshold', klubstyring: 'traening' },
     { key: 'fremmoede',  label: 'Fremmøde', klubstyring: 'traening' },
     { key: 'betaling',   label: 'Betaling', klubstyring: 'betaling' },
+    { key: 'arrangementer', label: 'Arrangementer', klubstyring: 'arrangementer' },
     // Klubbens egen brugeradministration: opret/slet brugere og ret deres adgang
     { key: 'users',      label: 'Brugere' }
 ];
@@ -34,7 +35,8 @@ const KLUBSTYRING_DELE = [
     { key: 'betaling', navn: 'Betaling', tekst: 'Kontingent pr. hold, rabat ved flere hold og kassererens liste', kraever: 'traening', kunValgt: true },
     { key: 'billeder', navn: 'Nej til billeder', tekst: 'Familier kan på Min side sige nej til, at klubben viser billeder', kraever: 'minside', kunValgt: true },
     { key: 'aflysning', navn: 'Aflys træning', tekst: 'Træneren eller klubben aflyser en træning, og holdet får mail', kraever: 'traening', kunValgt: true },
-    { key: 'boerneattester', navn: 'Børneattester', tekst: 'Hvem mangler en attest, og hvornår den er indhentet. Kun for dem, klubben udpeger', kunValgt: true }
+    { key: 'boerneattester', navn: 'Børneattester', tekst: 'Hvem mangler en attest, og hvornår den er indhentet. Kun for dem, klubben udpeger', kunValgt: true },
+    { key: 'arrangementer', navn: 'Arrangementer', tekst: 'Sommerlejr, klubmesterskab og andet med tilmelding på Min side', kraever: 'minside', kunValgt: true }
 ];
 const klubDele = (club) => (club && club.klubstyring ? club.klubstyring_dele || [] : []);
 

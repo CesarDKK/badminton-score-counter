@@ -133,7 +133,7 @@ router.get('/medlemstal', async (req, res, next) => {
                           m.selvoprettet, m.aendret_af,
                           (EXISTS (SELECT 1 FROM traeningshold_medlemmer hm WHERE hm.medlem_id = m.id AND hm.status = 'plads')
                            OR EXISTS (SELECT 1 FROM traening_fremmoede f WHERE f.medlem_id = m.id)
-                           OR EXISTS (SELECT 1 FROM betalingskrav k WHERE k.medlem_id = m.id)) AS paa_hold
+                           OR EXISTS (SELECT 1 FROM betalingskrav k WHERE k.medlem_id = m.id AND k.arrangement_id = 0)) AS paa_hold
                    FROM medlemmer m ORDER BY m.fornavn, m.efternavn, m.id`),
             query(`SELECT hm.medlem_id, ${D('h.saeson_start')} AS start FROM traeningshold_medlemmer hm
                    JOIN traeningshold h ON h.id = hm.hold_id WHERE hm.status = 'plads'`)
@@ -246,6 +246,7 @@ router.delete('/:id(\\d+)', async (req, res, next) => {
             await q('DELETE FROM traeningshold_medlemmer WHERE medlem_id = ?', [req.params.id]);
             await q('DELETE FROM traening_fremmoede WHERE medlem_id = ?', [req.params.id]);
             await q('DELETE FROM medlem_billedvalg WHERE medlem_id = ?', [req.params.id]);
+            await q('DELETE FROM arrangement_tilmeldinger WHERE medlem_id = ?', [req.params.id]);
             // Krav, der ikke er betalt på, forsvinder med medlemmet; de betalte står i regnskabet
             await q('DELETE FROM betalingskrav WHERE medlem_id = ? AND betalt = 0', [req.params.id]);
             await rydTommeFamilier(q);
@@ -289,10 +290,13 @@ router.post('/:id(\\d+)/slaa-sammen', async (req, res, next) => {
             await q(`DELETE f FROM traening_fremmoede f JOIN traening_fremmoede b ON b.hold_id = f.hold_id AND b.dato = f.dato AND b.medlem_id = ?
                      WHERE f.medlem_id = ?`, [behold.id, fra.id]);
             await q('UPDATE traening_fremmoede SET medlem_id = ? WHERE medlem_id = ?', [behold.id, fra.id]);
-            // Krav: samme hold og sæson hos begge → det med betaling bliver stående
-            await q(`DELETE f FROM betalingskrav f JOIN betalingskrav b ON b.hold_id = f.hold_id AND b.saeson_start = f.saeson_start AND b.medlem_id = ?
+            await q(`DELETE f FROM arrangement_tilmeldinger f JOIN arrangement_tilmeldinger b ON b.arrangement_id = f.arrangement_id AND b.medlem_id = ?
+                     WHERE f.medlem_id = ?`, [behold.id, fra.id]);
+            await q('UPDATE arrangement_tilmeldinger SET medlem_id = ? WHERE medlem_id = ?', [behold.id, fra.id]);
+            // Krav: samme hold og sæson (eller arrangement) hos begge → det med betaling bliver stående
+            await q(`DELETE f FROM betalingskrav f JOIN betalingskrav b ON b.hold_id = f.hold_id AND b.saeson_start = f.saeson_start AND b.arrangement_id = f.arrangement_id AND b.medlem_id = ?
                      WHERE f.medlem_id = ? AND f.betalt = 0`, [behold.id, fra.id]);
-            await q(`DELETE b FROM betalingskrav b JOIN betalingskrav f ON f.hold_id = b.hold_id AND f.saeson_start = b.saeson_start AND f.medlem_id = ?
+            await q(`DELETE b FROM betalingskrav b JOIN betalingskrav f ON f.hold_id = b.hold_id AND f.saeson_start = b.saeson_start AND f.arrangement_id = b.arrangement_id AND f.medlem_id = ?
                      WHERE b.medlem_id = ? AND b.betalt = 0`, [fra.id, behold.id]);
             await q('UPDATE IGNORE betalingskrav SET medlem_id = ? WHERE medlem_id = ?', [behold.id, fra.id]);
             // Valgene om billeder: alle følger med

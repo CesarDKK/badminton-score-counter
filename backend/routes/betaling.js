@@ -1,6 +1,7 @@
 // Betaling (klubstyring, etape 5): kassererens side. Hvem mangler at betale
-// kontingent, "Marker betalt" og rykker på mail. Hver betaling er også en post med
-// sin egen dato (betalingskrav_poster); af dem laver browseren filen til klubbens
+// kontingent eller et arrangement (routes/arrangementer.js), "Marker betalt" og
+// rykker på mail. Hver betaling og tilbagebetaling er også en post med sin egen dato
+// (betalingskrav_poster); af dem laver browseren filen til klubbens
 // regnskabsprogram (frontend/js/regnskab-fil.js).
 // Reglerne for pris og rabat står i config/betaling.js.
 //
@@ -25,7 +26,8 @@ const svarFejl = (res, next) => (e) => (e.status ? res.status(e.status).json({ e
 const hvem = (req) => String((req.user && req.user.username) || '').slice(0, 100);
 
 const KRAV = `k.id, k.medlem_id, k.medlem_navn, k.hold_id, k.hold_navn, k.saeson, k.fuld_pris, k.rabat, k.betalt,
-    ${D('k.betalt_dato')} AS betalt_dato, k.betalt_maade, DATE_FORMAT(k.rykket, '%Y-%m-%d') AS rykket`;
+    ${D('k.betalt_dato')} AS betalt_dato, k.betalt_maade, DATE_FORMAT(k.rykket, '%Y-%m-%d') AS rykket,
+    k.arrangement_id, k.tilbagebetalt, ${D('k.tilbage_dato')} AS tilbage_dato`;
 
 // Kravene følger holdene: et medlem med plads på et hold med en pris har et krav
 // for sæsonen. Kaldes, når nogen får en plads, når et hold gemmes, og når
@@ -44,6 +46,29 @@ async function synkKrav(q) {
              WHERE k.betalt = 0 AND h.pris = 0`);
     await q(`UPDATE betalingskrav k JOIN medlemmer m ON m.id = k.medlem_id SET k.medlem_navn = TRIM(CONCAT(m.fornavn, ' ', m.efternavn))
              WHERE k.medlem_navn <> TRIM(CONCAT(m.fornavn, ' ', m.efternavn))`);
+    await synkArrangementer(q);
+}
+
+// Kravene til arrangementer følger tilmeldingerne (reglen står i config/arrangementer.js):
+// en plads giver et krav. Er man meldt fra, eller er arrangementet aflyst, forsvinder et
+// ubetalt krav, og et betalt får prisen 0, så beløbet står til tilbagebetaling.
+async function synkArrangementer(q) {
+    const saesonStart = "CONCAT(YEAR(a.start) - IF(MONTH(a.start) < 7, 1, 0), '-07-01')";
+    // Navn og sæson først: sæsonen er en del af nøglen, så en flyttet dato ikke giver to krav
+    await q(`UPDATE betalingskrav k JOIN arrangementer a ON a.id = k.arrangement_id
+             SET k.hold_navn = a.navn, k.saeson = ${betaling.SAESON_SQL('a.start')}, k.saeson_start = ${saesonStart}
+             WHERE k.hold_navn <> a.navn OR k.saeson_start <> ${saesonStart}`);
+    await q(`INSERT INTO betalingskrav (medlem_id, medlem_navn, hold_id, hold_navn, saeson, saeson_start, fuld_pris, arrangement_id)
+             SELECT t.medlem_id, TRIM(CONCAT(m.fornavn, ' ', m.efternavn)), 0, a.navn, ${betaling.SAESON_SQL('a.start')}, ${saesonStart}, a.pris, a.id
+             FROM arrangement_tilmeldinger t JOIN arrangementer a ON a.id = t.arrangement_id JOIN medlemmer m ON m.id = t.medlem_id
+             WHERE t.status = 'plads' AND a.pris > 0 AND a.aflyst = FALSE
+             ON DUPLICATE KEY UPDATE fuld_pris = IF(betalingskrav.fuld_pris = 0 OR betalingskrav.betalt = 0, VALUES(fuld_pris), betalingskrav.fuld_pris)`);
+    const tilmeldt = "LEFT JOIN arrangement_tilmeldinger t ON t.arrangement_id = a.id AND t.medlem_id = k.medlem_id AND t.status = 'plads'";
+    await q(`DELETE k FROM betalingskrav k JOIN arrangementer a ON a.id = k.arrangement_id ${tilmeldt}
+             WHERE k.betalt = 0 AND (t.id IS NULL OR a.aflyst = TRUE OR a.pris = 0)`);
+    // Er medlemmet slettet helt, er der ingen at betale tilbage til: det betalte står som betalt
+    await q(`UPDATE betalingskrav k JOIN arrangementer a ON a.id = k.arrangement_id JOIN medlemmer m ON m.id = k.medlem_id ${tilmeldt}
+             SET k.fuld_pris = 0 WHERE k.betalt > 0 AND k.fuld_pris > 0 AND (t.id IS NULL OR a.aflyst = TRUE)`);
 }
 
 // Kun når klubben har betaling slået til
@@ -57,7 +82,7 @@ async function hentKrav(q = query, hvor = '', vaerdier = []) {
     const regnet = betaling.beregnAlle(liste);
     return liste.map(k => {
         const r = regnet.get(k.id);
-        return { ...k, rabat: r.rabat, kanRabat: !!k.rabat, pris: r.pris, rest: r.rest, tekst: betaling.tekst(k.id), navn: k.medlem_navn };
+        return { ...k, rabat: r.rabat, kanRabat: !!k.rabat, pris: r.pris, rest: r.rest, tilbage: betaling.tilbage(k, r.pris), tekst: betaling.tekst(k.id), navn: k.medlem_navn };
     });
 }
 
@@ -89,19 +114,21 @@ router.get('/', async (req, res, next) => {
         await transaktion(({ query: q }) => synkKrav(q));
         const [krav, paa, mails] = await Promise.all([
             hentKrav(),
-            query("SELECT hold_id, medlem_id FROM traeningshold_medlemmer WHERE status = 'plads'"),
+            query(`SELECT hold_id, 0 AS arrangement_id, medlem_id FROM traeningshold_medlemmer WHERE status = 'plads'
+                   UNION ALL SELECT 0, arrangement_id, medlem_id FROM arrangement_tilmeldinger WHERE status = 'plads'`),
             // Kan medlemmet rykkes på mail? Egen mail, en forælders eller et login til familien
             query(`SELECT m.id FROM medlemmer m WHERE m.mail <> ''
                    OR EXISTS (SELECT 1 FROM medlem_kontakter c WHERE c.familie_id = m.familie_id AND c.mail <> '')
                    OR EXISTS (SELECT 1 FROM medlem_login_familier lf WHERE lf.familie_id = m.familie_id)`)
         ]);
-        const staar = new Set(paa.map(p => `${p.hold_id}:${p.medlem_id}`));
+        const staar = new Set(paa.map(p => `${p.hold_id}:${p.arrangement_id}:${p.medlem_id}`));
         const harMail = new Set(mails.map(m => m.id));
         const mangler = krav.filter(k => k.rest > 0);
         res.json({
             idag: koebenhavnNu().dato, mobilepay: await mobilepayNummer(), mail: mail.kanSende(), maader: betaling.MAADER,
-            krav: krav.map(({ medlem_navn, ...k }) => ({ ...k, paaHold: staar.has(`${k.hold_id}:${k.medlem_id}`), harMail: harMail.has(k.medlem_id) })),
-            sum: { mangler: mangler.reduce((s, k) => s + k.rest, 0), betalt: krav.reduce((s, k) => s + k.betalt, 0), medlemmer: new Set(mangler.map(k => k.medlem_id)).size }
+            krav: krav.map(({ medlem_navn, ...k }) => ({ ...k, paaHold: staar.has(`${k.hold_id}:${k.arrangement_id}:${k.medlem_id}`), harMail: harMail.has(k.medlem_id) })),
+            sum: { mangler: mangler.reduce((s, k) => s + k.rest, 0), betalt: krav.reduce((s, k) => s + betaling.netto(k), 0),
+                tilbage: krav.reduce((s, k) => s + k.tilbage, 0), medlemmer: new Set(mangler.map(k => k.medlem_id)).size }
         });
     } catch (error) {
         next(error);
@@ -168,13 +195,47 @@ router.post('/krav/:id(\\d+)/betalt', async (req, res, next) => {
     }
 });
 
+// POST /api/betaling/krav/:id/tilbage — pengene er betalt tilbage efter en framelding eller aflysning
+router.post('/krav/:id(\\d+)/tilbage', async (req, res, next) => {
+    try {
+        const idag = koebenhavnNu().dato;
+        await transaktion(async ({ query: q, queryOne: qOne }) => {
+            const k = await qOne('SELECT id, medlem_id, betalt_maade FROM betalingskrav WHERE id = ? FOR UPDATE', [req.params.id]);
+            if (!k) throw fejl(404, 'Kravet findes ikke længere');
+            const mit = (await kravForMedlemmer(q, [k.medlem_id])).find(x => x.id === k.id);
+            if (!(mit.tilbage > 0)) throw fejl(400, 'Der er ikke noget at betale tilbage');
+            await q('UPDATE betalingskrav SET tilbagebetalt = tilbagebetalt + ?, tilbage_dato = ?, betalt_af = ? WHERE id = ?', [mit.tilbage, idag, hvem(req), k.id]);
+            await skrivPost(q, { kravId: k.id, dato: idag, beloeb: -mit.tilbage, maade: k.betalt_maade, af: hvem(req) });
+        });
+        res.json({ success: true });
+    } catch (error) {
+        svarFejl(res, next)(error);
+    }
+});
+
+// DELETE /api/betaling/krav/:id/tilbage — fortryd: pengene er ikke betalt tilbage alligevel
+router.delete('/krav/:id(\\d+)/tilbage', async (req, res, next) => {
+    try {
+        await transaktion(async ({ query: q }) => {
+            const r = await q('UPDATE betalingskrav SET tilbagebetalt = 0, tilbage_dato = NULL, betalt_af = ? WHERE id = ? AND tilbagebetalt > 0', [hvem(req), req.params.id]);
+            if (!r.affectedRows) throw fejl(404, 'Kravet findes ikke længere, eller er ikke betalt tilbage');
+            await q('DELETE FROM betalingskrav_poster WHERE krav_id = ? AND beloeb < 0', [req.params.id]);
+        });
+        res.json({ success: true });
+    } catch (error) {
+        svarFejl(res, next)(error);
+    }
+});
+
 // DELETE /api/betaling/krav/:id/betalt — fortryd: der er ikke betalt noget på kravet
 router.delete('/krav/:id(\\d+)/betalt', async (req, res, next) => {
     try {
         await transaktion(async ({ query: q }) => {
-            const r = await q("UPDATE betalingskrav SET betalt = 0, betalt_dato = NULL, betalt_maade = '', betalt_af = ? WHERE id = ? AND betalt > 0", [hvem(req), req.params.id]);
+            const r = await q("UPDATE betalingskrav SET betalt = 0, betalt_dato = NULL, betalt_maade = '', tilbagebetalt = 0, tilbage_dato = NULL, betalt_af = ? WHERE id = ? AND betalt > 0", [hvem(req), req.params.id]);
             if (!r.affectedRows) throw fejl(404, 'Kravet findes ikke længere, eller er ikke markeret som betalt');
             await q('DELETE FROM betalingskrav_poster WHERE krav_id = ?', [req.params.id]);
+            // Meldt fra, og der var slet ikke betalt: så er der intet krav
+            await q('DELETE FROM betalingskrav WHERE id = ? AND arrangement_id > 0 AND fuld_pris = 0', [req.params.id]);
         });
         res.json({ success: true });
     } catch (error) {
@@ -188,11 +249,14 @@ router.delete('/krav/:id(\\d+)/betalt', async (req, res, next) => {
 router.delete('/krav/:id(\\d+)', async (req, res, next) => {
     try {
         await transaktion(async ({ query: q, queryOne: qOne }) => {
-            const k = await qOne('SELECT id, medlem_id, hold_id, betalt FROM betalingskrav WHERE id = ? FOR UPDATE', [req.params.id]);
+            const k = await qOne('SELECT id, medlem_id, hold_id, arrangement_id, betalt FROM betalingskrav WHERE id = ? FOR UPDATE', [req.params.id]);
             if (!k) throw fejl(404, 'Kravet findes ikke længere');
             if (k.betalt > 0) throw fejl(400, 'Der er betalt på kravet. Fortryd betalingen først.');
             if (await qOne("SELECT id FROM traeningshold_medlemmer WHERE hold_id = ? AND medlem_id = ? AND status = 'plads'", [k.hold_id, k.medlem_id])) {
                 throw fejl(400, 'Medlemmet står stadig på holdet. Tag medlemmet af holdet først.');
+            }
+            if (k.arrangement_id && await qOne("SELECT id FROM arrangement_tilmeldinger WHERE arrangement_id = ? AND medlem_id = ? AND status = 'plads'", [k.arrangement_id, k.medlem_id])) {
+                throw fejl(400, 'Medlemmet er stadig tilmeldt. Tag medlemmet af arrangementet først.');
             }
             await q('DELETE FROM betalingskrav WHERE id = ?', [k.id]);
         });
@@ -236,14 +300,16 @@ router.post('/rykker', async (req, res, next) => {
             const mine = krav.filter(k => k.medlem_id === id);
             const adresser = til.get(id) || [];
             if (!adresser.length) { uden++; continue; }
-            const linjer = mine.map(k => `  ${k.hold_navn} (${k.saeson}): ${betaling.kr(k.rest)}${nummer ? ` — skriv ${k.tekst} i MobilePay` : ''}`).join('\n');
+            const linjer = mine.map(k => `  ${k.hold_navn}${k.arrangement_id ? '' : ` (${k.saeson})`}: ${betaling.kr(k.rest)}${nummer ? ` — skriv ${k.tekst} i MobilePay` : ''}`).join('\n');
             const links = nummer ? mine.map(k => `  ${k.hold_navn}: ${betaling.mobilepayLink(nummer, k.rest, k.tekst)}`).join('\n') : '';
-            const tekst = `Hej\n\nVi mangler betaling af kontingent for ${mine[0].navn}:\n\n${linjer}\n\n`
-                + (nummer ? `Betal med MobilePay til ${nummer}, og skriv teksten ud for holdet, så vi kan finde betalingen.\nPå telefonen kan du bruge disse links:\n${links}\n\n` : '')
+            // Kun kontingent, eller også et arrangement?
+            const hvad = mine.every(k => !k.arrangement_id) ? 'kontingent' : 'betaling';
+            const tekst = `Hej\n\nVi mangler ${hvad === 'kontingent' ? 'betaling af kontingent' : 'betaling'} for ${mine[0].navn}:\n\n${linjer}\n\n`
+                + (nummer ? `Betal med MobilePay til ${nummer}, og skriv teksten ud for ${hvad === 'kontingent' ? 'holdet' : 'linjen'}, så vi kan finde betalingen.\nPå telefonen kan du bruge disse links:\n${links}\n\n` : '')
                 + ((req.klubstyring || []).includes('minside') && req.clubSubdomain ? `Du kan også se det hele og betale på Min side:\nhttps://${req.clubSubdomain}.${process.env.APP_DOMAIN || 'badmintonapp.dk'}/minside.html\n\n` : '')
                 + `Har du betalt for nylig, kan du se bort fra denne mail.\n\nVenlig hilsen\n${klub}`;
             let ok = false;
-            for (const adr of adresser) ok = (await mail.send({ til: adr, emne: `Kontingent for ${mine[0].navn} mangler`, tekst, svarTil })) || ok;
+            for (const adr of adresser) ok = (await mail.send({ til: adr, emne: `${hvad === 'kontingent' ? 'Kontingent' : 'Betaling'} for ${mine[0].navn} mangler`, tekst, svarTil })) || ok;
             if (ok) { sendt++; await query('UPDATE betalingskrav SET rykket = UTC_TIMESTAMP() WHERE id IN (' + mine.map(() => '?').join(',') + ')', mine.map(k => k.id)); }
         }
         if (sendt) await query('INSERT INTO medlem_mails (af, til, emne, antal) VALUES (?, ?, ?, ?)', [hvem(req), 'Rykker for kontingent', 'Kontingent mangler', sendt]);

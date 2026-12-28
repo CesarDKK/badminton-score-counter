@@ -1743,6 +1743,56 @@ class BadmintonAPI {
         return this.request('/club-admin/users/boerneattester', { method: 'PUT', body: JSON.stringify({ brugere }) });
     }
 
+    async markerTilbagebetalt(kravId) {
+        return this.request(`/betaling/krav/${kravId}/tilbage`, { method: 'POST' });
+    }
+
+    async fortrydTilbagebetalt(kravId) {
+        return this.request(`/betaling/krav/${kravId}/tilbage`, { method: 'DELETE' });
+    }
+
+    // ==================== Arrangementer (klubstyring) ====================
+
+    // → { idag, medBetaling, mail, svarTil, arrangementer }
+    async getArrangementer() {
+        return this.request('/arrangementer');
+    }
+
+    async getArrangementMedlemmer() {
+        return this.request('/arrangementer/medlemmer');
+    }
+
+    async gemArrangement(id, arrangement) {
+        return this.request(id ? `/arrangementer/${id}` : '/arrangementer', { method: id ? 'PUT' : 'POST', body: JSON.stringify(arrangement) });
+    }
+
+    async aflysArrangement(id) {
+        return this.request(`/arrangementer/${id}/aflys`, { method: 'POST' });
+    }
+
+    async sletArrangement(id) {
+        return this.request(`/arrangementer/${id}`, { method: 'DELETE' });
+    }
+
+    // → { status: 'plads' | 'venteliste' }
+    async tilfoejDeltager(id, medlemId) {
+        return this.request(`/arrangementer/${id}/deltagere`, { method: 'POST', body: JSON.stringify({ medlem_id: medlemId }) });
+    }
+
+    // aendring: { status: 'plads' } eller { raekker, svar }
+    async retDeltager(id, medlemId, aendring) {
+        return this.request(`/arrangementer/${id}/deltagere/${medlemId}`, { method: 'PUT', body: JSON.stringify(aendring) });
+    }
+
+    async sletDeltager(id, medlemId) {
+        return this.request(`/arrangementer/${id}/deltagere/${medlemId}`, { method: 'DELETE' });
+    }
+
+    // → { sendt, fejlet, uden }
+    async sendArrangementMail(id, mail) {
+        return this.request(`/arrangementer/${id}/mail`, { method: 'POST', body: JSON.stringify(mail) }, 0);
+    }
+
     async getHoldMail(holdId, venteliste) {
         return this.request(`/traening/hold/${holdId}/mail${venteliste ? '?venteliste=1' : ''}`);
     }
