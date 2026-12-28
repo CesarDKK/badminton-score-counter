@@ -34,6 +34,13 @@ test('klubber uden logo: et navn kan slettes fra listen og hentes tilbage', asyn
     assert.equal((await find('Prøveholdet Å')).skjult, false);
 });
 
+test('klubber uden logo: testklubbens egne navne er ikke med', async () => {
+    const T = await opretKlub('testklub', 'Testklubben');
+    await rodQuery(T.db, "INSERT INTO team_matches (format, team1_name, team2_name) VALUES ('test', 'Kun i testklubben', 'Prøveholdet Å')");
+    assert.equal(await find('Kun i testklubben'), undefined);
+    assert.equal((await find('Prøveholdet Å')).count, 1, 'navne fra andre klubber er stadig med');
+});
+
 test('klubber uden logo: kræver super-admin og et gyldigt navn', async () => {
     assert.equal((await saet('Prøveholdet Å', true, null)).status, 401);
     assert.ok([401, 403].includes((await saet('Prøveholdet Å', true, K.adminToken)).status));

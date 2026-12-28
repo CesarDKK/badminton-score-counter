@@ -855,7 +855,9 @@ router.get('/logos', superAdminAuth, async (req, res, next) => {
 // dem der ikke auto-matcher et logo. skjult: super-admin har slettet navnet fra listen.
 router.get('/known-club-names', superAdminAuth, async (req, res, next) => {
     try {
-        const clubs = await masterDb.query('SELECT db_name FROM clubs WHERE is_active = 1');
+        // Testklubben (testklub.<domæne>, hvor ændringer prøves i prod) er ikke med:
+        // dens opdigtede holdnavne skal ingen lave logo til
+        const clubs = await masterDb.query("SELECT db_name FROM clubs WHERE is_active = 1 AND subdomain <> 'testklub'");
         // Inkludér default/single-instance DB'en (direkte tilstand uden tenant) + alle
         // registrerede aktive klubber. Dedup så samme DB ikke scannes to gange.
         const defaultDb = process.env.DB_NAME || 'badminton_counter';
