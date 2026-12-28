@@ -9,7 +9,9 @@ const api = window.BadmintonAPI;
 const FORSIDER = ['/', '/index.html', '/landing.html'];
 function safeRedirectTarget() {
     const redirect = new URLSearchParams(window.location.search).get('redirect');
-    if (redirect && redirect.startsWith('/') && !redirect.startsWith('//') && !redirect.startsWith('/\\')
+    // Browseren fjerner tabulator og linjeskift fra en adresse ("/<tab>/evil.dk" bliver
+    // til "//evil.dk") og læser "\\" som "/": ingen styretegn og ingen omvendt skråstreg
+    if (redirect && redirect.startsWith('/') && !redirect.startsWith('//') && !/[\u0000-\u001f\u007f\\]/.test(redirect)
         && !FORSIDER.includes(redirect.split(/[?#]/)[0])) {
         return redirect;
     }

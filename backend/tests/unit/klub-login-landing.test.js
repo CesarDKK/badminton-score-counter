@@ -38,7 +38,7 @@ test('login fra en bestemt side fører tilbage til siden', () => {
 });
 
 test('login sender aldrig til et fremmed site', () => {
-    for (const sti of ['//evil.dk', 'https://evil.dk', '/\\evil.dk', 'javascript:alert(1)']) {
+    for (const sti of ['//evil.dk', 'https://evil.dk', '/\\evil.dk', 'javascript:alert(1)', '/\t/evil.dk', '/\n/evil.dk', '/sti\\..\\evil']) {
         assert.equal(fra(sti), '/admin.html', sti);
     }
 });
