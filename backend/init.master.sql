@@ -85,3 +85,9 @@ CREATE TABLE IF NOT EXISTS club_logos (
   upload_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_club_name (club_name)
 ) ENGINE=InnoDB;
+
+-- Klubnavne, super-admin har slettet fra listen "Klubber uden logo" (fx testhold)
+CREATE TABLE IF NOT EXISTS logo_skjulte_navne (
+  navn VARCHAR(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin PRIMARY KEY,
+  oprettet TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;

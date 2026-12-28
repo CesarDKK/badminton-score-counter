@@ -852,7 +852,7 @@ router.get('/logos', superAdminAuth, async (req, res, next) => {
 
 // GET /api/super-admin/known-club-names — distinkte klubnavne fra alle tenants
 // (turnering + holdkamp + spillere) til "mangler logo"-listen. Frontend filtrerer
-// dem der ikke auto-matcher et logo.
+// dem der ikke auto-matcher et logo. skjult: super-admin har slettet navnet fra listen.
 router.get('/known-club-names', superAdminAuth, async (req, res, next) => {
     try {
         const clubs = await masterDb.query('SELECT db_name FROM clubs WHERE is_active = 1');
@@ -887,10 +887,26 @@ router.get('/known-club-names', superAdminAuth, async (req, res, next) => {
             }
         }));
 
+        const skjulte = new Set((await masterDb.query('SELECT navn FROM logo_skjulte_navne')).map(r => r.navn));
         const out = [...agg.values()]
-            .map(e => ({ name: e.name, sources: [...e.sources], count: e.count }))
+            .map(e => ({ name: e.name, sources: [...e.sources], count: e.count, skjult: skjulte.has(e.name) }))
             .sort((a, b) => b.count - a.count);
         res.json(out);
+    } catch (error) { next(error); }
+});
+
+// PUT /api/super-admin/known-club-names/skjult — slet et navn fra "Klubber uden logo"
+// (skjult: true) eller hent det tilbage (false). Kampene og holdene røres ikke.
+router.put('/known-club-names/skjult', superAdminAuth, async (req, res, next) => {
+    try {
+        const { navn, skjult } = req.body || {};
+        const n = typeof navn === 'string' ? navn.trim() : '';
+        if (!n || n.length > 200) return res.status(400).json({ error: 'Klubnavn er påkrævet (højst 200 tegn)' });
+        if (typeof skjult !== 'boolean') return res.status(400).json({ error: 'skjult skal være true eller false' });
+        await masterDb.query(skjult
+            ? 'INSERT IGNORE INTO logo_skjulte_navne (navn) VALUES (?)'
+            : 'DELETE FROM logo_skjulte_navne WHERE navn = ?', [n]);
+        res.json({ success: true });
     } catch (error) { next(error); }
 });
 

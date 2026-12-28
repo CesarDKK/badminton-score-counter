@@ -636,6 +636,14 @@ class BadmintonAPI {
         return this.request('/super-admin/known-club-names');
     }
 
+    /** Slet et navn fra listen over klubber uden logo (true), eller hent det tilbage (false) */
+    async skjulKlubUdenLogo(navn, skjult) {
+        return this.request('/super-admin/known-club-names/skjult', {
+            method: 'PUT',
+            body: JSON.stringify({ navn, skjult })
+        });
+    }
+
     /** Offentlig liste over centrale klub-logoer (til matching/visning) */
     async getPublicLogos() {
         return this.request('/logos', { requiresAuth: false });
