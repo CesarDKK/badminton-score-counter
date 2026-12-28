@@ -287,7 +287,9 @@ body.am-side [hidden] { display: none !important; }
 .am-felt select option, .am-filtre select option { background: var(--color-bg-container); color: var(--text-primary); }
 /* Medlemmer (medlemmer.html): feltet til at sætte rækker ind fra et regneark, og forældrene i skuffen */
 .am-felt textarea { display: block; box-sizing: border-box; width: 100%; margin: 6px 0 0; padding: 9px 12px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 8px;
-    background: var(--color-bg-card); color: var(--text-primary); font: inherit; font-size: 0.9rem; resize: vertical; white-space: pre; tab-size: 12; }
+    background: var(--color-bg-card); color: var(--text-primary); font: inherit; font-size: 0.9rem; resize: vertical; tab-size: 12; }
+/* Rækker fra et regneark må ikke brydes; en besked skal */
+#importTekst { white-space: pre; }
 .am-felt textarea:focus { outline: none; border-color: rgba(255, 255, 255, 0.5); }
 .medlem-indsaet { margin-top: 18px; }
 .medlem-svar { margin: 10px 0; }
@@ -316,6 +318,14 @@ body.am-side [hidden] { display: none !important; }
 .th-traenere { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 8px; }
 .th-traener { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 .th-traener input { width: 18px; height: 18px; }
+/* Skuffen "Send mail" (js/medlem-mail.js) */
+.mm-valg { margin: 14px 0; }
+.mm-hold { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 16px; margin-bottom: 12px; }
+.mm-valg .am-filtre:not(:empty) { margin-bottom: 12px; }
+.mm-fund { display: flex; flex-wrap: wrap; gap: 6px; }
+#mmHvem { margin: 14px 0; }
+#anKnap { margin-top: 16px; }
+.medlem-skriv { margin: 0 0 14px; }
 
 /* Arrangementer: beskrivelsen ombrydes, og afkrydsningerne har luft omkring sig */
 #arrForm textarea[name="tekst"], #arrMailForm textarea { white-space: pre-wrap; overflow-x: hidden; }

@@ -17,7 +17,7 @@ const { krypter, dekrypter } = require('./hemmelig');
 const GRUPPER = {
     google: { navn: 'Google', env: 'GOOGLE_CLIENT_ID', felter: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'] },
     microsoft: { navn: 'Microsoft', env: 'MICROSOFT_CLIENT_ID', felter: ['MICROSOFT_CLIENT_ID', 'MICROSOFT_CLIENT_SECRET'] },
-    mail: { navn: 'Mail', env: 'SMTP_HOST', felter: ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'MAIL_FROM', 'MAIL_FROM_KODER', 'MAIL_SVAR_TIL'] },
+    mail: { navn: 'Mail', env: 'SMTP_HOST', felter: ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'MAIL_FROM', 'MAIL_FROM_KODER', 'MAIL_FROM_NYHEDER', 'MAIL_SVAR_TIL', 'MAIL_DAGLOFT'] },
     sms: { navn: 'SMS', env: 'SMS_API_KEY', felter: ['SMS_API_KEY', 'SMS_AFSENDER'] }
 };
 const enLinje = (v) => !/[\r\n\u0000]/.test(v);
@@ -34,6 +34,10 @@ const FELTER = {
     MAIL_FROM: { tjek: erAfsender },
     // Mails med koder. Tom = samme afsender som resten (config/mail.js)
     MAIL_FROM_KODER: { tjek: erAfsender },
+    // Nyhedsbreve fra klubberne. Tom = samme afsender som resten
+    MAIL_FROM_NYHEDER: { tjek: erAfsender },
+    // Udbyderens loft over mails pr. dag (config/mailLoft.js). 0 = intet loft
+    MAIL_DAGLOFT: { standard: '300', tjek: (v) => /^\d{1,6}$/.test(v) || 'Mails pr. dag skal være et tal (0 = intet loft)' },
     // Svaradresse på mails, der ikke har deres egen (config/mail.js)
     MAIL_SVAR_TIL: { tjek: (v) => (v.length <= 150 && /^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(v)) || 'Svaradressen skal være én mailadresse, fx info@badmintonapp.dk' },
     SMS_API_KEY: { kraevet: true, hemmelig: true, tjek: (v) => !/^xsmtpsib-/.test(v) ? (/^\S{20,300}$/.test(v) || 'API-nøglen ser forkert ud — kopiér hele værdien') : 'Det er SMTP-nøglen til mail. SMS bruger en API-nøgle, som begynder med xkeysib-' },

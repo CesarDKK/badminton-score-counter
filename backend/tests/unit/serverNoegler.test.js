@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 
 process.env.JWT_SECRET = 'unit-opdigtet-hemmelighed-0123456789abcdef';
 const sn = require('../../config/serverNoegler');
-const ENV = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'MICROSOFT_CLIENT_ID', 'MICROSOFT_CLIENT_SECRET', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'MAIL_FROM', 'MAIL_FROM_KODER', 'MAIL_SVAR_TIL', 'SMS_API_KEY', 'SMS_AFSENDER'];
+const ENV = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'MICROSOFT_CLIENT_ID', 'MICROSOFT_CLIENT_SECRET', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'MAIL_FROM', 'MAIL_FROM_KODER', 'MAIL_FROM_NYHEDER', 'MAIL_SVAR_TIL', 'MAIL_DAGLOFT', 'SMS_API_KEY', 'SMS_AFSENDER'];
 beforeEach(() => { for (const n of ENV) delete process.env[n]; sn._saet({}); });
 
 const GID = '1234-abc.apps.googleusercontent.com';

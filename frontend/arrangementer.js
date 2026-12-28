@@ -41,7 +41,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const k = e.target.closest('[data-goer]');
         if (!k) return;
         const id = Number(k.closest('[data-arr]').dataset.arr);
-        ({ ret: aabn, deltagere: aabnDeltagere, mail: aabnMail, link: kopierLink })[k.dataset.goer](id);
+        ({ ret: aabn, deltagere: aabnDeltagere, mail: aabnMail, link: kopierLink, inviter })[k.dataset.goer](id);
     });
     el('arrForm').addEventListener('submit', (e) => { e.preventDefault(); gem(); });
     el('arrAflys').addEventListener('click', aflys);
@@ -99,8 +99,9 @@ function kort(a) {
             ${mangler ? `<p class="am-lille">${mangler} mangler at betale</p>` : ''}
             <div class="am-knaprad">
                 <button type="button" class="btn-secondary btn-sm" data-goer="deltagere">Deltagere</button>
-                ${data.mail && n + a.venteliste.length ? '<button type="button" class="btn-secondary btn-sm" data-goer="mail">Mail</button>' : ''}
+                ${data.mail && n + a.venteliste.length ? '<button type="button" class="btn-secondary btn-sm" data-goer="mail">Mail til tilmeldte</button>' : ''}
                 ${a.aaben && !a.aflyst && !a.forbi ? '<button type="button" class="btn-secondary btn-sm" data-goer="link">Kopiér link</button>' : ''}
+                ${data.mail && a.kan && AdminMenu.maaSe('medlemmer') ? '<button type="button" class="btn-secondary btn-sm" data-goer="inviter">Inviter på mail</button>' : ''}
                 ${a.aflyst ? '' : '<button type="button" class="btn-secondary btn-sm" data-goer="ret">Ret</button>'}
             </div>
         </section>`;
@@ -110,6 +111,20 @@ function kort(a) {
 async function kopierLink(id) {
     const adr = `${location.origin}/arrangement/${id}`;
     try { await navigator.clipboard.writeText(adr); AdminUI.kvittering('Linket er kopieret'); } catch { showMessage('Kopiér linket', adr); }
+}
+
+// Mail om arrangementet til alle, udvalgte hold eller medlemmer (js/medlem-mail.js).
+// Teksten er et forslag, som klubben kan rette, før den sendes.
+async function inviter(id) {
+    const a = data.arrangementer.find(x => x.id === id);
+    if (!a) return;
+    const klub = ((await api.getMode().catch(() => null)) || {}).klub || 'Klubben';
+    const fakta = [`Hvornår: ${hvornaar(a)}`, a.sted && `Hvor: ${a.sted}`, a.alderTekst && `Alder: ${a.alderTekst}`,
+        data.medBetaling && `Pris: ${a.pris ? kr(a.pris) : 'Gratis'}`, `Tilmelding senest: ${dato(a.frist)}`].filter(Boolean).join('\n');
+    MedlemMail.aabn({
+        titel: 'Inviter på mail', emne: `Tilmelding til ${a.navn}`,
+        tekst: `Hej\n\nDer er åbent for tilmelding til ${a.navn}.\n\n${fakta}\n\nLæs mere, og tilmeld jer her:\n${location.origin}/arrangement/${id}\n\nVenlig hilsen\n${klub}`
+    });
 }
 
 // ── Skuffen: ét arrangement ──
