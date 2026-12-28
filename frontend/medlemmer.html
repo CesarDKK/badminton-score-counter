@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=4">
     <link rel="stylesheet" href="styles.css?v=14">
-    <link rel="stylesheet" href="admin-menu.css?v=17">
+    <link rel="stylesheet" href="admin-menu.css?v=18">
     <link rel="stylesheet" href="admin-styles.css?v=52">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
@@ -33,6 +33,7 @@
                 <div class="am-filtre">
                     <input type="search" class="am-soeg" id="medlemSoeg" placeholder="Søg navn, telefon eller mail" aria-label="Søg i medlemmer">
                     <span id="medlemChips" class="am-filtre"></span>
+                    <select id="medlemHoldValg" aria-label="Hold" hidden></select>
                 </div>
                 <p class="am-lille" id="medlemMinside" hidden></p>
                 <section class="am-kort bp-kort" id="medlemBpKort" hidden></section>
@@ -87,6 +88,10 @@
                 <div id="medlemAdgang" hidden>
                     <h3 class="skuffe__afsnit">Min side</h3>
                     <div id="medlemAdgangListe"></div>
+                </div>
+                <div id="medlemBilleder" hidden>
+                    <h3 class="skuffe__afsnit">Billeder</h3>
+                    <div id="medlemBillederIndhold"></div>
                 </div>
                 <div id="medlemHandlinger" hidden>
                     <h3 class="skuffe__afsnit">Udmeldelse og sletning</h3>

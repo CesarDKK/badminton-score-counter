@@ -10,9 +10,9 @@
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=4">
     <link rel="stylesheet" href="styles.css?v=14">
-    <link rel="stylesheet" href="admin-menu.css?v=17">
+    <link rel="stylesheet" href="admin-menu.css?v=18">
     <link rel="stylesheet" href="admin-styles.css?v=52">
-    <link rel="stylesheet" href="medlem.css?v=1">
+    <link rel="stylesheet" href="medlem.css?v=2">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
 <body class="am-side">
@@ -91,6 +91,7 @@
                 <div id="msInvitationer"></div>
                 <div id="msOensket"></div>
                 <div id="msBetaling"></div>
+                <div id="msBillederTop"></div>
                 <div id="msNaeste"></div>
                 <div id="msMedlemmer"></div>
                 <div class="am-knaprad" id="msNyKnapper">
@@ -110,6 +111,10 @@
                         </div>
                         <label class="am-felt" id="msNyFamilieFelt" hidden>Familie<select name="familie_id" id="msNyFamilie"></select>
                             <small>Vælg en ny familie, hvis barnet har en anden forælder end resten. De voksne i én familie kan ikke se dine andre familier.</small></label>
+                        <div id="msNyBilleder" hidden>
+                            <p class="ms-tekst" id="msNyBillederTekst"></p>
+                            <label class="ms-flueben"><input type="checkbox" name="nejTilBilleder"> <span>Nej, vis ikke billeder af <span id="msNyBillederHvem"></span></span></label>
+                        </div>
                         <div class="am-knaprad"><button type="submit" class="btn-primary" id="msNyGem">Tilføj</button> <button type="button" class="btn-secondary" id="msNyFortryd">Fortryd</button></div>
                     </form>
                 </section>
@@ -118,6 +123,8 @@
                     <h2 class="ms-h2">Voksne i familien</h2>
                     <div id="msVoksne"></div>
                 </div>
+
+                <div id="msBilleder"></div>
 
                 <div class="ms-fod">
                     <a class="ms-link" id="msKontakt" hidden></a>
@@ -137,6 +144,6 @@
 
     <script src="js/utils.js?v=4"></script>
     <script src="js/ekstern-login.js?v=1"></script>
-    <script src="minside.js?v=8"></script>
+    <script src="minside.js?v=9"></script>
 </body>
 </html>

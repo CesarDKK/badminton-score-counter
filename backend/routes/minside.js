@@ -17,6 +17,7 @@ const mail = require('../config/mail');
 const medlemmer = require('../config/medlemmer');
 const traening = require('../config/traening');
 const betaling = require('../config/betaling');
+const billeder = require('../config/billeder');
 const betalingRuter = require('./betaling');
 const { koebenhavnNu } = require('./tournaments');
 
@@ -28,6 +29,7 @@ const fejl = (status, tekst) => Object.assign(new Error(tekst), { status });
 const svarFejl = (res, next) => (e) => (e.status ? res.status(e.status).json({ error: e.message }) : next(e));
 const harTraening = (req) => (req.klubstyring || []).includes('traening');
 const harBetaling = (req) => harTraening(req) && (req.klubstyring || []).includes('betaling');
+const harBilleder = (req) => (req.klubstyring || []).includes('billeder');
 const adresse = (req) => `https://${req.clubSubdomain}.${process.env.APP_DOMAIN || 'badmintonapp.dk'}/minside.html`;
 const klubNavn = (req) => req.klubNavn || 'klubben';
 
@@ -243,7 +245,7 @@ router.get('/', async (req, res, next) => {
             query(`SELECT lf.familie_id, g.id, g.navn, g.mail FROM medlem_login_familier lf JOIN medlem_logins g ON g.id = lf.login_id
                    WHERE lf.familie_id IN (${IND(f)}) ORDER BY g.id`, f),
             query(`SELECT id, familie_id, mail FROM medlem_invitationer WHERE familie_id IN (${IND(f)}) AND udloeber > UTC_TIMESTAMP() ORDER BY id`, f),
-            query(`SELECT id, familie_id, fornavn, efternavn, ${D('foedselsdato')} AS foedselsdato, koen, mail, telefon, adresse, postnr, bynavn, selvoprettet
+            query(`SELECT id, familie_id, fornavn, efternavn, ${D('foedselsdato')} AS foedselsdato, koen, mail, telefon, adresse, postnr, bynavn, selvoprettet, type
                    FROM medlemmer WHERE familie_id IN (${IND(f)}) AND udmeldt IS NULL ORDER BY foedselsdato IS NULL, foedselsdato DESC, id`, f)
         ]) : [[], [], [], []];
         // Invitationer til mig, som jeg ikke har svaret på: kun familiens navn og hvem der inviterer
@@ -257,6 +259,15 @@ router.get('/', async (req, res, next) => {
         // Klubbens adresse til svar på mails ("Skriv til holdet"), så familien kan spørge klubben
         const kontakt = (await queryOne("SELECT setting_value FROM settings WHERE setting_key = 'klub_svarmail'") || {}).setting_value || '';
         const nummer = medBetaling ? await betalingRuter.mobilepayNummer() : '';
+        // Billeder: gælder der et nej, og hvad kan jeg vælge?
+        const medBilleder = harBilleder(req);
+        const valg = medBilleder ? await billeder.hent(query, liste.map(m => m.id)) : new Map();
+        const billederFor = (m) => {
+            const raekker = valg.get(m.id) || [];
+            const n = billeder.nej(m, raekker, idag);
+            const k = billeder.kan(l, m, raekker, idag);
+            return { nej: !!n, fra: !n ? null : n.som === 'klub' ? 'klub' : n.login_id === l.id ? 'mig' : 'anden', kanNej: k.nej, kanOk: k.ok };
+        };
         const betalingFor = (m) => {
             const mine = krav.filter(k => k.medlem_id === m.id);
             const paa = new Set(hold.paa.filter(p => p.medlem_id === m.id).map(p => p.id));
@@ -269,6 +280,7 @@ router.get('/', async (req, res, next) => {
         };
         res.json({
             klub: klubNavn(req), idag, medHold: harTraening(req), medBetaling, mobilepay: nummer, kontakt,
+            ...(medBilleder ? { billeder: billeder.tekstFor(klubNavn(req)) } : {}),
             mig: { mail: l.mail, navn: l.navn, telefon: l.telefon },
             invitationer: tilMig.map(i => ({ id: i.id, familie: i.familie, fra: i.fra || i.fra_mail || '' })),
             familier: familier.map(x => ({
@@ -276,10 +288,11 @@ router.get('/', async (req, res, next) => {
                 voksne: voksne.filter(v => v.familie_id === x.id).map(v => ({ navn: v.navn, mail: v.mail, mig: v.id === l.id })),
                 inviteret: inviteret.filter(i => i.familie_id === x.id).map(i => ({ id: i.id, mail: i.mail }))
             })),
-            medlemmer: liste.map(m => ({
+            medlemmer: liste.map(({ type, ...m }) => ({
                 ...m, selvoprettet: !!m.selvoprettet, aldersgruppe: medlemmer.aldersgruppe(m.foedselsdato, idag),
                 hold: hold.paa.filter(p => p.medlem_id === m.id).map(({ medlem_id, ...p }) => p),
-                ...(medBetaling ? { betaling: betalingFor(m) } : {})
+                ...(medBetaling ? { betaling: betalingFor(m) } : {}),
+                ...(medBilleder ? { billeder: billederFor({ ...m, type }) } : {})
             })),
             hold: hold.aabne
         });
@@ -334,7 +347,7 @@ function minFamilie(req, id) {
 
 const KONTAKT = ['mail', 'telefon', 'adresse', 'postnr', 'bynavn'];
 
-// POST /api/minside/medlemmer  { fornavn, efternavn, foedselsdato, koen, erMig, familie_id }
+// POST /api/minside/medlemmer  { fornavn, efternavn, foedselsdato, koen, erMig, familie_id, nejTilBilleder }
 // Et nyt medlem i en af mine familier: et barn, eller mig selv (erMig).
 // familie_id er en af mine familier eller 'ny' (en ny familie, fx et barn med
 // andre forældre end resten). Har jeg ingen familie endnu, oprettes den her.
@@ -373,6 +386,10 @@ router.post('/medlemmer', async (req, res, next) => {
             const r = await q(`INSERT INTO medlemmer (fornavn, efternavn, foedselsdato, koen, type, mail, telefon, adresse, postnr, bynavn, indmeldt, familie_id, selvoprettet, aendret_af)
                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE, 'Min side')`,
                 [m.fornavn, m.efternavn, m.foedselsdato, m.koen, m.type, m.mail, m.telefon, m.adresse, m.postnr, m.bynavn, idag, fid]);
+            if (b.nejTilBilleder === true && harBilleder(req)) {
+                const som = b.erMig && !billeder.under15(m, idag) ? 'selv' : 'familie';
+                await billeder.gem(q, { medlem_id: r.insertId, valg: 'nej', som, login_id: l.id, navn: l.navn, mail: l.mail });
+            }
             return r.insertId;
         });
         res.status(201).json({ success: true, id });
@@ -397,6 +414,30 @@ router.put('/medlemmer/:id(\\d+)', async (req, res, next) => {
         await query(`UPDATE medlemmer SET fornavn = ?, efternavn = ?, foedselsdato = ?, koen = ?, mail = ?, telefon = ?, adresse = ?, postnr = ?, bynavn = ?, aendret_af = 'Min side'
                      WHERE id = ? AND familie_id = ?`,
             [n.fornavn, n.efternavn, n.foedselsdato, n.koen, n.mail, n.telefon, n.adresse, n.postnr, n.bynavn, m.id, m.familie_id]);
+        res.json({ success: true });
+    } catch (error) {
+        svarFejl(res, next)(error);
+    }
+});
+
+// PUT /api/minside/medlemmer/:id/billeder  { valg: 'nej'|'ok' } — sig nej til, at klubben
+// viser billeder, eller tag nejet tilbage. Hvem der kan hvad, står i config/billeder.js.
+router.put('/medlemmer/:id(\\d+)/billeder', kraevDel('billeder'), async (req, res, next) => {
+    try {
+        const { valg } = req.body || {};
+        if (!['nej', 'ok'].includes(valg)) return res.status(400).json({ error: 'Ukendt valg' });
+        const idag = koebenhavnNu().dato;
+        const l = mig(req);
+        await transaktion(async ({ query: q, queryOne: qOne }) => {
+            const { id } = await mitMedlem(qOne, req, req.params.id);
+            // Låst, så to tryk på samme tid ikke giver to rækker
+            const m = await qOne(`SELECT id, fornavn, efternavn, mail, type, ${D('foedselsdato')} AS foedselsdato FROM medlemmer WHERE id = ? FOR UPDATE`, [id]);
+            const raekker = (await billeder.hent(q, [id])).get(id) || [];
+            const k = billeder.kan(l, m, raekker, idag);
+            if (!k[valg] && !!billeder.nej(m, raekker, idag) === (valg === 'nej')) return;   // det gælder allerede (dobbelttryk)
+            if (!k[valg]) throw fejl(403, valg === 'ok' ? 'Kun den, der sagde nej, kan ændre det' : `${m.fornavn} har selv valgt`);
+            await billeder.gem(q, { medlem_id: id, valg, som: k.som, login_id: l.id, navn: l.navn, mail: l.mail });
+        });
         res.json({ success: true });
     } catch (error) {
         svarFejl(res, next)(error);

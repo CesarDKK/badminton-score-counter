@@ -234,7 +234,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const f = e.target.elements;
         goer(async () => {
             const svar = await kald('/medlemmer', 'POST', { fornavn: f.fornavn.value, efternavn: f.efternavn.value, foedselsdato: f.foedselsdato.value,
-                koen: f.koen.value, erMig: e.target.dataset.mig === '1', familie_id: data.familier.length ? f.familie_id.value : undefined });
+                koen: f.koen.value, erMig: e.target.dataset.mig === '1', familie_id: data.familier.length ? f.familie_id.value : undefined, nejTilBilleder: f.nejTilBilleder.checked });
             el('msNy').hidden = true;
             el('msNyKnapper').hidden = false;
             // Næste skridt er næsten altid et hold — så listen står åben med det samme
@@ -245,7 +245,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     });
     // Medlemmer og voksne tegnes samme sted, når der er flere familier, så begge lytter på hele siden
-    el('msInde').addEventListener('click', (e) => { medlemKlik(e); voksenKlik(e); oenskeKlik(e); });
+    el('msInde').addEventListener('click', (e) => { medlemKlik(e); voksenKlik(e); oenskeKlik(e); billederKlik(e); });
     el('msInvitationer').addEventListener('click', (e) => {
         const k = e.target.closest('[data-svar]');
         if (!k) return;
@@ -294,6 +294,10 @@ function aabnNy(erMig) {
         const dele = data.mig.navn.split(' ');
         form.elements.efternavn.value = dele.length > 1 ? dele[dele.length - 1] : '';
     }
+    // Oplys om klubbens billeder, og lad familien sige nej med det samme
+    el('msNyBilleder').hidden = !data.billeder;
+    if (data.billeder) el('msNyBillederTekst').textContent = `${data.billeder.tekst} Du kan sige nej her eller når som helst senere.`;
+    el('msNyBillederHvem').textContent = erMig ? 'mig' : 'barnet';
     // Familie vælges kun, når der er en i forvejen: så kan medlemmet også få sin egen
     el('msNyFamilieFelt').hidden = !data.familier.length;
     el('msNyFamilie').innerHTML = data.familier.map(f => `<option value="${f.id}">${escapeHtml(familieNavn(f))}</option>`).join('')
@@ -336,6 +340,10 @@ function tegn() {
     el('msOensket').innerHTML = oenskeKort();
     el('msBetaling').innerHTML = betalingKort();
     el('msNaeste').innerHTML = naesteKort();
+    // Klubbens billeder: øverst, til man har set det, derefter nederst
+    const vist = billederSet();
+    el('msBillederTop').innerHTML = vist ? '' : billederKort(true);
+    el('msBilleder').innerHTML = vist ? billederKort(false) : '';
 
     const flere = data.familier.length > 1;
     const kort = (liste) => liste.map(medlemKort).join('');
@@ -417,6 +425,56 @@ function betalingKort() {
             </div>`).join('')}
             <p class="ms-lille">Har du betalt? Klubben registrerer betalingen, så der kan gå lidt tid, før den forsvinder herfra.</p>
         </section>`;
+}
+
+// ── Billeder fra klubben: oplysning og retten til at sige nej (backend/config/billeder.js) ──
+
+const BILLEDER_SET = 'minsideBillederSet';
+let billederLukket = false;
+const billederSet = () => { try { return billederLukket || localStorage.getItem(BILLEDER_SET) === String(data.mig.mail); } catch { return billederLukket; } };
+
+function billederKort(ny) {
+    if (!data.billeder || !data.medlemmer.length) return '';
+    const t = data.billeder;
+    return `
+        <section class="am-kort ms-billeder">
+            <h2 class="ms-h2">Billeder fra klubben</h2>
+            <p>${escapeHtml(t.tekst)}</p>
+            <ul class="ms-lille">${t.punkter.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul>
+            ${data.medlemmer.map(billederRaekke).join('')}
+            ${ny ? '<div class="am-knaprad"><button type="button" class="btn-secondary btn-sm" data-billeder="set">Jeg har læst det</button></div>' : ''}
+        </section>`;
+}
+
+function billederRaekke(m) {
+    const b = m.billeder;
+    const under = !b.nej ? 'Klubben må vise almindelige billeder'
+        : b.fra === 'mig' ? 'Du har sagt nej. Klubben må ikke vise billeder'
+            : b.fra === 'klub' ? 'Klubben har skrevet jeres nej. Skriv til klubben, hvis det skal ændres'
+                : b.kanOk ? 'Der er sagt nej i familien. Du kan selv ændre det' : 'En anden i familien har sagt nej, og kun den person kan ændre det';
+    return `<div class="ms-raekke"><span><strong>${escapeHtml(navn(m))}</strong><br><span class="ms-lille">${under}</span></span>
+        ${b.kanNej ? `<button type="button" class="btn-secondary btn-sm" data-billeder="nej" data-for="${m.id}" aria-label="Sig nej til billeder af ${escapeHtml(m.fornavn)}">${b.nej ? 'Sig også nej' : 'Sig nej'}</button>` : ''}
+        ${b.kanOk ? `<button type="button" class="btn-secondary btn-sm" data-billeder="ok" data-for="${m.id}" aria-label="Tag nej til billeder af ${escapeHtml(m.fornavn)} tilbage">Fortryd nej</button>` : ''}</div>`;
+}
+
+function billederKlik(e) {
+    const k = e.target.closest('[data-billeder]');
+    if (!k) return;
+    if (k.dataset.billeder === 'set') {
+        billederLukket = true;
+        try { localStorage.setItem(BILLEDER_SET, data.mig.mail); } catch { /* huskes, til siden lukkes */ }
+        tegn();
+        return status('Du kan altid sige nej til billeder nederst på siden.');
+    }
+    const m = data.medlemmer.find(x => x.id === Number(k.dataset.for));
+    if (!m) return;
+    goer(async () => {
+        await kald(`/medlemmer/${m.id}/billeder`, 'PUT', { valg: k.dataset.billeder });
+        await hent();
+        const nu = data.medlemmer.find(x => x.id === m.id);
+        status(nu && nu.billeder.nej ? k.dataset.billeder === 'nej' ? `Klubben må ikke vise billeder af ${m.fornavn}.` : `Dit nej er taget tilbage, men en anden i familien siger stadig nej for ${m.fornavn}.`
+            : `Klubben må igen vise almindelige billeder af ${m.fornavn}.`);
+    });
 }
 
 // ── Næste træning for hver i familien ──

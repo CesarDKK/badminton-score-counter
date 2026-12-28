@@ -82,6 +82,7 @@ async function aabn(id, dato) {
         el('fmTid').textContent = '';
         el('fmDage').innerHTML = '';
         el('fmTal').textContent = '';
+        el('fmBilleder').hidden = true;
         el('fmSpillere').innerHTML = `<p class="tekst-fare">${escapeHtml(e.message)}</p>`;
     }
 }
@@ -92,6 +93,10 @@ function tegn() {
     el('fmTid').textContent = hold.tidTekst;
     el('fmDage').innerHTML = dage.map(d =>
         `<button type="button" class="am-chip" data-dato="${d}" aria-pressed="${d === dato}"${d > idag ? ' disabled title="Dagen er ikke kommet endnu"' : ''}>${d === idag ? 'I dag' : dagTekst(d)}</button>`).join('');
+    // Hvem har familien sagt nej til at vise på billeder?
+    const nej = liste.nejTilBilleder || [];
+    el('fmBilleder').hidden = !nej.length;
+    el('fmBilleder').textContent = nej.length ? `Må ikke vises på billeder: ${nej.join(', ')}.` : '';
     const ud = el('fmSpillere');
     if (!dato) {
         el('fmTal').textContent = '';

@@ -31,7 +31,8 @@ const KLUBSTYRING_DELE = [
     { key: 'traening', navn: 'Træningshold', tekst: 'Hold, venteliste, ferier og trænerens fremmøde', kraever: 'medlemmer' },
     // Åbner klubbens adresse for login udefra: slås kun til med vilje, ikke sammen med hovedkontakten
     { key: 'minside', navn: 'Min side', tekst: 'Login for medlemmer og forældre, og tilmelding til hold', kraever: 'medlemmer', kunValgt: true },
-    { key: 'betaling', navn: 'Betaling', tekst: 'Kontingent pr. hold, rabat ved flere hold og kassererens liste', kraever: 'traening', kunValgt: true }
+    { key: 'betaling', navn: 'Betaling', tekst: 'Kontingent pr. hold, rabat ved flere hold og kassererens liste', kraever: 'traening', kunValgt: true },
+    { key: 'billeder', navn: 'Nej til billeder', tekst: 'Familier kan på Min side sige nej til, at klubben viser billeder', kraever: 'minside', kunValgt: true }
 ];
 const klubDele = (club) => (club && club.klubstyring ? club.klubstyring_dele || [] : []);
 

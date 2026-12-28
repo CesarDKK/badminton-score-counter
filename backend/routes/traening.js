@@ -17,6 +17,7 @@ const traening = require('../config/traening');
 const betaling = require('../config/betaling');
 const { synkHvisBetaling, modtagere } = require('./betaling');
 const mail = require('../config/mail');
+const billeder = require('../config/billeder');
 const { aldersgruppe } = require('../config/medlemmer');
 const { koebenhavnNu } = require('./tournaments');
 
@@ -359,17 +360,20 @@ router.get('/hold/:id(\\d+)/fremmoede', se, async (req, res, next) => {
         const { dage, valgt } = traening.fremmoedeDage(h, tider, await hentFridage(), idag);
         const dato = dage.includes(req.query.dato) ? req.query.dato : valgt;
         const spillere = await query(
-            `SELECT m.id AS medlem_id, m.fornavn, m.efternavn, m.telefon, m.familie_id, f.moedt
+            `SELECT m.id AS medlem_id, m.fornavn, m.efternavn, m.telefon, m.familie_id, m.type, ${D('m.foedselsdato')} AS foedselsdato, f.moedt
              FROM traeningshold_medlemmer hm JOIN medlemmer m ON m.id = hm.medlem_id
              LEFT JOIN traening_fremmoede f ON f.hold_id = hm.hold_id AND f.medlem_id = hm.medlem_id AND f.dato = ?
              WHERE hm.hold_id = ? AND hm.status = 'plads' ORDER BY m.fornavn, m.efternavn, m.id`, [dato || idag, h.id]);
         const familier = [...new Set(spillere.map(s => s.familie_id).filter(Boolean))];
         const kontakter = familier.length
             ? await query(`SELECT familie_id, navn, telefon FROM medlem_kontakter WHERE familie_id IN (${familier.map(() => '?').join(',')}) ORDER BY id`, familier) : [];
+        // Hvem har sagt nej til billeder? Kun navnene — ikke hvem i familien, der sagde det
+        const valg = (req.klubstyring || []).includes('billeder') ? await billeder.hent(query, spillere.map(s => s.medlem_id)) : new Map();
         const dagensTider = dato ? tider.filter(t => t.ugedag === traening.ugedagAf(dato)) : [];
         res.json({
             idag, dato, dage,
             hold: { id: h.id, navn: h.navn, traener: h.traener, tidTekst: traening.tiderTekst(dagensTider.length ? dagensTider : tider) },
+            nejTilBilleder: spillere.filter(s => billeder.nej(s, valg.get(s.medlem_id) || [], idag)).map(navn),
             spillere: spillere.map(s => {
                 const k = kontakter.find(x => x.familie_id === s.familie_id && x.telefon) || null;
                 return { medlem_id: s.medlem_id, navn: navn(s), moedt: s.moedt === null || s.moedt === undefined ? null : !!s.moedt,

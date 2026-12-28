@@ -1598,6 +1598,15 @@ class BadmintonAPI {
         return this.request(`/medlemmer/${id}`, { method: 'DELETE' });
     }
 
+    // Nej til billeder: hvem har valgt hvad, og et valg klubben skriver ind
+    async getBilledvalg(id) {
+        return this.request(`/medlemmer/${id}/billeder`);
+    }
+
+    async gemBilledvalg(id, valg, navn) {
+        return this.request(`/medlemmer/${id}/billeder`, { method: 'POST', body: JSON.stringify({ valg, navn }) });
+    }
+
     // Min side: slå et selvoprettet medlem sammen med klubbens eget, og fjern en persons adgang
     async slaaMedlemSammen(id, med) {
         return this.request(`/medlemmer/${id}/slaa-sammen`, { method: 'POST', body: JSON.stringify({ med }) });
