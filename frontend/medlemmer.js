@@ -26,6 +26,7 @@ let medMinside = false;   // klubben har Min side: medlemmer og forældre logger
 let filter = 'alle';
 let aaben = null;      // id på medlemmet i skuffen, 'ny' eller null
 let gemmer = false;
+let tal = null;        // medlemstallene, mens kortet er åbent: { aar, medtag, svar }
 let importData = null; // { kolonner, raekker } fra filen, mens overblikket vises
 
 const navn = (m) => `${m.fornavn} ${m.efternavn}`.trim();
@@ -66,6 +67,17 @@ document.addEventListener('DOMContentLoaded', async () => {
             hent();
         } catch (fejl) { showMessage('Kunne ikke kobles', fejl.message); }
     });
+    el('medlemTal').addEventListener('click', () => { tal = { aar: null, medtag: false, svar: null }; hentTal(); });
+    el('medlemTalKort').addEventListener('click', (e) => {
+        if (e.target.closest('[data-tal-luk]')) { tal = null; el('medlemTalKort').hidden = true; return; }
+        if (!tal) return;
+        const aar = e.target.closest('[data-tal-aar]');
+        const m = e.target.closest('[data-tal-medlem]');
+        if (aar) { tal.aar = Number(aar.dataset.talAar); tal.medtag = false; hentTal(); }
+        else if (e.target.closest('[data-tal-medtag]')) { tal.medtag = !tal.medtag; hentTal(); }
+        else if (e.target.closest('[data-tal-fil]')) gemTal();
+        else if (m) aabn(Number(m.dataset.talMedlem));
+    });
     el('medlemAdgangListe').addEventListener('click', (e) => {
         const k = e.target.closest('[data-goer]');
         if (k && k.dataset.goer === 'sammen') slaaSammen(Number(k.dataset.med));
@@ -101,6 +113,7 @@ async function hent() {
         medHold = !!svar.medHold;
         medMinside = !!svar.medMinside;
         tegn();
+        if (tal) hentTal();   // et medlem kan være rettet fra listen over dem, der mangler noget
     } catch (e) {
         el('medlemListe').innerHTML = `<p class="tekst-fare">Medlemmerne kunne ikke hentes: ${escapeHtml(e.message)}</p>`;
     }
@@ -384,6 +397,86 @@ function eksporter() {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([MedlemFil.skrivTabel([hoved, ...raekker])], { type: 'text/csv;charset=utf-8' }));
     a.download = `medlemmer-${new Date().toLocaleDateString('sv-SE')}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// ── Medlemstal til den årlige indberetning på medlemstal.dk ──
+// Serveren tæller efter reglerne dér (backend/config/medlemstal.js). Intet sendes:
+// klubben taster selv tallene ind.
+
+const antalMedlemmer = (n) => `${n} ${n === 1 ? 'medlem' : 'medlemmer'}`;
+
+async function hentTal() {
+    const kort = el('medlemTalKort');
+    const mit = tal;
+    kort.hidden = false;
+    if (!tal.svar) kort.innerHTML = '<p class="am-lille">Tæller …</p>';
+    try {
+        const svar = await api.getMedlemstal(tal.aar, tal.medtag);
+        if (tal !== mit) return;   // lukket eller åbnet igen imens
+        tal.svar = svar;
+        tal.aar = svar.aar;
+        tegnTal();
+    } catch (e) {
+        if (tal !== mit) return;
+        tal.svar = null;
+        kort.innerHTML = `<div class="bp-top"><h3>Medlemstal til DIF og DGI</h3><button type="button" class="btn-secondary btn-sm" data-tal-luk>Luk</button></div><p class="tekst-fare">${escapeHtml(e.message)}</p>`;
+    }
+}
+
+// Kolonnerne som på medlemstal.dk: [felt, navn i filen, kort navn til telefonen]. Uden køn vises kun, når nogen mangler det
+const talKolonner = (s) => [['m', 'Mænd/drenge', 'Mænd'], ['k', 'Kvinder/piger', 'Kvinder'], ...(s.ialt.ukendt ? [['ukendt', 'Uden køn', 'Uden køn']] : []), ['ialt', 'I alt', 'I alt']];
+
+function tegnTal() {
+    const s = tal.svar;
+    const kol = talKolonner(s);
+    const raekke = (navn, g, fed) => `<tr><td>${fed ? `<strong>${navn}</strong>` : navn}</td>${kol.map(([f]) => `<td class="am-tal">${fed || f === 'ialt' ? `<strong>${g[f]}</strong>` : g[f]}</td>`).join('')}</tr>`;
+    const navne = (liste, tekst) => liste.map(m => `
+        <p class="bp-kandidat"><span>${escapeHtml(m.navn)} <span class="am-lille">${escapeHtml(tekst(m))}</span></span>
+            <button type="button" class="btn-secondary btn-sm" data-tal-medlem="${m.id}" aria-label="Åbn ${escapeHtml(m.navn)}">Åbn</button></p>`).join('');
+    const gruppe = (titel, liste, tekst) => (liste.length
+        ? `<details class="bp-tvivl"><summary>${titel}: ${liste.length}</summary>${navne(liste, tekst)}</details>` : '');
+    const tid = (m) => [m.indmeldt && `indmeldt ${dato(m.indmeldt)}`, m.udmeldt && `udmeldt ${dato(m.udmeldt)}`].filter(Boolean).join(', ');
+    const i = s.ikkeMed;
+    const ude = i.kort.length + i.passiv.length + i.selv.length + i.dublet.length;
+
+    el('medlemTalKort').innerHTML = `
+        <div class="bp-top"><h3>Medlemstal til DIF og DGI</h3><button type="button" class="btn-secondary btn-sm" data-tal-luk>Luk</button></div>
+        <p class="am-filtre">${s.valg.map(a => `<button type="button" class="am-chip" data-tal-aar="${a}" aria-pressed="${a === s.aar}">${a}</button>`).join('')}</p>
+        <p>Tast tallene ind under badminton på <a href="https://medlemstal.dk" target="_blank" rel="noopener">medlemstal.dk</a> mellem 1. december ${s.aar} og 31. januar ${s.aar + 1}. Det gælder for både DIF og DGI.${s.foreloebig ? ' <strong>Tallene er foreløbige, til året er slut.</strong>' : ''}</p>
+        ${s.fil.antal ? `<div class="bp-tvivl"><p><strong>${antalMedlemmer(s.fil.antal)} har den dag, I oprettede dem her, som indmeldelsesdato</strong> (${s.fil.datoer.map(dato).join(', ')}).
+            ${s.fil.medtaget ? 'De er talt med.' : `De er ikke talt med, for så har de været medlem i under 3 måneder i ${s.aar}.`} Var de medlemmer i mindst 3 måneder i ${s.aar}, skal de tælles med.</p>
+            <p><button type="button" class="btn-secondary btn-sm" data-tal-medtag>${s.fil.medtaget ? 'Tæl dem ikke med' : 'Tæl dem med'}</button></p></div>` : ''}
+        <table class="am-tabel am-tabel--taet">
+            <thead><tr><th>Alder 31.12.${s.aar}</th>${kol.map(([, , t]) => `<th>${t}</th>`).join('')}</tr></thead>
+            <tbody>${s.grupper.map(g => raekke(g.navn, g)).join('')}${raekke('I alt', s.ialt, true)}</tbody>
+        </table>
+        <div class="am-knaprad"><button type="button" class="btn-primary" data-tal-fil>Gem tallene som fil</button></div>
+        ${s.mangler.length ? `<h3 class="skuffe__afsnit">${antalMedlemmer(s.mangler.length)} mangler køn eller fødselsdato</h3>
+            <p class="am-lille">Udfyld det, så de kommer på den rigtige plads. medlemstal.dk har også "anden kønsidentitet"; de medlemmer står her uden køn.</p>
+            ${navne(s.mangler, m => `mangler ${[m.koen && 'køn', m.foedselsdato && 'fødselsdato'].filter(Boolean).join(' og ')}`)}` : ''}
+        ${ude ? `<h3 class="skuffe__afsnit">Ikke talt med</h3>
+            ${gruppe(`Medlem i under 3 måneder i ${s.aar}`, i.kort, tid)}
+            ${gruppe('Passive medlemmer', i.passiv, () => '')}
+            ${gruppe('Oprettet på Min side, men aldrig på et hold', i.selv, tid)}
+            ${gruppe('Står på listen to gange (samme navn og fødselsdato)', i.dublet, tid)}` : ''}
+        <p class="am-lille">Alle, der har været aktive medlemmer i mindst 3 måneder i ${s.aar}, er talt med, også dem, der siden er meldt ud. Frivillige skal også indberettes; dem tæller I selv.</p>`;
+}
+
+// Kun antal, ingen navne: filen kan sendes til formand eller kasserer
+function gemTal() {
+    const s = tal.svar;
+    if (!s) return;
+    const kol = talKolonner(s);
+    const raekker = [
+        [`Medlemstal ${s.aar}`, `opgjort ${dato(s.idag)}${s.foreloebig ? ' (foreløbig)' : ''}`], [],
+        [`Alder 31.12.${s.aar}`, ...kol.map(k => k[1])],
+        ...[...s.grupper, { navn: 'I alt', ...s.ialt }].map(g => [g.navn, ...kol.map(([f]) => g[f])])
+    ];
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([MedlemFil.skrivTabel(raekker)], { type: 'text/csv;charset=utf-8' }));
+    a.download = `medlemstal-${s.aar}.csv`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }

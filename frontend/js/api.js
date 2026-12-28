@@ -1580,6 +1580,12 @@ class BadmintonAPI {
         return this.request('/medlemmer');
     }
 
+    // Tallene til indberetningen på medlemstal.dk. aar: tomt = det år, der skal bruges nu
+    async getMedlemstal(aar, medtag) {
+        const p = new URLSearchParams({ ...(aar ? { aar } : {}), ...(medtag ? { medtag: '1' } : {}) });
+        return this.request(`/medlemmer/medlemstal?${p}`);
+    }
+
     async gemMedlem(id, medlem) {
         return this.request(id ? `/medlemmer/${id}` : '/medlemmer', { method: id ? 'PUT' : 'POST', body: JSON.stringify(medlem) });
     }

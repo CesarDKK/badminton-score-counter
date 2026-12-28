@@ -9,6 +9,7 @@ const { requirePage } = require('../middleware/pagePermission');
 const { medlemLimiter } = require('../middleware/rateLimiter');
 const { kraevDel } = require('../config/klubstyring');
 const medlemmer = require('../config/medlemmer');
+const medlemstal = require('../config/medlemstal');
 const minside = require('../config/minside');
 const { koebenhavnNu } = require('./tournaments');
 const { rydTommeFamilier, slettesDatoer } = require('../config/medlemSletning');
@@ -107,6 +108,40 @@ router.get('/', async (req, res, next) => {
                 ...f, kontakter: kontakter.filter(k => k.familie_id === f.id).map(({ familie_id, ...k }) => k),
                 logins: logins.filter(l => l.familie_id === f.id).map(({ familie_id, ...l }) => l)
             }))
+        });
+    } catch (error) {
+        next(error);
+    }
+});
+
+// GET /api/medlemmer/medlemstal?aar=2026&medtag=1 — tallene til den årlige indberetning på
+// medlemstal.dk (DIF og DGI). Reglerne: config/medlemstal.js. Intet sendes nogen steder.
+// medtag=1: tæl også dem, der er hentet fra en fil uden indmeldelsesdato.
+router.get('/medlemstal', async (req, res, next) => {
+    try {
+        const idag = koebenhavnNu().dato;
+        const { valg, standard } = medlemstal.aarValg(idag);
+        const aar = req.query.aar === undefined ? standard : Number(req.query.aar);
+        if (!valg.includes(aar)) return res.status(400).json({ error: 'Vælg et af de tre seneste år' });
+        const [liste, hold] = await Promise.all([
+            query(`SELECT m.id, m.fornavn, m.efternavn, ${D('m.foedselsdato')} AS foedselsdato, m.koen, m.type,
+                          ${D('m.indmeldt')} AS indmeldt, ${D('m.udmeldt')} AS udmeldt, ${D('m.oprettet')} AS oprettet,
+                          m.selvoprettet, m.aendret_af,
+                          (EXISTS (SELECT 1 FROM traeningshold_medlemmer hm WHERE hm.medlem_id = m.id AND hm.status = 'plads')
+                           OR EXISTS (SELECT 1 FROM traening_fremmoede f WHERE f.medlem_id = m.id)
+                           OR EXISTS (SELECT 1 FROM betalingskrav k WHERE k.medlem_id = m.id)) AS paa_hold
+                   FROM medlemmer m ORDER BY m.fornavn, m.efternavn, m.id`),
+            query(`SELECT hm.medlem_id, ${D('h.saeson_start')} AS start FROM traeningshold_medlemmer hm
+                   JOIN traeningshold h ON h.id = hm.hold_id WHERE hm.status = 'plads'`)
+        ]);
+        const starter = new Map();
+        for (const h of hold) starter.set(h.medlem_id, [...(starter.get(h.medlem_id) || []), h.start]);
+        res.json({
+            aar, valg, idag, foreloebig: idag < `${aar}-12-31`,
+            ...medlemstal.beregn(liste.map(m => ({
+                ...m, selvoprettet: !!m.selvoprettet, uroert: m.aendret_af === 'Min side', paaHold: !!Number(m.paa_hold),
+                holdstarter: starter.get(m.id) || []
+            })), aar, { medtagFil: req.query.medtag === '1' })
         });
     } catch (error) {
         next(error);

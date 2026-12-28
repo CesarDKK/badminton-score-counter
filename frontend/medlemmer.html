@@ -23,6 +23,7 @@
                 <div class="am-top">
                     <h1 class="am-titel">Medlemmer <small id="medlemAntal"></small></h1>
                     <div class="am-top__knapper">
+                        <button type="button" class="btn-secondary" id="medlemTal">Medlemstal til DIF og DGI</button>
                         <button type="button" class="btn-secondary" id="medlemBp">Find på BadmintonPlayer</button>
                         <button type="button" class="btn-secondary" id="medlemEksport">Gem som fil</button>
                         <button type="button" class="btn-secondary" id="medlemImport">Hent fra fil</button>
@@ -35,6 +36,7 @@
                 </div>
                 <p class="am-lille" id="medlemMinside" hidden></p>
                 <section class="am-kort bp-kort" id="medlemBpKort" hidden></section>
+                <section class="am-kort bp-kort" id="medlemTalKort" aria-label="Medlemstal til DIF og DGI" hidden></section>
                 <div class="am-kort am-kort--tabel" id="medlemListe"><p class="am-lille">Henter …</p></div>
             </main>
 
@@ -127,7 +129,7 @@
     </div>
 
     <script src="js/utils.js?v=4"></script>
-    <script src="js/api.js?v=78"></script>
+    <script src="js/api.js?v=80"></script>
     <!-- Siden findes kun for klubber (js/auth-guard.js sender til login) -->
     <script src="js/kun-login.js?v=1"></script>
     <script src="js/ikoner.js?v=6"></script>
@@ -139,6 +141,6 @@
     <script src="js/session-vagt.js?v=2"></script>
     <script src="js/auth-guard.js?v=4"></script>
     <script src="js/medlem-fil.js?v=2"></script>
-    <script src="medlemmer.js?v=8"></script>
+    <script src="medlemmer.js?v=9"></script>
 </body>
 </html>
