@@ -104,3 +104,11 @@ test('dagens hold for træneren: efter klokkeslæt, og ikke på en feriedag', ()
     assert.deepEqual(t.tiderIDag(hold, tider, [], '2026-12-29'), [], 'tirsdag: ingen træning');
     assert.deepEqual(t.tiderIDag({ saeson_start: '2027-01-01', saeson_slut: '2027-06-30' }, tider, [], '2026-12-27'), [], 'før sæsonen');
 });
+
+test('siden venter: knapperne er spærret, men ikke dem i et spørgsmål', () => {
+    // "Meld fra?" og "Log ud alle steder?" stilles, mens siden har ms-venter på
+    const css = fs.readFileSync(path.join(__dirname, '../../../frontend/admin-menu.css'), 'utf8');
+    const spaerret = css.indexOf('.ms-venter button { pointer-events: none');
+    const aaben = css.indexOf('.ms-venter #messageOverlay button { pointer-events: auto');
+    assert.ok(spaerret >= 0 && aaben > spaerret);
+});
