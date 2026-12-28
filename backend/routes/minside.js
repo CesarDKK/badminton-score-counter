@@ -194,11 +194,11 @@ const mig = (req) => req.medlemLogin;
 
 // Holdene til mine familier: dem medlemmerne står på, og dem der er åbne for tilmelding
 async function holdFor(req, medlemIder, idag) {
-    if (!harTraening(req)) return { paa: [], aabne: [] };
+    if (!harTraening(req)) return { paa: [], aabne: [], plan: [] };
     const [hold, tider, optaget, paa] = await Promise.all([
         query(`SELECT id, navn, gruppe, pladser, traener, tilmelding, pris, rabat, ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut
                FROM traeningshold WHERE saeson_slut >= ? ORDER BY FIELD(gruppe, 'ungdom', 'senior', 'motionist'), navn, id`, [idag]),
-        query(`SELECT hold_id, ugedag, ${T('fra')} AS fra, ${T('til')} AS til, baner FROM traeningshold_tider ORDER BY ugedag, fra, id`),
+        query(`SELECT hold_id, ugedag, ${T('fra')} AS fra, ${T('til')} AS til, baner, hal FROM traeningshold_tider ORDER BY ugedag, fra, id`),
         query("SELECT hold_id, COUNT(*) AS n FROM traeningshold_medlemmer WHERE status = 'plads' GROUP BY hold_id"),
         medlemIder.length ? query(`SELECT hold_id, medlem_id, status FROM traeningshold_medlemmer WHERE medlem_id IN (${medlemIder.map(() => '?').join(',')})`, medlemIder) : []
     ]);
@@ -212,7 +212,10 @@ async function holdFor(req, medlemIder, idag) {
     return {
         paa: paa.map(p => ({ medlem_id: p.medlem_id, status: p.status, hold: hold.find(h => h.id === p.hold_id) }))
             .filter(p => p.hold).map(p => ({ medlem_id: p.medlem_id, status: p.status, aaben: !!p.hold.tilmelding, ...vis(p.hold) })),
-        aabne: hold.filter(h => h.tilmelding).map(vis)
+        aabne: hold.filter(h => h.tilmelding).map(vis),
+        // Ugeplanen: alle sæsonens hold med tider og baner — ingen personer
+        plan: hold.map(h => ({ navn: h.navn, gruppe: h.gruppe, saeson_start: h.saeson_start, saeson_slut: h.saeson_slut,
+            tider: tider.filter(t => t.hold_id === h.id).map(({ ugedag, fra, til, baner, hal }) => ({ ugedag, fra, til, baner, hal })) })).filter(h => h.tider.length)
     };
 }
 

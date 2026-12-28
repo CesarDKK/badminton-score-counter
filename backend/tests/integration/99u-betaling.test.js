@@ -288,3 +288,33 @@ test('kobling til BadmintonPlayer: navn og fødselsdato på præcis én spiller 
         await new Promise((ok2) => stats.close(ok2));
     }
 });
+
+// ── Ugeplanen: haller, hal på træningstiden, og planen til hjemmesiden ──
+
+test('haller: klubben skriver sine haller, tiderne får en hal, og et nyt navn følger med', async () => {
+    assert.deepEqual(ok(await som(K)('/api/traening')).haller, []);
+    assert.equal((await som(K)('/api/traening/haller', 'PUT', { haller: [{ navn: 'Hal 1', baner: 0 }] })).status, 400);
+    assert.deepEqual(ok(await som(K)('/api/traening/haller', 'PUT', { haller: [{ navn: 'Hal 1', baner: 5 }, { navn: 'Lillehallen', baner: '2' }] })).haller,
+        [{ navn: 'Hal 1', baner: 5 }, { navn: 'Lillehallen', baner: 2 }]);
+    const gem = (hal) => som(K)(`/api/traening/hold/${H.elite}`, 'PUT', { navn: 'Elite', gruppe: 'senior', pris: 1200, tider: [{ ugedag: 4, fra: '19.00', til: '21.00', baner: '1-2', hal }] });
+    ok(await gem('Lillehallen'));
+    const elite = async () => ok(await som(K)('/api/traening')).hold.find(h => h.navn === 'Elite');
+    assert.deepEqual([(await elite()).tider[0].hal, (await elite()).tidTekst], ['Lillehallen', 'Torsdag 19.00–21.00 · Lillehallen · bane 1-2']);
+    // En hal, klubben ikke har, gemmes ikke
+    ok(await gem('Opdigtet Hal'));
+    assert.equal((await elite()).tider[0].hal, '');
+    ok(await gem('Lillehallen'));
+    // Nyt navn: tiden følger med. Fjernes hallen, står tiden uden hal.
+    ok(await som(K)('/api/traening/haller', 'PUT', { haller: [{ navn: 'Hal 1', baner: 5 }, { navn: 'Hal 2', baner: 2 }], omdoebt: [{ fra: 'Lillehallen', til: 'Hal 2' }] }));
+    assert.equal((await elite()).tider[0].hal, 'Hal 2');
+
+    // Ugeplanen til hjemmesiden: alle sæsonens hold med tider, hal og baner — og ingen personer
+    const r = await kald('/api/klub-hold', { host: K.host });
+    assert.deepEqual(r.body.plan.find(h => h.navn === 'Elite').tider, [{ ugedag: 4, fra: '19:00', til: '21:00', baner: '1-2', hal: 'Hal 2' }]);
+    assert.ok(r.body.plan.some(h => h.navn === 'U13') && !r.body.hold.some(h => h.navn === 'Elite'), 'planen har også de hold, der ikke er åbne for tilmelding');
+    assert.deepEqual(Object.keys(r.body.plan[0]).sort(), ['gruppe', 'navn', 'saeson_slut', 'saeson_start', 'tider']);
+    for (const hemmeligt of ['Hemmelig', 'Alma', 'Holm', 'example.dk', 'pladser']) assert.ok(!JSON.stringify(r.body).includes(hemmeligt), hemmeligt);
+
+    ok(await som(K)('/api/traening/haller', 'PUT', { haller: [{ navn: 'Hal 1', baner: 5 }] }));
+    assert.equal((await elite()).tider[0].hal, '');
+});

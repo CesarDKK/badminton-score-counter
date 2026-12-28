@@ -14,11 +14,13 @@ const minside = require('./minside');
 router.get('/', offentligLimiter, kraevDel('traening'), async (req, res, next) => {
     try {
         const dele = req.klubstyring || [];
-        const { aabne } = await minside.holdFor(req, [], koebenhavnNu().dato);
+        const { aabne, plan } = await minside.holdFor(req, [], koebenhavnNu().dato);
         res.set('Cache-Control', 'public, max-age=60');
         res.json({
             klub: req.klubNavn || '',
             minside: dele.includes('minside'),
+            // Ugeplanen: alle sæsonens hold, også dem der ikke er åbne for tilmelding
+            plan,
             hold: aabne.map(h => ({
                 navn: h.navn, gruppe: h.gruppe, tidTekst: h.tidTekst, fuldt: h.fuldt,
                 // "få pladser" i stedet for et tal: antallet af tilmeldte er klubbens eget

@@ -1603,6 +1603,10 @@ class BadmintonAPI {
         return this.request(`/traening/hold/${holdId}/spillere/${medlemId}`, { method: 'DELETE' });
     }
 
+    async gemHaller(haller, omdoebt) {
+        return this.request('/traening/haller', { method: 'PUT', body: JSON.stringify({ haller, omdoebt }) });
+    }
+
     async gemFridage(fridage) {
         return this.request('/traening/fridage', { method: 'PUT', body: JSON.stringify({ fridage }) });
     }

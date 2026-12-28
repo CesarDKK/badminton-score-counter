@@ -21,6 +21,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         return;
     }
     if (data.klub) { document.title = `Træningshold · ${data.klub}`; document.getElementById('hoTitel').textContent = `Træningshold i ${data.klub}`; }
+    if ((data.plan || []).length) {
+        document.getElementById('hoPlan').hidden = false;
+        document.getElementById('hoPlanInd').innerHTML = window.Ugeplan.html(data.plan);
+    }
     if (!data.hold.length) {
         liste.innerHTML = '<p class="am-lille">Der er ingen hold åbne for tilmelding lige nu.</p>';
         return;

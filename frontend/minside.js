@@ -225,6 +225,7 @@ function aabnNy(erMig) {
 
 function tegn() {
     if (!data) return;
+    el('msUgeplan').hidden = !data.medHold;
     // Første gang: navnet skal på, før der kan oprettes medlemmer
     if (!data.mig.navn) {
         el('msProfilTitel').textContent = 'Hvem er du?';

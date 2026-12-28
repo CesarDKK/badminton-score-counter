@@ -47,7 +47,7 @@ function normaliserHold(ind, idag) {
         if (!Number.isInteger(ugedag) || ugedag < 1 || ugedag > 7) return { error: 'En træningstid mangler en ugedag' };
         if (!fra || !til) return { error: 'En træningstid kan ikke læses (skriv fx 16.00)' };
         if (til <= fra) return { error: `Træningen ${UGEDAGE[ugedag - 1].toLowerCase()} slutter, før den begynder` };
-        tider.push({ ugedag, fra, til, baner: tekst(t.baner, 40) });
+        tider.push({ ugedag, fra, til, baner: tekst(t.baner, 40), hal: tekst(t.hal, 60) });
     }
     if (tider.length > MAKS_TIDER) return { error: `Et hold kan højst have ${MAKS_TIDER} træningstider` };
     tider.sort((a, c) => a.ugedag - c.ugedag || a.fra.localeCompare(c.fra));
@@ -69,6 +69,24 @@ function normaliserFridage(liste) {
     }
     if (ud.length > MAKS_FRIDAGE) return { error: `Højst ${MAKS_FRIDAGE} ferier og lukkedage` };
     return { value: ud.sort((a, b) => a.fra.localeCompare(b.fra)) };
+}
+
+// Klubbens haller: [{ navn, baner }] — navnene er entydige, baner 1–40
+const MAKS_HALLER = 10;
+function normaliserHaller(liste) {
+    const ud = [];
+    for (const h of Array.isArray(liste) ? liste : []) {
+        const navn = tekst(h && h.navn, 60);
+        if (!navn && !(h && String(h.baner || '').trim())) continue;   // tom række
+        if (!navn) return { error: 'En hal mangler et navn' };
+        if (navn.includes('|')) return { error: 'Hallens navn må ikke indeholde tegnet |' };
+        const baner = Number(h.baner);
+        if (!Number.isInteger(baner) || baner < 1 || baner > 40) return { error: `Skriv, hvor mange baner ${navn} har (1–40)` };
+        if (ud.some(x => x.navn.toLowerCase() === navn.toLowerCase())) return { error: `Hallen ${navn} står der to gange` };
+        ud.push({ navn, baner });
+    }
+    if (ud.length > MAKS_HALLER) return { error: `Højst ${MAKS_HALLER} haller` };
+    return { value: ud };
 }
 
 // Datoer regnes i UTC, så sommertid ikke flytter en dag
@@ -106,14 +124,14 @@ function fremmoedeDage(hold, tider, fridage, idag) {
 function tiderIDag(hold, tider, fridage, idag) {
     if (!traeningsdage(hold, tider, fridage, idag, idag).length) return [];
     const u = ugedagAf(idag);
-    return tider.filter(t => t.ugedag === u).sort((a, b) => a.fra.localeCompare(b.fra)).map(({ fra, til, baner }) => ({ fra, til, baner }));
+    return tider.filter(t => t.ugedag === u).sort((a, b) => a.fra.localeCompare(b.fra)).map(({ fra, til, baner, hal }) => ({ fra, til, baner, hal: hal || '' }));
 }
 
 // "Mandag og onsdag 17.00–18.30 · bane 1–4" — samme tid på flere dage samles
 function tiderTekst(tider) {
     const grupper = new Map();
     for (const t of tider) {
-        const n = `${t.fra}|${t.til}|${t.baner}`;
+        const n = `${t.fra}|${t.til}|${t.baner}|${t.hal || ''}`;
         grupper.set(n, [...(grupper.get(n) || []), t.ugedag]);
     }
     const dageTekst = (d) => {
@@ -121,8 +139,8 @@ function tiderTekst(tider) {
         return navne.length > 1 ? `${navne.slice(0, -1).join(', ')} og ${navne[navne.length - 1]}` : navne[0];
     };
     return [...grupper].map(([n, d]) => {
-        const [fra, til, baner] = n.split('|');
-        return `${dageTekst(d)} ${fra.replace(':', '.')}–${til.replace(':', '.')}${baner ? ` · ${/^[\d\s,–-]+$/.test(baner) ? 'bane ' : ''}${baner}` : ''}`;
+        const [fra, til, baner, hal] = n.split('|');
+        return `${dageTekst(d)} ${fra.replace(':', '.')}–${til.replace(':', '.')}${hal ? ` · ${hal}` : ''}${baner ? ` · ${/^[\d\s,–-]+$/.test(baner) ? 'bane ' : ''}${baner}` : ''}`;
     }).join(' · ');
 }
 
@@ -130,6 +148,7 @@ function tiderTekst(tider) {
 const nyStatus = (pladser, optaget) => (pladser === null || pladser === undefined || optaget < pladser ? 'plads' : 'venteliste');
 
 module.exports = {
+    normaliserHaller,
     GRUPPER, UGEDAGE, tolkTid, standardSaeson, normaliserHold, normaliserFridage,
     ugedagAf, traeningsdage, fremmoedeDage, tiderIDag, tiderTekst, nyStatus
 };
