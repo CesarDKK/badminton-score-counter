@@ -16,6 +16,7 @@ const ms = require('../config/minside');
 const mail = require('../config/mail');
 const medlemmer = require('../config/medlemmer');
 const traening = require('../config/traening');
+const aflysning = require('../config/aflysning');
 const betaling = require('../config/betaling');
 const betalingRuter = require('./betaling');
 const { koebenhavnNu } = require('./tournaments');
@@ -198,15 +199,18 @@ const kommendeFridage = (idag) => query(`SELECT ${D('fra')} AS fra, ${D('til')} 
 // Holdene til mine familier: dem medlemmerne står på, og dem der er åbne for tilmelding
 async function holdFor(req, medlemIder, idag) {
     if (!harTraening(req)) return { paa: [], aabne: [], plan: [], fridage: [] };
-    const [hold, tider, optaget, paa, fridage] = await Promise.all([
+    const [hold, tider, optaget, paa, fridage, aflysninger] = await Promise.all([
         query(`SELECT id, navn, gruppe, pladser, traener, tilmelding, pris, rabat, ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut
                FROM traeningshold WHERE saeson_slut >= ? ORDER BY FIELD(gruppe, 'ungdom', 'senior', 'motionist'), navn, id`, [idag]),
         query(`SELECT hold_id, ugedag, ${T('fra')} AS fra, ${T('til')} AS til, baner, hal FROM traeningshold_tider ORDER BY ugedag, fra, id`),
         query("SELECT hold_id, COUNT(*) AS n FROM traeningshold_medlemmer WHERE status = 'plads' GROUP BY hold_id"),
         medlemIder.length ? query(`SELECT hold_id, medlem_id, status FROM traeningshold_medlemmer WHERE medlem_id IN (${medlemIder.map(() => '?').join(',')})`, medlemIder) : [],
-        kommendeFridage(idag)
+        kommendeFridage(idag),
+        aflysning.hent(query, idag)
     ]);
-    const kl = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Copenhagen', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+    const kl = aflysning.klokkenNu();
+    const aflystFor = (h) => aflysninger.filter(a => a.hold_id === h.id);
+    const aflyste = (h) => aflysning.aflyste(h, tiderFor(h), fridage, aflystFor(h), idag, kl);
     const tiderFor = (h) => tider.filter(t => t.hold_id === h.id);
     const vis = (h) => {
         const n = Number((optaget.find(o => o.hold_id === h.id) || {}).n || 0);
@@ -218,11 +222,13 @@ async function holdFor(req, medlemIder, idag) {
     return {
         paa: paa.map(p => ({ medlem_id: p.medlem_id, status: p.status, hold: hold.find(h => h.id === p.hold_id) }))
             .filter(p => p.hold).map(p => ({ medlem_id: p.medlem_id, status: p.status, aaben: !!p.hold.tilmelding, ...vis(p.hold),
-                naeste: traening.naesteTraening(p.hold, tiderFor(p.hold), fridage, idag, kl) })),
+                naeste: traening.naesteTraening(p.hold, tiderFor(p.hold), [...fridage, ...aflysning.somFridage(aflystFor(p.hold))], idag, kl),
+                aflyste: aflyste(p.hold) })),
         aabne: hold.filter(h => h.tilmelding).map(vis),
-        // Ugeplanen: alle sæsonens hold med tider og baner — ingen personer
+        // Ugeplanen: alle sæsonens hold med tider og baner — ingen personer. Af en aflysning
+        // kun datoen: beskeden er skrevet til holdet
         plan: hold.map(h => ({ navn: h.navn, gruppe: h.gruppe, saeson_start: h.saeson_start, saeson_slut: h.saeson_slut,
-            tider: tiderFor(h).map(({ ugedag, fra, til, baner, hal }) => ({ ugedag, fra, til, baner, hal })) })).filter(h => h.tider.length),
+            tider: tiderFor(h).map(({ ugedag, fra, til, baner, hal }) => ({ ugedag, fra, til, baner, hal })), aflyst: aflyste(h).map(a => a.dato) })).filter(h => h.tider.length),
         fridage
     };
 }

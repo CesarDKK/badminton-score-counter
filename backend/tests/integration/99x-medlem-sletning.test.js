@@ -66,9 +66,11 @@ test('hold, fremmøde og kontingent følger sæsonen; et slettet krav opstår ik
         await db('INSERT INTO traeningshold_medlemmer SET ?', [{ hold_id: h, medlem_id: m }]);
         await db('INSERT INTO traening_fremmoede SET ?', [{ hold_id: h, dato: '2030-01-01', medlem_id: m, moedt: 1 }]);
     }
+    for (const h of [h7, h2, h0]) await db('INSERT INTO traening_aflysninger SET ?', [{ hold_id: h, dato: '2030-01-01', af: 'traener' }]);
     await koer();
     assert.deepEqual([await findes('traeningshold', h7), await findes('traeningshold', h4)], [false, true]);
     assert.deepEqual((await db('SELECT hold_id FROM traening_fremmoede')).map(r => r.hold_id), [h0]);
+    assert.deepEqual((await db('SELECT hold_id FROM traening_aflysninger')).map(r => r.hold_id), [h0]);
     assert.deepEqual((await db('SELECT id FROM betalingskrav ORDER BY id')).map(r => r.id), [senBetalt, betalt4, ubetalt2]);
     assert.equal(await findes('betalingskrav', gmlBetalt) || await findes('betalingskrav', gmlUbetalt), false);
     // Kassereren åbner siden: krav for sæsoner, der er slut for over 3 år siden, laves ikke

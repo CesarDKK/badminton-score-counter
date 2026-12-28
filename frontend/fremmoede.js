@@ -28,6 +28,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         const k = e.target.closest('[data-moedt]');
         if (k) saet(Number(k.closest('[data-medlem]').dataset.medlem), k.dataset.moedt === '1', k);
     });
+    el('fmAflys').addEventListener('click', () => window.Aflys.aabn(liste.hold.id, {
+        dato: liste.dato >= liste.idag ? liste.dato : null,
+        efter: () => { alleHold = null; aabn(liste.hold.id, liste.dato); }
+    }));
     window.addEventListener('hashchange', vis);
     vis();
 });
@@ -47,7 +51,7 @@ async function hentHold() {
         const hold = data.hold.filter(h => !h.slut);
         const kort = (h, idag) => `
             <a class="am-kort fm-hold" href="#${h.id}">
-                <strong>${idag ? `<span class="fm-kl">${h.iDag.map(t => `${kl(t.fra)}–${kl(t.til)}`).join(' og ')}</span> ` : ''}${escapeHtml(h.navn)}</strong>
+                <strong>${idag ? `<span class="fm-kl">${h.iDag.map(t => `${kl(t.fra)}–${kl(t.til)}`).join(' og ')}</span> ` : ''}${escapeHtml(h.navn)}${(h.aflyste || []).length ? ` <span class="maerke maerke--fare">${h.aflyste[0].dato === data.idag ? 'Aflyst i dag' : `Aflyst ${dagTekst(h.aflyste[0].dato)}`}</span>` : ''}</strong>
                 <span class="am-lille">${idag ? (h.iDag[0].baner ? `Bane ${escapeHtml(h.iDag[0].baner)} · ` : '') : escapeHtml(h.tidTekst || 'Ingen træningstid endnu') + ' · '}${h.spillere.length} ${h.spillere.length === 1 ? 'spiller' : 'spillere'}${h.traener ? ` · ${escapeHtml(h.traener)}` : ''}</span>
             </a>`;
         const nu = iDag();
@@ -77,7 +81,7 @@ async function aabn(id, dato) {
         if (!alleHold) alleHold = (await api.getTraening()).hold;
         tegnIdag(id);
     } catch (e) {
-        el('fmIdag').hidden = true;
+        el('fmIdag').hidden = el('fmAflys').hidden = el('fmAflyst').hidden = true;
         el('fmNavn').textContent = 'Fremmøde';
         el('fmTid').textContent = '';
         el('fmDage').innerHTML = '';
@@ -87,11 +91,14 @@ async function aabn(id, dato) {
 }
 
 function tegn() {
-    const { hold, dage, dato, idag, spillere } = liste;
+    const { hold, dage, dato, idag, spillere, aflyst, aflyste } = liste;
     el('fmNavn').textContent = hold.navn;
     el('fmTid').textContent = hold.tidTekst;
     el('fmDage').innerHTML = dage.map(d =>
-        `<button type="button" class="am-chip" data-dato="${d}" aria-pressed="${d === dato}"${d > idag ? ' disabled title="Dagen er ikke kommet endnu"' : ''}>${d === idag ? 'I dag' : dagTekst(d)}</button>`).join('');
+        `<button type="button" class="am-chip" data-dato="${d}" aria-pressed="${d === dato}"${d > idag ? ' disabled title="Dagen er ikke kommet endnu"' : ''}>${d === idag ? 'I dag' : dagTekst(d)}${aflyste.includes(d) ? ' <span class="maerke maerke--fare">Aflyst</span>' : ''}</button>`).join('');
+    el('fmAflys').hidden = !liste.medAflysning;
+    el('fmAflyst').hidden = !aflyst;
+    el('fmAflyst').innerHTML = aflyst ? `<strong>Træningen er aflyst${aflyst.af ? ` af ${escapeHtml(aflyst.af)}` : ''}</strong>${aflyst.besked ? `<br>${escapeHtml(aflyst.besked)}` : ''}` : '';
     const ud = el('fmSpillere');
     if (!dato) {
         el('fmTal').textContent = '';
@@ -103,7 +110,7 @@ function tegn() {
         ud.innerHTML = '<p class="am-lille">Der er ingen spillere på holdet endnu.</p>';
         return;
     }
-    const laast = dato > idag;
+    const laast = dato > idag || !!aflyst;
     ud.innerHTML = spillere.map(s => `
         <div class="fm-spiller" data-medlem="${s.medlem_id}">
             <div><strong>${escapeHtml(s.navn)}</strong>
@@ -113,7 +120,7 @@ function tegn() {
                 <button type="button" class="fm-knap fm-knap--nej" data-moedt="0" aria-pressed="${s.moedt === false}"${laast ? ' disabled' : ''}>Ikke</button>
             </div>
         </div>`).join('');
-    tael();
+    if (aflyst) el('fmTal').textContent = ''; else tael();
 }
 
 function tael() {

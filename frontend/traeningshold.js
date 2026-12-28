@@ -41,7 +41,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const k = e.target.closest('[data-goer]');
         if (!k) return;
         const id = Number(k.closest('[data-hold]').dataset.hold);
-        if (k.dataset.goer === 'ret') aabnHold(id); else if (k.dataset.goer === 'mail') aabnMail(id); else aabnSpillere(id);
+        if (k.dataset.goer === 'ret') aabnHold(id); else if (k.dataset.goer === 'mail') aabnMail(id); else if (k.dataset.goer === 'aflys') window.Aflys.aabn(id, { efter: hent }); else aabnSpillere(id);
     });
     el('holdForm').addEventListener('submit', (e) => { e.preventDefault(); gemHold(); });
     el('tidNy').addEventListener('click', () => tilfoejTid());
@@ -93,7 +93,7 @@ function tegn() {
     for (const k of document.querySelectorAll('.am-indhold [data-vis]')) k.setAttribute('aria-pressed', String(k.dataset.vis === visning));
     el('holdPlan').hidden = visning !== 'plan';
     el('holdChips').hidden = el('holdListe').hidden = visning === 'plan';
-    if (visning === 'plan') el('holdPlan').innerHTML = window.Ugeplan.html(nu);
+    if (visning === 'plan') el('holdPlan').innerHTML = window.Ugeplan.html(nu, { idag: data.idag });
 
     const liste = el('holdListe');
     if (!data.hold.length) {
@@ -109,6 +109,7 @@ function tegn() {
         <section class="am-kort th-hold" data-hold="${h.id}">
             <h3>${escapeHtml(h.navn)}</h3>
             <p class="am-lille">${escapeHtml(h.tidTekst || 'Ingen træningstid endnu')}${h.traener ? `<br>Træner: ${escapeHtml(h.traener)}` : ''}${data.medMinside && h.tilmelding ? '<br>Åben for tilmelding på Min side' : ''}${data.medBetaling ? `<br>${h.pris ? `${kr(h.pris)} for sæsonen${h.rabat ? ' · kan give rabat' : ''}` : 'Ingen pris sat'}` : ''}</p>
+            ${(h.aflyste || []).length ? `<p class="up-aflyst">${window.Ugeplan.aflystTekst(h.aflyste.map(a => a.dato), data.idag)}</p>` : ''}
             ${h.pladser ? `<div class="th-bar"><i style="width:${pct}%"></i></div>` : ''}
             <p class="th-pladser"><strong>${pladsTekst(h)}</strong>${h.venteliste.length ? ` <span class="maerke maerke--afventer">Venteliste ${h.venteliste.length}</span>` : ''}${
                 fuldt && !h.venteliste.length ? ' <span class="maerke maerke--neutral">Fuldt</span>' : ''}</p>
@@ -116,6 +117,7 @@ function tegn() {
                 <button type="button" class="btn-secondary btn-sm" data-goer="spillere">Spillere</button>
                 <a class="btn-secondary btn-sm" href="fremmoede.html#${h.id}">Fremmøde</a>
                 <button type="button" class="btn-secondary btn-sm" data-goer="mail">Mail</button>
+                ${data.medAflysning ? '<button type="button" class="btn-secondary btn-sm" data-goer="aflys">Aflys</button>' : ''}
                 <button type="button" class="btn-secondary btn-sm" data-goer="ret">Ret hold</button>
             </div>
         </section>`;

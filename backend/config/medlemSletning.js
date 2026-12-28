@@ -11,7 +11,7 @@
 //   Forældre og login        når familien ikke har flere medlemmer (trin 1)
 //   Betalt kontingent        6 år efter sæsonen eller betalingen, den seneste
 //   Ubetalt kontingent       3 år efter sæsonen
-//   Fremmøde                 1 år efter sæsonen
+//   Fremmøde og aflysninger  1 år efter sæsonen
 //   Træningshold             6 år efter sæsonen
 //   Selvoprettet, aldrig i gang   1 år
 //   Login uden familie       30 dage
@@ -28,7 +28,7 @@ const FRISTER = {
 
 // Klubstyringens tabeller med personoplysninger — alle tømmes, når klubstyring har været slået fra i 90 dage
 const TABELLER = ['traening_fremmoede', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traeningshold_tider', 'traeningshold',
-    'traening_fridage', 'betalingskrav', 'medlem_mails', 'medlem_invitationer', 'medlem_login_koder', 'medlem_login_familier',
+    'traening_fridage', 'traening_aflysninger', 'betalingskrav', 'medlem_mails', 'medlem_invitationer', 'medlem_login_koder', 'medlem_login_familier',
     'medlem_logins', 'medlemmer', 'medlem_kontakter', 'medlem_familier'];
 
 // Datoerne, et udmeldt medlem slettes på: { kontakt, helt } som ÅÅÅÅ-MM-DD, eller null
@@ -80,8 +80,9 @@ async function ryd(q, idag) {
         WHERE k.betalt = 0 AND ${foer(saesonSlut, FRISTER.ubetaltAar)}`, [idag]);
 
     await slet('fremmoede', `DELETE f FROM traening_fremmoede f JOIN traeningshold h ON h.id = f.hold_id WHERE ${foer('h.saeson_slut', FRISTER.fremmoedeAar)}`, [idag]);
+    await slet('aflysninger', `DELETE a FROM traening_aflysninger a JOIN traeningshold h ON h.id = a.hold_id WHERE ${foer('h.saeson_slut', FRISTER.fremmoedeAar)}`, [idag]);
     await slet('hold', `DELETE FROM traeningshold WHERE ${foer('saeson_slut', FRISTER.holdAar)}`, [idag]);
-    for (const t of ['traeningshold_tider', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traening_fremmoede']) {
+    for (const t of ['traeningshold_tider', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traening_fremmoede', 'traening_aflysninger']) {
         await q(`DELETE FROM ${t} WHERE hold_id NOT IN (SELECT id FROM traeningshold)`);
     }
     for (const t of ['traeningshold_medlemmer', 'traening_fremmoede']) await q(`DELETE FROM ${t} WHERE medlem_id NOT IN (SELECT id FROM medlemmer)`);
