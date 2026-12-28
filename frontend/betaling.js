@@ -34,6 +34,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     el('mobilepayForm').addEventListener('submit', (e) => { e.preventDefault(); gemNummer(); });
     el('betalingListe').addEventListener('click', klik);
     el('betalingFil').addEventListener('click', gemFil);
+    el('regnskabKnap').addEventListener('click', aabnRegnskab);
+    el('regnskabForm').addEventListener('change', regnskabAendret);
+    el('regnskabForm').addEventListener('submit', (e) => { e.preventDefault(); hentRegnskabFil(); });
     el('betalingRykAlle').addEventListener('click', () => ryk([...new Set(viste().filter(k => k.rest > 0 && k.harMail).map(k => k.medlem_id))]));
     hent();
 });
@@ -66,6 +69,7 @@ function tegn() {
         : 'Skriv klubbens erhvervsnummer til MobilePay (5 eller 6 cifre), så får medlemmerne en knap og en QR-kode med beløb og tekst udfyldt. Uden nummer ser de kun beløbet og kan ikke betale med MobilePay fra Min side.';
     el('betalingMail').hidden = data.mail || !data.krav.some(k => k.rest > 0);
     el('betalingFil').hidden = !data.krav.length;
+    el('regnskabKnap').hidden = !data.krav.length;
 
     if (!data.krav.some(FILTRE.find(f => f[0] === filter)[2])) filter = 'alle';
     el('betalingChips').innerHTML = FILTRE
@@ -101,6 +105,7 @@ function raekke(k) {
         : `<span class="maerke maerke--vundet">Betalt</span>${k.betalt ? `<div class="am-lille">${dato(k.betalt_dato)} · ${MAADER[k.betalt_maade] || ''}</div>` : '<div class="am-lille">Dækket af en anden betaling</div>'}`;
     const knapper = k.rest > 0
         ? `<select class="bt-maade" aria-label="Betalt med">${data.maader.map(m => `<option value="${m}">${MAADER[m]}</option>`).join('')}</select>
+           <input type="date" class="bt-maade" value="${data.idag}" max="${data.idag}" aria-label="Betalt dato">
            <button type="button" class="btn-primary btn-sm" data-goer="betalt">Marker betalt</button>
            ${data.mail && k.harMail ? '<button type="button" class="btn-secondary btn-sm" data-goer="ryk">Send rykker</button>' : ''}
            ${!k.betalt && !k.paaHold ? '<button type="button" class="btn-secondary btn-sm" data-goer="slet">Fjern</button>' : ''}`
@@ -124,11 +129,11 @@ async function klik(e) {
     if (!k) return;
     const hvad = knap.dataset.goer;
     if (hvad === 'ryk') return ryk([k.medlem_id]);
-    if (hvad === 'fortryd' && !await confirmDialog(`Fortryd betalingen fra ${k.navn}?`, `${k.hold_navn} står igen som ikke betalt.`, { okText: 'Fortryd betalingen' })) return;
+    if (hvad === 'fortryd' && !await confirmDialog(`Fortryd betalingen fra ${k.navn}?`, `${k.hold_navn} står igen som ikke betalt. Er betalingen allerede læst ind i regnskabet, skal den også rettes der.`, { okText: 'Fortryd betalingen' })) return;
     if (hvad === 'slet' && !await confirmDialog(`Fjern kravet til ${k.navn}?`, `${k.hold_navn} (${kr(k.rest)}) fjernes fra listen. Brug det, når medlemmet blev sat på holdet ved en fejl.`, { okText: 'Fjern' })) return;
     gemmer = true;
     try {
-        if (hvad === 'betalt') await api.markerBetalt(k.id, data.idag, r.querySelector('.bt-maade').value);
+        if (hvad === 'betalt') await api.markerBetalt(k.id, r.querySelector('input.bt-maade').value || data.idag, r.querySelector('select.bt-maade').value);
         if (hvad === 'fortryd') await api.fortrydBetalt(k.id);
         if (hvad === 'slet') await api.sletBetalingskrav(k.id);
         AdminUI.kvittering(hvad === 'betalt' ? `${k.navn} er markeret som betalt` : hvad === 'fortryd' ? 'Betalingen er fortrudt' : 'Kravet er fjernet');
@@ -171,7 +176,7 @@ async function gemNummer() {
     }
 }
 
-// Filen til regnskabet: det viste, én linje pr. krav (åbner i Excel)
+// Listen som fil: det viste, én linje pr. krav (åbner i Excel)
 function gemFil() {
     const hoved = ['Betalingstekst', 'Medlem', 'Hold', 'Sæson', 'Fuld pris', 'Rabat', 'Pris', 'Betalt', 'Mangler', 'Betalt dato', 'Betalt med'];
     const raekker = viste().map(k => [k.tekst, k.navn, k.hold_navn, k.saeson, k.fuld_pris, k.rabat, k.pris, k.betalt, k.rest, k.betalt_dato || '', MAADER[k.betalt_maade] || '']);
@@ -180,4 +185,81 @@ function gemFil() {
     a.download = `kontingent-${data.idag}.csv`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// ── Fil til regnskabet: pengene ind i en periode, som regnskabsprogrammet kan læse ──
+
+const HJAELP = {
+    dinero: 'I Dinero: Bogføring → Kassekladde → Importer fil → Importer CSV fil. Det kræver Dinero Pro eller Total.',
+    economic: 'I e-conomic: læs filen ind i kassekladden, og vælg typen "Finansbilag" for alle linjer.',
+    billy: 'I Billy: Bogføring → Kassekladde → Mere → Importér.',
+    excel: 'En liste med navn, hold og dato, som åbner i Excel.'
+};
+let regnskab = null;       // { fra, til, poster }
+let regnskabNr = 0;        // kun det seneste svar vises
+
+async function aabnRegnskab() {
+    AdminUI.aabnSkuffe(el('regnskabSkuffe'));
+    const f = el('regnskabForm').elements;
+    try { f.program.value = localStorage.getItem('regnskabProgram') || 'dinero'; } catch { /* uden lager: Dinero */ }
+    if (!f.program.value) f.program.value = 'dinero';
+    await regnskabAendret({ target: f.periode }, true);
+}
+
+async function regnskabAendret(e, foerste) {
+    const f = el('regnskabForm').elements;
+    if (e.target === f.fra || e.target === f.til) f.periode.value = 'egen';
+    else if (e.target === f.periode && f.periode.value !== 'egen') {
+        const p = RegnskabFil.periode(f.periode.value, data.idag);
+        f.fra.value = p.fra;
+        f.til.value = p.til;
+    }
+    el('regnskabHjaelp').textContent = HJAELP[f.program.value];
+    el('regnskabKonti').hidden = f.program.value === 'excel';
+    if (![f.periode, f.fra, f.til].includes(e.target)) return;
+
+    const nr = ++regnskabNr;
+    const { value: fra } = f.fra, { value: til } = f.til;
+    regnskab = null;
+    el('regnskabHent').disabled = true;
+    if (!fra || !til || fra > til) { el('regnskabSum').textContent = 'Første dag skal ligge før sidste dag.'; return; }
+    el('regnskabSum').textContent = 'Henter …';
+    try {
+        const svar = await api.getRegnskab(fra, til);
+        if (nr !== regnskabNr) return;
+        regnskab = { fra, til, poster: svar.poster };
+        if (foerste) for (const k of ['indtaegt', 'mobilepay', 'bank', 'kontant']) f[k].value = svar.konti[k] || '';
+        const n = svar.poster.length;
+        el('regnskabSum').textContent = n ? `${n} ${n === 1 ? 'betaling' : 'betalinger'}, i alt ${kr(svar.poster.reduce((s, p) => s + p.beloeb, 0))}` : 'Der er ingen betalinger i perioden.';
+        el('regnskabHent').disabled = !n;
+    } catch (err) {
+        if (nr === regnskabNr) el('regnskabSum').textContent = `Betalingerne kunne ikke hentes: ${err.message}`;
+    }
+}
+
+async function hentRegnskabFil() {
+    if (!regnskab || !regnskab.poster.length || gemmer) return;
+    const f = el('regnskabForm').elements;
+    const program = f.program.value;
+    const { fra, til, poster } = regnskab;
+    let konti = {};
+    gemmer = true;
+    try {
+        if (program !== 'excel') {
+            if (!/^[1-9]\d*$/.test(f.bilag.value.trim())) throw new Error('Første bilagsnummer skal være et helt tal');
+            konti = (await api.gemRegnskabKonti({ indtaegt: f.indtaegt.value, mobilepay: f.mobilepay.value, bank: f.bank.value, kontant: f.kontant.value })).konti;
+        }
+        try { localStorage.setItem('regnskabProgram', program); } catch { /* huskes ikke */ }
+        const fil = RegnskabFil.lav(program, poster, konti, f.bilag.value.trim());
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([fil.indhold], { type: fil.type }));
+        a.download = `betalinger-${program}-${fra}-til-${til}.csv`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        AdminUI.kvittering('Filen er hentet');
+    } catch (err) {
+        fejl('Filen blev ikke lavet', err);
+    } finally {
+        gemmer = false;
+    }
 }

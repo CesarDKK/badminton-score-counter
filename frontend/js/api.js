@@ -1664,6 +1664,15 @@ class BadmintonAPI {
         return this.request(`/betaling/krav/${kravId}/betalt`, { method: 'POST', body: JSON.stringify({ dato, maade }) });
     }
 
+    // Pengene ind i perioden → { konti, poster }
+    async getRegnskab(fra, til) {
+        return this.request(`/betaling/regnskab?fra=${fra}&til=${til}`);
+    }
+
+    async gemRegnskabKonti(konti) {
+        return this.request('/betaling/konti', { method: 'PUT', body: JSON.stringify(konti) });
+    }
+
     async fortrydBetalt(kravId) {
         return this.request(`/betaling/krav/${kravId}/betalt`, { method: 'DELETE' });
     }

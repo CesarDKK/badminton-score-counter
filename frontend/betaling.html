@@ -23,6 +23,7 @@
                 <div class="am-top">
                     <h1 class="am-titel">Betaling <small id="betalingSum"></small></h1>
                     <div class="am-top__knapper">
+                        <button type="button" class="btn-secondary" id="regnskabKnap" hidden>Fil til regnskabet</button>
                         <button type="button" class="btn-secondary" id="betalingFil" hidden>Gem som fil</button>
                         <button type="button" class="btn-secondary" id="betalingRykAlle" hidden>Send rykker til alle</button>
                     </div>
@@ -41,6 +42,37 @@
                 <p class="am-lille" id="betalingMail" hidden>Rykkere kan ikke sendes endnu, fordi mail ikke er sat op på serveren.</p>
                 <div class="am-kort am-kort--tabel" id="betalingListe"><p class="am-lille">Henter …</p></div>
             </main>
+
+            <!-- Skuffen: betalingerne i en periode som fil til regnskabsprogrammet (js/regnskab-fil.js) -->
+            <aside class="skuffe" id="regnskabSkuffe" role="dialog" aria-labelledby="regnskabTitel" aria-hidden="true">
+                <div class="skuffe__top">
+                    <h2 id="regnskabTitel">Fil til regnskabet</h2>
+                    <button type="button" class="btn-secondary btn-sm" data-luk aria-label="Luk">&times;</button>
+                </div>
+                <form id="regnskabForm" autocomplete="off">
+                    <label class="am-felt">Periode<select name="periode"><option value="sidste">Sidste måned</option><option value="denne">Denne måned</option><option value="iaar">I år</option><option value="sidsteaar">Sidste år</option><option value="egen">Vælg selv</option></select></label>
+                    <div class="am-felter">
+                        <label class="am-felt">Første dag<input type="date" name="fra" required></label>
+                        <label class="am-felt">Sidste dag<input type="date" name="til" required></label>
+                    </div>
+                    <label class="am-felt">Regnskabsprogram<select name="program"><option value="dinero">Dinero</option><option value="economic">e-conomic</option><option value="billy">Billy</option><option value="excel">Excel eller andet</option></select></label>
+                    <p class="am-lille" id="regnskabHjaelp"></p>
+                    <div id="regnskabKonti">
+                        <h3 class="skuffe__afsnit">Kontonumre i jeres regnskab</h3>
+                        <div class="am-felter">
+                            <label class="am-felt">Kontingent<input type="text" name="indtaegt" inputmode="numeric" maxlength="9"></label>
+                            <label class="am-felt">MobilePay<input type="text" name="mobilepay" inputmode="numeric" maxlength="9"></label>
+                        </div>
+                        <div class="am-felter">
+                            <label class="am-felt">Bank<input type="text" name="bank" inputmode="numeric" maxlength="9"></label>
+                            <label class="am-felt">Kontant<input type="text" name="kontant" inputmode="numeric" maxlength="9"></label>
+                        </div>
+                        <label class="am-felt">Første bilagsnummer<input type="text" name="bilag" inputmode="numeric" maxlength="8" value="1"><small>Det næste ledige nummer i regnskabet. Hver betaling får sit eget.</small></label>
+                    </div>
+                    <p id="regnskabSum" role="status"></p>
+                    <div class="am-knaprad"><button type="submit" class="btn-primary" id="regnskabHent">Hent fil</button></div>
+                </form>
+            </aside>
         </div>
     </div>
 
@@ -54,7 +86,7 @@
     </div>
 
     <script src="js/utils.js?v=4"></script>
-    <script src="js/api.js?v=78"></script>
+    <script src="js/api.js?v=79"></script>
     <!-- Siden findes kun for klubber (js/auth-guard.js sender til login) -->
     <script src="js/kun-login.js?v=1"></script>
     <script src="js/ikoner.js?v=6"></script>
@@ -66,6 +98,7 @@
     <script src="js/session-vagt.js?v=2"></script>
     <script src="js/auth-guard.js?v=4"></script>
     <script src="js/medlem-fil.js?v=2"></script>
-    <script src="betaling.js?v=2"></script>
+    <script src="js/regnskab-fil.js?v=1"></script>
+    <script src="betaling.js?v=3"></script>
 </body>
 </html>
