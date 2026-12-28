@@ -871,7 +871,7 @@ router.get('/known-club-names', superAdminAuth, async (req, res, next) => {
             e.sources.add(source); e.count++;
         };
 
-        await Promise.all(dbNames.map(async (dbName) => {
+        const laesKlub = async (dbName) => {
             let conn;
             try {
                 conn = await clubConn(dbName);
@@ -887,6 +887,12 @@ router.get('/known-club-names', superAdminAuth, async (req, res, next) => {
             } finally {
                 if (conn) { try { await conn.end(); } catch (e) { /* ignore */ } }
             }
+        };
+        // Højst 5 klubber ad gangen: én forbindelse pr. klub på samme tid kan ramme
+        // MySQL's loft, og så manglede klubbernes navne på listen
+        const koe = [...dbNames];
+        await Promise.all(Array.from({ length: 5 }, async () => {
+            while (koe.length) await laesKlub(koe.shift());
         }));
 
         const skjulte = new Set((await masterDb.query('SELECT navn FROM logo_skjulte_navne')).map(r => r.navn));
