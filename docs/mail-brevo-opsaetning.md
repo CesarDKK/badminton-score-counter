@@ -1,8 +1,10 @@
 # Mail — opsætning hos Brevo
 
 Status: konto oprettet hos Brevo (december 2026). Appen kan sende mail
-(`backend/config/mail.js`), men gør det først, når `SMTP_*` står i serverens
-`.env`. Første bruger er Min side (klubstyring): koden, der bekræfter en mail ved
+(`backend/config/mail.js`), men gør det først, når opsætningen er skrevet ind i
+**super-admin → Login og mail → Mail (SMTP)**. Dér gemmes SMTP-nøglen krypteret,
+ændringer virker uden deploy, og "Send en testmail" viser udbyderens egen fejl.
+(`SMTP_*` i serverens `.env` virker stadig og går forud.) Første bruger er Min side (klubstyring): koden, der bekræfter en mail ved
 oprettelse af login og glemt adgangskode, og invitationen til den anden forælder.
 Uden `SMTP_HOST` er de dele lukket med en besked — intet fejler.
 

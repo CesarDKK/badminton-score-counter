@@ -115,6 +115,18 @@ services:
       SMTP_PASS: ${SMTP_PASS:-}
       MAIL_FROM: ${MAIL_FROM:-}
       MAIL_LOG: ${MAIL_LOG:-}
+      # Valgfrit: login med Google og Microsoft (docs/login-google-microsoft.md). Uden nøgler vises knappen ikke.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+      MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
+      # Kun til test mod en efterligning af udbyderen
+      GOOGLE_RETUR: ${GOOGLE_RETUR:-}
+      GOOGLE_AUTH_URL: ${GOOGLE_AUTH_URL:-}
+      GOOGLE_TOKEN_URL: ${GOOGLE_TOKEN_URL:-}
+      MICROSOFT_RETUR: ${MICROSOFT_RETUR:-}
+      MICROSOFT_AUTH_URL: ${MICROSOFT_AUTH_URL:-}
+      MICROSOFT_TOKEN_URL: ${MICROSOFT_TOKEN_URL:-}
       # Holdleder-siden henter kampdata og point her (routes/hold.js)
       STATS_URL: http://stats-backend:3002
       STATS_INTERN_NOEGLE: ${STATS_INTERN_NOEGLE:?sæt STATS_INTERN_NOEGLE i .env (deploy.sh gør det selv)}

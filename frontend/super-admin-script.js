@@ -158,6 +158,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // YouTube (login-klienten hos Google)
     opdaterKnap('ytOpdaterBtn', 'youtube');
+    opdaterKnap('noeglerOpdaterBtn', 'noegler');
     document.getElementById('ytGemBtn').addEventListener('click', gemYoutube);
     document.getElementById('ytFjernBtn').addEventListener('click', fjernYoutube);
     document.getElementById('ytKvoteGemBtn').addEventListener('click', gemYoutubeKvote);
@@ -261,6 +262,7 @@ const SIDER = {
     placeringer: { titel: 'Placeringer', hent: loadPlaceringer },
     football: { titel: 'Football-klubber', hent: loadFootballClubs },
     server: { titel: 'Serverens helbred', hent: loadHelbred },
+    noegler: { titel: 'Login og mail', hent: loadNoegler },
     adgangskode: { titel: 'Skift adgangskode' }
 };
 const sideHentet = {};     // side → hvornår dens data sidst blev hentet
@@ -1740,6 +1742,130 @@ async function fjernYoutube() {
         showMsg(msgEl, err.message || 'Kunne ikke fjerne', 'error');
     }
 }
+
+// ==================== LOGIN OG MAIL ====================
+// Nøglerne til login med Google og Microsoft og opsætningen af mail (SMTP).
+// Serveren (config/serverNoegler.js) sender aldrig en hemmelig værdi tilbage —
+// kun om den er gemt. Et tomt hemmeligt felt beholder det gemte.
+const NOEGLE_KORT = [
+    { gruppe: 'google', titel: 'Login med Google', sat: 'Medlemmer, forældre og klubbernes brugere kan logge ind med Google.', ikke: 'knappen "Fortsæt med Google" vises ikke',
+        felter: [['GOOGLE_CLIENT_ID', 'Client ID', '…apps.googleusercontent.com'], ['GOOGLE_CLIENT_SECRET', 'Client secret', 'GOCSPX-…']],
+        trin: ['Gå til <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">console.cloud.google.com</a>, og vælg projektet <strong>Badmintonapp</strong> (det samme som til YouTube).',
+            '<strong>Google Auth Platform</strong> → <strong>Clients</strong> → <strong>Create client</strong>. Type: <strong>Web application</strong>. Navn: <code>Badmintonapp login</code>. Lav en ny klient — brug ikke den til YouTube.',
+            'Under <strong>Authorized redirect URIs</strong> indsættes præcis denne adresse: {retur}',
+            'Tryk <strong>Create</strong>, og kopiér Client ID og Client secret herned.'] },
+    { gruppe: 'microsoft', titel: 'Login med Microsoft', sat: 'Medlemmer, forældre og klubbernes brugere kan logge ind med en privat Microsoft-konto (Outlook, Hotmail, Live).', ikke: 'knappen "Fortsæt med Microsoft" vises ikke',
+        felter: [['MICROSOFT_CLIENT_ID', 'Application (client) ID', '00000000-0000-0000-0000-000000000000'], ['MICROSOFT_CLIENT_SECRET', 'Client secret (Value)', '']],
+        trin: ['Gå til <a href="https://entra.microsoft.com" target="_blank" rel="noopener">entra.microsoft.com</a> → <strong>App registrations</strong> → <strong>New registration</strong>. Navn: <code>Badmintonapp</code>. Kontotype: <strong>Personal Microsoft accounts</strong>.',
+            '<strong>Authentication</strong> → <strong>Add a platform</strong> → <strong>Web</strong>, med præcis denne adresse: {retur}',
+            '<strong>Token configuration</strong> → <strong>Add optional claim</strong> → <strong>ID</strong>: vælg <code>email</code> og <code>xms_edov</code>. Uden dem afvises login på Min side.',
+            '<strong>Certificates &amp; secrets</strong> → <strong>New client secret</strong>. Kopiér feltet <strong>Value</strong> herned. Den gælder højst 24 måneder og skal fornyes inden da.',
+            'Application (client) ID står på siden <strong>Overview</strong>.'] },
+    { gruppe: 'mail', titel: 'Mail (SMTP)', sat: 'Serveren kan sende mail: koder til Min side, invitationer, rykkere og mail til hold.', ikke: 'der sendes ingen mail',
+        felter: [['SMTP_HOST', 'Server', 'smtp-relay.brevo.com'], ['SMTP_PORT', 'Port', '587'], ['SMTP_USER', 'Brugernavn', ''], ['SMTP_PASS', 'Adgangskode (SMTP-nøgle)', ''],
+            ['MAIL_FROM', 'Afsender', 'Badmintonapp <noreply@badmintonapp.dk>']],
+        trin: ['Hos Brevo findes server, brugernavn og SMTP-nøgle under <strong>SMTP &amp; API</strong>.',
+            'Afsenderens domæne skal være godkendt hos udbyderen (DNS-poster), og serverens IP skal stå som godkendt afsender. Ellers bliver mailen afvist eller havner i spam.',
+            'Gem, og brug <strong>Send en testmail</strong> nedenfor. Fejler den, vises udbyderens egen fejlbesked.'] }
+];
+const NOEGLE_HEMMELIG = ['GOOGLE_CLIENT_SECRET', 'MICROSOFT_CLIENT_SECRET', 'SMTP_PASS'];
+
+async function loadNoegler() {
+    const holder = document.getElementById('noeglerKort');
+    try {
+        renderNoegler(await api.getSuperAdminNoegler());
+        sideHentet.noegler = Date.now();
+    } catch (err) {
+        sideHentet.noegler = 0;
+        holder.textContent = 'Fejl: ' + (err.message || 'kunne ikke hente opsætningen');
+    }
+}
+
+function renderNoegler(s, besked) {
+    const holder = document.getElementById('noeglerKort');
+    holder.innerHTML = NOEGLE_KORT.map(k => {
+        const g = s[k.gruppe];
+        const env = g.kilde === 'env';
+        const dato = g.opdateret ? ` · gemt ${escapeHtml(formatDate(g.opdateret))}` : '';
+        const status = env ? '<strong>✓ Sat op i serverens .env</strong> <small>— ændres der, ikke her</small>'
+            : g.ulaeselig ? '<strong>Den gemte nøgle kan ikke læses</strong> <small>(serverens JWT_SECRET er skiftet) — indtast den igen</small>'
+            : g.kilde === 'admin' ? `<strong>✓ Sat op</strong> <small>${escapeHtml(k.sat)}${dato}</small>`
+            : `<strong>Ikke sat op</strong> <small>— ${escapeHtml(k.ikke)}</small>`;
+        const retur = s.retur[k.gruppe]
+            ? `<span class="yt-kopi"><code>${escapeHtml(s.retur[k.gruppe])}</code> <button type="button" class="btn-secondary btn-sm" data-kopier="${escapeHtml(s.retur[k.gruppe])}">Kopiér</button></span>` : '';
+        const felter = k.felter.map(([felt, navn, eksempel]) => {
+            const hemmelig = NOEGLE_HEMMELIG.includes(felt);
+            const f = g.felter[felt];
+            const pladsholder = hemmelig && f.gemt ? 'Gemt — skriv kun for at skifte den' : eksempel;
+            return `<div class="form-group"><label for="nk-${felt}">${escapeHtml(navn)}</label>
+                <input type="${hemmelig ? 'password' : 'text'}" id="nk-${felt}" data-felt="${felt}" value="${hemmelig ? '' : escapeHtml(f.vaerdi || '')}"
+                    placeholder="${escapeHtml(pladsholder)}" autocomplete="${hemmelig ? 'new-password' : 'off'}" spellcheck="false"></div>`;
+        }).join('');
+        const test = k.gruppe === 'mail' ? `<div class="nk-test"${s.mailVirker ? '' : ' hidden'}>
+                <div class="form-group"><label for="nkTestTil">Send en testmail til</label>
+                <input type="email" id="nkTestTil" placeholder="din@mail.dk" autocomplete="email"></div>
+                <button type="button" class="btn-secondary" data-testmail>Send en testmail</button></div>` : '';
+        return `<div class="card nk-kort" data-gruppe="${k.gruppe}">
+            <div class="card-title">${escapeHtml(k.titel)}</div>
+            <div class="yt-status">${status}</div>
+            <details class="yt-vejledning"${g.kilde ? '' : ' open'}><summary>Sådan gør du</summary><ol>${k.trin.map(t => `<li>${t.replace('{retur}', retur)}</li>`).join('')}</ol></details>
+            <div class="create-form"${env ? ' hidden' : ''}>${felter}
+                <div class="yt-knapper"><button type="button" class="btn-primary" data-gem>Gem</button>
+                <button type="button" class="btn-danger" data-fjern${g.kilde === 'admin' || g.ulaeselig ? '' : ' hidden'}>Fjern</button></div></div>
+            ${test}
+            <div class="msg" style="display:none;"></div></div>`;
+    }).join('');
+    if (besked) showMsg(holder.querySelector(`[data-gruppe="${besked.gruppe}"] .msg`), besked.tekst, besked.type);
+}
+
+document.addEventListener('click', async (e) => {
+    const kort = e.target.closest('.nk-kort');
+    if (!kort) return;
+    const gruppe = kort.dataset.gruppe;
+    const msgEl = kort.querySelector('.msg');
+    const knap = e.target.closest('button');
+    if (!knap) return;
+    if (knap.dataset.kopier) {
+        try { await navigator.clipboard.writeText(knap.dataset.kopier); notify('Adressen er kopieret', 'success'); } catch { notify('Kunne ikke kopiere — markér adressen og kopiér den selv', 'error'); }
+        return;
+    }
+    if ('gem' in knap.dataset) {
+        const felter = {};
+        for (const i of kort.querySelectorAll('input[data-felt]')) felter[i.dataset.felt] = i.value;
+        knap.disabled = true;
+        try {
+            renderNoegler(await api.saveSuperAdminNoegler(gruppe, felter), { gruppe, tekst: 'Gemt — det virker med det samme.', type: 'success' });
+        } catch (err) {
+            showMsg(msgEl, err.message || 'Kunne ikke gemme', 'error');
+            knap.disabled = false;
+        }
+    } else if ('fjern' in knap.dataset) {
+        const navn = NOEGLE_KORT.find(k => k.gruppe === gruppe).titel;
+        const ok = await confirmModal(`Fjern ${navn}?`, gruppe === 'mail'
+            ? 'Serveren sender ingen mail, før opsætningen er skrevet ind igen.'
+            : 'Ingen kan logge ind med den udbyder, før nøglerne er skrevet ind igen. Login med adgangskode virker stadig.', { danger: true, okText: 'Fjern' });
+        if (!ok) return;
+        try {
+            renderNoegler(await api.removeSuperAdminNoegler(gruppe), { gruppe, tekst: 'Fjernet', type: 'success' });
+        } catch (err) {
+            showMsg(msgEl, err.message || 'Kunne ikke fjerne', 'error');
+        }
+    } else if ('testmail' in knap.dataset) {
+        const til = document.getElementById('nkTestTil').value.trim();
+        if (!til) return showMsg(msgEl, 'Skriv, hvem testmailen skal sendes til', 'error');
+        knap.disabled = true;
+        knap.textContent = 'Sender…';
+        try {
+            await api.sendSuperAdminTestmail(til);
+            showMsg(msgEl, `Testmailen er afleveret til udbyderen. Se efter i indbakken hos ${til}, også under spam.`, 'success');
+        } catch (err) {
+            showMsg(msgEl, err.message || 'Mailen blev ikke sendt', 'error');
+        } finally {
+            knap.disabled = false;
+            knap.textContent = 'Send en testmail';
+        }
+    }
+});
 
 async function kopierYoutubeAdresse() {
     const tekst = document.getElementById('ytTilbage').textContent;
