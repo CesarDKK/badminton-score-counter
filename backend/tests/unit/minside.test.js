@@ -103,7 +103,7 @@ test('koder kan have deres egen afsender; uden den bruges den almindelige', asyn
     const foer = { ...process.env };
     const alm = { SMTP_HOST: { vaerdi: 'smtp.example.dk' }, MAIL_FROM: { vaerdi: 'Klub <noreply@example.dk>' } };
     try {
-        for (const n of ['SMTP_HOST', 'MAIL_FROM', 'MAIL_FROM_KODER']) delete process.env[n];
+        for (const n of ['SMTP_HOST', 'MAIL_FROM', 'MAIL_FROM_KODER', 'MAIL_SVAR_TIL']) delete process.env[n];
         process.env.MAIL_FIL = fil;
         sn._saet(alm);
         await mail.send({ koder: true, til: 'a@example.dk', emne: 'Kode', tekst: '1' });
@@ -112,6 +112,12 @@ test('koder kan have deres egen afsender; uden den bruges den almindelige', asyn
         await mail.send({ til: 'a@example.dk', emne: 'Rykker', tekst: '3' });
         assert.deepEqual(fs.readFileSync(fil, 'utf8').trim().split('\n').map(l => JSON.parse(l).fra),
             ['Klub <noreply@example.dk>', 'Klub <kode@example.dk>', 'Klub <noreply@example.dk>']);
+        // Svaradressen: mailens egen, ellers den fælles, ellers ingen
+        sn._saet({ ...alm, MAIL_SVAR_TIL: { vaerdi: 'svar@example.dk' } });
+        await mail.send({ til: 'a@example.dk', emne: 'Kode', tekst: '4' });
+        await mail.send({ til: 'a@example.dk', emne: 'Hold', tekst: '5', svarTil: 'klub@example.dk' });
+        assert.deepEqual(fs.readFileSync(fil, 'utf8').trim().split('\n').map(l => JSON.parse(l).svarTil),
+            [undefined, undefined, undefined, 'svar@example.dk', 'klub@example.dk']);
     } finally {
         process.env = foer;
         sn._saet({});

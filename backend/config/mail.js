@@ -42,7 +42,9 @@ const afsender = (koder) => (koder && noegle('MAIL_FROM_KODER')) || noegle('MAIL
 // Afleverer mailen. true = afleveret, false = ingen mail sat op. Kaster, hvis SMTP-serveren afviser.
 async function aflever({ til, emne, tekst, svarTil, koder }) {
     const mail = { from: afsender(koder), to: enLinje(til), subject: enLinje(emne).slice(0, 150), text: String(tekst || '') };
-    if (svarTil) mail.replyTo = enLinje(svarTil);
+    // Uden egen svaradresse bruges den fælles fra super-admin
+    const svar = enLinje(svarTil) || noegle('MAIL_SVAR_TIL');
+    if (svar) mail.replyTo = svar;
     if (process.env.MAIL_FIL) {
         fs.appendFileSync(process.env.MAIL_FIL, JSON.stringify({ fra: mail.from, til: mail.to, emne: mail.subject, tekst: mail.text, ...(mail.replyTo ? { svarTil: mail.replyTo } : {}) }) + '\n');
         return true;
