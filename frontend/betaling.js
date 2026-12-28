@@ -1,5 +1,5 @@
 // Betaling (betaling.html): kassererens side — klubstyring, slået til pr. klub i
-// super-admin. Ét krav pr. medlem pr. hold pr. sæson. Medlemmet betaler til
+// super-admin. Ét krav pr. medlem pr. hold pr. sæson, og ét pr. deltager i et arrangement. Medlemmet betaler til
 // klubbens MobilePay-nummer med kravets tekst (K-1041), og kassereren markerer
 // betalingen her: der er ingen kobling til MobilePay. Serveren: backend/routes/betaling.js.
 
@@ -13,7 +13,8 @@ const fejl = (titel, e) => showMessage(titel, e && e.message ? e.message : Strin
 const MAADER = { mobilepay: 'MobilePay', bank: 'Bank', kontant: 'Kontant', andet: 'Andet' };
 const FILTRE = [
     ['mangler', 'Mangler', (k) => k.rest > 0],
-    ['betalt', 'Betalt', (k) => k.rest === 0],
+    ['tilbage', 'Skal betales tilbage', (k) => k.tilbage > 0],
+    ['betalt', 'Betalt', (k) => k.rest === 0 && !k.tilbage],
     ['alle', 'Alle', () => true]
 ];
 
@@ -90,16 +91,22 @@ function tegn() {
     }
     liste.innerHTML = `
         <table class="am-tabel am-tabel--kort">
-            <thead><tr><th>Medlem</th><th>Hold</th><th>Tekst</th><th class="bt-tal">Pris</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><th>Medlem</th><th>For</th><th>Tekst</th><th class="bt-tal">Pris</th><th>Status</th><th></th></tr></thead>
             <tbody>${v.map(raekke).join('')}</tbody>
         </table>`;
 }
 
 function raekke(k) {
-    const status = k.rest > 0
+    const status = k.tilbage > 0
+        ? `<span class="maerke maerke--afventer">Betal ${kr(k.tilbage)} tilbage</span><div class="am-lille">Betalt ${dato(k.betalt_dato)} · ${MAADER[k.betalt_maade] || ''}</div>`
+        : k.tilbagebetalt && !k.pris ? `<span class="maerke maerke--neutral">Betalt tilbage</span><div class="am-lille">${kr(k.tilbagebetalt)} · ${dato(k.tilbage_dato)}</div>`
+        : k.rest > 0
         ? `<span class="maerke maerke--afventer">Mangler ${kr(k.rest)}</span>${k.betalt ? ` <span class="am-lille">betalt ${kr(k.betalt)}</span>` : ''}${k.rykket ? `<div class="am-lille">Rykket ${dato(k.rykket)}</div>` : ''}`
         : `<span class="maerke maerke--vundet">Betalt</span>${k.betalt ? `<div class="am-lille">${dato(k.betalt_dato)} · ${MAADER[k.betalt_maade] || ''}</div>` : '<div class="am-lille">Dækket af en anden betaling</div>'}`;
-    const knapper = k.rest > 0
+    const knapper = k.tilbage > 0
+        ? '<button type="button" class="btn-primary btn-sm" data-goer="tilbage">Marker betalt tilbage</button> <button type="button" class="btn-secondary btn-sm" data-goer="fortryd">Var ikke betalt</button>'
+        : k.tilbagebetalt && !k.pris ? '<button type="button" class="btn-secondary btn-sm" data-goer="ikketilbage">Fortryd</button>'
+        : k.rest > 0
         ? `<select class="bt-maade" aria-label="Betalt med">${data.maader.map(m => `<option value="${m}">${MAADER[m]}</option>`).join('')}</select>
            <button type="button" class="btn-primary btn-sm" data-goer="betalt">Marker betalt</button>
            ${data.mail && k.harMail ? '<button type="button" class="btn-secondary btn-sm" data-goer="ryk">Send rykker</button>' : ''}
@@ -107,8 +114,8 @@ function raekke(k) {
         : (k.betalt ? '<button type="button" class="btn-secondary btn-sm" data-goer="fortryd">Fortryd</button>' : '');
     return `
         <tr data-krav="${k.id}">
-            <td><strong>${escapeHtml(k.navn)}</strong>${k.paaHold ? '' : '<div class="am-lille">Står ikke på holdet mere</div>'}</td>
-            <td data-navn="Hold">${escapeHtml(k.hold_navn)}<div class="am-lille">${escapeHtml(k.saeson)}</div></td>
+            <td><strong>${escapeHtml(k.navn)}</strong>${k.paaHold ? '' : `<div class="am-lille">${k.arrangement_id ? 'Ikke tilmeldt mere' : 'Står ikke på holdet mere'}</div>`}</td>
+            <td data-navn="For">${escapeHtml(k.hold_navn)}<div class="am-lille">${k.arrangement_id ? 'Arrangement' : escapeHtml(k.saeson)}</div></td>
             <td data-navn="Tekst" class="am-tal">${escapeHtml(k.tekst)}</td>
             <td data-navn="Pris" class="bt-tal am-tal">${kr(k.pris)}${k.rabat ? `<div class="am-lille">${kr(k.fuld_pris)} − ${kr(k.rabat)} rabat</div>` : ''}</td>
             <td data-navn="Status">${status}</td>
@@ -124,14 +131,16 @@ async function klik(e) {
     if (!k) return;
     const hvad = knap.dataset.goer;
     if (hvad === 'ryk') return ryk([k.medlem_id]);
-    if (hvad === 'fortryd' && !await confirmDialog(`Fortryd betalingen fra ${k.navn}?`, `${k.hold_navn} står igen som ikke betalt.`, { okText: 'Fortryd betalingen' })) return;
+    if (hvad === 'fortryd' && !await confirmDialog(`Fortryd betalingen fra ${k.navn}?`, k.tilbage ? `Der er ikke noget at betale tilbage for ${k.hold_navn}.` : `${k.hold_navn} står igen som ikke betalt.`, { okText: 'Fortryd betalingen' })) return;
     if (hvad === 'slet' && !await confirmDialog(`Fjern kravet til ${k.navn}?`, `${k.hold_navn} (${kr(k.rest)}) fjernes fra listen. Brug det, når medlemmet blev sat på holdet ved en fejl.`, { okText: 'Fjern' })) return;
     gemmer = true;
     try {
         if (hvad === 'betalt') await api.markerBetalt(k.id, data.idag, r.querySelector('.bt-maade').value);
         if (hvad === 'fortryd') await api.fortrydBetalt(k.id);
+        if (hvad === 'tilbage') await api.markerTilbagebetalt(k.id);
+        if (hvad === 'ikketilbage') await api.fortrydTilbagebetalt(k.id);
         if (hvad === 'slet') await api.sletBetalingskrav(k.id);
-        AdminUI.kvittering(hvad === 'betalt' ? `${k.navn} er markeret som betalt` : hvad === 'fortryd' ? 'Betalingen er fortrudt' : 'Kravet er fjernet');
+        AdminUI.kvittering(hvad === 'betalt' ? `${k.navn} er markeret som betalt` : hvad === 'fortryd' ? 'Betalingen er fortrudt' : hvad === 'tilbage' ? `${kr(k.tilbage)} er markeret som betalt tilbage til ${k.navn}` : hvad === 'ikketilbage' ? 'Tilbagebetalingen er fortrudt' : 'Kravet er fjernet');
         await hent();
     } catch (err) {
         fejl('Det blev ikke gemt', err);
@@ -173,8 +182,8 @@ async function gemNummer() {
 
 // Filen til regnskabet: det viste, én linje pr. krav (åbner i Excel)
 function gemFil() {
-    const hoved = ['Betalingstekst', 'Medlem', 'Hold', 'Sæson', 'Fuld pris', 'Rabat', 'Pris', 'Betalt', 'Mangler', 'Betalt dato', 'Betalt med'];
-    const raekker = viste().map(k => [k.tekst, k.navn, k.hold_navn, k.saeson, k.fuld_pris, k.rabat, k.pris, k.betalt, k.rest, k.betalt_dato || '', MAADER[k.betalt_maade] || '']);
+    const hoved = ['Betalingstekst', 'Medlem', 'Hold', 'Sæson', 'Fuld pris', 'Rabat', 'Pris', 'Betalt', 'Mangler', 'Betalt dato', 'Betalt med', 'Betalt tilbage'];
+    const raekker = viste().map(k => [k.tekst, k.navn, k.hold_navn, k.saeson, k.fuld_pris, k.rabat, k.pris, k.betalt, k.rest, k.betalt_dato || '', MAADER[k.betalt_maade] || '', k.tilbagebetalt]);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([MedlemFil.skrivTabel([hoved, ...raekker])], { type: 'text/csv;charset=utf-8' }));
     a.download = `kontingent-${data.idag}.csv`;
