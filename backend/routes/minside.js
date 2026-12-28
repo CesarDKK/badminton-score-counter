@@ -59,8 +59,8 @@ router.post('/kode', minsideLoginLimiter, async (req, res, next) => {
                      VALUES (?, ?, UTC_TIMESTAMP() + INTERVAL ${ms.KODE_MINUTTER} MINUTE, UTC_TIMESTAMP())`,
             [adr, ms.kodeAftryk(req.clubSubdomain, adr, kode)]);
         const sendt = await mail.send({
-            til: adr, emne: `Din kode til ${klubNavn(req)}: ${kode}`,
-            tekst: `Hej\n\nDin kode til Min side hos ${klubNavn(req)} er:\n\n    ${kode}\n\nKoden gælder i ${ms.KODE_MINUTTER} minutter. Har du ikke selv bedt om den, kan du se bort fra denne mail.\n\nVenlig hilsen\n${klubNavn(req)}`
+            koder: true, til: adr, emne: `Din kode til ${klubNavn(req)}: ${kode}`,
+            tekst: `Hej\n\nDin kode til Min side hos ${klubNavn(req)} er:\n\n    ${kode}\n\nKoden gælder i ${ms.KODE_MINUTTER} minutter. Har du ikke selv bedt om den, kan du se bort fra denne mail.\n\nTryk ikke på "Afmeld" i dit mailprogram. Så kan vi ikke sende dig koder, næste gang du skal bruge en.\n\nVenlig hilsen\n${klubNavn(req)}`
         });
         if (!sendt) return res.status(503).json({ error: 'Mailen kunne ikke sendes lige nu. Prøv igen om lidt.' });
         res.json({ success: true, minutter: ms.KODE_MINUTTER });

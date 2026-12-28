@@ -59,6 +59,19 @@ de præcise poster; de lægges ind i Cloudflare-DNS:
 
 Poster af typen CNAME skal stå som **DNS only** (grå sky), ikke proxied.
 
+## Afmelding og koder til login
+
+Brevo sætter selv en afmeld-linje (`List-Unsubscribe`) på alle mails, og den kan kun
+skiftes ud på Enterprise. Ifølge [Brevos hjælp](https://help.brevo.com/hc/en-us/articles/209458705)
+spærrer en afmelding som standard for den afsender, mailen kom fra. Derfor har koder
+(opret login, glemt adgangskode) deres egen afsender: feltet **Afsender til koder** i
+super-admin → Login og mail (`MAIL_FROM_KODER`). Tomt felt = samme afsender som resten.
+Holdmails, rykkere og invitationer bruger den almindelige afsender.
+
+Får en person ikke koder, fordi selve kodemailen er afmeldt: Brevo → *Settings →
+Transactional emails → Blocked or Unsubscribed contacts*, og åbn igen — kun når
+personen selv har bedt om det. Åbn ikke for andre afsendere end den til koder.
+
 ## Når mailfunktionerne bygges
 
 - Backend sender via SMTP med `nodemailer`, konfigureret fra `SMTP_*` i `.env`.

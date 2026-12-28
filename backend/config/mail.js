@@ -34,9 +34,14 @@ const kanSende = () => !!(process.env.MAIL_FIL || noegle('SMTP_HOST') || process
 // Ingen linjeskift i emne og modtager: de står i mailens hoved
 const enLinje = (v) => String(v == null ? '' : v).replace(/[\r\n]+/g, ' ').trim();
 
+// Afsenderen. Mails med koder (login, glemt adgangskode) kan have deres egen: Brevo
+// sætter selv "Afmeld" på alle mails, og en afmelding spærrer for den afsender, mailen
+// kom fra. Med hver sin afsender mister den, der afmelder en rykker, ikke sine koder.
+const afsender = (koder) => (koder && noegle('MAIL_FROM_KODER')) || noegle('MAIL_FROM') || 'Badmintonapp <noreply@badmintonapp.dk>';
+
 // Afleverer mailen. true = afleveret, false = ingen mail sat op. Kaster, hvis SMTP-serveren afviser.
-async function aflever({ til, emne, tekst, svarTil }) {
-    const mail = { from: noegle('MAIL_FROM') || 'Badmintonapp <noreply@badmintonapp.dk>', to: enLinje(til), subject: enLinje(emne).slice(0, 150), text: String(tekst || '') };
+async function aflever({ til, emne, tekst, svarTil, koder }) {
+    const mail = { from: afsender(koder), to: enLinje(til), subject: enLinje(emne).slice(0, 150), text: String(tekst || '') };
     if (svarTil) mail.replyTo = enLinje(svarTil);
     if (process.env.MAIL_FIL) {
         fs.appendFileSync(process.env.MAIL_FIL, JSON.stringify({ fra: mail.from, til: mail.to, emne: mail.subject, tekst: mail.text, ...(mail.replyTo ? { svarTil: mail.replyTo } : {}) }) + '\n');
@@ -53,6 +58,7 @@ async function aflever({ til, emne, tekst, svarTil }) {
 }
 
 // send({ til, emne, tekst }) → true, når mailen er afleveret til SMTP-serveren.
+// koder: true = en mail med en kode (egen afsender, se ovenfor).
 // Kaster ikke: en mail, der ikke kan sendes, må ikke vælte det, den hører til.
 async function send(mail) {
     try {
@@ -73,4 +79,4 @@ async function proev(mail) {
     }
 }
 
-module.exports = { send, proev, kanSende };
+module.exports = { send, proev, kanSende, egenKodeAfsender: () => !!noegle('MAIL_FROM_KODER') };
