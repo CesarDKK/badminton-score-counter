@@ -60,7 +60,7 @@ router.post('/kode', minsideLoginLimiter, async (req, res, next) => {
             [adr, ms.kodeAftryk(req.clubSubdomain, adr, kode)]);
         const sendt = await mail.send({
             koder: true, til: adr, emne: `Din kode til ${klubNavn(req)}: ${kode}`,
-            tekst: `Hej\n\nDin kode til Min side hos ${klubNavn(req)} er:\n\n    ${kode}\n\nKoden gælder i ${ms.KODE_MINUTTER} minutter. Har du ikke selv bedt om den, kan du se bort fra denne mail.\n\nTryk ikke på "Afmeld" i dit mailprogram. Så kan vi ikke sende dig koder, næste gang du skal bruge en.\n\nVenlig hilsen\n${klubNavn(req)}`
+            tekst: `Hej\n\nHer er din kode til Min side hos ${klubNavn(req)}:\n\n    ${kode}\n\nSkriv den på siden, hvor du bad om den. Den gælder i ${ms.KODE_MINUTTER} minutter.\n\nHar du ikke selv bedt om en kode, skal du ikke gøre noget.\n\nTryk ikke på "Afmeld" i dit mailprogram. Så kan vi ikke sende dig koder, næste gang du skal bruge en.\n\nVenlig hilsen\n${klubNavn(req)}`
         });
         if (!sendt) return res.status(503).json({ error: 'Mailen kunne ikke sendes lige nu. Prøv igen om lidt.' });
         res.json({ success: true, minutter: ms.KODE_MINUTTER });
@@ -192,30 +192,38 @@ router.use(minsideLimiter, medlemAuth);
 
 const mig = (req) => req.medlemLogin;
 
+// Klubbens ferier og lukkedage, der ikke er forbi
+const kommendeFridage = (idag) => query(`SELECT ${D('fra')} AS fra, ${D('til')} AS til, navn FROM traening_fridage WHERE til >= ? ORDER BY fra, id`, [idag]);
+
 // Holdene til mine familier: dem medlemmerne står på, og dem der er åbne for tilmelding
 async function holdFor(req, medlemIder, idag) {
-    if (!harTraening(req)) return { paa: [], aabne: [], plan: [] };
-    const [hold, tider, optaget, paa] = await Promise.all([
+    if (!harTraening(req)) return { paa: [], aabne: [], plan: [], fridage: [] };
+    const [hold, tider, optaget, paa, fridage] = await Promise.all([
         query(`SELECT id, navn, gruppe, pladser, traener, tilmelding, pris, rabat, ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut
                FROM traeningshold WHERE saeson_slut >= ? ORDER BY FIELD(gruppe, 'ungdom', 'senior', 'motionist'), navn, id`, [idag]),
         query(`SELECT hold_id, ugedag, ${T('fra')} AS fra, ${T('til')} AS til, baner, hal FROM traeningshold_tider ORDER BY ugedag, fra, id`),
         query("SELECT hold_id, COUNT(*) AS n FROM traeningshold_medlemmer WHERE status = 'plads' GROUP BY hold_id"),
-        medlemIder.length ? query(`SELECT hold_id, medlem_id, status FROM traeningshold_medlemmer WHERE medlem_id IN (${medlemIder.map(() => '?').join(',')})`, medlemIder) : []
+        medlemIder.length ? query(`SELECT hold_id, medlem_id, status FROM traeningshold_medlemmer WHERE medlem_id IN (${medlemIder.map(() => '?').join(',')})`, medlemIder) : [],
+        kommendeFridage(idag)
     ]);
+    const kl = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Copenhagen', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+    const tiderFor = (h) => tider.filter(t => t.hold_id === h.id);
     const vis = (h) => {
         const n = Number((optaget.find(o => o.hold_id === h.id) || {}).n || 0);
         return { id: h.id, navn: h.navn, gruppe: h.gruppe, traener: h.traener, pladser: h.pladser,
             ...(harBetaling(req) ? { pris: h.pris, kanRabat: !!h.rabat, saeson: betaling.saeson(h.saeson_slut) } : {}),
             fuldt: h.pladser != null && n >= h.pladser, ledige: h.pladser == null ? null : Math.max(0, h.pladser - n),
-            tidTekst: traening.tiderTekst(tider.filter(t => t.hold_id === h.id)) };
+            tidTekst: traening.tiderTekst(tiderFor(h)), tidLinjer: traening.tiderLinjer(tiderFor(h)) };
     };
     return {
         paa: paa.map(p => ({ medlem_id: p.medlem_id, status: p.status, hold: hold.find(h => h.id === p.hold_id) }))
-            .filter(p => p.hold).map(p => ({ medlem_id: p.medlem_id, status: p.status, aaben: !!p.hold.tilmelding, ...vis(p.hold) })),
+            .filter(p => p.hold).map(p => ({ medlem_id: p.medlem_id, status: p.status, aaben: !!p.hold.tilmelding, ...vis(p.hold),
+                naeste: traening.naesteTraening(p.hold, tiderFor(p.hold), fridage, idag, kl) })),
         aabne: hold.filter(h => h.tilmelding).map(vis),
         // Ugeplanen: alle sæsonens hold med tider og baner — ingen personer
         plan: hold.map(h => ({ navn: h.navn, gruppe: h.gruppe, saeson_start: h.saeson_start, saeson_slut: h.saeson_slut,
-            tider: tider.filter(t => t.hold_id === h.id).map(({ ugedag, fra, til, baner, hal }) => ({ ugedag, fra, til, baner, hal })) })).filter(h => h.tider.length)
+            tider: tiderFor(h).map(({ ugedag, fra, til, baner, hal }) => ({ ugedag, fra, til, baner, hal })) })).filter(h => h.tider.length),
+        fridage
     };
 }
 
@@ -246,6 +254,8 @@ router.get('/', async (req, res, next) => {
         // Kontingent: hvad hvert medlem skal betale, og hvad et nyt hold vil koste netop det medlem
         const medBetaling = harBetaling(req);
         const krav = medBetaling ? await betalingRuter.kravForMedlemmer(query, liste.map(m => m.id)) : [];
+        // Klubbens adresse til svar på mails ("Skriv til holdet"), så familien kan spørge klubben
+        const kontakt = (await queryOne("SELECT setting_value FROM settings WHERE setting_key = 'klub_svarmail'") || {}).setting_value || '';
         const nummer = medBetaling ? await betalingRuter.mobilepayNummer() : '';
         const betalingFor = (m) => {
             const mine = krav.filter(k => k.medlem_id === m.id);
@@ -258,7 +268,7 @@ router.get('/', async (req, res, next) => {
             };
         };
         res.json({
-            klub: klubNavn(req), idag, medHold: harTraening(req), medBetaling, mobilepay: nummer,
+            klub: klubNavn(req), idag, medHold: harTraening(req), medBetaling, mobilepay: nummer, kontakt,
             mig: { mail: l.mail, navn: l.navn, telefon: l.telefon },
             invitationer: tilMig.map(i => ({ id: i.id, familie: i.familie, fra: i.fra || i.fra_mail || '' })),
             familier: familier.map(x => ({
@@ -424,7 +434,7 @@ router.post('/invitationer', async (req, res, next) => {
         });
         await mail.send({
             til: adr, emne: `${l.navn || 'En forælder'} har inviteret dig til Min side hos ${klubNavn(req)}`,
-            tekst: `Hej\n\n${l.navn || 'En forælder'} har inviteret dig til familiens side hos ${klubNavn(req)}. Her kan du se familiens medlemmer og hold.\n\nSådan kommer du ind:\n1. Åbn ${adresse(req)}\n2. Har du et login i forvejen, så log ind. Ellers vælg "Opret login", og brug denne mailadresse (${adr}).\n\nInvitationen gælder i ${ms.INVITATION_DAGE} dage. Kender du ikke afsenderen, kan du se bort fra denne mail.\n\nVenlig hilsen\n${klubNavn(req)}`
+            tekst: `Hej\n\n${l.navn || 'En forælder'} har inviteret dig til familiens side hos ${klubNavn(req)}. Her kan I begge se træningstider, melde til hold og betale kontingent.\n\nSådan kommer du ind:\n1. Åbn ${adresse(req)}\n2. Tryk "Opret dig", og brug denne mailadresse: ${adr}\n\nHar du allerede et login til Min side, skal du bare logge ind.\n\nInvitationen gælder i ${ms.INVITATION_DAGE} dage. Kender du ikke afsenderen, kan du se bort fra denne mail.\n\nVenlig hilsen\n${klubNavn(req)}`
         });
         res.status(201).json({ success: true });
     } catch (error) {

@@ -134,10 +134,29 @@ test('dagens hold for træneren: efter klokkeslæt, og ikke på en feriedag', ()
     assert.deepEqual(t.tiderIDag({ saeson_start: '2027-01-01', saeson_slut: '2027-06-30' }, tider, [], '2026-12-27'), [], 'før sæsonen');
 });
 
-test('siden venter: knapperne er spærret, men ikke dem i et spørgsmål', () => {
-    // "Meld fra?" og "Log ud alle steder?" stilles, mens siden har ms-venter på
-    const css = fs.readFileSync(path.join(__dirname, '../../../frontend/admin-menu.css'), 'utf8');
-    const spaerret = css.indexOf('.ms-venter button { pointer-events: none');
-    const aaben = css.indexOf('.ms-venter #messageOverlay button { pointer-events: auto');
-    assert.ok(spaerret >= 0 && aaben > spaerret);
+test('siden venter: et spørgsmål stilles, før siden spærrer sine knapper', () => {
+    // "Tilmeld?", "Meld fra?" og "Log ud alle steder?": ms-venter slår alle knapper fra, så
+    // spoerg() må aldrig stå inde i goer() — så kan der ikke svares
+    const js = fs.readFileSync(path.join(__dirname, '../../../frontend/minside.js'), 'utf8');
+    const css = fs.readFileSync(path.join(__dirname, '../../../frontend/medlem.css'), 'utf8');
+    assert.match(css, /\.ms-venter button \{ pointer-events: none/);
+    assert.equal((js.match(/await spoerg\(/g) || []).length, 4);
+    for (const del of js.split(/goer\(async \(\) => \{/).slice(1)) assert.doesNotMatch(del.split(/\n {4,8}\}\);/)[0], /spoerg\(/);
+});
+
+test('næste træning: uden ferier, og en træning, der er slut i dag, tæller ikke', () => {
+    const hold = { saeson_start: '2026-08-01', saeson_slut: '2027-06-30' };
+    const tider = [{ ugedag: 1, fra: '16:00', til: '17:00', baner: '1–3', hal: 'Hal 1' }, { ugedag: 4, fra: '17:00', til: '18:00', baner: '' }];
+    const n = (idag, kl, fri = []) => t.naesteTraening(hold, tider, fri, idag, kl);
+    assert.deepEqual(n('2026-12-28', '15:00'), { dato: '2026-12-28', fra: '16:00', til: '17:00', baner: '1–3', hal: 'Hal 1' });   // en mandag
+    assert.equal(n('2026-12-28', '16:30').dato, '2026-12-28', 'i gang');
+    assert.equal(n('2026-12-28', '17:00').dato, '2026-12-31');
+    assert.equal(n('2026-12-28', '17:00', [{ fra: '2026-12-24', til: '2027-01-03' }]).dato, '2027-01-04');
+    assert.equal(t.naesteTraening({ ...hold, saeson_slut: '2026-12-28' }, tider, [], '2026-12-28', '18:00'), null, 'sæsonen er slut');
+    assert.equal(t.naesteTraening(hold, [], [], '2026-12-28'), null);
+});
+
+test('tiderne som linjer: samme tid på flere dage samles', () => {
+    assert.deepEqual(t.tiderLinjer([{ ugedag: 1, fra: '17:00', til: '18:30', baner: '1–4', hal: 'Hal 1' }, { ugedag: 3, fra: '17:00', til: '18:30', baner: '1–4', hal: 'Hal 1' }, { ugedag: 5, fra: '16:00', til: '17:00', baner: '' }]),
+        [{ dage: 'Mandag og onsdag', kl: '17.00–18.30', hal: 'Hal 1', bane: 'bane 1–4' }, { dage: 'Fredag', kl: '16.00–17.00', hal: '', bane: '' }]);
 });

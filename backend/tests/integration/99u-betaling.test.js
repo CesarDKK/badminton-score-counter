@@ -220,7 +220,7 @@ test('holdoversigten til hjemmesiden er åben for alle og viser ingen personer',
     assert.equal(r.status, 200);
     assert.deepEqual([r.body.klub, r.body.minside], ['Betalingsklubben', true]);
     const u13 = r.body.hold.find(h => h.navn === 'U13');
-    assert.deepEqual(Object.keys(u13).sort(), ['faa', 'fuldt', 'gruppe', 'navn', 'pris', 'saeson', 'tidTekst']);
+    assert.deepEqual(Object.keys(u13).sort(), ['faa', 'fuldt', 'gruppe', 'navn', 'pris', 'saeson', 'tidLinjer', 'tidTekst']);
     assert.deepEqual([u13.fuldt, u13.pris], [true, 1000], 'Alma står på U13, og der er én plads');
     assert.match(u13.tidTekst, /Tirsdag 17\.00–18\.30/);
     assert.ok(!r.body.hold.some(h => h.navn === 'Elite' || h.navn === 'Uden betaling'), 'kun hold, der er åbne for tilmelding');
