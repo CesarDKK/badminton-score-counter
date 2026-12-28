@@ -13,6 +13,7 @@
 //   Ubetalt kontingent       3 år efter sæsonen
 //   Fremmøde                 1 år efter sæsonen
 //   Træningshold             6 år efter sæsonen
+//   Arrangementer            1 år efter: arrangementet, tilmeldinger og svar (betalingen som kontingent)
 //   Selvoprettet, aldrig i gang   1 år
 //   Login uden familie       30 dage
 //   Koder og invitationer    dagen efter udløb
@@ -23,13 +24,13 @@
 //
 // Et aktivt medlem, klubben har oprettet eller rettet, slettes aldrig af sig selv.
 const FRISTER = {
-    kontaktAar: 3, medlemAar: 5, betaltAar: 6, ubetaltAar: 3, fremmoedeAar: 1, holdAar: 6,
+    kontaktAar: 3, medlemAar: 5, betaltAar: 6, ubetaltAar: 3, fremmoedeAar: 1, holdAar: 6, arrangementAar: 1,
     selvoprettetAar: 1, loginDage: 30, mailAar: 2, slaaetFraDage: 90
 };
 
 // Klubstyringens tabeller med personoplysninger — alle tømmes, når klubstyring har været slået fra i 90 dage
 const TABELLER = ['traening_fremmoede', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traeningshold_tider', 'traeningshold',
-    'traening_fridage', 'betalingskrav', 'medlem_mails', 'medlem_nyhedsbrev_fra', 'medlem_invitationer', 'medlem_login_koder', 'medlem_login_familier',
+    'traening_fridage', 'arrangement_tilmeldinger', 'arrangementer', 'betalingskrav', 'medlem_mails', 'medlem_nyhedsbrev_fra', 'medlem_invitationer', 'medlem_login_koder', 'medlem_login_familier',
     'medlem_logins', 'medlemmer', 'medlem_kontakter', 'medlem_familier'];
 
 // Datoerne, et udmeldt medlem slettes på: { kontakt, helt } som ÅÅÅÅ-MM-DD, eller null
@@ -73,6 +74,7 @@ async function ryd(q, idag) {
         WHERE m.selvoprettet = TRUE AND m.aendret_af = 'Min side' AND m.udmeldt IS NULL AND ${foer('m.oprettet', FRISTER.selvoprettetAar)}
           AND NOT EXISTS (SELECT 1 FROM traeningshold_medlemmer hm WHERE hm.medlem_id = m.id)
           AND NOT EXISTS (SELECT 1 FROM traening_fremmoede f WHERE f.medlem_id = m.id)
+          AND NOT EXISTS (SELECT 1 FROM arrangement_tilmeldinger a WHERE a.medlem_id = m.id)
           AND NOT EXISTS (SELECT 1 FROM betalingskrav k WHERE k.medlem_id = m.id)`, [idag]);
 
     await slet('betalt', `DELETE k FROM betalingskrav k LEFT JOIN traeningshold h ON h.id = k.hold_id AND h.saeson_start = k.saeson_start
@@ -85,7 +87,9 @@ async function ryd(q, idag) {
     for (const t of ['traeningshold_tider', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traening_fremmoede']) {
         await q(`DELETE FROM ${t} WHERE hold_id NOT IN (SELECT id FROM traeningshold)`);
     }
-    for (const t of ['traeningshold_medlemmer', 'traening_fremmoede']) await q(`DELETE FROM ${t} WHERE medlem_id NOT IN (SELECT id FROM medlemmer)`);
+    await slet('arrangementer', `DELETE FROM arrangementer WHERE ${foer('slut', FRISTER.arrangementAar)}`, [idag]);
+    await q('DELETE FROM arrangement_tilmeldinger WHERE arrangement_id NOT IN (SELECT id FROM arrangementer)');
+    for (const t of ['traeningshold_medlemmer', 'traening_fremmoede', 'arrangement_tilmeldinger']) await q(`DELETE FROM ${t} WHERE medlem_id NOT IN (SELECT id FROM medlemmer)`);
 
     await rydTommeFamilier(q);
     // Logins: datoen for den sidste familie sættes den første nat uden og fjernes, hvis der kommer en igen

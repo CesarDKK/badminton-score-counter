@@ -6,6 +6,7 @@
 // bruger ikke js/api.js, som hører til admin, tablets og TV.
 
 const { escapeHtml } = window.BadmintonUtils;
+const { MAANED, kortDato, tid: arrTid, top: arrTop } = window.ArrTekst;
 const el = (id) => document.getElementById(id);
 const NOEGLE = 'minsideToken';
 
@@ -15,6 +16,7 @@ let kodeMail = '';      // mailen, koden er sendt til
 let kodeFormaal = 'opret';
 let aabentMedlem = null;   // { id, hvad: 'hold' | 'ret' }
 let nyOprettet = false;    // lige kommet ind med en kode: navnet er sidste trin
+let aabentArr = null;      // { arr, medlem }: skemaet med valg og spørgsmål, der er åbent
 let medTraening = false;
 
 const laesToken = () => { try { return localStorage.getItem(NOEGLE); } catch { return null; } };
@@ -58,15 +60,42 @@ const visFejl = (e) => { if (!e.stille) status(e.message, true); };
 // passer med et af klubbens åbne hold — teksten i adressen kan enhver have skrevet.
 const OENSKE = 'minsideHold';
 let oensketHold = '';
+function huske(noegle, v) {
+    try { v ? sessionStorage.setItem(noegle, v) : sessionStorage.removeItem(noegle); } catch { /* huskes, til siden lukkes */ }
+}
 function saetOenske(navn) {
     oensketHold = navn || '';
-    try { oensketHold ? sessionStorage.setItem(OENSKE, oensketHold) : sessionStorage.removeItem(OENSKE); } catch { /* huskes, til siden lukkes */ }
+    huske(OENSKE, oensketHold);
+}
+// Det samme for "Tilmeld" på et arrangements egen side (minside.html?arrangement=<nr.>).
+// Navnet hentes hos serveren, så login-siden kan skrive, hvad man er i gang med.
+const OENSKE_ARR = 'minsideArrangement';
+let oensketArr = 0;
+let arrInfo = null;   // det åbne svar fra /api/klub-arrangement/:id
+function saetArr(id) {
+    oensketArr = id || 0;
+    if (!oensketArr) arrInfo = null;
+    huske(OENSKE_ARR, oensketArr);
+}
+async function hentArrInfo() {
+    if (!oensketArr) return;
+    try {
+        const svar = await fetch(`/api/klub-arrangement/${oensketArr}`, { cache: 'no-store' });
+        if (svar.ok) arrInfo = await svar.json();
+        else if (svar.status === 404) saetArr(0);
+    } catch { /* siden virker uden */ }
 }
 (() => {
-    try { oensketHold = sessionStorage.getItem(OENSKE) || ''; } catch { /* privat fane */ }
-    const q = new URLSearchParams(location.search).get('hold');
-    if (q) {
-        saetOenske(q.slice(0, 200));
+    try {
+        oensketHold = sessionStorage.getItem(OENSKE) || '';
+        oensketArr = Number(sessionStorage.getItem(OENSKE_ARR)) || 0;
+    } catch { /* privat fane */ }
+    const p = new URLSearchParams(location.search);
+    const q = p.get('hold'), a = /^\d{1,9}$/.test(p.get('arrangement') || '') ? Number(p.get('arrangement')) : 0;
+    if (q || a) {
+        // Kun det sidste, man trykkede på
+        saetOenske(a ? '' : q.slice(0, 200));
+        saetArr(a);
         history.replaceState(null, '', location.pathname + location.hash);
     }
 })();
@@ -103,7 +132,8 @@ function visDel(id) {
 
 function visLogin(besked) {
     visDel('msLogin');
-    el('msLoginHold').hidden = !oensketHold || !medTraening;
+    el('msLoginHold').hidden = !arrInfo && (!oensketHold || !medTraening);
+    el('msLoginHold').textContent = `Log ind, eller opret dig, så kan du ${arrInfo ? `melde til ${arrInfo.navn}` : 'melde til holdet'} bagefter.`;
     status(besked || '');
 }
 
@@ -136,7 +166,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
         // Uden mail på serveren kan en mail ikke bekræftes: så er oprettelse og glemt adgangskode lukket
-        const st = await (await fetch('/api/minside/status', { cache: 'no-store' })).json();
+        const [st] = await Promise.all([fetch('/api/minside/status', { cache: 'no-store' }).then(r => r.json()), hentArrInfo()]);
         el('msGlemt').hidden = el('msOpret').hidden = !st.mail;
         medTraening = (mode.klubstyring || []).includes('traening');
         el('msLoginPlan').hidden = !medTraening;
@@ -214,7 +244,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     });
     el('msProfilFortryd').addEventListener('click', () => tegn());
-    el('msLogud').addEventListener('click', () => { gemToken(null); data = null; aabentMedlem = null; saetOenske(''); visLogin('Du er logget ud.'); });
+    el('msLogud').addEventListener('click', () => { gemToken(null); data = null; aabentMedlem = null; saetOenske(''); saetArr(0); visLogin('Du er logget ud.'); });
     el('msLogudAlle').addEventListener('click', async () => {
         if (!await spoerg('Log ud alle steder?', ['Du bliver logget ud på alle telefoner og computere, også her.'], 'Log ud')) return;
         goer(async () => {
@@ -238,14 +268,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             el('msNy').hidden = true;
             el('msNyKnapper').hidden = false;
             // Næste skridt er næsten altid et hold — så listen står åben med det samme
-            const valgtHold = data.medHold && !!oensket();
+            const valgtHold = !!arrInfo || (data.medHold && !!oensket());
             aabentMedlem = data.medHold && !valgtHold && data.hold.length ? { id: svar.id, hvad: 'hold' } : null;
             await hent(`${f.fornavn.value.trim()} er tilføjet.${aabentMedlem ? ' Vælg et hold herunder.' : ''}`);
             if (aabentMedlem) visKort(svar.id);
         });
     });
     // Medlemmer og voksne tegnes samme sted, når der er flere familier, så begge lytter på hele siden
-    el('msInde').addEventListener('click', (e) => { medlemKlik(e); voksenKlik(e); oenskeKlik(e); });
+    el('msInde').addEventListener('click', (e) => { medlemKlik(e); voksenKlik(e); oenskeKlik(e); arrKlik(e); });
     el('msInvitationer').addEventListener('click', (e) => {
         const k = e.target.closest('[data-svar]');
         if (!k) return;
@@ -256,6 +286,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     });
     el('msInde').addEventListener('submit', (e) => {
+        if (e.target.classList.contains('ms-arr-valg')) return arrGem(e);
         if (e.target.classList.contains('ms-ret')) return medlemGem(e);
         if (!e.target.classList.contains('ms-inviter')) return;
         e.preventDefault();
@@ -333,9 +364,10 @@ function tegn() {
                 <button type="button" class="btn-secondary" data-svar="nej" data-id="${i.id}">Nej tak</button></div>
         </section>`).join('');
 
-    el('msOensket').innerHTML = oenskeKort();
+    el('msOensket').innerHTML = arrOenske() || oenskeKort();
     el('msBetaling').innerHTML = betalingKort();
     el('msNaeste').innerHTML = naesteKort();
+    el('msArrangementer').innerHTML = arrangementerKort();
 
     const flere = data.familier.length > 1;
     const kort = (liste) => liste.map(medlemKort).join('');
@@ -398,8 +430,10 @@ function oenskeKlik(e) {
 // ── Skal betales: alt, familien mangler, samlet øverst ──
 
 function betalingKort() {
+    const tilbage = data.medlemmer.flatMap(m => (m.betaling ? m.betaling.krav : []).filter(k => k.tilbage > 0).map(k => ({ m, k })))
+        .map(({ m, k }) => `<p class="ms-tekst ms-tilbage">Klubben betaler ${kr(k.tilbage)} tilbage for ${escapeHtml(m.fornavn)}, ${escapeHtml(k.hold)}.</p>`).join('');
     const mangler = data.medlemmer.flatMap(m => (m.betaling ? m.betaling.krav : []).filter(k => k.rest > 0).map(k => ({ m, k })));
-    if (!mangler.length) return '';
+    if (!mangler.length) return tilbage;
     const sum = mangler.reduce((n, x) => n + x.k.rest, 0);
     return `
         <section class="am-kort ms-betaling">
@@ -407,7 +441,7 @@ function betalingKort() {
             ${mangler.map(({ m, k }) => `
             <div class="ms-krav${k.link ? ' ms-krav--qr' : ''}">
                 <div><div class="ms-krav__linje"><span><strong>${escapeHtml(m.fornavn)}</strong>, ${escapeHtml(k.hold)}
-                    <br><span class="ms-lille">Kontingent for sæsonen ${escapeHtml(k.saeson)}${k.rabat ? `. ${kr(k.rabat)} i rabat for flere hold er trukket fra` : ''}${k.rest < k.pris ? `. ${kr(k.pris - k.rest)} er betalt` : ''}</span></span>
+                    <br><span class="ms-lille">${k.arrangementId ? 'Arrangement' : `Kontingent for sæsonen ${escapeHtml(k.saeson)}`}${k.rabat ? `. ${kr(k.rabat)} i rabat for flere hold er trukket fra` : ''}${k.rest < k.pris ? `. ${kr(k.pris - k.rest)} er betalt` : ''}</span></span>
                     <span class="ms-beloeb">${kr(k.rest)}</span></div>
                 ${k.link ? `<a class="btn-primary ms-bred" href="${escapeHtml(k.link)}" target="_blank" rel="noopener">Betal ${kr(k.rest)} med MobilePay</a>` : ''}
                 <p class="ms-lille">${data.mobilepay
@@ -416,13 +450,12 @@ function betalingKort() {
                 ${k.link ? `<div class="ms-krav__qr"><img class="ms-qr" data-qr="${k.id}" alt="QR-kode til MobilePay: ${kr(k.rest)}, tekst ${escapeHtml(k.tekst)}" width="150" height="150" hidden><span class="ms-lille" hidden>Scan med telefonen</span></div>` : ''}
             </div>`).join('')}
             <p class="ms-lille">Har du betalt? Klubben registrerer betalingen, så der kan gå lidt tid, før den forsvinder herfra.</p>
-        </section>`;
+        </section>${tilbage}`;
 }
 
 // ── Næste træning for hver i familien ──
 
 const UGEDAG = ['søn', 'man', 'tir', 'ons', 'tor', 'fre', 'lør'];
-const MAANED = ['januar', 'februar', 'marts', 'april', 'maj', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'december'];
 
 function naesteKort() {
     if (!data.medHold) return '';
@@ -440,6 +473,128 @@ function naesteKort() {
         return `<li><span class="ms-blad" aria-hidden="true"><small>${UGEDAG[d.getUTCDay()]}</small><b>${d.getUTCDate()}</b></span>
                 <span><strong>${escapeHtml(m.fornavn)}</strong>, ${escapeHtml(h.navn)}<br><span class="ms-tekst">${dag} kl. ${n.fra.replace(':', '.')}–${n.til.replace(':', '.')}${n.hal ? `, ${escapeHtml(n.hal)}` : ''}</span></span></li>`;
     }).join('')}</ul></section>${link}`;
+}
+
+// ── Arrangementer: sommerlejr, klubmesterskab … Reglerne står i backend/config/arrangementer.js ──
+
+function arrangementerKort() {
+    const liste = (data.arrangementer || []).filter(a => !arrInfo || a.id !== oensketArr);   // det valgte står øverst
+    return liste.length ? `<h2 class="ms-h2">Arrangementer</h2>${liste.map(arrKort).join('')}` : '';
+}
+
+// Arrangementet fra linket, øverst på siden, til man er færdig med det
+function arrOenske() {
+    if (!arrInfo) return '';
+    const a = (data.arrangementer || []).find(x => x.id === oensketArr);
+    const luk = (tekst) => `<div class="am-knaprad"><button type="button" class="btn-secondary" data-arrluk>${tekst}</button></div>`;
+    if (a) return `<h2 class="ms-h2">Tilmelding</h2>${arrKort(a)}${luk(a.mine.length ? 'Færdig' : 'Ikke nu')}`;
+    // Ingen i familien kan tilmeldes: ingen medlemmer endnu, forkert alder, eller tilmeldingen er lukket
+    return `<h2 class="ms-h2">Tilmelding</h2><section class="am-kort ms-arr">${arrTop(arrInfo)}
+        <p class="ms-tekst">${!arrInfo.kan ? (arrInfo.aflyst ? 'Arrangementet er aflyst.' : 'Tilmeldingen er lukket.')
+        : !data.medlemmer.length ? 'Tilføj først den, der skal med, herunder. Så kan du tilmelde bagefter.'
+        : `${arrInfo.alderTekst ? `Aldersgrænse: ${escapeHtml(arrInfo.alderTekst.toLowerCase())}. ` : ''}Ingen i familien kan tilmeldes. Skal en anden med, så tilføj personen længere nede.`}</p></section>${luk('Ikke nu')}`;
+}
+
+const harValg = (a) => a.raekker.length > 0 || !!a.spoergsmaal;
+const erAabent = (a, m) => aabentArr && aabentArr.arr === a.id && aabentArr.medlem === m.id;
+
+function arrKort(a) {
+    const plads = !a.kan ? '' : a.fuldt ? '<span class="maerke maerke--afventer">Fuldt</span>'
+        : a.ledige != null && a.ledige <= 5 ? `<span class="maerke maerke--afventer">${a.ledige} ${a.ledige === 1 ? 'plads' : 'pladser'} tilbage</span>` : '';
+    const medlem = (id) => data.medlemmer.find(m => m.id === id);
+    const kan = a.kan ? a.passer.map(medlem) : [];
+    const uden = a.kan ? a.udenFoedselsdato.map(medlem) : [];
+    return `
+        <section class="am-kort ms-arr" data-arr="${a.id}">
+            ${arrTop(a)}
+            ${a.aflyst ? '<p><span class="maerke maerke--afventer">Aflyst</span></p>' : `
+            ${a.tekst ? `<p class="ms-arr__tekst">${escapeHtml(a.tekst)}</p>` : ''}
+            <p class="ms-tekst">${[a.pris ? `<strong>${kr(a.pris)}</strong>${a.mine.length + kan.length > 1 ? ' pr. deltager' : ''}` : '', a.alderTekst, a.kan ? `Tilmeld senest ${kortDato(a.frist)}` : 'Tilmeldingen er lukket'].filter(Boolean).join('. ').replace('kr.</strong>. ', 'kr.</strong> ')} ${plads}</p>`}
+            ${a.mine.map(t => arrMin(a, t, medlem(t.medlem_id))).join('')}
+            ${uden.map(m => `<p class="ms-lille">${escapeHtml(m.fornavn)} kan ikke tilmeldes, før klubben har fødselsdatoen. Skriv til klubben.</p>`).join('')}
+            ${kan.some(m => !erAabent(a, m)) ? `<div class="am-knaprad">${kan.filter(m => !erAabent(a, m)).map(m => `<button type="button" class="${a.fuldt ? 'btn-secondary' : 'btn-primary'}" data-arrgoer="til" data-medlem-id="${m.id}">${a.fuldt ? `Skriv ${escapeHtml(m.fornavn)} på venteliste` : `Tilmeld ${escapeHtml(m.fornavn)}`}</button>`).join('')}</div>` : ''}
+            ${kan.filter(m => erAabent(a, m)).map(m => arrValg(a, m, null)).join('')}
+        </section>`;
+}
+
+// En fra familien, der er tilmeldt
+function arrMin(a, t, m) {
+    const valg = [t.raekker.join(', '), t.svar].filter(Boolean).map(escapeHtml).join('<br>');
+    const venter = t.status !== 'plads';
+    const knapper = a.aflyst ? '' : [a.kan && harValg(a) ? ['ret', 'Ret'] : null, a.kan || venter ? ['fra', 'Meld fra'] : null].filter(Boolean)
+        .map(([g, tekst]) => `<button type="button" class="ms-link ms-lille" data-arrgoer="${g}" data-medlem-id="${m.id}">${tekst}</button>`).join(' ');
+    return `<div class="ms-hold"><div class="ms-hold__top"><strong>${escapeHtml(m.fornavn)}</strong>${a.aflyst ? '' : venter ? '<span class="maerke maerke--afventer">På venteliste</span>' : '<span class="maerke maerke--vundet">Tilmeldt</span>'}</div>
+        ${valg ? `<p class="ms-tekst">${valg}</p>` : ''}
+        ${erAabent(a, m) ? arrValg(a, m, t) : knapper ? `<div class="ms-arr__valg">${knapper}</div>`
+        : a.aflyst ? '' : '<p class="ms-lille">Tilmeldingen er bindende nu. Skriv til klubben, hvis der er sket noget.</p>'}</div>`;
+}
+
+// Skemaet, når der er noget at vælge eller svare på. t: den tilmelding, der rettes
+function arrValg(a, m, t) {
+    return `<form class="ms-arr-valg ms-tilbud" data-medlem-id="${m.id}" data-ret="${t ? '1' : ''}">
+        ${t ? '' : `<strong>${a.fuldt ? `Skriv ${escapeHtml(m.fornavn)} på venteliste` : `Tilmeld ${escapeHtml(m.fornavn)}`}</strong>`}
+        ${a.raekker.length ? `<fieldset class="ms-valg"><legend>${a.flere_raekker ? 'Vælg en eller flere' : 'Vælg én'}</legend>${a.raekker.map(r => `<label><input type="${a.flere_raekker ? 'checkbox' : 'radio'}" name="raekke" value="${escapeHtml(r)}"${t && t.raekker.includes(r) ? ' checked' : ''}> ${escapeHtml(r)}</label>`).join('')}</fieldset>` : ''}
+        ${a.spoergsmaal ? `<label class="am-felt">${escapeHtml(a.spoergsmaal)}<input type="text" name="svar" maxlength="200" value="${escapeHtml(t ? t.svar : '')}"></label>` : ''}
+        ${t ? '' : arrVilkaar(a, m).filter(Boolean).map(l => `<p class="ms-lille">${escapeHtml(l)}</p>`).join('')}
+        <div class="am-knaprad"><button type="submit" class="btn-primary">${t ? 'Gem' : a.fuldt ? 'Skriv på venteliste' : `Tilmeld ${escapeHtml(m.fornavn)}`}</button><button type="button" class="btn-secondary" data-arrgoer="fortryd" data-medlem-id="${m.id}">Fortryd</button></div></form>`;
+}
+
+// Det, man siger ja til: prisen, og hvor længe man kan melde fra
+const arrVilkaar = (a, m) => (a.fuldt
+    ? ['Der er fuldt lige nu. Klubben giver besked, når der er en plads.', a.pris ? `Det koster først noget, når ${m.fornavn} får pladsen: ${kr(a.pris)}` : '']
+    : [a.pris ? `Det koster ${kr(a.pris)} Du kan betale bagefter her på siden.` : '', `Du kan melde fra til og med ${kortDato(a.frist)}. Derefter er tilmeldingen bindende.`]);
+
+const visArr = (id) => { const k = document.querySelector(`[data-arr="${id}"]`); if (k) k.scrollIntoView({ block: 'start' }); };
+
+function arrSend(a, m, valg, ret) {
+    goer(async () => {
+        const svar = ret ? await kald(`/arrangementer/${a.id}/tilmeld/${m.id}`, 'PUT', valg)
+            : await kald(`/arrangementer/${a.id}/tilmeld`, 'POST', { medlem_id: m.id, ...valg });
+        aabentArr = null;
+        await hent(ret ? 'Rettelsen er gemt.' : svar.status === 'plads' ? `${m.fornavn} er tilmeldt ${a.navn}.${a.pris ? ' Betalingen står under "Skal betales".' : ''}`
+            : `${m.fornavn} står på ventelisten til ${a.navn}. Klubben giver besked, når der er en plads.`);
+    });
+}
+
+async function arrKlik(e) {
+    if (e.target.closest('[data-arrluk]')) { saetArr(0); aabentArr = null; status(''); return tegn(); }
+    const k = e.target.closest('[data-arrgoer]');
+    if (!k) return;
+    const a = data.arrangementer.find(x => x.id === Number(k.closest('[data-arr]').dataset.arr));
+    const m = data.medlemmer.find(x => x.id === Number(k.dataset.medlemId));
+    if (!a || !m) return;
+    const hvad = k.dataset.arrgoer;
+    if (hvad === 'fortryd' || hvad === 'ret' || (hvad === 'til' && harValg(a))) {
+        aabentArr = hvad === 'fortryd' ? null : { arr: a.id, medlem: m.id };
+        status('');
+        tegn();
+        return visArr(a.id);
+    }
+    if (hvad === 'til') {
+        if (await spoerg(a.fuldt ? `Skriv ${m.fornavn} på venteliste til ${a.navn}?` : `Tilmeld ${m.fornavn} til ${a.navn}?`, [arrTid(a), ...arrVilkaar(a, m)],
+            a.fuldt ? 'Skriv på venteliste' : `Tilmeld ${m.fornavn}`)) arrSend(a, m, {}, false);
+        return;
+    }
+    // Meld fra: hvad sker der med betalingen?
+    const krav = m.betaling && m.betaling.krav.find(x => x.arrangementId === a.id);
+    const betalt = krav ? krav.pris - krav.rest : 0;
+    const paa = a.mine.find(t => t.medlem_id === m.id).status === 'plads';
+    if (!await spoerg(`Meld ${m.fornavn} fra ${a.navn}?`, [paa ? 'Pladsen bliver ledig for andre.' : `${m.fornavn} tages af ventelisten.`,
+        betalt > 0 ? `Klubben betaler ${kr(betalt)} tilbage.` : krav && krav.rest > 0 ? 'Så skal der ikke betales noget.' : ''], 'Meld fra')) return;
+    goer(async () => {
+        await kald(`/arrangementer/${a.id}/tilmeld/${m.id}`, 'DELETE');
+        await hent(`${m.fornavn} er meldt fra ${a.navn}.`);
+    });
+}
+
+function arrGem(e) {
+    e.preventDefault();
+    const f = e.target;
+    const a = data.arrangementer.find(x => x.id === Number(f.closest('[data-arr]').dataset.arr));
+    const m = data.medlemmer.find(x => x.id === Number(f.dataset.medlemId));
+    const raekker = [...f.querySelectorAll('[name="raekke"]:checked')].map(i => i.value);
+    if (a.raekker.length && !raekker.length) return status(a.flere_raekker ? 'Vælg mindst én.' : 'Vælg én.', true);
+    arrSend(a, m, { raekker, svar: f.elements.svar ? f.elements.svar.value : '' }, f.dataset.ret === '1');
 }
 
 // "Familien Holm (Alma og Emil)" — to familier kan hedde det samme
@@ -549,7 +704,7 @@ function medlemKort(m) {
                 ${tiderListe(h)}
                 <div class="ms-hold__bund"><span class="ms-lille">${h.traener ? `Træner: ${escapeHtml(h.traener)}` : ''}</span>
                 <button type="button" class="ms-link ms-lille" data-goer="fra" data-hold="${h.id}">Meld fra</button></div></div>`).join('')}
-            ${krav.filter(k => !paa.has(k.holdId)).map(k => `
+            ${krav.filter(k => !k.arrangementId && !paa.has(k.holdId)).map(k => `
             <div class="ms-hold"><div class="ms-hold__top"><strong>${escapeHtml(k.hold)}</strong>${kravMaerke(k)}</div><p class="ms-lille">Ikke på holdet længere. Kontingentet gælder hele sæsonen ${escapeHtml(k.saeson)}.</p></div>`).join('')}
             ${data.medHold && !m.hold.length ? '<p class="ms-tekst">Er ikke på et hold lige nu.</p>' : ''}
             <div class="am-knaprad">

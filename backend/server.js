@@ -175,7 +175,9 @@ app.use('/api/traening', require('./routes/traening'));
 app.use('/api/minside', require('./routes/minside'));
 app.use('/api/medlem-mail', require('./routes/medlemMail'));
 app.use('/api/betaling', require('./routes/betaling'));
+app.use('/api/arrangementer', require('./routes/arrangementer'));
 app.use('/api/klub-hold', require('./routes/klubHold'));
+app.use('/api/klub-arrangement', require('./routes/klubArrangement'));
 
 app.use(notFoundHandler);
 app.use(errorHandler);

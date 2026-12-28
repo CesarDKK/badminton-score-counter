@@ -1,5 +1,5 @@
 // Skuffen "Send mail": til enkelte medlemmer, et eller flere hold eller hele klubben.
-// Bruges fra Medlemmer. Serveren: backend/routes/medlemMail.js.
+// Bruges fra Medlemmer og Arrangementer. Serveren: backend/routes/medlemMail.js.
 //
 //   MedlemMail.aabn()                                   tom, "Alle medlemmer" valgt
 //   MedlemMail.aabn({ medlemmer: [{ id, navn }] })      til bestemte medlemmer
@@ -119,7 +119,7 @@
             tal = m;
             const forMange = m.plads !== null && m.modtagere > m.plads;
             el('mmHvem').textContent = [
-                m.modtagere ? `Går til ${adresser(m.modtagere)}: medlemmerne selv og de voksne i deres familier. Hver får sin egen mail og kan ikke se de andre.` : 'Ingen modtagere med en mailadresse.',
+                m.modtagere ? `Går til ${adresser(m.modtagere)}: ${m.medlemmer === 1 ? 'medlemmet selv og de voksne i familien' : 'medlemmerne selv og de voksne i deres familier'}. Hver får sin egen mail og kan ikke se de andre.` : 'Ingen modtagere med en mailadresse.',
                 m.uden && `${m.uden} ${m.uden === 1 ? 'medlem' : 'medlemmer'} har ingen mailadresse.`,
                 m.afmeldt && `${m.afmeldt} har afmeldt nyhedsbreve og får den ikke.`,
                 forMange && `Der kan kun sendes ${m.plads} mails mere lige nu. Vælg færre, eller vent til i morgen.`
@@ -162,7 +162,7 @@
         try {
             if (antal > 5 && !await confirmDialog(`Send til ${adresser(antal)}?`, 'Mailen kan ikke kaldes tilbage, når den er sendt.', { okText: 'Send' })) { sender = false; return taelOp(); }
             const svar = await kald('', { ...v, emne: e.emne.value, tekst: e.tekst.value, svarTil: e.svarTil.value });
-            e.emne.value = ''; e.tekst.value = '';
+            e.emne.value = ''; e.tekst.value = ''; e.nyhedsbrev.checked = false;
             skuffe.scrollTop = 0;
             visStatus({ sendt: 0, fejlet: 0, ialt: svar.ialt });
         } catch (fejl) {
@@ -172,8 +172,9 @@
         }
     }
 
-    async function aabn({ medlemmer = null, emne = '', tekst = '' } = {}) {
+    async function aabn({ medlemmer = null, emne = '', tekst = '', titel = 'Send mail' } = {}) {
         if (!skuffe) byg();
+        el('mmTitel').textContent = titel;
         f.reset();
         f.elements.emne.value = emne;
         f.elements.tekst.value = tekst;

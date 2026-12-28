@@ -23,7 +23,7 @@ test('klubbens brugere: 3 år uden login, varsel 60 dage før, og den sidste med
 
 test('alle klubstyringens tabeller tømmes, når klubstyring har været slået fra', () => {
     const sql = fs.readdirSync(path.join(__dirname, '../../migrations')).map(f => laes('backend/migrations/' + f)).join('\n');
-    const fundne = [...sql.matchAll(/CREATE TABLE IF NOT EXISTS ((?:medlem|traening|betalingskrav)\w*)/g)].map(m => m[1]);
+    const fundne = [...sql.matchAll(/CREATE TABLE IF NOT EXISTS ((?:medlem|traening|betalingskrav|arrangement)\w*)/g)].map(m => m[1]);
     assert.deepEqual([...new Set(fundne)].sort(), [...TABELLER].sort(), 'en ny tabel skal med i config/medlemSletning.js');
 });
 
