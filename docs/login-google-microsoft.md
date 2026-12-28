@@ -4,7 +4,14 @@ Medlemmer og forældre (Min side) og klubbens egne brugere (admin) kan logge ind
 med deres Google- eller Microsoft-konto som supplement til mail/brugernavn og
 adgangskode. Det sættes op én gang for hele Badmintonapp — ikke pr. klub.
 
-Uden nøglerne i serverens `.env` vises knapperne ikke, og intet andet ændres.
+Nøglerne skrives ind i **super-admin → Login og mail**. De gælder, så snart de
+er gemt — ingen deploy. Client secret gemmes krypteret i databasen (også i
+backuppen) og vises ikke igen. Uden nøgler vises knapperne ikke, og intet andet
+ændres.
+
+Nøglerne kan i stedet stå i serverens `.env` (`GOOGLE_CLIENT_ID`,
+`GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`). Så går
+de forud og kan ikke ændres i super-admin.
 
 ## Sådan virker det
 
@@ -19,7 +26,8 @@ Uden nøglerne i serverens `.env` vises knapperne ikke, og intet andet ændres.
   derfor tilbage til `https://app.badmintonapp.dk/api/<udbyder>/retur`, som
   sender videre til den klub, turen startede hos.
 
-Koden: `backend/config/eksternLogin.js` (regler) og `backend/routes/eksternLogin.js`.
+Koden: `backend/config/eksternLogin.js` (regler), `backend/routes/eksternLogin.js`
+og `backend/config/serverNoegler.js` (nøglerne fra super-admin).
 
 ## Google
 
@@ -33,12 +41,8 @@ eller et nyt, men lav en **ny** OAuth-klient til login.
 3. *APIs & Services → Credentials → Create credentials → OAuth client ID*: type
    **Web application**. Under *Authorized redirect URIs*:
    `https://app.badmintonapp.dk/api/google/retur`
-4. Læg værdierne i serverens `.env`, og kør `deploy.sh`:
-
-   ```
-   GOOGLE_CLIENT_ID=...
-   GOOGLE_CLIENT_SECRET=...
-   ```
+4. Kopiér Client ID og Client secret ind under **super-admin → Login og mail →
+   Login med Google**, og tryk Gem.
 
 ## Microsoft
 
@@ -54,12 +58,8 @@ tages ikke, fordi mailen på dem ikke er bekræftet af Microsoft.
 4. *Token configuration → Add optional claim → ID*: vælg `email` og `xms_edov`.
    `xms_edov` er Microsofts markering af, at mailen er bekræftet. Uden den
    afvises login på Min side med beskeden "Kontoens mail er ikke bekræftet".
-5. Læg værdierne i serverens `.env`, og kør `deploy.sh`:
-
-   ```
-   MICROSOFT_CLIENT_ID=...
-   MICROSOFT_CLIENT_SECRET=...
-   ```
+5. Kopiér Application (client) ID (siden *Overview*) og secret'ens **Value** ind
+   under **super-admin → Login og mail → Login med Microsoft**, og tryk Gem.
 
 ## Prøv det bagefter
 

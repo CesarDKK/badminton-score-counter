@@ -46,9 +46,16 @@ const STATE_MINUTTER = 10;
 const TIL = ['minside', 'admin', 'kobl'];
 const TIMEOUT_MS = 10000;
 
-const env = (u, navn) => String(process.env[`${u.toUpperCase()}_${navn}`] || '').trim();
+const serverNoegler = require('./serverNoegler');
+
+// Client ID og secret: fra .env eller fra super-admin (config/serverNoegler.js).
+// RETUR, AUTH_URL og TOKEN_URL findes kun i .env og kun til test.
+const NOEGLER = ['CLIENT_ID', 'CLIENT_SECRET'];
+const env = (u, navn) => (NOEGLER.includes(navn)
+    ? serverNoegler.hent(`${u.toUpperCase()}_${navn}`)
+    : String(process.env[`${u.toUpperCase()}_${navn}`] || '').trim());
 const findes = (u) => Object.prototype.hasOwnProperty.call(UDBYDERE, u);
-// Uden nøgler i .env findes knappen ikke, og ruterne svarer 404
+// Uden nøgler (i .env eller super-admin) findes knappen ikke, og ruterne svarer 404
 const opsat = (u) => findes(u) && !!env(u, 'CLIENT_ID') && !!env(u, 'CLIENT_SECRET');
 
 // Den ene faste adresse, der står hos udbyderen. <UDBYDER>_RETUR bruges kun i test.

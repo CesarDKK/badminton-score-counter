@@ -235,3 +235,64 @@ test('uden Min side slået til kan der ikke startes et login til Min side', asyn
     assert.equal((await kald('/api/google/start', { method: 'POST', host: M.host, body: { til: 'minside' } })).status, 404);
     assert.equal((await start(M, 'google', 'admin')).status, 200);
 });
+
+// ---------------------------------------------------------------------------
+// Super-admin: "Login og mail" (config/serverNoegler.js). I testene står nøglerne
+// til Google og Microsoft i miljøet (koer.js), så dem kan super-admin ikke rette;
+// mail er ikke sat op og kan gemmes herfra.
+// ---------------------------------------------------------------------------
+const noegler = (sti = '', method = 'GET', body) => kald('/api/super-admin/noegler' + sti, { method, host: ADMIN_HOST, token: sa, body });
+
+test('super-admin: nøglerne kræver super-admin, og det, der står i .env, kan ikke rettes', async () => {
+    assert.equal((await kald('/api/super-admin/noegler', { host: ADMIN_HOST })).status, 401);
+    assert.equal((await kald('/api/super-admin/noegler', { host: ADMIN_HOST, token: K.adminToken })).status, 403);
+    const s = ok(await noegler());
+    assert.equal(s.google.kilde, 'env');
+    assert.equal(s.mail.kilde, null);
+    assert.equal(s.retur.google, 'http://app.test.local/api/google/retur');
+    // Ingen hemmelig værdi i svaret — heller ikke dem fra miljøet
+    assert.ok(!JSON.stringify(s).includes(process.env.GOOGLE_CLIENT_SECRET));
+    assert.ok(!JSON.stringify(s).includes(process.env.MICROSOFT_CLIENT_SECRET));
+    assert.equal((await noegler('/google', 'PUT', { GOOGLE_CLIENT_ID: 'x.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'GOCSPX-1234567890' })).status, 409);
+    assert.equal((await noegler('/google', 'DELETE')).status, 409);
+    assert.equal((await noegler('/andet', 'PUT', {})).status, 404);
+});
+
+test('super-admin: mail gemmes krypteret, vises ikke igen, og testmailen bruger opsætningen', async () => {
+    assert.equal((await noegler('/mail', 'PUT', { SMTP_HOST: 'http://forkert' })).status, 400);
+    assert.equal((await noegler('/mail', 'PUT', { SMTP_HOST: 'smtp.example.dk', SMTP_USER: 'bruger' })).status, 400);
+    const KODE = 'smtp-noegle-opdigtet-98765';
+    let s = ok(await noegler('/mail', 'PUT', { SMTP_HOST: 'smtp.example.dk', SMTP_PORT: '2525', SMTP_USER: 'bruger@example.dk', SMTP_PASS: KODE, MAIL_FROM: 'Testklubben <noreply@example.dk>' }));
+    assert.equal(s.mail.kilde, 'admin');
+    assert.deepEqual(s.mail.felter.SMTP_PASS, { gemt: true });
+    assert.equal(s.mail.felter.SMTP_HOST.vaerdi, 'smtp.example.dk');
+    assert.ok(!JSON.stringify(s).includes(KODE));
+    assert.ok(!JSON.stringify(ok(await noegler())).includes(KODE));
+    // I databasen står adgangskoden ikke i klar tekst
+    const raekker = await rodQuery('badminton_master', "SELECT noegle, vaerdi FROM indstillinger WHERE noegle LIKE 'srv\\_%'");
+    const pass = raekker.find(r => r.noegle === 'srv_smtp_pass');
+    assert.match(pass.vaerdi, /^v1:/);
+    assert.ok(!raekker.some(r => String(r.vaerdi).includes(KODE)));
+    assert.equal(raekker.find(r => r.noegle === 'srv_smtp_host').vaerdi, 'smtp.example.dk');
+
+    // Ret porten uden at skrive adgangskoden igen: den gemte beholdes
+    s = ok(await noegler('/mail', 'PUT', { SMTP_HOST: 'smtp.example.dk', SMTP_PORT: '587', SMTP_USER: 'bruger@example.dk', SMTP_PASS: '', MAIL_FROM: 'Testklubben <noreply@example.dk>' }));
+    assert.equal(s.mail.felter.SMTP_PORT.vaerdi, '587');
+    assert.deepEqual(s.mail.felter.SMTP_PASS, { gemt: true });
+    const [efter] = await rodQuery('badminton_master', "SELECT vaerdi FROM indstillinger WHERE noegle = 'srv_smtp_pass'");
+    assert.equal(require('../../config/hemmelig').dekrypter(efter.vaerdi), KODE);
+
+    // Testmailen: afsenderen fra opsætningen (i testene skrives mailen i en fil, se koer.js)
+    assert.equal((await noegler('/mail/test', 'POST', { til: 'ikke en mail' })).status, 400);
+    assert.equal((await noegler('/mail/test', 'POST', { til: 'a@b.dk\r\nBcc: x@y.dk' })).status, 400);
+    ok(await noegler('/mail/test', 'POST', { til: 'jeg@example.dk' }));
+    const sidste = require('node:fs').readFileSync(process.env.MAIL_FIL, 'utf8').trim().split('\n').map(l => JSON.parse(l)).pop();
+    assert.equal(sidste.til, 'jeg@example.dk');
+    assert.equal(sidste.fra, 'Testklubben <noreply@example.dk>');
+    assert.match(sidste.emne, /Testmail/);
+
+    s = ok(await noegler('/mail', 'DELETE'));
+    assert.equal(s.mail.kilde, null);
+    assert.deepEqual(s.mail.felter.SMTP_PASS, { gemt: false });
+    assert.equal((await rodQuery('badminton_master', "SELECT noegle FROM indstillinger WHERE noegle LIKE 'srv\\_%'")).length, 0);
+});

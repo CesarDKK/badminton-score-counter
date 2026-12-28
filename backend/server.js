@@ -214,6 +214,8 @@ async function startOp() {
             await masterDb.initialize();
             await require('./config/youtubeKlient').indlaes()
                 .catch(e => console.error('✗ YouTube-klienten kunne ikke indlæses:', e.message));
+            await require('./config/serverNoegler').indlaes()
+                .catch(e => console.error('✗ Nøglerne til login og mail kunne ikke indlæses:', e.message));
             await require('./config/youtubeKvote').indlaes()
                 .catch(e => console.error('✗ YouTube-kvoten kunne ikke indlæses:', e.message));
 
