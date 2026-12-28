@@ -107,6 +107,11 @@
     <p>Vil du se, rette eller have slettet dine oplysninger før, så skriv til din klub. Serveren står hos Hetzner i EU, siderne
         leveres gennem Cloudflare, og mail sendes gennem Brevo.</p>
 
+    <h2 id="login">Login med Google eller Microsoft</h2>
+    <p>Medlemmer, forældre og klubbens brugere kan vælge at logge ind med en Google- eller Microsoft-konto. BadmintonApp.dk får kun
+        kontoens id og mailadresse, og de bruges kun til login. Navn, billede, kontakter og mails læses ikke, og adgangskoden til
+        kontoen ses aldrig. Koblingen slettes sammen med loginet her på siden. Google og Microsoft er selv dataansvarlige for deres konti.</p>
+
     <h2>Livestream og YouTube</h2>
     <p>Klubben kan sende baner live fra et USB-kamera i TV-PC'en. Billedet går direkte fra TV-PC'en til klubbens egen kanal hos
         YouTube — BadmintonApp.dk gemmer ingen video. Det er klubben, der beslutter, hvilke kampe der sendes.</p>
@@ -128,7 +133,7 @@
         <li>kanalens navn og id</li>
         <li>id'er og stream-nøgler for banernes streams og den igangværende udsendelse</li>
     </ul>
-    <p>Oplysninger fra Google bruges kun til livestream-funktionen. De overføres ikke til andre, bruges ikke til reklame og bruges ikke
+    <p>Oplysninger fra klubbens YouTube-forbindelse bruges kun til livestream-funktionen. De overføres ikke til andre, bruges ikke til reklame og bruges ikke
         til at træne AI-modeller. BadmintonApp.dk's brug af oplysninger fra Googles API'er følger
         <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
         herunder kravene om begrænset brug (Limited Use).</p>
@@ -219,12 +224,14 @@
         oplysninger, kan også henvende sig til deres klub.</p>
 
     <h2 lang="en">In English: Google user data</h2>
+    <p lang="en">When a person chooses to sign in with Google, BadmintonApp.dk receives only the account id and email address (scopes
+        <code>openid email</code>). They are used only for sign-in, are not shared, and are deleted together with the login.</p>
     <div lang="en">
         <p>When a club connects its YouTube channel, BadmintonApp.dk requests the <code>https://www.googleapis.com/auth/youtube</code>
             scope. It is used only to read the channel's name and id, create one reusable live stream (stream key) per court, and
             create, bind, check and end a live broadcast when a court starts and stops streaming. No other channel data is read or changed.</p>
         <p>BadmintonApp.dk stores an encrypted refresh token, the channel name and id, and the ids and stream keys of the courts' streams
-            and the current broadcast. Google user data is used only to provide this live streaming feature, is not transferred to others,
+            and the current broadcast. Data from this connection is used only to provide this live streaming feature, is not transferred to others,
             is not used for advertising and is not used to train AI models. BadmintonApp.dk's use of information received from Google APIs
             adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
             including the Limited Use requirements.</p>
