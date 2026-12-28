@@ -899,7 +899,7 @@ router.get('/known-club-names', superAdminAuth, async (req, res, next) => {
 
 // PUT /api/super-admin/known-club-names/skjult — slet et navn fra "Klubber uden logo"
 // (skjult: true) eller hent det tilbage (false). Kampene og holdene røres ikke.
-router.put('/known-club-names/skjult', superAdminAuth, async (req, res, next) => {
+router.put('/known-club-names/skjult', klubstyringLimiter, superAdminAuth, async (req, res, next) => {
     try {
         const { navn, skjult } = req.body || {};
         const n = typeof navn === 'string' ? navn.trim() : '';
