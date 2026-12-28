@@ -19,6 +19,7 @@ document.addEventListener('DOMContentLoaded', () => {
         e.preventDefault();
         if (_brugerAaben === 'ny') opretBruger(); else gemBrugerAdgang(_brugerAaben);
     });
+    el('udpegedeForm').addEventListener('submit', (e) => { e.preventDefault(); gemUdpegede(); });
     el('brugerNulstil').addEventListener('click', () => nulstilBrugerKode(_brugerAaben));
     el('brugerSlet').addEventListener('click', () => sletBruger(_brugerAaben));
 });
@@ -38,6 +39,7 @@ async function hentBrugere() {
         _brugere = svar.brugere || [];
         _brugerSider = svar.sider || [];
         tegnBrugere();
+        tegnUdpegede(svar.boerneattester);
     } catch (err) {
         liste.innerHTML = `<p class="tekst-fare">Brugerne kunne ikke hentes: ${escapeHtml(err.message)}</p>`;
     }
@@ -132,6 +134,29 @@ function tegnBrugere() {
             <thead><tr><th>Navn</th><th>Adgang</th><th>Sidst logget ind</th></tr></thead>
             <tbody>${raekker}</tbody>
         </table>`;
+}
+
+// ── Børneattester: hvem må se siden? Kun klubber, der har den del af klubstyringen ──
+
+function tegnUdpegede(ider) {
+    const kort = document.getElementById('udpegedeKort');
+    kort.hidden = !ider;
+    if (!ider) return;
+    document.getElementById('udpegedeAntal').textContent = ider.length ? `${ider.length} udpeget` : 'ingen udpeget endnu';
+    document.getElementById('udpegedeListe').innerHTML = _brugere.map(b => `
+        <label class="bruger-side"><input type="checkbox" value="${b.id}" ${ider.includes(b.id) ? 'checked' : ''}> ${escapeHtml(b.username)}</label>`).join('');
+}
+
+async function gemUdpegede() {
+    const ider = [...document.querySelectorAll('#udpegedeListe input:checked')].map(c => Number(c.value));
+    try {
+        await api.saetBoerneattestUdpegede(ider);
+        await hentBrugere();
+        await AdminMenu.hentUdpeget();
+        AdminUI.kvittering('Adgangen er gemt');
+    } catch (err) {
+        showMessage('Adgangen blev ikke gemt', err.message);
+    }
 }
 
 // ── Skuffen: en bruger — eller en ny ──
@@ -271,6 +296,8 @@ const BRUGER_LOG_TEKST = {
     mail: (r) => `ændrede mail for ${r.bruger}`,
     kode_nulstillet: (r) => `nulstillede koden for ${r.bruger}`,
     kode_sat: (r) => `satte en ny kode for ${r.bruger}`,
+    boerneattest_til: (r) => `gav ${r.bruger} adgang til Børneattester`,
+    boerneattest_fra: (r) => `fjernede ${r.bruger}s adgang til Børneattester`,
     kode_skiftet: () => 'skiftede sin adgangskode'
 };
 

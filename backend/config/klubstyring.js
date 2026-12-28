@@ -17,7 +17,9 @@ const DELE = [
     // Min side: medlemmer og forældre logger selv ind (routes/minside.js). Ingen side i admin.
     { key: 'minside', navn: 'Min side', tekst: 'Login for medlemmer og forældre, og tilmelding til hold', kraever: 'medlemmer' },
     // Betaling: pris pr. hold, kassererens liste og betaling med MobilePay-link (routes/betaling.js)
-    { key: 'betaling', navn: 'Betaling', tekst: 'Kontingent pr. hold, rabat ved flere hold og kassererens liste', kraever: 'traening' }
+    { key: 'betaling', navn: 'Betaling', tekst: 'Kontingent pr. hold, rabat ved flere hold og kassererens liste', kraever: 'traening' },
+    // Børneattester: kun for de brugere, klubben udpeger (routes/boerneattester.js)
+    { key: 'boerneattester', navn: 'Børneattester', tekst: 'Hvem mangler en attest, og hvornår den er indhentet. Kun for dem, klubben udpeger' }
 ];
 const NOEGLER = DELE.map(d => d.key);
 

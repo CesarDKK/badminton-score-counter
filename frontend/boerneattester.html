@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Børneattester - Badminton Admin</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=5">
+    <link rel="icon" type="image/png" href="/favicon.png?v=5">
+    <link rel="stylesheet" href="fonts.css?v=2">
+    <link rel="stylesheet" href="fundament.css?v=4">
+    <link rel="stylesheet" href="styles.css?v=14">
+    <link rel="stylesheet" href="admin-menu.css?v=17">
+    <link rel="stylesheet" href="admin-styles.css?v=52">
+    <script src="js/theme-loader.js?v=16"></script>
+</head>
+<body class="am-side">
+    <div class="bg-glow"></div>
+    <div class="container">
+        <div class="am">
+            <nav class="am-menu" id="adminMenu" data-side="boerneattester" data-logud aria-label="Admin"></nav>
+            <main class="am-indhold">
+                <!-- Klubstyring: overblik over børneattester (boerneattester.js, backend/routes/boerneattester.js) -->
+                <div class="am-top">
+                    <h1 class="am-titel">Børneattester <small id="baSum"></small></h1>
+                    <div class="am-top__knapper"><button type="button" class="btn-primary" id="baNy">Tilføj person</button></div>
+                </div>
+                <p class="am-lille ba-intro">Skriv datoen, når politiet har svaret, <strong>uanset hvad der står på attesten</strong>.
+                    Selve attesten, svaret og CPR-numre må ikke gemmes her.
+                    <a href="https://politi.dk/service-og-tilladelser/straffeattest/bestil-boerneattest" target="_blank" rel="noopener">Bestil hos politiet</a></p>
+                <div id="baForslag"></div>
+                <div class="am-filtre" id="baChips"></div>
+                <div class="am-kort am-kort--tabel" id="baListe"><p class="am-lille">Henter …</p></div>
+                <label class="am-felt ba-forny">Påmind om fornyelse
+                    <select id="baForny">
+                        <option value="1">Hvert år</option>
+                        <option value="2">Hvert 2. år</option>
+                        <option value="3">Hvert 3. år</option>
+                        <option value="0">Aldrig</option>
+                    </select><small id="baFornyTekst"></small></label>
+                <details class="am-kort am-fold-ud">
+                    <summary class="am-kort__titel">Hvem skal have en børneattest?</summary>
+                    <ul class="ba-regler">
+                        <li>Trænere, holdledere og andre, der fast er sammen med børn under 15 år. Det gælder også frivillige og unge trænere fra 15 år.</li>
+                        <li>Attesten skal være indhentet, før personen begynder. Personen skal selv sige ja til det hos politiet.</li>
+                        <li>Der skal ikke en ny til efter en almindelig sæsonpause, men det skal der, hvis personen har været væk længere.</li>
+                        <li>Loven kræver ikke fornyelse. DIF foreslår, at man overvejer det hver 2-3 år.</li>
+                        <li>Forældre, der kører eller hjælper en enkelt gang, skal normalt ikke have en.</li>
+                    </ul>
+                    <p class="am-lille">Listen henter selv trænere fra Træningshold og holdledere fra Holdleder. Til og med U17 regnes som hold med børn under 15 år. Passer det ikke, så ret det på personen.</p>
+                    <p class="am-lille">Kilder: <a href="https://www.retsinformation.dk/eli/lta/2022/1211" target="_blank" rel="noopener">bekendtgørelse nr. 1211 af 29. august 2022</a> og <a href="https://www.dif.dk/raadgivning-og-stoette/trivsel-og-sundhed/seksuelle-kraenkelser/boerneattester" target="_blank" rel="noopener">DIF om børneattester</a>.</p>
+                </details>
+
+                <!-- Skuffen: én person -->
+                <aside class="skuffe" id="baSkuffe" role="dialog" aria-labelledby="baTitel" aria-hidden="true">
+                    <div class="skuffe__top">
+                        <h2 id="baTitel"></h2>
+                        <button type="button" class="btn-secondary btn-sm" data-luk aria-label="Luk">&times;</button>
+                    </div>
+                    <p class="am-lille" id="baUnder"></p>
+                    <form id="baForm" autocomplete="off">
+                        <div id="baPersonFelter">
+                            <label class="am-felt">Navn<input type="text" name="navn" maxlength="100"></label>
+                            <label class="am-felt">Er i klubben
+                                <select name="rolle"><option value="traener">Træner</option><option value="holdleder">Holdleder</option><option value="andet">Andet</option></select></label>
+                        </div>
+                        <label class="am-felt">Attesten er indhentet den<input type="date" name="indhentet"><small>Skriv datoen, uanset hvad der står på attesten. Tom = mangler.</small></label>
+                        <label class="am-felt" id="baSkalFelt">Skal have en børneattest
+                            <select name="skal"><option value="auto"></option><option value="ja">Ja</option><option value="nej">Nej, er ikke fast sammen med børn under 15 år</option></select></label>
+                        <div class="am-knaprad"><button type="submit" class="btn-primary">Gem</button>
+                            <button type="button" class="btn-danger btn-sm" id="baSlet" hidden>Fjern fra listen …</button></div>
+                    </form>
+                </aside>
+            </main>
+        </div>
+    </div>
+
+    <!-- Message Overlay -->
+    <div id="messageOverlay" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.9); z-index: 10000; justify-content: center; align-items: center;">
+        <div style="text-align: center; color: white; max-width: 600px; padding: 40px;">
+            <h1 id="messageTitle" style="font-size: 2.5em; margin-bottom: 30px; color: var(--color-accent);"></h1>
+            <p id="messageText" style="font-size: 1.5em; margin-bottom: 40px; line-height: 1.5;"></p>
+            <div id="messageButtons" style="display: flex; flex-wrap: wrap; gap: 20px; justify-content: center;"></div>
+        </div>
+    </div>
+
+    <script src="js/utils.js?v=4"></script>
+    <script src="js/api.js?v=79"></script>
+    <!-- Siden findes kun for klubber (js/auth-guard.js sender til login) -->
+    <script src="js/kun-login.js?v=1"></script>
+    <script src="js/ikoner.js?v=6"></script>
+    <script src="js/logo-match.js?v=2"></script>
+    <script src="js/admin-menu.js?v=9"></script>
+    <script src="js/admin-ui.js?v=2"></script>
+    <script src="js/nyheder-data.js?v=19"></script>
+    <script src="js/nyheder.js?v=5"></script>
+    <script src="js/session-vagt.js?v=2"></script>
+    <script src="js/auth-guard.js?v=4"></script>
+    <script src="boerneattester.js?v=1"></script>
+</body>
+</html>

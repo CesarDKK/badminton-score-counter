@@ -8,6 +8,7 @@
 
 const crypto = require('crypto');
 const { tolkRettigheder } = require('../middleware/klubAdminSession');
+const { sletForBruger } = require('./boerneattester');
 
 // Siderne i klubbens admin, der kan gives adgang til. Nøglerne matcher data-page
 // i admin.html og PAGE_OPTIONS i super-admin-script.js / admin-script.js.
@@ -134,6 +135,7 @@ function varsel(dato, idag) {
 async function sletBruger(q, bruger) {
     await q('DELETE FROM club_admins WHERE id = ?', [bruger.id]);
     await q('DELETE FROM hold_kontakter WHERE brugernavn = ?', [bruger.username]);
+    await sletForBruger(q, bruger.id);
     // Koblingen til Google/Microsoft. Tabellen kommer med migration 084
     try {
         await q("DELETE FROM eksterne_logins WHERE slags = 'bruger' AND ejer_id = ?", [bruger.id]);
