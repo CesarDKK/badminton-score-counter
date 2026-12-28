@@ -1,0 +1,146 @@
+// Automatisk sletning af medlemsoplysninger (klubstyring). Kører hver nat
+// (scheduler.js startMedlemSletning).
+//
+// Fristerne er godkendt af Jesper 2026-12-28 og står i databehandleraftalen med
+// klubberne (bilag C.4) og i marketing/privatliv.html — ret alle steder.
+//
+//   Udmeldt medlem, trin 1   mail, telefon, adresse, køn, note, kobling til
+//                            BadmintonPlayer og familien: 3 år efter udmeldelsen
+//   Udmeldt medlem, trin 2   resten: 5 hele kalenderår efter udmeldelsesåret
+//                            (kommuner kræver medlemslister gemt i 5 år)
+//   Forældre og login        når familien ikke har flere medlemmer (trin 1)
+//   Betalt kontingent        6 år efter sæsonen eller betalingen, den seneste
+//   Ubetalt kontingent       3 år efter sæsonen
+//   Fremmøde                 1 år efter sæsonen
+//   Træningshold             6 år efter sæsonen
+//   Selvoprettet, aldrig i gang   1 år
+//   Login uden familie       30 dage
+//   Koder og invitationer    dagen efter udløb
+//   Oversigt over mails      2 år
+//   Klubstyring slået fra    alt 90 dage efter
+//   Klubbens brugere         3 år uden login (config/klubBrugere.js, alle klubber)
+//
+// Et aktivt medlem, klubben har oprettet eller rettet, slettes aldrig af sig selv.
+const FRISTER = {
+    kontaktAar: 3, medlemAar: 5, betaltAar: 6, ubetaltAar: 3, fremmoedeAar: 1, holdAar: 6,
+    selvoprettetAar: 1, loginDage: 30, mailAar: 2, slaaetFraDage: 90
+};
+
+// Klubstyringens tabeller med personoplysninger — alle tømmes, når klubstyring har været slået fra i 90 dage
+const TABELLER = ['traening_fremmoede', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traeningshold_tider', 'traeningshold',
+    'traening_fridage', 'betalingskrav', 'medlem_mails', 'medlem_invitationer', 'medlem_login_koder', 'medlem_login_familier',
+    'medlem_logins', 'medlemmer', 'medlem_kontakter', 'medlem_familier'];
+
+// Datoerne, et udmeldt medlem slettes på: { kontakt, helt } som ÅÅÅÅ-MM-DD, eller null
+function slettesDatoer(udmeldt) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(udmeldt || '');
+    if (!m) return null;
+    const aar = Number(m[1]) + FRISTER.kontaktAar;
+    // 29. februar findes ikke tre år efter: 28. februar, som i MySQL
+    const dag = m[2] === '02' && m[3] === '29' ? '28' : m[3];
+    return { kontakt: `${aar}-${m[2]}-${dag}`, helt: `${Number(m[1]) + FRISTER.medlemAar + 1}-01-01` };
+}
+
+// En familie uden medlemmer har intet formål: den, dens forældre og adgangen til den fjernes
+async function rydTommeFamilier(q) {
+    await q('DELETE FROM medlem_familier WHERE id NOT IN (SELECT familie_id FROM medlemmer WHERE familie_id IS NOT NULL)');
+    await q('DELETE FROM medlem_kontakter WHERE familie_id NOT IN (SELECT id FROM medlem_familier)');
+    await q('DELETE FROM medlem_login_familier WHERE familie_id NOT IN (SELECT id FROM medlem_familier)');
+    await q('DELETE FROM medlem_invitationer WHERE familie_id NOT IN (SELECT id FROM medlem_familier)');
+}
+
+// Koblinger til Google/Microsoft, hvis login er væk. Tabellen kommer med migration 084
+async function rydEksterneLogins(q) {
+    try {
+        await q("DELETE FROM eksterne_logins WHERE slags = 'medlem' AND ejer_id NOT IN (SELECT id FROM medlem_logins)");
+    } catch (e) { if (e.code !== 'ER_NO_SUCH_TABLE') throw e; }
+}
+
+/** Nattens sletning i én klub. q: query i en transaktion, idag: dansk dato. → antal pr. slags */
+async function ryd(q, idag) {
+    const antal = {};
+    const slet = async (navn, sql, vaerdier = []) => { antal[navn] = (await q(sql, vaerdier)).affectedRows; };
+    const foer = (felt, aar) => `${felt} < DATE_SUB(?, INTERVAL ${aar} YEAR)`;
+    // Kravet kender kun sæsonens start; findes holdet ikke mere, regnes en sæson som et år
+    const saesonSlut = 'COALESCE(h.saeson_slut, DATE_ADD(k.saeson_start, INTERVAL 1 YEAR))';
+
+    await slet('kontaktoplysninger', `UPDATE medlemmer SET mail = '', telefon = '', adresse = '', koen = '', note = '', bp_spiller_id = NULL, familie_id = NULL
+        WHERE udmeldt <= DATE_SUB(?, INTERVAL ${FRISTER.kontaktAar} YEAR)
+          AND (mail <> '' OR telefon <> '' OR adresse <> '' OR koen <> '' OR note <> '' OR bp_spiller_id IS NOT NULL OR familie_id IS NOT NULL)`, [idag]);
+    await slet('medlemmer', `DELETE FROM medlemmer WHERE YEAR(udmeldt) + ${FRISTER.medlemAar} < YEAR(?)`, [idag]);
+    await slet('selvoprettede', `DELETE m FROM medlemmer m
+        WHERE m.selvoprettet = TRUE AND m.aendret_af = 'Min side' AND m.udmeldt IS NULL AND ${foer('m.oprettet', FRISTER.selvoprettetAar)}
+          AND NOT EXISTS (SELECT 1 FROM traeningshold_medlemmer hm WHERE hm.medlem_id = m.id)
+          AND NOT EXISTS (SELECT 1 FROM traening_fremmoede f WHERE f.medlem_id = m.id)
+          AND NOT EXISTS (SELECT 1 FROM betalingskrav k WHERE k.medlem_id = m.id)`, [idag]);
+
+    await slet('betalt', `DELETE k FROM betalingskrav k LEFT JOIN traeningshold h ON h.id = k.hold_id AND h.saeson_start = k.saeson_start
+        WHERE k.betalt > 0 AND ${foer(`GREATEST(${saesonSlut}, COALESCE(k.betalt_dato, k.saeson_start))`, FRISTER.betaltAar)}`, [idag]);
+    await slet('ubetalt', `DELETE k FROM betalingskrav k LEFT JOIN traeningshold h ON h.id = k.hold_id AND h.saeson_start = k.saeson_start
+        WHERE k.betalt = 0 AND ${foer(saesonSlut, FRISTER.ubetaltAar)}`, [idag]);
+
+    await slet('fremmoede', `DELETE f FROM traening_fremmoede f JOIN traeningshold h ON h.id = f.hold_id WHERE ${foer('h.saeson_slut', FRISTER.fremmoedeAar)}`, [idag]);
+    await slet('hold', `DELETE FROM traeningshold WHERE ${foer('saeson_slut', FRISTER.holdAar)}`, [idag]);
+    for (const t of ['traeningshold_tider', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traening_fremmoede']) {
+        await q(`DELETE FROM ${t} WHERE hold_id NOT IN (SELECT id FROM traeningshold)`);
+    }
+    for (const t of ['traeningshold_medlemmer', 'traening_fremmoede']) await q(`DELETE FROM ${t} WHERE medlem_id NOT IN (SELECT id FROM medlemmer)`);
+
+    await rydTommeFamilier(q);
+    // Logins: datoen for den sidste familie sættes den første nat uden og fjernes, hvis der kommer en igen
+    await q('UPDATE medlem_logins SET uden_familie = NULL WHERE uden_familie IS NOT NULL AND id IN (SELECT login_id FROM medlem_login_familier)');
+    await q('UPDATE medlem_logins SET uden_familie = ? WHERE uden_familie IS NULL AND id NOT IN (SELECT login_id FROM medlem_login_familier)', [idag]);
+    await slet('logins', `DELETE FROM medlem_logins WHERE uden_familie <= DATE_SUB(?, INTERVAL ${FRISTER.loginDage} DAY)`, [idag]);
+    await rydEksterneLogins(q);
+    await q('DELETE FROM medlem_login_koder WHERE udloeber < UTC_TIMESTAMP() - INTERVAL 1 DAY');
+    await q('DELETE FROM medlem_invitationer WHERE udloeber < UTC_TIMESTAMP() - INTERVAL 1 DAY');
+    await slet('mails', `DELETE FROM medlem_mails WHERE ${foer('sendt', FRISTER.mailAar)}`, [idag]);
+    return antal;
+}
+
+/** Klubstyring har været slået fra længe nok: alt fjernes */
+async function toem(q) {
+    for (const t of TABELLER) await q(`DELETE FROM ${t}`);
+    await rydEksterneLogins(q);
+}
+
+/**
+ * Natjobbet for alle klubber — også lukkede, hvis database stadig findes.
+ * En fejl i én klub stopper ikke de næste. kun: id'er på de klubber, der køres (testene).
+ */
+async function koerAlle({ log = console, kun = null } = {}) {
+    const masterDb = require('./masterDatabase');
+    const { transaktion } = require('./database');
+    const { runWithTenant } = require('./tenantPools');
+    const { rydInaktive } = require('./klubBrugere');
+    const { koebenhavnNu } = require('../routes/tournaments');
+    const idag = koebenhavnNu().dato;
+    // Slået fra, før datoen blev gemt: fristen regnes fra nu
+    await masterDb.query("UPDATE clubs SET klubstyring_fra = NOW(), updated_at = updated_at WHERE klubstyring = 0 AND klubstyring_dele <> '' AND klubstyring_fra IS NULL");
+    const klubber = await masterDb.query(
+        `SELECT id, db_name, (klubstyring = 0 AND klubstyring_fra <= NOW() - INTERVAL ${FRISTER.slaaetFraDage} DAY) AS toemmes FROM clubs`);
+    for (const k of klubber) {
+        if (kun && !kun.includes(k.id)) continue;
+        try {
+            const brugere = await runWithTenant(k.db_name, () => transaktion(({ query: q }) => rydInaktive(q, idag)));
+            if (brugere) log.log(`🧹 ${k.db_name}: ${brugere} bruger(e) slettet efter 3 år uden login`);
+        } catch (e) {
+            log.error(`❌ Sletning af inaktive brugere fejlede for ${k.db_name}:`, e.message);
+        }
+        try {
+            if (Number(k.toemmes) === 1) {
+                await runWithTenant(k.db_name, () => transaktion(({ query: q }) => toem(q)));
+                await masterDb.query("UPDATE clubs SET klubstyring_fra = NULL, klubstyring_dele = '', updated_at = updated_at WHERE id = ? AND klubstyring = 0", [k.id]);
+                log.log(`🧹 ${k.db_name}: medlemsoplysninger slettet, klubstyring har været slået fra i ${FRISTER.slaaetFraDage} dage`);
+                continue;
+            }
+            const antal = await runWithTenant(k.db_name, () => transaktion(({ query: q }) => ryd(q, idag)));
+            const tekst = Object.entries(antal).filter(([, n]) => n).map(([navn, n]) => `${navn} ${n}`).join(', ');
+            if (tekst) log.log(`🧹 ${k.db_name}: slettet efter fristerne: ${tekst}`);
+        } catch (e) {
+            log.error(`❌ Sletning af medlemsoplysninger fejlede for ${k.db_name}:`, e.message);
+        }
+    }
+}
+
+module.exports = { FRISTER, TABELLER, slettesDatoer, rydTommeFamilier, ryd, toem, koerAlle };

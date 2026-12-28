@@ -4,7 +4,8 @@
 //
 // Slået fra findes siderne ikke for klubben: menuen viser dem ikke (GET /api/mode
 // → klubstyring), og serveren afviser kaldene (kraevDel herunder), også hvis
-// nogen skriver adressen selv. Klubbens data bliver liggende.
+// nogen skriver adressen selv. Klubbens medlemsoplysninger slettes 90 dage efter
+// (config/medlemSletning.js); slås den til igen inden da, er de der stadig.
 //
 // En ny del tilføjes her, når den er bygget — ikke før, så super-admin ikke kan
 // slå noget til, der ikke findes.

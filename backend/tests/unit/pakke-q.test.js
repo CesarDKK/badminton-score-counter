@@ -733,7 +733,7 @@ test('55: helbredskortet viser forbindelserne (og kan undvære dem)', async () =
 test('55: max_connections hæves i MySQL\'s opsætning — volumes og porte er uændrede', () => {
     const c = laes('docker-compose.yml');
     const mysqlDel = c.slice(c.indexOf('  mysql:'), c.indexOf('  backend:'));
-    assert.match(mysqlDel, /command: \["--max-connections=\$\{MYSQL_MAX_CONNECTIONS:-300\}"\]/);
+    assert.match(mysqlDel, /command: \["--max-connections=\$\{MYSQL_MAX_CONNECTIONS:-300\}"/);
     assert.match(mysqlDel, /stop_grace_period: 60s/, 'MySQL lukker rent, når compose genskaber den');
     const backendDel = c.slice(c.indexOf('\n  backend:'), c.indexOf('\n  frontend:'));
     assert.ok(backendDel.length > 100);

@@ -13,6 +13,7 @@ const { requirePage } = require('../middleware/pagePermission');
 const { betalingLimiter } = require('../middleware/rateLimiter');
 const { kraevDel } = require('../config/klubstyring');
 const betaling = require('../config/betaling');
+const UBETALT_AAR = require('../config/medlemSletning').FRISTER.ubetaltAar;   // så et slettet krav ikke opstår igen
 const mail = require('../config/mail');
 const { tolkDato } = require('../config/medlemmer');
 const { koebenhavnNu } = require('./tournaments');
@@ -34,7 +35,7 @@ async function synkKrav(q) {
     await q(`INSERT IGNORE INTO betalingskrav (medlem_id, medlem_navn, hold_id, hold_navn, saeson, saeson_start, fuld_pris, rabat)
              SELECT hm.medlem_id, TRIM(CONCAT(m.fornavn, ' ', m.efternavn)), h.id, h.navn, ${betaling.SAESON_SQL('h.saeson_slut')}, h.saeson_start, h.pris, h.rabat
              FROM traeningshold_medlemmer hm JOIN traeningshold h ON h.id = hm.hold_id JOIN medlemmer m ON m.id = hm.medlem_id
-             WHERE hm.status = 'plads' AND h.pris > 0`);
+             WHERE hm.status = 'plads' AND h.pris > 0 AND h.saeson_slut >= CURDATE() - INTERVAL ${UBETALT_AAR} YEAR`);
     await q(`UPDATE betalingskrav k JOIN traeningshold h ON h.id = k.hold_id AND h.saeson_start = k.saeson_start
              SET k.fuld_pris = h.pris, k.rabat = h.rabat, k.hold_navn = h.navn
              WHERE k.betalt = 0 AND h.pris > 0 AND (k.fuld_pris <> h.pris OR k.rabat <> h.rabat OR k.hold_navn <> h.navn)`);

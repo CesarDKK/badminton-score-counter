@@ -20,6 +20,13 @@
     else rod.NYHEDER = nyheder;
 })(typeof self !== 'undefined' ? self : this, [
     {
+        id: 'inaktive-brugere',
+        dato: '2026-12-28',
+        titel: 'Brugere, der ikke bruges, slettes efter 3 år',
+        tekst: 'En bruger, der ikke har logget ind i 3 år, slettes automatisk. Siden Brugere viser datoen 60 dage før, og brugeren bliver, hvis der logges ind inden. Der er altid mindst én tilbage, som kan styre brugerne.',
+        hvor: { tekst: 'Brugere i menuen', href: 'admin.html#brugere' }
+    },
+    {
         id: 'dommertilstand',
         dato: '2026-12-26',
         titel: 'Kort, bolde og skader, når der er dommer på kampen',

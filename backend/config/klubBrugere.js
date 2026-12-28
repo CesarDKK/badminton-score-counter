@@ -101,14 +101,69 @@ async function navnErAndensMail(q, username) {
     return rows.length > 0;
 }
 
+// En bruger, der ikke har logget ind i 3 år, slettes af sig selv (besluttet af
+// Jesper 2026-12-28: nogle er væk længe på efterskole eller uddannelse). Siden
+// Brugere viser datoen de sidste 60 dage. Den, der senest var inde af dem, der kan
+// styre brugere, slettes aldrig, så klubben altid kan komme ind.
+const INAKTIV_AAR = 3;
+const VARSEL_DAGE = 60;
+
+const senestAktiv = (r) => new Date(r.last_login_at || r.created_at);
+
+// → Map: bruger-id → ÅÅÅÅ-MM-DD, for alle der kan slettes
+function sletteDatoer(rows) {
+    const styrer = rows.filter(r => harBrugerRet(tolkRettigheder(r.page_permissions)))
+        .sort((a, b) => senestAktiv(b) - senestAktiv(a) || a.id - b.id)[0];
+    const datoer = new Map();
+    for (const r of rows) {
+        const d = senestAktiv(r);
+        if (r === styrer || Number.isNaN(d.getTime())) continue;
+        d.setUTCFullYear(d.getUTCFullYear() + INAKTIV_AAR);
+        datoer.set(r.id, d.toISOString().slice(0, 10));
+    }
+    return datoer;
+}
+
+// Datoen, hvis den er så tæt på, at klubben skal se den
+function varsel(dato, idag) {
+    if (!dato) return null;
+    return new Date(dato) - new Date(idag) <= VARSEL_DAGE * 86400000 ? dato : null;
+}
+
+// Telefon og mail (Holdleder) og koblede konti slettes sammen med brugeren
+async function sletBruger(q, bruger) {
+    await q('DELETE FROM club_admins WHERE id = ?', [bruger.id]);
+    await q('DELETE FROM hold_kontakter WHERE brugernavn = ?', [bruger.username]);
+    // Koblingen til Google/Microsoft. Tabellen kommer med migration 084
+    try {
+        await q("DELETE FROM eksterne_logins WHERE slags = 'bruger' AND ejer_id = ?", [bruger.id]);
+    } catch (e) { if (e.code !== 'ER_NO_SUCH_TABLE') throw e; }
+}
+
+// Natjobbet (config/medlemSletning.js), i en transaktion. → antal slettede
+async function rydInaktive(q, idag) {
+    await q(`DELETE FROM club_admin_log WHERE tidspunkt < NOW() - INTERVAL ${LOG_DAGE} DAY`);
+    const alle = await laasBrugere(q);
+    const datoer = sletteDatoer(alle);
+    const vaek = alle.filter(r => datoer.has(r.id) && datoer.get(r.id) <= idag);
+    for (const r of vaek) {
+        await sletBruger(q, r);
+        await log(q, { af: 'Systemet', rolle: 'klub', handling: 'slettet', bruger: r.username, detaljer: `Ikke logget ind i ${INAKTIV_AAR} år` });
+    }
+    return vaek.length;
+}
+
 // Klubbens brugere til listen (super-admin og siden Brugere)
 async function hentBrugere(q) {
     const rows = await q(
         `SELECT id, username, email, page_permissions, must_change_password, created_at, last_login_at
            FROM club_admins ORDER BY created_at ASC, id ASC`
     );
+    const datoer = sletteDatoer(rows);
+    const idag = new Date().toISOString().slice(0, 10);
     return rows.map(r => ({
         ...r,
+        slettes: varsel(datoer.get(r.id), idag),
         page_permissions: tolkRettigheder(r.page_permissions),
         must_change_password: !!r.must_change_password
     }));
@@ -119,7 +174,7 @@ async function hentBrugere(q) {
 // venter på hinanden i stedet for at låse hinanden fast (deadlock) — og den
 // sidste ser den førstes ændring og afvises, hvis klubben ellers stod uden nogen.
 async function laasBrugere(q) {
-    return q('SELECT id, username, email, page_permissions FROM club_admins ORDER BY id FOR UPDATE');
+    return q('SELECT id, username, email, page_permissions, created_at, last_login_at FROM club_admins ORDER BY id FOR UPDATE');
 }
 
 // Hvor mange ANDRE brugere end undtagId må åbne siden Brugere?
@@ -155,5 +210,5 @@ async function hentLog(q, graense = 200) {
 module.exports = {
     SIDER, siderFor, VALID_PAGE_KEYS, BRUGER_SIDE, normalizePagePermissions, harBrugerRet, rettighederTekst,
     normaliserBrugernavn, midlertidigKode, MAIL_OPTAGET, mailOptaget, navnErAndensMail,
-    hentBrugere, laasBrugere, andreMedBrugerRet, log, hentLog
+    sletteDatoer, varsel, sletBruger, rydInaktive, hentBrugere, laasBrugere, andreMedBrugerRet, log, hentLog
 };

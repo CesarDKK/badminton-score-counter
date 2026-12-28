@@ -6,7 +6,7 @@ const path = require('path');
 require('dotenv').config();
 
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
-const { startMidnightReset, startExpirationCheck, startInactivityCheck, startTournamentAutoSync, startHoldkampWatch, startHoldkampAutoAfslut, startPlannerVindueLuk, startUgentligBackup, startSkaermLogOprydning, startSlettetOprydning, startUrPauser, startYoutubeVagt, startYoutubeSynlighed, startHoldKampdata } = require('./scheduler');
+const { startMidnightReset, startExpirationCheck, startInactivityCheck, startTournamentAutoSync, startHoldkampWatch, startHoldkampAutoAfslut, startPlannerVindueLuk, startUgentligBackup, startSkaermLogOprydning, startMedlemSletning, startSlettetOprydning, startUrPauser, startYoutubeVagt, startYoutubeSynlighed, startHoldKampdata } = require('./scheduler');
 const opstart = require('./config/opstart');
 
 const app = express();
@@ -239,6 +239,7 @@ async function startOp() {
                 startHoldkampAutoAfslut();
                 startPlannerVindueLuk();
                 startUgentligBackup();
+                startMedlemSletning();
                 startSkaermLogOprydning();
                 startSlettetOprydning();
                 startUrPauser();

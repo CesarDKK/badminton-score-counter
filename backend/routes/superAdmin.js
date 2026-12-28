@@ -31,6 +31,7 @@ const { validateImageMagic } = require('../config/imageUpload');
 // Side-rettigheder, mail-regler og loggen over klubbens brugere (delt med siden Brugere)
 const klubBrugere = require('../config/klubBrugere');
 const klubstyring = require('../config/klubstyring');
+const SLAAET_FRA_DAGE = require('../config/medlemSletning').FRISTER.slaaetFraDage;
 const superAdgang = require('../config/superAdgang');
 const { tolkRettigheder } = require('../middleware/klubAdminSession');
 const { lavLoginVagt, spaerretTekst } = require('../middleware/loginVagt');
@@ -111,7 +112,8 @@ router.get('/clubs', superAdminAuth, async (req, res, next) => {
     try {
         const clubs = await masterDb.query(
             `SELECT id, name, subdomain, db_name, is_active, created_at, last_login_at, last_login_user,
-                    last_auto_backup_at, last_auto_backup_error, slettes_at, klubstyring, klubstyring_dele
+                    last_auto_backup_at, last_auto_backup_error, slettes_at, klubstyring, klubstyring_dele,
+                    IF(klubstyring = 0, DATE_ADD(klubstyring_fra, INTERVAL ${SLAAET_FRA_DAGE} DAY), NULL) AS klubstyring_slettes
              FROM clubs ORDER BY created_at DESC`
         );
         // Antal gemte automatiske backups (fra serverens backup-mappe) — kun
@@ -286,8 +288,9 @@ router.put('/clubs/:id/toggle', superAdminAuth, async (req, res, next) => {
 });
 
 // PUT /api/super-admin/clubs/:id/klubstyring — { aktiv, dele } slår klubstyring
-// (og dens dele) til eller fra for klubben. Klubbens data røres ikke: slås den
-// fra, er siderne væk, og rækkerne bliver liggende.
+// (og dens dele) til eller fra for klubben. Slås den fra, er siderne væk, og
+// medlemsoplysningerne slettes 90 dage efter (config/medlemSletning.js) — slås den
+// til igen inden da, er alt der stadig.
 router.put('/clubs/:id/klubstyring', klubstyringLimiter, superAdminAuth, async (req, res, next) => {
     try {
         const club = await masterDb.queryOne('SELECT id FROM clubs WHERE id = ?', [req.params.id]);
@@ -295,11 +298,12 @@ router.put('/clubs/:id/klubstyring', klubstyringLimiter, superAdminAuth, async (
         const v = klubstyring.normaliser(req.body);
         if (v.error) return res.status(400).json({ error: v.error });
         await masterDb.query(
-            'UPDATE clubs SET klubstyring = ?, klubstyring_dele = ?, updated_at = NOW() WHERE id = ?',
-            [v.aktiv, v.dele.join(','), club.id]
+            `UPDATE clubs SET klubstyring_fra = IF(?, NULL, IF(klubstyring, NOW(), klubstyring_fra)), klubstyring = ?, klubstyring_dele = ?, updated_at = NOW() WHERE id = ?`,
+            [v.aktiv, v.aktiv, v.dele.join(','), club.id]
         );
+        const { slettes } = await masterDb.queryOne(`SELECT IF(klubstyring = 0, DATE_ADD(klubstyring_fra, INTERVAL ${SLAAET_FRA_DAGE} DAY), NULL) AS slettes FROM clubs WHERE id = ?`, [club.id]);
         klubOpslag.glemKlubber();   // virker med det samme, ikke først om 30 s
-        res.json({ success: true, klubstyring: v.aktiv, klubstyring_dele: v.dele });
+        res.json({ success: true, klubstyring: v.aktiv, klubstyring_dele: v.dele, klubstyring_slettes: slettes });
     } catch (error) { next(error); }
 });
 

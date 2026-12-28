@@ -383,7 +383,7 @@ docker exec -e BACKUP_PROEV_NU=1 badminton-backup bash /backup-loop.sh
 ### Gik et deploy galt?
 
 `./deploy.sh` gemmer først en kopi af databaserne (`foerdeploy-<tidsstempel>.sql.gz`,
-de 5 seneste beholdes) og husker de containere, der kørte. Til sidst tjekker det
+de 5 seneste beholdes, højst i 20 dage) og husker de containere, der kørte. Til sidst tjekker det
 alle tjenester og sites. Svarer noget ikke, så kør den forrige version igen:
 
 ```bash

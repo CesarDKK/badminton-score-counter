@@ -102,15 +102,22 @@ async function bekraeftBrugerRet(navn, foer, efter) {
 }
 
 function sidstLoginKort(tid) {
-    return tid ? AdminHandling.hvornaar(tid) : 'Aldrig';
+    if (!tid) return 'Aldrig';
+    // Et login fra et tidligere år skal kunne kendes fra et i år
+    const d = new Date(tid);
+    return d.getFullYear() === new Date().getFullYear() ? AdminHandling.hvornaar(tid) : d.toLocaleDateString('da-DK');
 }
+
+// Kun sat de sidste 60 dage før (backend/config/klubBrugere.js)
+const sletteDato = (iso) => iso.split('-').reverse().join('.');
 
 function tegnBrugere() {
     document.getElementById('brugereAntal').textContent = _brugere.length ? `${_brugere.length} kan logge ind` : '';
     const raekker = _brugere.map(b => {
         const maerker = [
             b.er_mig ? '<span class="maerke maerke--neutral">Dig</span>' : '',
-            b.must_change_password ? '<span class="maerke maerke--afventer">Skal vælge sin kode</span>' : ''
+            b.must_change_password ? '<span class="maerke maerke--afventer">Skal vælge sin kode</span>' : '',
+            b.slettes ? `<span class="maerke maerke--afventer">Slettes ${sletteDato(b.slettes)}</span>` : ''
         ].filter(Boolean).join(' ');
         return `
             <tr data-bruger="${b.id}">
@@ -137,7 +144,8 @@ function aabnBruger(id) {
     const mig = !!(b && b.er_mig);
     el('brugerTitel').textContent = b ? b.username : 'Ny bruger';
     el('brugerUnder').textContent = !b ? 'Brugeren får en midlertidig adgangskode, som du giver videre. Ved første login vælger brugeren sin egen.'
-        : `Sidst logget ind: ${sidstLoginKort(b.last_login_at)}`;
+        : `Sidst logget ind: ${sidstLoginKort(b.last_login_at)}`
+            + (b.slettes ? `. Brugeren slettes ${sletteDato(b.slettes)}, hvis der ikke logges ind inden.` : '');
 
     const f = el('brugerForm').elements;
     el('brugerNavnFelt').hidden = !!b;
