@@ -1,0 +1,110 @@
+// Medlemstal til den årlige indberetning på medlemstal.dk (Centralt
+// ForeningsRegister, fælles for DIF, DGI og Dansk Firmaidræt). Uden database, så
+// reglerne kan testes for sig. Ruten står i routes/medlemmer.js.
+//
+// Reglerne er fra "Vejledning til medlemsregistrering i CFR", opdateret 11.09.2025
+// (https://medlemstal.dk/IndberetMedlemstal/Vejledning), læst 2026-12-28:
+//   - Der tælles ikke på én dag, men over kalenderåret: alle aktive medlemmer, der
+//     har været indmeldt i mindst 3 måneder i året — også dem, der siden er meldt ud.
+//   - 1. oktober er sidste start, der når 3 måneder. Begynder man højst 14 dage
+//     efter, at ens hold startede, regnes man fra holdets start.
+//   - Passive medlemmer indberettes ikke.
+//   - Samme person tæller én gang pr. aktivitet pr. forening.
+//   - Alderen er den, medlemmet har 31. december i året, i otte grupper.
+//   - Køn: mænd/drenge, kvinder/piger eller anden kønsidentitet. Systemet gemmer
+//     ikke den sidste; de medlemmer står som "ikke angivet".
+// Indberetningen er åben fra 1. december til 31. januar.
+
+const { noegle } = require('./medlemmer');
+
+const GRUPPER = [['0-6 år', 0, 6], ['7-12 år', 7, 12], ['13-18 år', 13, 18], ['19-24 år', 19, 24],
+    ['25-39 år', 25, 39], ['40-59 år', 40, 59], ['60-69 år', 60, 69], ['70 år og derover', 70, 999]];
+const MAANEDER = 3;
+const HOLDSTART_DAGE = 14;
+// Så mange medlemmer med samme indmeldelsesdato som oprettelsesdato er en liste hentet
+// fra en fil uden indmeldelsesdatoer (datoen bliver da den dag, filen blev hentet)
+const FRA_FIL = 10;
+
+const dag = (iso) => Date.parse(iso + 'T00:00:00Z') / 86400000;
+const naesteDag = (iso) => new Date((dag(iso) + 1) * 86400000).toISOString().slice(0, 10);
+
+// 2026-01-31 + 3 måneder → 2026-04-30 (sidste dag, når måneden er kortere)
+function plusMaaneder(iso, antal) {
+    const [aar, md, d] = iso.split('-').map(Number);
+    const sidste = new Date(Date.UTC(aar, md - 1 + antal + 1, 0));
+    sidste.setUTCDate(Math.min(d, sidste.getUTCDate()));
+    return sidste.toISOString().slice(0, 10);
+}
+
+// Årene, der kan vælges. Ældre end to år tilbage er kønnet på udmeldte ved at være
+// slettet (config/medlemSletning.js: 3 år), så de tal ville ikke passe.
+// I januar og februar er det sidste års tal, klubben skal bruge.
+function aarValg(idag) {
+    const aar = Number(idag.slice(0, 4));
+    return { valg: [aar, aar - 1, aar - 2], standard: Number(idag.slice(5, 7)) <= 2 ? aar - 1 : aar };
+}
+
+// Medlemmets tid i året → 'nok', 'kort' (under 3 måneder) eller 'nej' (slet ikke)
+function tidIAaret({ indmeldt, udmeldt, holdstarter }, aar) {
+    let fra = indmeldt || '0000-01-01';
+    for (const h of holdstarter || []) if (h < fra && dag(fra) - dag(h) <= HOLDSTART_DAGE) fra = h;
+    if (fra < `${aar}-01-01`) fra = `${aar}-01-01`;
+    const til = udmeldt && udmeldt < `${aar}-12-31` ? udmeldt : `${aar}-12-31`;
+    if (fra > til) return 'nej';
+    return plusMaaneder(fra, MAANEDER) <= naesteDag(til) ? 'nok' : 'kort';
+}
+
+/**
+ * medlemmer: [{ id, fornavn, efternavn, foedselsdato, koen, type, indmeldt, udmeldt,
+ *   oprettet (dato), selvoprettet, uroert (kun rettet fra Min side), paaHold (har haft
+ *   plads, fremmøde eller kontingent), holdstarter: [dato] }]
+ * medtagFil: tæl dem med, hvis indmeldelsesdato kun er den dag, filen blev hentet.
+ */
+function beregn(medlemmer, aar, { medtagFil = false } = {}) {
+    const grupper = GRUPPER.map(([navn]) => ({ navn, m: 0, k: 0, ukendt: 0, ialt: 0 }));
+    const udenAlder = { navn: 'Fødselsdato mangler', m: 0, k: 0, ukendt: 0, ialt: 0 };
+    const mangler = [];
+    const ikkeMed = { kort: [], passiv: [], selv: [], dublet: [] };
+    const kort = (m) => ({ id: m.id, navn: `${m.fornavn} ${m.efternavn}`.trim(), indmeldt: m.indmeldt, udmeldt: m.udmeldt });
+
+    const sammeDag = new Map();
+    const somOprettet = (m) => !m.selvoprettet && m.indmeldt && m.oprettet && Math.abs(dag(m.indmeldt) - dag(m.oprettet)) <= 1;
+    for (const m of medlemmer) if (somOprettet(m)) sammeDag.set(m.indmeldt, (sammeDag.get(m.indmeldt) || 0) + 1);
+    const fil = { antal: 0, datoer: new Set(), medtaget: medtagFil };
+
+    // Klubbens egen oprettelse før den fra Min side, så det er den, der tælles af to ens
+    const set = new Set();
+    for (const m of [...medlemmer].sort((a, b) => Number(a.selvoprettet) - Number(b.selvoprettet))) {
+        let tid = tidIAaret(m, aar);
+        if (tid !== 'nok' && m.type !== 'passiv' && somOprettet(m) && sammeDag.get(m.indmeldt) >= FRA_FIL
+            && tidIAaret({ ...m, indmeldt: null }, aar) === 'nok') {
+            fil.antal++;
+            fil.datoer.add(m.indmeldt);
+            if (!medtagFil) continue;
+            tid = 'nok';
+        }
+        if (tid === 'nej') continue;
+        if (m.type === 'passiv') { ikkeMed.passiv.push(kort(m)); continue; }
+        if (m.selvoprettet && m.uroert && !m.paaHold) { ikkeMed.selv.push(kort(m)); continue; }
+        if (tid === 'kort') { ikkeMed.kort.push(kort(m)); continue; }
+        if (m.foedselsdato) {
+            if (set.has(noegle(m))) { ikkeMed.dublet.push(kort(m)); continue; }
+            set.add(noegle(m));
+        }
+
+        const alder = m.foedselsdato ? aar - Number(m.foedselsdato.slice(0, 4)) : -1;
+        const i = GRUPPER.findIndex(([, fra, til]) => alder >= fra && alder <= til);
+        const g = i < 0 ? udenAlder : grupper[i];
+        g[m.koen === 'k' || m.koen === 'm' ? m.koen : 'ukendt']++;
+        g.ialt++;
+        if (i < 0 || !m.koen) mangler.push({ ...kort(m), foedselsdato: i < 0, koen: !m.koen });
+    }
+    if (udenAlder.ialt) grupper.push(udenAlder);
+    const sum = (felt) => grupper.reduce((s, g) => s + g[felt], 0);
+    return {
+        grupper, ialt: { m: sum('m'), k: sum('k'), ukendt: sum('ukendt'), ialt: sum('ialt') },
+        mangler, ikkeMed, fil: { ...fil, datoer: [...fil.datoer].sort() }
+    };
+}
+
+module.exports = { GRUPPER, FRA_FIL, aarValg, tidIAaret, plusMaaneder, beregn };

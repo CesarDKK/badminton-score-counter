@@ -153,6 +153,39 @@ test('import fra fil: først et overblik, så gemmes de nye — og en gang til g
     assert.equal((await som(K)('/api/medlemmer/import', 'POST', { kolonner: ['Mail'], raekker: [['a@b.dk']] })).status, 400);
 });
 
+test('medlemstal: tæller efter reglerne på medlemstal.dk, også for dem, der er meldt ud', async () => {
+    const { idag } = await liste();
+    const aar = Number(idag.slice(0, 4)) - 1;   // et helt afsluttet år, uanset hvornår testen kører
+    const hent = async (q = '') => ok(await som(K)(`/api/medlemmer/medlemstal?aar=${aar}${q}`));
+    const fil = async (raekker, kolonner = ['Fornavn', 'Efternavn', 'Fødselsdato', 'Køn', 'Type', 'Indmeldt', 'Udmeldt']) =>
+        ok(await som(K)('/api/medlemmer/import', 'POST', { kolonner, raekker, gem: true }));
+    const foer = (await liste()).medlemmer.map(m => m.id);
+    assert.equal((await hent()).ialt.ialt, 0, 'de tre fra før er først meldt ind i dag');
+    await fil([
+        ['Tal', 'Et', `01-01-${aar - 10}`, 'Dreng', '', '01-01-2020', ''],
+        ['Tal', 'To', `01-01-${aar - 40}`, 'Kvinde', '', '01-01-2020', `01-04-${aar}`],
+        ['Tal', 'Tre', `01-01-${aar - 40}`, 'Kvinde', '', '01-01-2020', `01-02-${aar}`],
+        ['Tal', 'Fire', `01-01-${aar - 40}`, 'Mand', 'Passiv', '01-01-2020', ''],
+        ['Tal', 'Fem', '', '', '', '01-01-2020', '']
+    ]);
+    let r = await hent();
+    assert.deepEqual([r.aar, r.foreloebig, r.ialt], [aar, false, { m: 1, k: 1, ukendt: 1, ialt: 3 }]);
+    assert.deepEqual([r.grupper[1].m, r.grupper[5].k], [1, 1]);
+    assert.deepEqual(r.mangler.map(m => m.navn), ['Tal Fem']);
+    assert.deepEqual([r.ikkeMed.kort.map(m => m.navn), r.ikkeMed.passiv.map(m => m.navn)], [['Tal Tre'], ['Tal Fire']]);
+    // Ti uden indmeldelsesdato i filen (og de tre fra før, som også er oprettet i dag)
+    await fil(Array.from({ length: 10 }, (_, i) => [`Fil${i}`, 'Uden Dato', '01-01-1980', 'Mand']), ['Fornavn', 'Efternavn', 'Fødselsdato', 'Køn']);
+    r = await hent();
+    assert.deepEqual([r.ialt.ialt, r.fil.antal, r.fil.datoer], [3, 13, [idag]]);
+    assert.equal((await hent('&medtag=1')).ialt.ialt, 16);
+
+    assert.equal((await som(K)('/api/medlemmer/medlemstal?aar=1999')).status, 400);
+    assert.equal((await som(K)('/api/medlemmer/medlemstal')).status, 200);
+    assert.equal((await som(L)('/api/medlemmer/medlemstal')).status, 404, 'naboklubben har ikke klubstyring');
+    assert.equal((await kald('/api/medlemmer/medlemstal', { host: K.host })).status, 401);
+    for (const m of (await liste()).medlemmer) if (!foer.includes(m.id)) ok(await som(K)(`/api/medlemmer/${m.id}`, 'DELETE'));
+});
+
 test('klubberne er adskilt, medlemmer er ikke med i backup-filen, og slået fra bliver alt liggende', async () => {
     ok(await kontakt(L, true, ['medlemmer']));
     assert.deepEqual((await liste(L)).medlemmer, []);
