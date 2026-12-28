@@ -114,6 +114,8 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_FROM_KODER: ${MAIL_FROM_KODER:-}
+      MAIL_SVAR_TIL: ${MAIL_SVAR_TIL:-}
       MAIL_LOG: ${MAIL_LOG:-}
       # Valgfrit: SMS via Brevo (docs/sms-brevo-opsaetning.md). Uden nøgle sendes ingen SMS.
       SMS_API_KEY: ${SMS_API_KEY:-}

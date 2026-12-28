@@ -1221,7 +1221,13 @@ router.post('/noegler/mail/test', klubstyringLimiter, superAdminAuth, async (req
         const svar = await mail.proev({ til, emne: 'Testmail fra Badmintonapp',
             tekst: 'Denne mail er sendt fra super-admin for at prøve opsætningen af mail.\n\nNår du kan læse den, virker det.' });
         if (!svar.ok) return res.status(502).json({ error: `Mailen blev ikke sendt: ${svar.fejl}` });
-        res.json({ success: true });
+        // Har koder deres egen afsender, prøves den også
+        if (mail.egenKodeAfsender()) {
+            const k = await mail.proev({ koder: true, til, emne: 'Testmail fra Badmintonapp (afsender til koder)',
+                tekst: 'Denne mail er sendt fra den adresse, der bruges til koder.\n\nNår du kan læse den, virker det.' });
+            if (!k.ok) return res.status(502).json({ error: `Den almindelige testmail er sendt, men ikke den fra afsenderen til koder: ${k.fejl}` });
+        }
+        res.json({ success: true, antal: mail.egenKodeAfsender() ? 2 : 1 });
     } catch (error) { next(error); }
 });
 

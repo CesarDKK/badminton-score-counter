@@ -291,6 +291,12 @@ test('super-admin: mail gemmes krypteret, vises ikke igen, og testmailen bruger 
     assert.equal(sidste.fra, 'Testklubben <noreply@example.dk>');
     assert.match(sidste.emne, /Testmail/);
 
+    // Egen afsender til koder: testmailen prøver begge
+    ok(await noegler('/mail', 'PUT', { SMTP_HOST: 'smtp.example.dk', SMTP_USER: 'bruger@example.dk', SMTP_PASS: '', MAIL_FROM: 'Testklubben <noreply@example.dk>', MAIL_FROM_KODER: 'Testklubben <kode@example.dk>' }));
+    assert.equal(ok(await noegler('/mail/test', 'POST', { til: 'jeg@example.dk' })).antal, 2);
+    const to = require('node:fs').readFileSync(process.env.MAIL_FIL, 'utf8').trim().split('\n').slice(-2).map(l => JSON.parse(l).fra);
+    assert.deepEqual(to, ['Testklubben <noreply@example.dk>', 'Testklubben <kode@example.dk>']);
+
     s = ok(await noegler('/mail', 'DELETE'));
     assert.equal(s.mail.kilde, null);
     assert.deepEqual(s.mail.felter.SMTP_PASS, { gemt: false });

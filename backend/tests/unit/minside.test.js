@@ -96,6 +96,35 @@ test('mail uden SMTP: intet sendes, og mailens hoved kan ikke få ekstra linjer'
     }
 });
 
+test('koder kan have deres egen afsender; uden den bruges den almindelige', async () => {
+    const mail = require('../../config/mail');
+    const sn = require('../../config/serverNoegler');
+    const fil = path.join(require('node:os').tmpdir(), `mail-koder-${process.pid}.jsonl`);
+    const foer = { ...process.env };
+    const alm = { SMTP_HOST: { vaerdi: 'smtp.example.dk' }, MAIL_FROM: { vaerdi: 'Klub <noreply@example.dk>' } };
+    try {
+        for (const n of ['SMTP_HOST', 'MAIL_FROM', 'MAIL_FROM_KODER', 'MAIL_SVAR_TIL']) delete process.env[n];
+        process.env.MAIL_FIL = fil;
+        sn._saet(alm);
+        await mail.send({ koder: true, til: 'a@example.dk', emne: 'Kode', tekst: '1' });
+        sn._saet({ ...alm, MAIL_FROM_KODER: { vaerdi: 'Klub <kode@example.dk>' } });
+        await mail.send({ koder: true, til: 'a@example.dk', emne: 'Kode', tekst: '2' });
+        await mail.send({ til: 'a@example.dk', emne: 'Rykker', tekst: '3' });
+        assert.deepEqual(fs.readFileSync(fil, 'utf8').trim().split('\n').map(l => JSON.parse(l).fra),
+            ['Klub <noreply@example.dk>', 'Klub <kode@example.dk>', 'Klub <noreply@example.dk>']);
+        // Svaradressen: mailens egen, ellers den fælles, ellers ingen
+        sn._saet({ ...alm, MAIL_SVAR_TIL: { vaerdi: 'svar@example.dk' } });
+        await mail.send({ til: 'a@example.dk', emne: 'Kode', tekst: '4' });
+        await mail.send({ til: 'a@example.dk', emne: 'Hold', tekst: '5', svarTil: 'klub@example.dk' });
+        assert.deepEqual(fs.readFileSync(fil, 'utf8').trim().split('\n').map(l => JSON.parse(l).svarTil),
+            [undefined, undefined, undefined, 'svar@example.dk', 'klub@example.dk']);
+    } finally {
+        process.env = foer;
+        sn._saet({});
+        fs.rmSync(fil, { force: true });
+    }
+});
+
 test('dagens hold for træneren: efter klokkeslæt, og ikke på en feriedag', () => {
     const hold = { saeson_start: '2026-08-01', saeson_slut: '2027-06-30' };
     const tider = [{ ugedag: 7, fra: '18:30', til: '20:00', baner: '1' }, { ugedag: 7, fra: '17:00', til: '18:30', baner: '2' }, { ugedag: 1, fra: '16:00', til: '17:00', baner: '' }];

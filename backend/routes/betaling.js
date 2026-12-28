@@ -187,6 +187,9 @@ router.post('/rykker', async (req, res, next) => {
         const til = await modtagere(query, [...new Set(krav.map(k => k.medlem_id))]);
         const nummer = await mobilepayNummer();
         const klub = req.klubNavn || 'klubben';
+        // Svar på en rykker går til klubben: adressen fra "Skriv til holdet", når den er udfyldt
+        const svar = await queryOne('SELECT setting_value FROM settings WHERE setting_key = ?', ['klub_svarmail']);
+        const svarTil = (svar && svar.setting_value) || undefined;
         let sendt = 0, uden = 0;
         for (const id of [...new Set(krav.map(k => k.medlem_id))]) {
             const mine = krav.filter(k => k.medlem_id === id);
@@ -198,7 +201,7 @@ router.post('/rykker', async (req, res, next) => {
                 + (nummer ? `Betal med MobilePay til ${nummer}, og skriv teksten ud for holdet, så vi kan finde betalingen.\nPå telefonen kan du bruge disse links:\n${links}\n\n` : '')
                 + `Har du betalt for nylig, kan du se bort fra denne mail.\n\nVenlig hilsen\n${klub}`;
             let ok = false;
-            for (const adr of adresser) ok = (await mail.send({ til: adr, emne: `Kontingent for ${mine[0].navn} mangler`, tekst })) || ok;
+            for (const adr of adresser) ok = (await mail.send({ til: adr, emne: `Kontingent for ${mine[0].navn} mangler`, tekst, svarTil })) || ok;
             if (ok) { sendt++; await query('UPDATE betalingskrav SET rykket = UTC_TIMESTAMP() WHERE id IN (' + mine.map(() => '?').join(',') + ')', mine.map(k => k.id)); }
         }
         if (sendt) await query('INSERT INTO medlem_mails (af, til, emne, antal) VALUES (?, ?, ?, ?)', [hvem(req), 'Rykker for kontingent', 'Kontingent mangler', sendt]);

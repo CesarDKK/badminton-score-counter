@@ -154,9 +154,13 @@ test('MobilePay-nummeret og Min side: familien ser sit eget kontingent med link 
 });
 
 test('rykker: én mail pr. medlem til familiens voksne, og kun for det, der mangler', async () => {
+    // Svar på rykkeren går til den svaradresse, klubben bruger til hold
+    await rodQuery(K.db, "INSERT INTO settings (setting_key, setting_value) VALUES ('klub_svarmail', 'klub@example.dk')");
     const svar = ok(await som(K)('/api/betaling/rykker', 'POST', { medlemmer: [M.Alma, M.Bo, M.Dan, M.Carl] }));
+    await rodQuery(K.db, "DELETE FROM settings WHERE setting_key = 'klub_svarmail'");
     assert.deepEqual(svar, { success: true, sendt: 2, uden: 1 }, 'Alma (mor) og Carl (egen mail); Bo har ingen mail; Dan mangler intet');
     const mor1 = mails().filter(m => m.til === 'mor@example.dk').pop();
+    assert.equal(mor1.svarTil, 'klub@example.dk');
     assert.match(mor1.emne, /Kontingent for Alma Holm mangler/);
     assert.match(mor1.tekst, /U11 \(\d{4}\/\d{2}\): 450 kr\. — skriv K-\d{4} i MobilePay/);
     assert.match(mor1.tekst, /MobilePay til 123456/);
