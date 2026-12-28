@@ -775,7 +775,8 @@ router.post('/logo', uploadLimiter, livestreamAdmin, bevarKlub(upload.single('lo
                 .png().toFile(logoSti(req, navn));
         } finally {
             // Den uploadede fil er væk, før der svares — også når billedet ikke kan læses
-            await fs.unlink(fil.path).catch(() => {});
+            const midlertidig = path.resolve(fil.path);
+            if (midlertidig.startsWith(path.resolve(UPLOAD_DIR) + path.sep)) await fs.unlink(midlertidig).catch(() => {});
         }
         const foer = await hentIndstillinger();
         await gemIndstillinger({ ...foer, logo: navn });
