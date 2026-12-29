@@ -64,7 +64,7 @@ const brugerId = (req) => Number(req.user && req.user.id) || 0;
 // Et hold, der ikke er ens eget, svarer som et hold, der ikke findes.
 async function findEgetHold(req) {
     const h = await findHold(req.params.id);
-    if (!maaStyre(req) && !await queryOne('SELECT hold_id FROM traeningshold_traenere WHERE hold_id = ? AND bruger_id = ?', [h.id, brugerId(req)])) {
+    if (!maaStyre(req) && !await traening.erEgetHold(queryOne, h.id, brugerId(req))) {
         throw fejl(404, 'Holdet findes ikke længere');
     }
     return h;

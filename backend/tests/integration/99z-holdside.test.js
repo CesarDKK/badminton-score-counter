@@ -43,6 +43,15 @@ function send(sti, method, felter, billede, { type = 'image/jpeg', token = K.adm
     });
 }
 
+// En ny bruger i klubben, der har valgt sin egen adgangskode → { id, token }
+async function nyBruger(username, pagePermissions) {
+    const ny = ok(await som()('/api/club-admin/users', 'POST', { username, pagePermissions }));
+    const login = async (password) => ok(await kald('/api/club-admin/login', { method: 'POST', host: K.host, body: { username, password } })).token;
+    const kode = `egen-kode-${username}`;
+    ok(await som(await login(ny.midlertidigKode))('/api/club-admin/password', 'PUT', { currentPassword: ny.midlertidigKode, newPassword: kode }));
+    return { id: ny.bruger.id, token: await login(kode) };
+}
+
 const holdet = (navn, mere = {}) => ({ navn, gruppe: 'ungdom', traener: 'Tea Hemmelig', tilmelding: true, tider: [{ ugedag: 1, fra: '16.00', til: '17.00' }], ...mere });
 
 before(async () => {
@@ -118,15 +127,38 @@ test('profilen følger personen, når træneren får og mister et login', async 
 });
 
 test('kun den, der styrer holdene, kan rette, og kun i sin egen klub', async () => {
-    const ny = ok(await som()('/api/club-admin/users', 'POST', { username: 'mette', pagePermissions: ['fremmoede'] }));
-    const l = ok(await kald('/api/club-admin/login', { method: 'POST', host: K.host, body: { username: 'mette', password: ny.midlertidigKode } }));
-    for (const token of [l.token, null]) {
-        assert.ok([401, 403].includes((await som(token)(`/api/holdside/hold/${H.a}`)).status));
-        assert.ok([401, 403].includes((await send(`/api/holdside/hold/${H.a}/billeder`, 'POST', {}, foto, { token })).status));
+    const mette = await nyBruger('mette', ['holdkamp']);
+    for (const [token, svar] of [[mette.token, 403], [null, 401]]) {
+        assert.equal((await som(token)(`/api/holdside/hold/${H.a}`)).status, svar);
+        assert.equal((await send(`/api/holdside/hold/${H.a}/billeder`, 'POST', {}, foto, { token })).status, svar);
     }
     const N = await opretKlub('holdside-nabo', 'Naboklubben');
     assert.equal((await kald('/api/klub-hold/side?hold=Elite', { host: N.host })).status, 404);
     assert.ok([401, 403, 404].includes((await kald(`/api/holdside/hold/${H.a}`, { host: N.host, token: K.adminToken })).status));
+});
+
+test('en træner med kun Fremmøde lægger billeder på sine egne hold og intet andet', async () => {
+    const { id: idaId, token: ida } = await nyBruger('ida', ['fremmoede']);
+    const eget = ok(await som()('/api/traening/hold', 'POST', holdet('Idas hold', { traenere: [idaId] }))).id;
+    const foer = filer().length;
+    const b = ok(await send(`/api/holdside/hold/${eget}/billeder`, 'POST', {}, foto, { token: ida }));
+    const h = ok(await som(ida)(`/api/holdside/hold/${eget}`));
+    assert.deepEqual([h.billeder.map(x => x.id), h.traenere], [[b.id], []]);
+    // Klubbens billede på et hold, der ikke er Idas
+    const klubbens = ok(await send(`/api/holdside/hold/${H.a}/billeder`, 'POST', {}, foto));
+    for (const [sti, m, body] of [[`hold/${H.a}`, 'GET'], [`billeder/${klubbens.id}`, 'DELETE']]) assert.equal((await som(ida)(`/api/holdside/${sti}`, m, body)).status, 404, sti);
+    assert.equal((await send(`/api/holdside/hold/${H.a}/billeder`, 'POST', {}, foto, { token: ida })).status, 404);
+    // Beskrivelsen og trænerne er stadig klubbens, også på eget hold
+    for (const [sti, m, body] of [[`hold/${eget}`, 'PUT', { beskrivelse: 'x' }], ['traenere', 'GET'], [`traener/b${idaId}`, 'DELETE']]) assert.equal((await som(ida)(`/api/holdside/${sti}`, m, body)).status, 403, sti);
+    assert.equal((await send(`/api/holdside/traener/b${idaId}`, 'PUT', { ja: 'true' }, foto, { token: ida })).status, 403);
+    assert.equal(filer().length, foer + 2, 'afviste billeder ligger ikke på disken');
+    ok(await som(ida)(`/api/holdside/billeder/${b.id}`, 'DELETE'));
+    // Taget af holdet: adgangen er væk med det samme
+    ok(await som()(`/api/traening/hold/${eget}`, 'PUT', holdet('Idas hold')));
+    assert.equal((await send(`/api/holdside/hold/${eget}/billeder`, 'POST', {}, foto, { token: ida })).status, 404);
+    ok(await som()(`/api/holdside/billeder/${klubbens.id}`, 'DELETE'));
+    ok(await som()(`/api/traening/hold/${eget}`, 'DELETE'));
+    assert.equal(filer().length, foer);
 });
 
 test('hvem på holdet har sagt nej til billeder, ses kun af klubben', async () => {

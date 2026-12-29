@@ -34,6 +34,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         dato: liste.dato >= liste.idag ? liste.dato : null,
         efter: () => { alleHold = null; aabn(liste.hold.id, liste.dato); }
     }));
+    el('fmBillederBtn').addEventListener('click', () => window.HoldBilleder.aabn(liste.hold.id));
     window.addEventListener('hashchange', vis);
     vis();
 });
@@ -90,7 +91,7 @@ async function aabn(id, dato) {
         if (!alleHold) alleHold = (await api.getTraening()).hold;
         tegnIdag(id);
     } catch (e) {
-        el('fmIdag').hidden = el('fmResten').hidden = el('fmAflys').hidden = el('fmAflyst').hidden = true;
+        el('fmBillederBtn').hidden = el('fmIdag').hidden = el('fmResten').hidden = el('fmAflys').hidden = el('fmAflyst').hidden = true;
         el('fmNavn').textContent = 'Fremmøde';
         el('fmTid').textContent = '';
         el('fmDage').innerHTML = '';
@@ -107,6 +108,7 @@ function tegn() {
     el('fmDage').innerHTML = dage.map(d =>
         `<button type="button" class="am-chip" data-dato="${d}" aria-pressed="${d === dato}"${d > idag ? ' disabled title="Dagen er ikke kommet endnu"' : ''}>${d === idag ? 'I dag' : dagTekst(d)}${aflyste.includes(d) ? ' <span class="maerke maerke--fare">Aflyst</span>' : ''}</button>`).join('');
     el('fmAflys').hidden = !liste.medAflysning;
+    el('fmBillederBtn').hidden = false;
     el('fmAflyst').hidden = !aflyst;
     el('fmAflyst').innerHTML = aflyst ? `<strong>Træningen er aflyst${aflyst.af ? ` af ${escapeHtml(aflyst.af)}` : ''}</strong>${aflyst.besked ? `<br>${escapeHtml(aflyst.besked)}` : ''}` : '';
     // Hvem har familien sagt nej til at vise på billeder?
