@@ -16,8 +16,9 @@ let data = null;
 let gruppe = '';   // '' = alle
 
 const iso = (d) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Copenhagen', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
-const dagMaaned = (s) => new Intl.DateTimeFormat('da-DK', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(s + 'T00:00:00Z'));
 const valgt = (liste) => liste.filter(h => !gruppe || h.gruppe === gruppe);
+// Holdets egen side (hold.html)
+const side = (navn, fra) => `hold.html?hold=${encodeURIComponent(navn)}${fra ? `&fra=${fra}` : ''}`;
 const fane = () => (location.hash === '#ugeplan' ? 'ugeplan' : 'hold');
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -109,17 +110,12 @@ function holdKort(h) {
         : h.faa ? '<span class="maerke maerke--afventer">Få pladser</span>' : '<span class="maerke maerke--vundet">Ledige pladser</span>';
     return `
         <section class="am-kort ho-hold">
-            <div class="ms-hold__top"><h3 class="ms-h3">${escapeHtml(h.navn)}</h3>${plads}</div>
+            <div class="ms-hold__top"><h3 class="ms-h3"><a class="ho-navn" href="${side(h.navn)}">${escapeHtml(h.navn)}</a></h3>${plads}</div>
             <ul class="ms-tider">${h.tidLinjer.length ? h.tidLinjer.map(t => `<li>${escapeHtml(t.dage)} <b>${escapeHtml(t.kl)}</b>${t.hal ? `, ${escapeHtml(t.hal)}` : ''}</li>`).join('') : '<li>Tiden er ikke lagt endnu</li>'}</ul>
             <p class="ms-pris">${h.pris ? `<strong>${kr(h.pris)}</strong> for hele sæsonen ${escapeHtml(h.saeson || '')}` : ''}</p>
+            <p class="ho-mere"><a class="ms-link" href="${side(h.navn)}" aria-label="Læs mere om ${escapeHtml(h.navn)}">Læs mere om holdet</a></p>
             ${data.minside ? `<a class="${h.fuldt ? 'btn-secondary' : 'btn-primary'}" href="minside.html?hold=${encodeURIComponent(h.navn)}" data-meldtil="${escapeHtml(h.navn)}" target="_blank" rel="noopener">${h.fuldt ? 'Skriv på venteliste' : 'Meld til'}</a>` : ''}
         </section>`;
-}
-
-function ferier(idag) {
-    const om60 = iso(new Date(Date.now() + 60 * 86400000));
-    const f = (data.fridage || []).filter(x => x.til >= idag && x.fra <= om60);
-    return f.length ? `<div class="ho-ferie">${f.map(x => `<p><strong>Ingen træning ${dagMaaned(x.fra)}${x.til !== x.fra ? ` til ${dagMaaned(x.til)}` : ''}</strong>${x.navn ? ` (${escapeHtml(x.navn)})` : ''}</p>`).join('')}</div>` : '';
 }
 
 function ugeplan() {
@@ -127,12 +123,12 @@ function ugeplan() {
     const nu = (new Date(idag + 'T00:00:00Z').getUTCDay() + 6) % 7 + 1;
     const fri = (data.fridage || []).some(x => x.fra <= idag && idag <= x.til);
     const b = window.Ugeplan.blokke(valgt(data.plan));
-    if (!b.length) return `${ferier(idag)}<p class="ms-tekst">Der er ingen træningstider ${gruppe ? 'for disse hold ' : ''}endnu.</p>`;
-    return `${ferier(idag)}<div class="ho-dage">${UGEDAGE.map((navn, i) => {
+    if (!b.length) return `${window.Ugeplan.ferier(data.fridage, idag)}<p class="ms-tekst">Der er ingen træningstider ${gruppe ? 'for disse hold ' : ''}endnu.</p>`;
+    return `${window.Ugeplan.ferier(data.fridage, idag)}<div class="ho-dage">${UGEDAGE.map((navn, i) => {
         const dag = b.filter(x => x.ugedag === i + 1);
         return dag.length ? `<section class="ho-dag"><h3>${navn}${i + 1 === nu && !fri ? ' <span class="maerke maerke--neutral">I dag</span>' : ''}</h3><ul>${dag.map(x => `
-            <li class="er-${escapeHtml(x.gruppe)}"><span class="ho-kl">${kl(x.fra)}–${kl(x.til)}</span><strong>${escapeHtml(x.hold)}</strong>
+            <li><a class="er-${escapeHtml(x.gruppe)}" href="${side(x.hold, 'ugeplan')}"><span class="ho-kl">${kl(x.fra)}–${kl(x.til)}</span><strong>${escapeHtml(x.hold)}</strong>
                 ${x.hal || x.baner ? `<span class="ms-lille">${escapeHtml([x.hal, x.baner && window.Ugeplan.baneTekst(x.baner)].filter(Boolean).join(', '))}</span>` : ''}
-                ${x.aflyst.length ? `<span class="ho-aflyst">${window.Ugeplan.aflystTekst(x.aflyst, idag)}</span>` : ''}</li>`).join('')}</ul></section>` : '';
+                ${x.aflyst.length ? `<span class="ho-aflyst">${window.Ugeplan.aflystTekst(x.aflyst, idag)}</span>` : ''}</a></li>`).join('')}</ul></section>` : '';
     }).join('')}</div>`;
 }

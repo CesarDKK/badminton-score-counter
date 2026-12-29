@@ -771,11 +771,14 @@ function delHold(m, ledige) {
         : { titel: 'Vælg et hold', passer: ledige, andre: [] };
 }
 
+// Holdets navn åbner holdets side (hold.html): beskrivelse, billeder og træner
+const holdLink = (navn) => `<a class="ho-navn" href="hold.html?hold=${encodeURIComponent(navn)}&fra=minside">${escapeHtml(navn)}</a>`;
+
 function tilbudKort(m, h) {
     const plads = h.fuldt ? '<span class="maerke maerke--afventer">Fuldt</span>'
         : h.ledige != null && h.ledige <= 3 ? `<span class="maerke maerke--afventer">${h.ledige} ${h.ledige === 1 ? 'plads' : 'pladser'} tilbage</span>`
             : '<span class="maerke maerke--vundet">Ledige pladser</span>';
-    return `<div class="ms-tilbud"><div class="ms-hold__top"><strong>${escapeHtml(h.navn)}</strong>${plads}</div>
+    return `<div class="ms-tilbud"><div class="ms-hold__top"><strong>${holdLink(h.navn)}</strong>${plads}</div>
         ${tiderListe(h)}
         ${h.traener ? `<p class="ms-lille">Træner: ${escapeHtml(h.traener)}</p>` : ''}
         ${prisTekst(m, h)}
@@ -805,7 +808,7 @@ function medlemKort(m) {
         <section class="am-kort ms-medlem" data-medlem="${m.id}">
             <div class="ms-medlem__top"><h3 class="ms-h3">${escapeHtml(navn(m))}</h3>${m.aldersgruppe ? `<span class="maerke maerke--neutral">${escapeHtml(m.aldersgruppe)}</span>` : ''}</div>
             ${m.hold.map(h => `
-            <div class="ms-hold"><div class="ms-hold__top"><strong>${escapeHtml(h.navn)}</strong>${h.status === 'venteliste' ? '<span class="maerke maerke--afventer">På venteliste</span>' : kravMaerke(krav.find(k => k.holdId === h.id))}</div>
+            <div class="ms-hold"><div class="ms-hold__top"><strong>${holdLink(h.navn)}</strong>${h.status === 'venteliste' ? '<span class="maerke maerke--afventer">På venteliste</span>' : kravMaerke(krav.find(k => k.holdId === h.id))}</div>
                 ${tiderListe(h)}
                 <div class="ms-hold__bund"><span class="ms-lille">${h.traener ? `Træner: ${escapeHtml(h.traener)}` : ''}</span>
                 <button type="button" class="ms-link ms-lille" data-goer="fra" data-hold="${h.id}">Meld fra</button></div></div>`).join('')}

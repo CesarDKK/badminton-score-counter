@@ -170,18 +170,53 @@
 .ho-dage { display: grid; gap: 22px; }
 .ho-dag h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 1.1rem; }
 .ho-dag ul { list-style: none; margin: 0; padding: 0; }
-.ho-dag li { display: grid; grid-template-columns: 7.2em 1fr; gap: 2px 12px; margin-bottom: 6px; padding: 11px 14px; border-left: 4px solid #6b7c8f; border-radius: 8px; background: var(--color-bg-container); }
+.ho-dag li { margin-bottom: 6px; }
+.ho-dag li a { position: relative; display: grid; grid-template-columns: 7.2em 1fr; gap: 2px 12px; padding: 11px 34px 11px 14px; color: inherit; text-decoration: none; border-left: 4px solid #6b7c8f; border-radius: 8px; background: var(--color-bg-container); }
 .ho-dag .ho-kl { font-variant-numeric: tabular-nums; color: #fff; }
 .ho-dag strong { color: #fff; }
-.ho-dag li > .ms-lille { grid-column: 2; }
+.ho-dag li a:hover { background: var(--color-bg-card); }
+.ho-dag li a::after { content: ""; position: absolute; right: 15px; top: 50%; width: 7px; height: 7px; margin-top: -4px; border: solid var(--text-muted); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.ho-dag a > .ms-lille { grid-column: 2; }
 .ho-aflyst { grid-column: 2; font-weight: 600; color: var(--color-danger-text); }
 .ho-dag .er-ungdom { border-left-color: #4fb3d9; }
 .ho-dag .er-senior { border-left-color: #e0a63a; }
 .ho-dag .er-motionist { border-left-color: #5fc08a; }
 .ho-tilminside { color: inherit; font-weight: 600; white-space: nowrap; }
 .ho-fod { margin-top: 20px; color: var(--text-secondary); }
+
+/* ── Holdets side (hold.html) ── */
+.ho-navn { color: inherit; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 4px; }
+.ho-navn:hover { text-decoration-color: currentColor; }
+.ho .ho-hold .ho-mere { margin-top: 2px; }
+.hs-titel { overflow-wrap: anywhere; }
+.hs { display: grid; gap: 16px; align-items: start; }
+.hs > * { min-width: 0; margin: 0; }
+.hs-foto { display: block; width: 100%; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: var(--color-bg-container); cursor: pointer; }
+.hs-foto img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.hs-foto--stort { aspect-ratio: 16 / 10; }
+.hs-foto:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.ho .hs-fakta .maerke { margin-bottom: 10px; }
+.hs-fakta .btn-primary, .hs-fakta .btn-secondary { width: 100%; margin-top: 14px; box-sizing: border-box; }
+.hs-fakta .ms-tider li + li { margin-top: 6px; }
+.hs-fakta .ho-aflyst { margin-top: 10px !important; }
+.hs .ho-ferie { margin: 0; }
+.hs-tekst { white-space: pre-line; overflow-wrap: anywhere; font-size: 1.05rem; line-height: 1.6; }
+.ho .hs .ms-h2 { margin: 8px 0 12px; }
+.hs-person { display: flex; align-items: flex-start; gap: 16px; }
+.hs-person + .hs-person { margin-top: 20px; }
+.hs-person img { flex: none; width: 96px; height: 96px; border-radius: 50%; object-fit: cover; }
+.hs-person div { min-width: 0; align-self: center; overflow-wrap: anywhere; }
+.hs-person p { margin: 4px 0 0; white-space: pre-line; color: var(--text-secondary); }
+.hs-galleri { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 45%), 1fr)); gap: 10px; }
+.hs-galleri .hs-foto { aspect-ratio: 4 / 3; }
+.hs-vis { width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; background: rgba(4, 10, 14, 0.95); }
+.hs-vis[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.hs-vis img { width: 100%; height: 100%; object-fit: contain; }
+.hs-vis div { display: flex; justify-content: center; gap: 10px; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); }
+.hs-vis button { min-height: 46px; }
 /* I en ramme på klubbens egen side: ingen overskrift (den har siden selv) og ingen baggrund */
 .ho-side--ramme .ms-top, .ho-side--ramme .bg-glow { display: none; }
+.ho-side--ramme .hs-top { display: flex; }
 .ho-side--ramme .ho { padding: 4px 4px 16px; }
 
 @media (min-width: 700px) {
@@ -190,8 +225,10 @@
     .ms-krav__qr img { display: block; border-radius: 8px; background: #fff; }
     .ms-dialog div { display: flex; flex-direction: row-reverse; justify-content: flex-start; }
     .ho-dage { grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); align-items: start; }
-    .ho-dag li { grid-template-columns: 1fr; }
-    .ho-dag li > .ms-lille, .ho-aflyst { grid-column: 1; }
+    .ho-dag li a { grid-template-columns: 1fr; }
+    .ho-dag a > .ms-lille, .ho-dag .ho-aflyst { grid-column: 1; }
+    .hs { grid-template-columns: minmax(0, 1fr) 300px; gap: 16px 28px; }
+    .hs-fakta { grid-column: 2; grid-row: 1 / span 9; position: sticky; top: 16px; }
 }
 
 /* Klubbens sider: for den, klubben har givet adgang */
