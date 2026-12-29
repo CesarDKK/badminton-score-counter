@@ -21,19 +21,30 @@
 # FØR noget genstartes, og spørger, om man vil fortsætte (standard: nej).
 #   ./deploy.sh        spørg, hvis der er kampe i gang
 #   ./deploy.sh -j     fortsæt uden at spørge (opdater-server.sh har allerede spurgt)
+#   ./deploy.sh -k     fortsæt trods kampe, men stop, hvis databasen ikke kan kopieres
 # Intet svar (Enter, eller ingen terminal) er et nej: deployet stopper, før noget er ændret.
 # ---------------------------------------------------------------------------
 set -eu
 cd "$(dirname "$0")"
 
 JA=0
+JA_KAMPE=0
 for arg in "$@"; do
     case "$arg" in
-        -j|--ja) JA=1 ;;
-        -h|--help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -j|--ja) JA=1; JA_KAMPE=1 ;;
+        -k|--trods-kampe) JA_KAMPE=1 ;;
+        -h|--help) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Ukendt valg: $arg (brug -j for at fortsætte uden at spørge)"; exit 1 ;;
     esac
 done
+
+# Kun ét deploy ad gangen (også deploy fra telefonen, scripts/fjern-deploy.py).
+# Låsen slippes af sig selv, når scriptet slutter — også hvis det bliver afbrudt.
+mkdir -p deploy-info 2>/dev/null || true
+if command -v flock >/dev/null 2>&1 && ( : >> deploy-info/laas ) 2>/dev/null; then
+    exec 9>> deploy-info/laas
+    flock -n 9 || { echo "Et andet deploy er i gang — intet er ændret. Vent, til det er færdigt."; exit 1; }
+fi
 
 # Kampe i gang? Tjekkes før alt andet, så et "nej" ikke har ændret noget.
 # Kan det ikke tjekkes (fx MySQL kører ikke), fortsættes der — så er der heller
@@ -45,8 +56,8 @@ if KAMPE="$(sh scripts/aktive-kampe.sh 2>/dev/null)"; then
         echo "!!! ADVARSEL: der spilles kampe lige nu:"
         printf '%s\n' "$KAMPE" | sed 's/^/!!!   /'
         echo "!!! Et deploy kan give tællere og TV'er et kort hak, mens containerne skiftes."
-        if [ "$JA" -eq 1 ]; then
-            echo "Fortsætter alligevel (-j)."
+        if [ "$JA_KAMPE" -eq 1 ]; then
+            if [ "$JA" -eq 1 ]; then echo "Fortsætter alligevel (-j)."; else echo "Fortsætter alligevel (-k)."; fi
         else
             # Intet svar (Enter, eller ingen terminal at spørge i) er et nej
             printf 'Vil du fortsætte alligevel? [j/N] '

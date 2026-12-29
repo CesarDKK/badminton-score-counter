@@ -34,6 +34,14 @@ if [ "${1:-}" != "-j" ] && [ "${1:-}" != "--ja" ]; then
     case "$svar" in j|J|ja|Ja|JA|y|Y) ;; *) echo "Intet er ændret."; exit 1 ;; esac
 fi
 
+# Kun ét deploy ad gangen (også deploy fra telefonen, scripts/fjern-deploy.py).
+# Låsen slippes af sig selv, når scriptet slutter — også hvis det bliver afbrudt.
+mkdir -p deploy-info 2>/dev/null || true
+if command -v flock >/dev/null 2>&1 && ( : >> deploy-info/laas ) 2>/dev/null; then
+    exec 9>> deploy-info/laas
+    flock -n 9 || { echo "Et andet deploy er i gang — intet er ændret. Vent, til det er færdigt."; exit 1; }
+fi
+
 for c in $CONTAINERE; do
     har "$c" || continue
     billede="$(docker inspect -f '{{.Config.Image}}' "$c" 2>/dev/null || true)"

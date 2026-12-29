@@ -1,0 +1,92 @@
+# Deploy fra telefonen: GitHub-appen → Actions → Server → Run workflow.
+#
+# Workflowet logger ikke ind på serveren og kender ingen nøgle. Det lægger en
+# ordre (et "deployment"), som serveren selv henter (scripts/fjern-deploy.py),
+# og venter på serverens svar. Repoet er offentligt: skriv aldrig klubnavne,
+# log eller andet fra serveren ud her. Se docs/fjern-deploy.md.
+name: Server
+
+on:
+  workflow_dispatch:
+    inputs:
+      handling:
+        description: Hvad skal serveren gøre?
+        type: choice
+        options:
+          - Tjek (ændrer intet)
+          - Deploy
+          - Tilbage til forrige version
+        default: Tjek (ændrer intet)
+      fortsaet:
+        description: Fortsæt, selv om serveren advarer (fx kampe i gang)
+        type: boolean
+        default: false
+
+# Én ordre ad gangen; en igangværende afbrydes aldrig
+concurrency:
+  group: server
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+  deployments: write
+
+jobs:
+  ordre:
+    name: ${{ inputs.handling }}
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      GH_TOKEN: ${{ github.token }}
+      R: repos/${{ github.repository }}
+      HANDLING: ${{ inputs.handling }}
+      FORTSAET: ${{ inputs.fortsaet }}
+    steps:
+      # Deploy kræver grønne tests på præcis den version. Kører de endnu, ventes der
+      - name: Er testene grønne?
+        if: inputs.handling == 'Deploy'
+        run: |
+          for _ in $(seq 1 80); do
+            svar=$(gh api "$R/actions/workflows/tests.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push&per_page=1" \
+              --jq '.workflow_runs[0] | "\(.status) \(.conclusion)"' || echo "ukendt")
+            case "$svar" in
+              "completed success") echo "Testene er grønne."; exit 0 ;;
+              completed*) echo "::error::Testene på main er ikke grønne. Intet er deployet."; exit 1 ;;
+            esac
+            echo "Venter på testene ($svar) ..."; sleep 15
+          done
+          echo "::error::Testene blev ikke færdige. Intet er deployet."; exit 1
+
+      - name: Send ordren, og vent på serveren
+        run: |
+          case "$HANDLING" in
+            Deploy) opgave=server-deploy ;;
+            Tilbage*) opgave=server-tilbage ;;
+            *) opgave=server-tjek ;;
+          esac
+          id=$(jq -n --arg ref "$GITHUB_SHA" --arg task "$opgave" --argjson f "$FORTSAET" \
+                '{ref: $ref, task: $task, environment: "server", auto_merge: false, required_contexts: [], payload: {fortsaet: $f}}' \
+              | gh api -X POST "$R/deployments" --input - --jq .id)
+          echo "Ordren er sendt. Venter på serveren ..."
+          sidst=""
+          for i in $(seq 1 270); do
+            sleep 10
+            svar=$(gh api "$R/deployments/$id/statuses?per_page=1" --jq '.[0] // empty | "\(.state)|\(.description)"') || continue
+            if [ -z "$svar" ]; then
+              if [ "$i" -ge 18 ]; then
+                gh api -X POST "$R/deployments/$id/statuses" -f state=error -f description="Serveren hentede ikke ordren." >/dev/null
+                echo "::error::Serveren hentede ikke ordren inden for 3 minutter. Er den tændt? Intet er ændret."; exit 1
+              fi
+              continue
+            fi
+            tekst=${svar#*|}
+            [ "$svar" = "$sidst" ] || echo "$tekst"
+            sidst=$svar
+            case "$svar" in
+              success*) echo "### ✅ $tekst" >> "$GITHUB_STEP_SUMMARY"; echo "::notice::$tekst"; exit 0 ;;
+              failure*|error*) echo "### ❌ $tekst" >> "$GITHUB_STEP_SUMMARY"; echo "::error::$tekst"; exit 1 ;;
+            esac
+          done
+          echo "::error::Serveren blev ikke færdig inden for 45 minutter. Kør Tjek."; exit 1
