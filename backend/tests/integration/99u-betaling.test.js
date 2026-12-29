@@ -105,7 +105,7 @@ test('marker betalt, fortryd, og et dyrere hold bagefter giver kun forskellen', 
     assert.equal((await som(K)(`/api/betaling/krav/${u13.id}/betalt`, 'DELETE')).status, 404);
 });
 
-test('der betales for hele sæsonen: kravet bliver, når medlemmet stopper — men en fejl kan fjernes', async () => {
+test('klubben tager et medlem af holdet: kravet bliver stående, men en fejl kan fjernes', async () => {
     const u13 = await krav('Dan', 'U13');
     assert.equal((await som(K)(`/api/betaling/krav/${u13.id}`, 'DELETE')).status, 400, 'står stadig på holdet');
     ok(await som(K)(`/api/traening/hold/${H.u13}/spillere/${M.Dan}`, 'DELETE'));
@@ -168,14 +168,66 @@ test('MobilePay-nummeret og Min side: familien ser sit eget kontingent med link 
     const bos = await krav('Bo', 'U11');
     assert.equal((await ms(K, mor)(`/krav/${bos.id}/qr`)).status, 404, 'ikke en andens krav');
 
-    // Tilmelding fra Min side giver kravet med det samme, og framelding fjerner det ikke
+    // Tilmelding fra Min side giver kravet med det samme, og framelding fjerner det, når der ikke er betalt
     ok(await ms(K, mor)(`/hold/${H.lille}/tilmeld`, 'POST', { medlem_id: M.Alma }));
     ok(await som(K)(`/api/traening/hold/${H.lille}`, 'PUT', { navn: 'Lille', gruppe: 'ungdom', pris: 500, rabat: true, tilmelding: true, tider: [] }));   // ingen grænse mere
     ok(await som(K)(`/api/traening/hold/${H.lille}/spillere/${M.Alma}`, 'PUT', { status: 'plads' }));
     assert.equal((await krav('Alma', 'Lille')).pris, 250);
     ok(await ms(K, mor)(`/hold/${H.lille}/tilmeld/${M.Alma}`, 'DELETE'));
     side = ok(await ms(K, mor)('/'));
-    assert.ok(side.medlemmer[0].betaling.krav.some(k => k.hold === 'Lille' && k.rest === 250));
+    assert.ok(!side.medlemmer[0].betaling.krav.some(k => k.hold === 'Lille'));
+    assert.equal(await krav('Alma', 'Lille'), undefined, 'heller ikke hos kassereren');
+
+    // Er der betalt, bliver det stående efter framelding, og en ny tilmelding giver ikke et krav mere
+    const tilmeld = () => ms(K, mor)(`/hold/${H.lille}/tilmeld`, 'POST', { medlem_id: M.Alma });
+    ok(await tilmeld());
+    const lille = await krav('Alma', 'Lille');
+    const vist = async () => ok(await ms(K, mor)('/')).medlemmer[0].betaling.krav.find(k => k.hold === 'Lille');
+    assert.deepEqual([(await vist()).bortfalder, (await vist()).mere], [true, 0]);
+    ok(await som(K)(`/api/betaling/krav/${lille.id}/betalt`, 'POST', {}));
+    assert.equal((await vist()).bortfalder, false);
+    ok(await ms(K, mor)(`/hold/${H.lille}/tilmeld/${M.Alma}`, 'DELETE'));
+    assert.deepEqual([(await krav('Alma', 'Lille')).betalt, (await krav('Alma', 'Lille')).rest, (await krav('Alma', 'Lille')).paaHold], [250, 0, false]);
+    assert.equal((await ms(K, mor)(`/hold/${H.lille}/tilmeld/${M.Alma}`, 'DELETE')).status, 404, 'står ikke på holdet mere');
+    // Fortryder kassereren betalingen, og melder Alma sig til og fra igen, er kravet væk
+    ok(await som(K)(`/api/betaling/krav/${lille.id}/betalt`, 'DELETE'));
+    ok(await tilmeld());
+    ok(await ms(K, mor)(`/hold/${H.lille}/tilmeld/${M.Alma}`, 'DELETE'));
+    assert.equal(await krav('Alma', 'Lille'), undefined);
+});
+
+test('efter 2 måneder på holdet bliver et ubetalt krav stående ved framelding, til kassereren fjerner det', async () => {
+    const holdId = await nytHold('Prøve', { pris: 600, rabat: false, tilmelding: true });
+    const nyt = async () => {
+        ok(await ms(K, mor)(`/hold/${holdId}/tilmeld`, 'POST', { medlem_id: M.Alma }));
+        return krav('Alma', 'Prøve');
+    };
+    const vist = async () => ok(await ms(K, mor)('/')).medlemmer[0].betaling.krav.find(k => k.hold === 'Prøve').bortfalder;
+    const meldFra = () => ms(K, mor)(`/hold/${holdId}/tilmeld/${M.Alma}`, 'DELETE');
+    const saet = (sql, v) => rodQuery(K.db, sql, v);
+    // Et hold, der har trænet længe, og hvis sæson fortsætter
+    const start = `${idag.slice(0, 4) - 1}-01-01`;
+    await saet('UPDATE traeningshold SET saeson_start = ?, saeson_slut = CURDATE() + INTERVAL 90 DAY WHERE id = ?', [start, holdId]);
+    let k = await nyt();
+    // Træningen er hver mandag, så den første ligger op til 6 dage efter pladsen
+    await saet('UPDATE betalingskrav SET oprettet = NOW() - INTERVAL 50 DAY WHERE id = ?', [k.id]);
+    assert.equal(await vist(), true);
+    await saet('UPDATE betalingskrav SET oprettet = NOW() - INTERVAL 75 DAY WHERE id = ?', [k.id]);
+    assert.equal(await vist(), false);
+    // Ingen træning endnu på grund af ferie: tiden er ikke begyndt
+    await saet("INSERT INTO traening_fridage (fra, til, navn) VALUES (CURDATE() - INTERVAL 80 DAY, CURDATE() - INTERVAL 20 DAY, 'prøve')");
+    assert.equal(await vist(), true);
+    await saet("DELETE FROM traening_fridage WHERE navn = 'prøve'");
+    ok(await meldFra());
+    assert.deepEqual([(await krav('Alma', 'Prøve')).rest, (await krav('Alma', 'Prøve')).paaHold], [600, false], 'skal stadig betales');
+    // Til og fra igen begynder ikke forfra
+    await nyt();
+    ok(await meldFra());
+    k = await krav('Alma', 'Prøve');
+    assert.equal(k.rest, 600);
+    ok(await som(K)(`/api/betaling/krav/${k.id}`, 'DELETE'));
+    assert.equal(await krav('Alma', 'Prøve'), undefined);
+    ok(await som(K)(`/api/traening/hold/${holdId}`, 'DELETE'));
 });
 
 test('rykker: én mail pr. medlem til familiens voksne, og kun for det, der mangler', async () => {

@@ -11,7 +11,11 @@
 // kravet. Rabatten på de andre hold regnes, som om holdet blev betalt, så en fritagelse
 // aldrig gør et andet hold dyrere. Er der allerede betalt, bliver betalingen stående, og
 // kassereren vælger selv, om den skal betales tilbage.
-// Der betales for hele sæsonen: et krav bliver stående, selv om medlemmet stopper.
+// Der betales for hele sæsonen: er der betalt noget, bliver kravet stående, selv om
+// medlemmet stopper. Melder medlemmet sig fra på Min side, før der er betalt noget og
+// inden 2 måneder på holdet, forsvinder kravet (bortfalder herunder). Efter 2 måneder
+// bliver det stående, og familien må kontakte klubben: kassereren kan fjerne det.
+// Tager klubben selv medlemmet af holdet, fjerner kassereren kravet.
 // MobilePay er ikke koblet på: kassereren markerer selv, hvad der er betalt.
 
 const MAADER = ['mobilepay', 'bank', 'kontant', 'andet'];
@@ -88,6 +92,28 @@ function tilbud(krav, nyt) {
     return { fuld: nyt.pris, betal: Math.max(0, sum(med) - sum(krav)) };
 }
 
+const PROEVE_MAANEDER = 2;
+
+// '2026-12-31' + 2 → '2027-02-28' (findes dagen ikke, er det månedens sidste)
+function plusMaaneder(dato, antal) {
+    const [aar, md, dag] = dato.split('-').map(Number);
+    const sidste = new Date(Date.UTC(aar, md + antal, 0)).getUTCDate();
+    return new Date(Date.UTC(aar, md - 1 + antal, Math.min(dag, sidste))).toISOString().slice(0, 10);
+}
+
+// Forsvinder kravet, når medlemmet melder sig fra? Kun når der ikke er betalt noget, og
+// medlemmet ikke har kunnet træne med i 2 måneder. foerste: den første træning, efter
+// at medlemmet fik pladsen (findes af kanBortfalde i routes/betaling.js)
+const bortfalder = (k, foerste, idag) => !k.arrangement_id && k.betalt === 0 && idag < plusMaaneder(foerste, PROEVE_MAANEDER);
+
+// Hvad kommer medlemmet til at mangle mere på sine andre hold, når kravet forsvinder?
+// Rabatten for flere hold kan falde væk. krav: medlemmets krav i sæsonen
+function merePaaAndre(krav, id) {
+    const andre = krav.filter(k => k.id !== id);
+    const foer = beregn(krav), efter = beregn(andre);
+    return Math.max(0, andre.reduce((s, k) => s + efter.get(k.id).rest - foer.get(k.id).rest, 0));
+}
+
 // Teksten, medlemmet skriver i MobilePay, så kassereren kan finde betalingen
 const tekst = (id) => `K-${1000 + Number(id)}`;
 
@@ -124,4 +150,4 @@ function mobilepayLink(nummer, beloeb, kommentar) {
 
 const kr = (n) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} kr.`;
 
-module.exports = { MAADER, MAKS_PRIS, saeson, SAESON_SQL, normaliserPris, beregn, beregnAlle, netto, tilbage, tilbud, tekst, tolkNummer, tolkKonti, mobilepayLink, kr };
+module.exports = { MAADER, MAKS_PRIS, saeson, SAESON_SQL, normaliserPris, beregn, beregnAlle, netto, tilbage, tilbud, PROEVE_MAANEDER, plusMaaneder, bortfalder, merePaaAndre, tekst, tolkNummer, tolkKonti, mobilepayLink, kr };

@@ -60,6 +60,18 @@ test('tilbud: hvad et nyt hold koster oven i de hold, medlemmet har', () => {
     assert.deepEqual(b.tilbud([k(1, 1200, false)], { pris: 900, rabat: false }), { fuld: 900, betal: 900 });
 });
 
+test('framelding: kun et krav uden betaling forsvinder, og de andre hold kan miste rabatten', () => {
+    const kan = (krav, idag) => b.bortfalder(krav, '2026-09-01', idag);
+    assert.deepEqual([kan(k(1, 800, true), '2026-09-01'), kan(k(1, 800, true, 100), '2026-09-01'), kan({ ...k(1, 800, true), arrangement_id: 3 }, '2026-09-01')], [true, false, false]);
+    assert.deepEqual([kan(k(1, 800, true), '2026-08-01'), kan(k(1, 800, true), '2026-10-31'), kan(k(1, 800, true), '2026-11-01')], [true, true, false], 'til og med dagen før 2 måneder');
+    assert.deepEqual([b.plusMaaneder('2026-12-31', 2), b.plusMaaneder('2026-11-15', 2)], ['2027-02-28', '2027-01-15']);
+    assert.equal(b.merePaaAndre([k(1, 800, true)], 1), 0, 'ingen andre hold');
+    assert.equal(b.merePaaAndre([k(1, 800, true), k(2, 1000, true)], 2), 400, 'det andet hold er alene igen: fuld pris');
+    assert.equal(b.merePaaAndre([k(1, 800, true, 800), k(2, 1000, true)], 2), 0, 'det andet var betalt fuldt i forvejen');
+    assert.equal(b.merePaaAndre([k(1, 800, true, 400), k(2, 1000, true)], 2), 400, 'det andet var betalt til halv pris');
+    assert.equal(b.merePaaAndre([k(1, 800, true), k(2, 1000, true)], 1), 0, 'det dyreste kostede fuld pris hele tiden');
+});
+
 test('holdets pris: hele kroner, og rabat kun på et hold med en pris', () => {
     assert.deepEqual(b.normaliserPris({ pris: '800', rabat: true }), { pris: 800, rabat: true });
     assert.deepEqual(b.normaliserPris({ pris: '', rabat: true }), { pris: 0, rabat: false });

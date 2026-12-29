@@ -900,14 +900,17 @@ async function tilmeld(medlemmer, h) {
 
 async function meldFra(m, h) {
     // Teksten om kontingent skal passe til, hvad der faktisk mangler: intet krav
-    // (hold uden pris, venteliste) = ingen tekst; betalt = ingen "skal stadig betales"
-    const krav = m.betaling && m.betaling.krav.find(k => k.holdId === h.id);
+    // (hold uden pris, venteliste) = ingen tekst; intet betalt og under
+    // 2 måneder på holdet = kravet forsvinder; derefter bliver det stående
+    const krav = m.betaling && m.betaling.krav.find(k => k.holdId === h.id && k.saeson === h.saeson);
     const omKontingent = !krav || krav.fritaget ? ''
+        : krav.bortfalder ? `Så skal der ikke betales for ${h.navn}.${krav.mere ? ` Rabatten for flere hold falder væk, så ${m.fornavn}s andre hold koster ${kr(krav.mere)} mere.` : ''}`
         : krav.rest <= 0 ? 'Kontingentet for sæsonen er betalt.'
         : krav.rest < krav.pris ? `Kontingentet gælder hele sæsonen, og de sidste ${kr(krav.rest)} skal stadig betales.`
-        : 'Kontingentet gælder hele sæsonen og skal stadig betales.';
+        : `${m.fornavn} har været på holdet i mere end 2 måneder, så kontingentet på ${kr(krav.rest)} skal stadig betales, også efter framelding.`;
+    const klubben = `klubben${data.kontakt ? ` på ${data.kontakt}` : ''}`;
     if (!await spoerg(`Meld ${m.fornavn} fra ${h.navn}?`, [h.status === 'plads' ? 'Pladsen bliver ledig for andre.' : `${m.fornavn} tages af ventelisten.`,
-        omKontingent, krav ? 'Er tilmeldingen en fejl, så skriv til klubben.' : ''], 'Meld fra')) return;
+        omKontingent, krav && !krav.fritaget && !krav.bortfalder ? `Er der noget galt, så kontakt ${klubben}.` : ''], 'Meld fra')) return;
     goer(async () => {
         await kald(`/hold/${h.id}/tilmeld/${m.id}`, 'DELETE');
         aabentMedlem = null;
