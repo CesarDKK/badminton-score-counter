@@ -46,6 +46,8 @@ async function endeligt(club) {
     // Fjern klub fra master
     await masterDb.query('DELETE FROM clubs WHERE id = ?', [club.id]);
     klubOpslag.glemKlubber();
+    // Klubbens egen mailopsætning (med adgangskode): en ny klub med samme navn må ikke arve den
+    await require('./klubMail').fjern(club.db_name);
 
     // Klubbens automatiske backups og upload-mappe flyttes til side (nr. 57),
     // så en ny klub med samme subdomæne ikke arver dem. Intet slettes: en

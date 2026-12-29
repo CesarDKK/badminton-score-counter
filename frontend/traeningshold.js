@@ -345,6 +345,7 @@ async function hentMail() {
             ? `Går til ${m.modtagere} ${m.modtagere === 1 ? 'mailadresse' : 'mailadresser'}: medlemmerne selv og de voksne i deres familier. Hver får sin egen mail og kan ikke se de andre.${m.uden ? ` ${m.uden} på holdet har ingen mailadresse.` : ''}`
             : 'Ingen på holdet har en mailadresse endnu.';
         if (!f.elements.svarTil.value) f.elements.svarTil.value = m.svarTil || '';
+        if (m.afsender) el('mailSvar').textContent = `Mailen sendes fra ${m.afsender}. Tomt = svar går dertil.`;
         el('mailSidst').innerHTML = m.sidst.length ? `<h3 class="skuffe__afsnit">Sendt før</h3>` + m.sidst.map(x =>
             `<p class="am-lille"><strong>${escapeHtml(x.emne)}</strong><br>${escapeHtml(new Date(x.sendt).toLocaleString('da-DK', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))} · ${x.antal} mails · ${escapeHtml(x.af)}</p>`).join('') : '';
     } catch (e) { fejl('Modtagerne kunne ikke hentes', e); }

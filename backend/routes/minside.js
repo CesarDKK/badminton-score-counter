@@ -467,7 +467,7 @@ router.post('/invitationer', async (req, res, next) => {
         if (!fid) return res.status(400).json({ error: 'Vælg, hvilken familie invitationen gælder' });
         if (adr === l.mail) return res.status(400).json({ error: 'Det er din egen mail' });
         await transaktion(async ({ query: q, queryOne: qOne }) => {
-            if (!mail.kanSende()) throw Object.assign(fejl(503, 'Der kan ikke sendes invitationer endnu. Klubben åbner for det snart.'), { mailMangler: true });
+            if (!await mail.kanKlubSende()) throw Object.assign(fejl(503, 'Der kan ikke sendes invitationer endnu. Klubben åbner for det snart.'), { mailMangler: true });
             if (await qOne('SELECT g.id FROM medlem_logins g JOIN medlem_login_familier lf ON lf.login_id = g.id WHERE g.mail = ? AND lf.familie_id = ?', [adr, fid])) {
                 throw fejl(400, 'Den mail har allerede adgang til familien');
             }
@@ -484,7 +484,7 @@ router.post('/invitationer', async (req, res, next) => {
             }
         });
         await mail.send({
-            til: adr, emne: `${l.navn || 'En forælder'} har inviteret dig til Min side hos ${klubNavn(req)}`,
+            vigtig: true, til: adr, emne: `${l.navn || 'En forælder'} har inviteret dig til Min side hos ${klubNavn(req)}`,
             tekst: `Hej\n\n${l.navn || 'En forælder'} har inviteret dig til familiens side hos ${klubNavn(req)}. Her kan I begge se træningstider, melde til hold og betale kontingent.\n\nSådan kommer du ind:\n1. Åbn ${adresse(req)}\n2. Tryk "Opret dig", og brug denne mailadresse: ${adr}\n\nHar du allerede et login til Min side, skal du bare logge ind.\n\nInvitationen gælder i ${ms.INVITATION_DAGE} dage. Kender du ikke afsenderen, kan du se bort fra denne mail.\n\nVenlig hilsen\n${klubNavn(req)}`
         });
         res.status(201).json({ success: true });

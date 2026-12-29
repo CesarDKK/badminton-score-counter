@@ -57,6 +57,9 @@ const MILJOE = {
     YOUTUBE_CLIENT_ID: '', YOUTUBE_CLIENT_SECRET: '',
     // Ingen rigtig mail: config/mail.js skriver mailene i filen, og testene læser koderne dér
     MAIL_FIL: path.join(tmp, 'mail.jsonl'), SMTP_HOST: '',
+    // Klubbens egen mail: 99z-klub-mail.test.js starter en efterligning af en mailserver på
+    // localhost. Certifikatet er lavet til testene og bruges ikke andre steder.
+    KLUB_MAIL_TEST: '1', NODE_EXTRA_CA_CERTS: path.join(__dirname, 'mail-tls', 'cert.pem'),
     // Aldrig rigtige SMS'er: 99v-ekstern-login.test.js starter en efterligning af Brevo på porten
     SMS_API_URL: `http://127.0.0.1:${PORT - 4}/sms`,
     // Aldrig det rigtige Google: 99l-livestream-youtube.test.js starter en efterligning på porten

@@ -125,7 +125,7 @@ router.get('/', async (req, res, next) => {
         const harMail = new Set(mails.map(m => m.id));
         const mangler = krav.filter(k => k.rest > 0);
         res.json({
-            idag: koebenhavnNu().dato, mobilepay: await mobilepayNummer(), mail: mail.kanSende(), maader: betaling.MAADER,
+            idag: koebenhavnNu().dato, mobilepay: await mobilepayNummer(), mail: await mail.kanKlubSende(), maader: betaling.MAADER,
             krav: krav.map(({ medlem_navn, ...k }) => ({ ...k, paaHold: staar.has(`${k.hold_id}:${k.arrangement_id}:${k.medlem_id}`), harMail: harMail.has(k.medlem_id) })),
             sum: { mangler: mangler.reduce((s, k) => s + k.rest, 0), betalt: krav.reduce((s, k) => s + betaling.netto(k), 0),
                 tilbage: krav.reduce((s, k) => s + k.tilbage, 0), medlemmer: new Set(mangler.map(k => k.medlem_id)).size }
@@ -285,7 +285,7 @@ module.exports.modtagere = modtagere;
 // serveren kan sende mail.
 router.post('/rykker', async (req, res, next) => {
     try {
-        if (!mail.kanSende()) throw fejl(503, 'Der kan ikke sendes rykkere endnu, fordi mail ikke er sat op på serveren.', { mailMangler: true });
+        if (!await mail.kanKlubSende()) throw fejl(503, 'Der kan ikke sendes rykkere endnu, fordi mail ikke er sat op på serveren.', { mailMangler: true });
         const ider = [...new Set((Array.isArray(req.body && req.body.medlemmer) ? req.body.medlemmer : []).map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, 500);
         if (!ider.length) return res.status(400).json({ error: 'Vælg, hvem der skal have en rykker' });
         const krav = (await kravForMedlemmer(query, ider)).filter(k => k.rest > 0);

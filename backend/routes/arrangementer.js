@@ -105,7 +105,7 @@ router.get('/', async (req, res, next) => {
                 kontakt: k ? { navn: k.navn, telefon: k.telefon } : t.telefon ? { navn: '', telefon: t.telefon } : null };
         };
         res.json({
-            idag, medBetaling: harBetaling(req), mail: mail.kanSende(), svarTil: (svar && svar.setting_value) || '',
+            idag, medBetaling: harBetaling(req), mail: await mail.kanKlubSende(), svarTil: (svar && svar.setting_value) || '', afsender: await mail.klubAdresse(),
             arrangementer: liste.map(fraRaekke).map(a => {
                 const paa = tilmeldte.filter(t => t.arrangement_id === a.id).map(vis(a));
                 return { ...a, alderTekst: arr.alderTekst(a), forbi: a.slut < idag, kan: arr.aabenForTilmelding(a, idag),
@@ -262,7 +262,7 @@ router.delete('/:id(\\d+)/deltagere/:medlemId(\\d+)', async (req, res, next) => 
 const MAKS_MODTAGERE = 250;   // Brevos gratis niveau er ca. 300 mail om dagen
 router.post('/:id(\\d+)/mail', async (req, res, next) => {
     try {
-        if (!mail.kanSende()) throw Object.assign(fejl(503, 'Der kan ikke sendes mail endnu, fordi mail ikke er sat op på serveren.'), { mailMangler: true });
+        if (!await mail.kanKlubSende()) throw Object.assign(fejl(503, 'Der kan ikke sendes mail endnu, fordi mail ikke er sat op på serveren.'), { mailMangler: true });
         const a = await find(queryOne, req.params.id);
         const b = req.body || {};
         const emne = String(b.emne || '').replace(/\s+/g, ' ').trim().slice(0, 120);
@@ -283,7 +283,7 @@ router.post('/:id(\\d+)/mail', async (req, res, next) => {
         const svar = await queryOne("SELECT setting_value FROM settings WHERE setting_key = 'klub_svarmail'");
         const svarTil = (svar && svar.setting_value) || '';
         const klub = req.klubNavn || 'klubben';
-        const krop = `${tekst}\n\n—\nSendt til deltagerne i ${a.navn} fra ${klub}.${svarTil ? ` Svar til ${svarTil}.` : ' Mailen kan ikke besvares.'}`;
+        const krop = `${tekst}\n\n—\nSendt til deltagerne i ${a.navn} fra ${klub}.${await mail.svarLinje(svarTil)}`;
         let sendt = 0;
         for (const adr of adresser) if (await mail.send({ til: adr, emne: `${klub}: ${emne}`, tekst: krop, svarTil: svarTil || undefined })) sendt++;
         await query('INSERT INTO medlem_mails (af, til, emne, antal) VALUES (?, ?, ?, ?)', [hvem(req), maerke, emne, sendt]);

@@ -46,6 +46,16 @@ async function kontroller({ forbind = require('./migrationRunner').getConnection
     } catch (e) {
         ud.fejl.push(`klublisten: ${kortFejl(e)}`);
     }
+    // Klubbernes egen mail (config/klubMail.js) ligger i master-databasen
+    try {
+        const { NOEGLE } = require('./klubMail');
+        for (const r of await masterDb.query("SELECT noegle, vaerdi FROM indstillinger WHERE noegle LIKE 'klubmail\\_%'")) {
+            const k = databaser.find(d => NOEGLE(d.db) === r.noegle);
+            tjek(r.vaerdi, `${(k && (k.navn || k.db)) || 'Ukendt klub'}: klubbens egen mail (klubbens admin → Indstillinger → Mail → skriv adgangskoden igen)`);
+        }
+    } catch (e) {
+        ud.fejl.push(`klubbernes mail: ${kortFejl(e)}`);
+    }
     for (const { db, navn } of databaser) {
         let conn;
         try {

@@ -122,7 +122,7 @@
                 <form id="mailForm" autocomplete="off">
                     <label class="am-felt">Emne<input type="text" name="emne" maxlength="120" required></label>
                     <label class="am-felt">Besked<textarea name="tekst" rows="9" maxlength="5000" required></textarea></label>
-                    <label class="am-felt">Svar sendes til<input type="email" name="svarTil" maxlength="150" placeholder="fx traener@klubben.dk"><small>Tomt = mailen kan ikke besvares.</small></label>
+                    <label class="am-felt">Svar sendes til<input type="email" name="svarTil" maxlength="150" placeholder="fx traener@klubben.dk"><small id="mailSvar">Tomt = mailen kan ikke besvares.</small></label>
                     <label class="th-traener" id="mailVentelisteFelt"><input type="checkbox" name="venteliste"> Også til ventelisten</label>
                     <div class="am-knaprad"><button type="submit" class="btn-primary" id="mailSend">Send</button></div>
                 </form>
@@ -204,6 +204,6 @@
     <script src="js/auth-guard.js?v=4"></script>
     <script src="js/ugeplan.js?v=2"></script>
     <script src="js/aflys.js?v=2"></script>
-    <script src="traeningshold.js?v=7"></script>
+    <script src="traeningshold.js?v=8"></script>
 </body>
 </html>

@@ -34,7 +34,7 @@
                     <p class="am-lille" id="mmHvem" role="status"></p>
                     <label class="am-felt">Emne<input type="text" name="emne" maxlength="120" required></label>
                     <label class="am-felt">Besked<textarea name="tekst" rows="10" maxlength="10000" required></textarea></label>
-                    <label class="am-felt">Svar sendes til<input type="email" name="svarTil" maxlength="150" placeholder="fx kontakt@klubben.dk"><small>Er feltet tomt, kan modtagerne ikke svare på mailen.</small></label>
+                    <label class="am-felt">Svar sendes til<input type="email" name="svarTil" maxlength="150" placeholder="fx kontakt@klubben.dk"><small id="mmSvar"></small></label>
                     <label class="th-traener"><input type="checkbox" name="nyhedsbrev"> Det er et nyhedsbrev</label>
                     <p class="am-lille">Et nyhedsbrev kan afmeldes med et link i mailen. Lad feltet stå tomt ved praktiske beskeder, fx aflyst træning, så alle får dem.</p>
                     <div class="am-knaprad"><button type="submit" class="btn-primary" id="mmSend">Send</button></div>
@@ -133,6 +133,7 @@
         data = await kald();
         data.hold.sort((a, b) => a.navn.localeCompare(b.navn, 'da', { numeric: true }));
         el('mmLukket').hidden = data.mail;
+        el('mmSvar').textContent = data.afsender ? `Mailen sendes fra ${data.afsender}. Er feltet tomt, går svar dertil.` : 'Er feltet tomt, kan modtagerne ikke svare på mailen.';
         el('mmSidst').innerHTML = data.sidst.length ? '<h3 class="skuffe__afsnit">Sendt før</h3>' + data.sidst.map(x =>
             `<p class="am-lille"><strong>${escapeHtml(x.emne)}</strong><br>${escapeHtml(x.til)} · ${escapeHtml(new Date(x.sendt).toLocaleString('da-DK', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))} · ${x.antal < x.ialt ? `${x.antal} af ${x.ialt}` : x.antal} ${x.ialt === 1 ? 'mail' : 'mails'} · ${escapeHtml(x.af)}</p>`).join('') : '';
         visStatus(data.igang && !data.igang.faerdig ? data.igang : null);
@@ -150,7 +151,7 @@
         try { await hent(); } catch { ur = setTimeout(foelg, 5000); return; }
         if (sender) return;
         const u = data.igang;
-        if (u && u.fejlet) showMessage('Ikke alle fik mailen', `${u.sendt} mails blev sendt, og ${u.fejlet} kunne ikke sendes.`);
+        if (u && u.fejlet) showMessage('Ikke alle fik mailen', `${u.sendt} mails blev sendt, og ${u.fejlet} kunne ikke sendes.${data.afsender ? ' Se under Indstillinger → Mail, om der er noget galt med klubbens mail.' : ''}`);
         else if (u) AdminUI.kvittering(`Sendt til ${adresser(u.sendt)}`);
         taelOp();
     }

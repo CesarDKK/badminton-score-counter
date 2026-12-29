@@ -51,7 +51,7 @@ async function hentModtagere(holdId) {
 // Sender beskeden på mail. → { mail: kunne der sendes?, sendt, fejlet, uden: [navne] }
 async function giBesked(req, { hold, tider, fridage, egne, idag, klNu }, dag, { besked = '', alligevel = false }) {
     const m = await hentModtagere(hold.id);
-    if (!mail.kanSende()) return { mail: false, sendt: 0, fejlet: 0, uden: m.uden };
+    if (!await mail.kanKlubSende()) return { mail: false, sendt: 0, fejlet: 0, uden: m.uden };
     const svarTil = ((await queryOne("SELECT setting_value FROM settings WHERE setting_key = 'klub_svarmail'")) || {}).setting_value || '';
     const aflystNu = aflysning.somFridage([...egne, { dato: dag.dato }]);
     const { emne, tekst } = aflysning.tekster({
@@ -59,7 +59,7 @@ async function giBesked(req, { hold, tider, fridage, egne, idag, klNu }, dag, { 
         naeste: traening.naesteTraening(hold, tider, [...fridage, ...aflystNu], idag, klNu),
         minside: (req.klubstyring || []).includes('minside') && req.clubSubdomain ? `https://${req.clubSubdomain}.${process.env.APP_DOMAIN || 'badmintonapp.dk'}/minside.html` : ''
     });
-    const sendt = await aflysning.flereAdGangen(m.adresser, (til) => mail.send({ til, emne, tekst, svarTil: svarTil || undefined }));
+    const sendt = await aflysning.flereAdGangen(m.adresser, (til) => mail.send({ til, emne, tekst, svarTil: svarTil || undefined, vigtig: true }));
     if (m.adresser.length) await query('INSERT INTO medlem_mails (af, til, emne, antal) VALUES (?, ?, ?, ?)', [hvem(req), logNavn(hold), emne, sendt]);
     return { mail: true, sendt, fejlet: m.adresser.length - sendt, uden: m.uden };
 }
@@ -76,7 +76,7 @@ router.get('/hold/:id(\\d+)', se, async (req, res, next) => {
         const { idag, hold, dage } = await hentAlt(req);
         const m = await hentModtagere(hold.id);
         res.json({
-            idag, hold: { id: hold.id, navn: hold.navn }, mail: mail.kanSende(), modtagere: m.adresser.length, uden: m.uden, maksBesked: aflysning.MAKS_BESKED,
+            idag, hold: { id: hold.id, navn: hold.navn }, mail: await mail.kanKlubSende(), modtagere: m.adresser.length, uden: m.uden, maksBesked: aflysning.MAKS_BESKED,
             dage: dage.map(d => ({ dato: d.dato, dag: aflysning.dagTekst(d.dato), kl: aflysning.klTekst(d.tider),
                 aflyst: d.aflyst ? { besked: d.aflyst.besked, af: d.aflyst.af, mails: d.aflyst.mails } : null }))
         });
@@ -118,7 +118,7 @@ router.delete('/hold/:id(\\d+)/:dato(\\d{4}-\\d{2}-\\d{2})', se, async (req, res
         if (fikBesked) await tjekLoft(alt.hold);
         const r = await query('DELETE FROM traening_aflysninger WHERE hold_id = ? AND dato = ?', [alt.hold.id, dag.dato]);
         if (!r.affectedRows) throw fejl(404, 'Træningen er ikke aflyst');
-        res.json({ success: true, ...(fikBesked ? await giBesked(req, alt, dag, { alligevel: true }) : { mail: mail.kanSende(), sendt: 0, fejlet: 0, uden: [] }) });
+        res.json({ success: true, ...(fikBesked ? await giBesked(req, alt, dag, { alligevel: true }) : { mail: await mail.kanKlubSende(), sendt: 0, fejlet: 0, uden: [] }) });
     } catch (e) { svarFejl(res, next)(e); }
 });
 

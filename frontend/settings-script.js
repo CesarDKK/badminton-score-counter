@@ -19,12 +19,13 @@ function initializeSettings() {
 // virker. Hvert emne henter først sine oplysninger, når det bliver åbnet.
 
 // Det, brugeren ikke har adgang til, kan hverken ses i menuen eller åbnes fra adressen
-const skjulteEmner = new Set();
+const skjulteEmner = new Set(['mail']);   // Mail vises først, når klubben har klubstyring
 const hentet = new Set();
 const HENT = {
     tema: () => Tema.start(),
     'tablet-app': () => loadTabletAppInfo(),
     'tv-skaerme': () => loadTvBilleder(),
+    mail: () => KlubMail.start(),
     backup: () => loadAutoBackups()
 };
 
@@ -53,6 +54,11 @@ function skjulEmne(id) {
     skjulteEmner.add(id);
     if (!document.getElementById('settingsDashboard').dataset.klar) return;
     visEmne();
+}
+
+function visSkjultEmne(id) {
+    skjulteEmner.delete(id);
+    if (document.getElementById('settingsDashboard').dataset.klar) visEmne();
 }
 
 // Holdleder: klubbens klub hos badmintonplayer.dk (backend/routes/hold.js).
@@ -297,6 +303,7 @@ async function tilpasTilKlubAdmin() {
     try {
         const mode = await api.getMode();
         if (mode.mode !== 'club' || !api.isClubAdminSession()) return;
+        if ((mode.klubstyring || []).length) visSkjultEmne('mail');
         // Super-admin inde i klubben har ingen adgangskode her (skiftes i super-admin)
         if (api.isSuperAdgangSession()) { skjulEmne('adgangskode'); return; }
         document.getElementById('currentPasswordWrap').hidden = false;

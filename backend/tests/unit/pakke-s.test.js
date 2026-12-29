@@ -108,6 +108,7 @@ test('21c: nøglekontrollen tæller ulæselige værdier i master og klubberne �
     const logget = [];
     console.error = console.warn = console.log = (...a) => logget.push(a.join(' '));
     masterDb.query = async (sql) => {
+        if (/klubmail/.test(sql)) return [{ noegle: require('../../config/klubMail').NOEGLE('club_b'), vaerdi: daarligt }];
         if (/FROM indstillinger/.test(sql)) return [{ noegle: 'youtube_client_secret', vaerdi: godt }, { noegle: 'hetzner_token', vaerdi: daarligt }];
         if (/FROM clubs/.test(sql)) return [{ name: 'Klub A', subdomain: 'a', db_name: 'club_a' }, { name: 'Klub B', subdomain: 'b', db_name: 'club_b' }];
         throw new Error('uventet: ' + sql);
@@ -122,11 +123,11 @@ test('21c: nøglekontrollen tæller ulæselige værdier i master og klubberne �
     });
     try {
         const s = await nk.kontroller({ forbind });
-        assert.equal(s.antal, 3);
-        assert.deepEqual(s.ulaeselige, [nk.MASTER.hetzner_token, 'Klub A: YouTube-forbindelsen (klubbens admin → Livestream → forbind igen)']);
+        assert.equal(s.antal, 4);
+        assert.deepEqual(s.ulaeselige, [nk.MASTER.hetzner_token, 'Klub B: klubbens egen mail (klubbens admin → Indstillinger → Mail → skriv adgangskoden igen)', 'Klub A: YouTube-forbindelsen (klubbens admin → Livestream → forbind igen)']);
         assert.equal(s.fejl.length, 1);
         assert.match(s.fejl[0], /^club_b: nede/);
-        assert.ok(logget.some(l => /KRYPTERINGSNØGLE: 2 af 3/.test(l)));
+        assert.ok(logget.some(l => /KRYPTERINGSNØGLE: 3 af 4/.test(l)));
         assert.deepEqual(nk.status(), s);
 
         // Master nede: ingen undtagelse, fejlen står i status

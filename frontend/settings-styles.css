@@ -135,6 +135,26 @@
     max-width: 400px;
 }
 
+#kmIntro,
+#kmFejl {
+    margin-bottom: 14px;
+}
+
+.km-hjaelp {
+    margin: 0 0 14px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.km-hjaelp p {
+    margin: 0 0 8px;
+}
+
+.km-hjaelp p:last-child {
+    margin-bottom: 0;
+}
+
 .indst-traef {
     display: flex;
     flex-wrap: wrap;

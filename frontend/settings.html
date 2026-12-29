@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="styles.css?v=14">
     <link rel="stylesheet" href="admin-menu.css?v=93">
     <link rel="stylesheet" href="admin-styles.css?v=52">
-    <link rel="stylesheet" href="settings-styles.css?v=14">
+    <link rel="stylesheet" href="settings-styles.css?v=15">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
 <body class="am-side">
@@ -51,6 +51,7 @@
                     <a href="#baner">Baner og kampe</a>
                     <a href="#tema">Tema</a>
                     <a href="#holdleder">Holdleder</a>
+                    <a href="#mail" hidden>Mail</a>
                     <a href="#adgangskode">Adgangskode</a>
                     <a href="#tablet-app">Tablet-app</a>
                     <a href="#tv-skaerme">TV-skærme</a>
@@ -142,6 +143,42 @@
                             Gælder holdets link til spillere og forældre. Indtil tidspunktet står der kun, hvem der er udtaget til kampen —
                             ikke hvem der spiller hvad. 15 minutter før kampstart er fristen for at taste opstillingen ind på badmintonplayer.dk.
                         </p>
+                    </section>
+
+                    <!-- Klubbens egen mail (js/klub-mail.js): kun klubber med klubstyring -->
+                    <section class="am-kort indst-emne" id="mail" hidden>
+                        <h2 class="am-kort__titel">Mail</h2>
+                        <p class="am-lille" id="kmIntro">Henter …</p>
+                        <p class="tekst-fare" id="kmFejl" role="alert" hidden></p>
+                        <div class="am-knaprad" id="kmKnapper" hidden>
+                            <button type="button" class="btn-primary" id="kmTest">Send testmail</button>
+                            <button type="button" class="btn-secondary" id="kmRet">Ret</button>
+                            <button type="button" class="btn-secondary" id="kmFjern">Brug BadmintonApps mail igen</button>
+                        </div>
+                        <button type="button" class="btn-primary" id="kmStart" hidden>Brug klubbens egen mail</button>
+                        <form id="kmForm" class="indst-smal" autocomplete="off" hidden>
+                            <label class="am-felt">Klubbens mailadresse
+                                <input type="email" name="adresse" maxlength="150" required placeholder="fx kontakt@klubben.dk"></label>
+                            <label class="am-felt">Hvor har klubben sin mail?
+                                <select name="udbyder" required></select></label>
+                            <label class="am-felt" id="kmHost" hidden>Server til udgående mail
+                                <input type="text" name="host" maxlength="253" placeholder="fx smtp.udbyder.dk" autocapitalize="none" spellcheck="false"><small>Står i udbyderens vejledning under SMTP.</small></label>
+                            <div class="am-lille km-hjaelp" id="kmHjaelp" hidden></div>
+                            <label class="am-felt"><span id="kmKodeNavn">Adgangskode til mailen</span>
+                                <input type="password" name="kode" maxlength="300" autocomplete="new-password"><small id="kmKodeHjaelp">Gemmes krypteret og vises ikke igen.</small></label>
+                            <details class="am-fold-ud" id="kmFlere">
+                                <summary>Flere valg</summary>
+                                <label class="am-felt">Afsenderens navn<input type="text" name="navn" maxlength="80"></label>
+                                <label class="am-felt">Brugernavn<input type="text" name="bruger" maxlength="200" autocapitalize="none" spellcheck="false"><small>Kun hvis det er et andet end mailadressen.</small></label>
+                                <label class="am-felt" id="kmPort" hidden>Port
+                                    <select name="port"><option value="587">587 (mest almindelig)</option><option value="465">465</option><option value="2525">2525</option></select></label>
+                                <label class="am-felt">Mails pr. dag, højst<input type="number" name="loft" min="0" max="100000"><small>Holder jer under udbyderens grænse. 0 = ingen grænse.</small></label>
+                            </details>
+                            <div class="am-knaprad">
+                                <button type="submit" class="btn-primary" id="kmGem">Gem og send testmail</button>
+                                <button type="button" class="btn-secondary" id="kmFortryd">Fortryd</button>
+                            </div>
+                        </form>
                     </section>
 
                     <section class="am-kort indst-emne" id="adgangskode" hidden>
@@ -294,6 +331,7 @@
     <script src="js/auth-guard.js?v=4"></script>
     <script src="theme-script.js?v=15"></script>
     <script src="js/ekstern-login.js?v=1"></script>
-    <script src="settings-script.js?v=37"></script>
+    <script src="js/klub-mail.js?v=1"></script>
+    <script src="settings-script.js?v=38"></script>
 </body>
 </html>

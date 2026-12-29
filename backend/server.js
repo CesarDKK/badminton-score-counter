@@ -175,6 +175,7 @@ app.use('/api/traening', require('./routes/traening'));
 app.use('/api/aflysning', require('./routes/aflysning'));
 app.use('/api/minside', require('./routes/minside'));
 app.use('/api/medlem-mail', require('./routes/medlemMail'));
+app.use('/api/klub-mail', require('./routes/klubMail'));
 app.use('/api/betaling', require('./routes/betaling'));
 app.use('/api/boerneattester', require('./routes/boerneattester'));
 app.use('/api/arrangementer', require('./routes/arrangementer'));

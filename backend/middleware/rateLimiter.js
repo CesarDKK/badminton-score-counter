@@ -278,6 +278,15 @@ const minsideLimiter = rateLimit({
     skip: erLokaltNet,
 });
 
+// Klubbens egen mail (routes/klubMail.js): hvert forsøg er et login hos en fremmed mailserver
+const klubMailLimiter = rateLimit({
+    ...FAELLES,
+    windowMs: 10 * 60 * 1000,
+    max: 20,
+    keyGenerator: (req) => 'klub-mail:' + req.clubDbName,
+    message: { error: 'For mange forsøg lige nu. Vent ti minutter, og prøv igen.' },
+});
+
 const medlemLimiter = rateLimit({
     ...FAELLES,
     windowMs: 60 * 1000,
@@ -297,7 +306,7 @@ const dommerLimiter = rateLimit({
 });
 
 module.exports = {
-    medlemLimiter,
+    klubMailLimiter, medlemLimiter,
     minsideLoginLimiter,
     minsideLimiter,
     eksternLoginLimiter,
