@@ -100,6 +100,9 @@ async function bygDatabaser() {
         if (findes.length) {
             throw new Error('MySQL er ikke tom (badminton_master findes) — integrationstestene kører kun mod en frisk test-MySQL');
         }
+        // Samme loft som i docker-compose.yml. MySQL's eget (151) er for lavt til testene:
+        // hver testklub har sin egen pulje, og så fejlede de med "Too many connections"
+        await c.query('SET GLOBAL max_connections = 300');
         // Som MySQL-containerens første start: MYSQL_USER + MYSQL_DATABASE, derefter initdb-filerne
         await c.query("CREATE USER 'badminton_user'@'%' IDENTIFIED BY ?", [MILJOE.DB_PASSWORD]);
         await c.query(fs.readFileSync(path.join(BACKEND, 'init.sql'), 'utf8'));
