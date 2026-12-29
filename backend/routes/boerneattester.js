@@ -41,7 +41,7 @@ router.get('/', async (req, res, next) => {
         const idag = koebenhavnNu().dato;
         const personer = await b.hentPersoner(query, idag);
         const mig = await queryOne('SELECT email FROM club_admins WHERE id = ?', [req.clubAdmin.id]);
-        res.json({ idag, fornyAar: await b.fornyAar(query), mail: mail.kanSende() && !!(mig && mig.email), personer, forslag: await b.hentForslag(query, idag, personer) });
+        res.json({ idag, fornyAar: await b.fornyAar(query), mail: await mail.kanKlubSende() && !!(mig && mig.email), personer, forslag: await b.hentForslag(query, idag, personer) });
     } catch (error) { next(error); }
 });
 

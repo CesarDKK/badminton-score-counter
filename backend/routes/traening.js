@@ -282,14 +282,14 @@ router.get('/hold/:id(\\d+)/mail', styr, async (req, res) => {
         const m = await holdModtagere(h.id, req.query.venteliste === '1');
         const svar = await queryOne('SELECT setting_value FROM settings WHERE setting_key = ?', [SVARMAIL]);
         const sidst = await query(`SELECT DATE_FORMAT(CONVERT_TZ(sendt, @@session.time_zone, '+00:00'), '%Y-%m-%dT%H:%i:%sZ') AS sendt, af, emne, antal FROM medlem_mails WHERE til = ? ORDER BY id DESC LIMIT 5`, [`Hold: ${h.navn}`.slice(0, 150)]);
-        res.json({ mail: mail.kanSende(), modtagere: m.adresser.length, spillere: m.spillere, uden: m.uden, svarTil: (svar && svar.setting_value) || '', sidst, maks: MAKS_MODTAGERE });
+        res.json({ mail: await mail.kanKlubSende(), modtagere: m.adresser.length, spillere: m.spillere, uden: m.uden, svarTil: (svar && svar.setting_value) || '', afsender: await mail.klubAdresse(), sidst, maks: MAKS_MODTAGERE });
     } catch (e) { svarFejl(res, () => res.status(500).json({ error: 'Kunne ikke hente modtagerne' }))(e); }
 });
 
 // POST /api/traening/hold/:id/mail  { emne, tekst, svarTil, venteliste } → { sendt, fejlet }
 router.post('/hold/:id(\\d+)/mail', styr, async (req, res, next) => {
     try {
-        if (!mail.kanSende()) return res.status(503).json({ error: 'Der kan ikke sendes mail endnu, fordi mail ikke er sat op på serveren.', mailMangler: true });
+        if (!await mail.kanKlubSende()) return res.status(503).json({ error: 'Der kan ikke sendes mail endnu, fordi mail ikke er sat op på serveren.', mailMangler: true });
         const h = await findHold(req.params.id);
         const b = req.body || {};
         const emne = String(b.emne || '').replace(/\s+/g, ' ').trim().slice(0, 120);
@@ -308,7 +308,7 @@ router.post('/hold/:id(\\d+)/mail', styr, async (req, res, next) => {
 
         await query(`INSERT INTO settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`, [SVARMAIL, svarTil]);
         const klub = req.klubNavn || 'klubben';
-        const krop = `${tekst}\n\n—\nSendt til ${h.navn} fra ${klub}.${svarTil ? ` Svar til ${svarTil}.` : ' Mailen kan ikke besvares.'}`;
+        const krop = `${tekst}\n\n—\nSendt til ${h.navn} fra ${klub}.${await mail.svarLinje(svarTil)}`;
         let sendt = 0;
         for (const til of m.adresser) if (await mail.send({ til, emne: `${klub}: ${emne}`, tekst: krop, svarTil: svarTil || undefined })) sendt++;
         await query('INSERT INTO medlem_mails (af, til, emne, antal) VALUES (?, ?, ?, ?)', [hvem(req), `Hold: ${h.navn}`.slice(0, 150), emne, sendt]);

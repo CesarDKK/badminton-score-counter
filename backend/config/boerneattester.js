@@ -146,7 +146,7 @@ async function ryd(q, idag) {
 async function paamind(q, { idag, adresse, klub }) {
     const sidst = await saetning(q, S_PAAMINDET);
     if (!sidst) { await gemSaetning(q, S_PAAMINDET, idag); return 0; }
-    if (dage(sidst, PAAMIND_DAGE) > idag || !mail.kanSende()) return 0;
+    if (dage(sidst, PAAMIND_DAGE) > idag || !await mail.kanKlubSende()) return 0;
     const antal = antalHandling(await hentPersoner(q, idag));
     if (!antal) return 0;
     const til = await q("SELECT c.email FROM boerneattest_adgang a JOIN club_admins c ON c.id = a.bruger_id WHERE c.email IS NOT NULL AND c.email <> ''");

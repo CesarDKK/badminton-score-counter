@@ -108,7 +108,7 @@ router.get('/', async (req, res, next) => {
         ]);
         const u = udsendelser.get(req.clubDbName);
         res.json({
-            mail: mail.kanSende(), svarTil: (svar && svar.setting_value) || '', sidst, personer,
+            mail: await mail.kanKlubSende(), svarTil: (svar && svar.setting_value) || '', afsender: await mail.klubAdresse(), sidst, personer,
             hold: hold.map(h => ({ id: h.id, navn: h.navn, spillere: Number(h.spillere) || 0, venteliste: Number(h.venteliste) || 0 })),
             igang: u ? { id: u.id, sendt: u.sendt, fejlet: u.fejlet, ialt: u.ialt, faerdig: u.faerdig } : null
         });
@@ -121,7 +121,7 @@ router.post('/modtagere', async (req, res, next) => {
         const v = mm.tolkModtagere(req.body);
         if (v.error) throw fejl(400, v.error);
         const m = await find(req, v.value);
-        res.json({ modtagere: m.adresser.length, medlemmer: m.medlemmer, uden: m.uden, afmeldt: m.afmeldt, plads: await loft.plads() });
+        res.json({ modtagere: m.adresser.length, medlemmer: m.medlemmer, uden: m.uden, afmeldt: m.afmeldt, plads: await loft.plads(await mail.konto(v.value)) });
     } catch (e) { svarFejl(res, next)(e); }
 });
 
@@ -130,7 +130,7 @@ router.post('/', async (req, res, next) => {
     const klubDb = req.clubDbName;
     let u = null;
     try {
-        if (!mail.kanSende()) throw fejl(503, 'Der kan ikke sendes mail endnu, fordi mail ikke er sat op på serveren.');
+        if (!await mail.kanKlubSende()) throw fejl(503, 'Der kan ikke sendes mail endnu, fordi mail ikke er sat op på serveren.');
         const v = mm.tolkModtagere(req.body), b = mm.tolkBesked(req.body);
         if (v.error || b.error) throw fejl(400, v.error || b.error);
         const foer = udsendelser.get(klubDb);
@@ -145,9 +145,10 @@ router.post('/', async (req, res, next) => {
         if (await queryOne('SELECT id FROM medlem_mails WHERE til = ? AND emne = ? AND ialt = ? AND sendt > NOW() - INTERVAL 10 MINUTE LIMIT 1', [m.navn, emne, m.adresser.length])) {
             throw fejl(429, 'Den mail er lige sendt. Vent ti minutter, eller ret emnet, hvis den skal sendes igen.');
         }
-        const plads = await loft.plads();
+        const konto = await mail.konto(v.value);
+        const plads = await loft.plads(konto);
         if (plads !== null && m.adresser.length > plads) {
-            throw fejl(429, `Mailen går til ${m.adresser.length} adresser, og der kan kun sendes ${plads} mere lige nu. Vælg færre, prøv igen i morgen, eller skriv til BadmintonApp.`);
+            throw fejl(429, `Mailen går til ${m.adresser.length} adresser, og der kan kun sendes ${plads} mere lige nu. Vælg færre, prøv igen i morgen, eller ${konto ? 'ret "Mails pr. dag" under Indstillinger → Mail' : 'skriv til BadmintonApp'}.`);
         }
 
         await query('INSERT INTO settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)', [SVARMAIL, svarTil]);
@@ -156,7 +157,7 @@ router.post('/', async (req, res, next) => {
         u.ialt = m.adresser.length;
         const klub = req.klubNavn || 'klubben';
         const { nyhedsbrev, til } = v.value;
-        const bund = `Sendt ${til === 'hold' ? `til ${m.navn} ` : ''}fra ${klub}.${svarTil ? ` Svar til ${svarTil}.` : ' Mailen kan ikke besvares.'}`;
+        const bund = `Sendt ${til === 'hold' ? `til ${m.navn} ` : ''}fra ${klub}.${await mail.svarLinje(svarTil)}`;
         const rod = adresse(req);
         const lav = (a) => {
             const ud = { til: a, emne: `${klub}: ${emne}`, tekst: `${tekst}\n\n—\n${bund}`, svarTil: svarTil || undefined };
@@ -166,8 +167,8 @@ router.post('/', async (req, res, next) => {
                 tekst: `${ud.tekst}\n\nVil du ikke have nyhedsbreve fra ${klub}? Afmeld her:\n${rod}/afmeld-nyhedsbrev.html?n=${kode}\nDu får stadig praktiske beskeder, fx om aflyst træning.` };
         };
         res.status(202).json({ success: true, id: u.id, ialt: u.ialt });
-        loft.reserver(u.ialt);
-        send(u, m.adresser, lav).catch(e => console.error('[mail] udsendelsen stoppede:', e.message));
+        loft.reserver(u.ialt, konto);
+        send(u, m.adresser, lav, konto).catch(e => console.error('[mail] udsendelsen stoppede:', e.message));
     } catch (e) {
         if (u && !res.headersSent) udsendelser.delete(klubDb);
         svarFejl(res, next)(e);
@@ -175,21 +176,21 @@ router.post('/', async (req, res, next) => {
 });
 
 // Sender til alle adresserne, få ad gangen. Kører videre efter svaret (samme klub-database).
-async function send(u, adresser, lav) {
+async function send(u, adresser, lav, konto) {
     const koe = [...adresser];
     let iTraek = 0;
     const arbejder = async () => {
         while (koe.length && iTraek < GIV_OP_EFTER) {
             const a = koe.shift();
             const ok = await mail.send(lav(a));
-            loft.frigiv(1);
+            loft.frigiv(1, konto);
             if (ok) { u.sendt++; iTraek = 0; } else { u.fejlet++; iTraek++; }
             if (u.sendt && u.sendt % 25 === 0) await query('UPDATE medlem_mails SET antal = GREATEST(antal, ?) WHERE id = ?', [u.sendt, u.id]).catch(() => {});
         }
     };
     try {
         await Promise.all(Array.from({ length: SAMTIDIGE }, arbejder));
-        loft.frigiv(koe.length);
+        loft.frigiv(koe.length, konto);
         u.fejlet += koe.length;   // gav op: resten er heller ikke sendt
         await query('UPDATE medlem_mails SET antal = ? WHERE id = ?', [u.sendt, u.id]);
     } finally { u.faerdig = true; }

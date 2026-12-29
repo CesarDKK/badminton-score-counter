@@ -310,7 +310,7 @@ async function aabnMail(id) {
     if (!a) return;
     el('arrMailForm').reset();
     el('arrMailTitel').textContent = `Mail til ${a.navn}`;
-    el('arrMailTekst').textContent = `Mailen går til deltagernes egen mail og de voksne i familien. ${data.svarTil ? `Svar går til ${data.svarTil}.` : 'Den kan ikke besvares, før klubben har en svaradresse. Den skrives under Mail på et træningshold.'}`;
+    el('arrMailTekst').textContent = `Mailen går til deltagernes egen mail og de voksne i familien. ${data.svarTil || data.afsender ? `Svar går til ${data.svarTil || data.afsender}.` : 'Den kan ikke besvares, før klubben har en svaradresse. Den skrives under Mail på et træningshold.'}`;
     el('arrMailVenteliste').hidden = !a.venteliste.length;
     if (a.aflyst) el('arrMailForm').elements.emne.value = `${a.navn} er aflyst`;
     // Er alle på venteliste, er det dem, der skrives til
