@@ -61,7 +61,7 @@ test('trænere uden login: på holdet, og flytter med, når de får et login', a
 
     // Kun de sider, der blev valgt: rollen giver ikke mere
     const token = await login('tea.p', ny.midlertidigKode);
-    ok(await som(token)('/api/traening/fremmoede'));
+    assert.deepEqual(ok(await som(token)('/api/traening')).hold.map(x => x.navn), ['A'], 'kun sit eget hold');
     for (const sti of ['/api/medlemmer', '/api/betaling', '/api/club-admin/users', `/api/betaling/fritagelse/${M.Tea}`]) assert.equal((await som(token)(sti)).status, 403, sti);
     assert.equal((await som(token)(`/api/club-admin/users/medlem/${M.Tea}`, 'PUT', { brugerId: null })).status, 403);
 
