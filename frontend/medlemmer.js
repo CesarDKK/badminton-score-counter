@@ -69,6 +69,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const k = e.target.closest('[data-billeder]');
         if (k) gemBilleder(k.dataset.billeder);
     });
+    el('medlemTilLogin').addEventListener('click', (e) => { e.preventDefault(); tilLogin(true); });
     el('medlemForm').addEventListener('submit', (e) => { e.preventDefault(); gem(); });
     el('medlemFamilie').addEventListener('change', () => visFamilie(null));
     el('medlemUdmeld').addEventListener('click', udmeld);
@@ -289,9 +290,15 @@ async function aabn(id) {
 
 const igen = (vis) => async () => { await hent(); vis(medlemmer.find(x => x.id === aaben)); };
 
-function visLogin(m) {
+function visLogin(m, fold = false) {
     el('medlemLogin').hidden = !m;
-    if (m) MedlemAdgang.vis(el('medlemLoginIndhold'), m, { efter: igen(visLogin) });
+    el('medlemTilLogin').hidden = !m;
+    return m && MedlemAdgang.vis(el('medlemLoginIndhold'), m, { efter: igen(visLogin), fold });
+}
+
+async function tilLogin(fold) {
+    await visLogin(medlemmer.find(x => x.id === aaben), fold);
+    el('medlemLogin').scrollIntoView({ block: 'start' });
 }
 
 function visFritaget(m) {
@@ -475,10 +482,17 @@ async function gem() {
     if (gemmer) return;
     gemmer = true;
     try {
-        await api.gemMedlem(aaben === 'ny' ? null : aaben, laesForm());
+        const foer = medlemmer.find(x => x.id === aaben);
+        const svar = await api.gemMedlem(foer ? foer.id : null, laesForm());
         AdminUI.lukSkuffe(el('medlemSkuffe'));
         AdminUI.kvittering('Gemt');
         await hent();
+        const m = medlemmer.find(x => x.id === (foer ? foer.id : svar.id));
+        MedlemAdgang.spoerg(m, foer ? foer.roller : []).then(async ja => {
+            if (!ja) return;
+            await aabn(m.id);
+            await tilLogin(true);
+        });
     } catch (e) {
         fejl('Medlemmet blev ikke gemt', e);
     } finally {

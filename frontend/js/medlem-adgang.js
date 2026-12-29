@@ -4,7 +4,8 @@
 // En rolle giver ikke adgang af sig selv.
 // Serveren: backend/routes/klubBrugere.js og backend/config/roller.js.
 //
-//   MedlemAdgang.vis(element, medlem, { efter })   efter: kaldes, når noget er gemt
+//   MedlemAdgang.vis(element, medlem, { efter, fold })   efter: kaldes, når noget er gemt; fold: "Giv adgang" er foldet ud
+//   MedlemAdgang.spoerg(medlem, foer)              en ny opgave: skal personen også have adgang?
 //   MedlemAdgang.efterUdmeldt(medlem)              spørger, om loginnet skal slettes
 (function () {
     'use strict';
@@ -43,7 +44,7 @@
         return null;
     }
 
-    async function vis(ud, m, { efter = null } = {}) {
+    async function vis(ud, m, { efter = null, fold = false } = {}) {
         const min = String(++nr);
         ud.dataset.nr = min;
         if (!styrer()) {
@@ -98,7 +99,7 @@
         ud.innerHTML = `
             <p class="am-lille">Har ikke adgang til klubbens sider.</p>
             ${m.udmeldt ? '' : `${!minside ? '' : samme ? '' : !m.mail ? `<p class="am-lille">Skriv ${escapeHtml(m.fornavn)}s egen mail ovenfor, og gem. Så kan du give adgang her.</p>` : `
-            <details class="medlem-svar"><summary>Giv adgang</summary>
+            <details class="medlem-svar"${fold ? ' open' : ''}><summary>Giv adgang</summary>
                 <p class="am-lille">${escapeHtml(m.fornavn)} bruger sit login til Min side med <strong>${escapeHtml(m.mail)}</strong> og får knappen "Klubbens sider". Vælg, hvad ${escapeHtml(m.fornavn)} skal kunne åbne:</p>
                 ${bokse(sider, FORSLAG.filter(([rolle]) => (m.roller || []).includes(rolle)).flatMap(([, s]) => s))}
                 <div class="am-knaprad"><button type="button" class="btn-primary btn-sm" data-giv>Giv adgang</button></div>
@@ -114,6 +115,13 @@
         if (kobl) kobl.addEventListener('click', () => goer(async () => { await api.koblMedlemBruger(m.id, Number(ud.querySelector('[data-bruger]').value)); return 'Koblet'; }));
     }
 
+    // Opgave og adgang forveksles let: spørg, når en opgave er ny, og personen ikke har adgang
+    async function spoerg(m, foer) {
+        if (!m || m.udmeldt || m.bruger || !styrer() || !window.AdminMenu.dele().includes('minside')) return false;
+        if (!m.roller.some(r => !foer.includes(r))) return false;
+        return confirmDialog(`Skal ${m.fornavn} også have adgang til klubbens sider?`, `Opgaven er gemt, men ${m.fornavn} kan ikke åbne fx Holdkamp eller Fremmøde, før du giver adgang.`, { okText: 'Vælg sider', cancelText: 'Ikke nu' });
+    }
+
     // Et udmeldt eller slettet medlem kan stadig være fx formand: klubben vælger selv
     async function efterUdmeldt(m) {
         if (!m.bruger) return;
@@ -125,5 +133,5 @@
         } catch (e) { showMessage('Loginnet blev ikke slettet', e.message); }
     }
 
-    window.MedlemAdgang = { vis, efterUdmeldt };
+    window.MedlemAdgang = { vis, spoerg, efterUdmeldt };
 })();
