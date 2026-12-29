@@ -117,7 +117,8 @@ function raekke(p, i) {
         <td data-navn="Indhentet" class="am-tal">${dato(p.indhentet) || '–'}</td></tr>`;
 }
 
-function aabn(p) {
+async function aabn(p) {
+    if (!await AdminUI.skift()) return;
     aaben = p;
     const f = el('baForm').elements;
     const bruger = !!p.brugerId;
@@ -133,7 +134,7 @@ function aabn(p) {
     f.skal.options[0].textContent = `Følger holdene (${p.auto ? 'ja' : 'nej'})`;
     f.skal.value = p.valg === true ? 'ja' : p.valg === false ? 'nej' : 'auto';
     el('baSlet').hidden = !p.id;
-    AdminUI.aabnSkuffe(el('baSkuffe'), { vedLuk: () => { aaben = null; } });
+    AdminUI.aabnSkuffe(el('baSkuffe'), { form: el('baForm'), vedLuk: () => { aaben = null; } });
     if (!p.id && !bruger) f.navn.focus();
 }
 

@@ -51,7 +51,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     el('medlemListe').addEventListener('click', (e) => {
         const r = e.target.closest('[data-medlem]');
-        if (r) aabn(Number(r.dataset.medlem));
+        if (e.target.closest('[data-import]')) return aabnImport();
+        if (r && !e.target.closest('a')) aabn(Number(r.dataset.medlem));   // et telefonnummer ringer op
     });
     el('medlemHoldValg').addEventListener('change', (e) => { holdValg = e.target.value; tegn(); });
     el('medlemBillederIndhold').addEventListener('click', (e) => {
@@ -115,6 +116,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     el('importLaes').addEventListener('click', () => visOverblik(MedlemFil.laesTabel(el('importTekst').value)));
     el('importOverblik').addEventListener('click', (e) => { if (e.target.closest('#importGem')) gemImport(); });
 
+    el('komIGang').addEventListener('click', async (e) => {
+        const k = e.target.closest('[data-kig]');
+        if (!k) return;
+        if (k.dataset.kig === 'import') aabnImport();
+        else if (k.dataset.kig === 'skjul') KomIGang.skjul(el('komIGang'));
+        else {
+            const klub = ((await api.getMode().catch(() => null)) || {}).klub || 'Klubben';
+            MedlemMail.aabn({ emne: `Opret jeres login til ${klub}`,
+                tekst: `Hej\n\n${klub} har fået en side til medlemmer og forældre. Her kan I se jeres hold og træningstider og rette jeres oplysninger.\n\nOpret jeres login her, og brug den mailadresse, I får denne mail på:\n${minsideAdresse()}\n\nVenlig hilsen\n${klub}` });
+        }
+    });
+
     hent();
 });
 
@@ -127,6 +140,7 @@ async function hent() {
         medMinside = !!svar.medMinside;
         medBilleder = !!svar.medBilleder;
         tegn();
+        KomIGang.vis(el('komIGang'), { medlemmer, familier, medMinside });
         if (tal) hentTal();   // et medlem kan være rettet fra listen over dem, der mangler noget
     } catch (e) {
         el('medlemListe').innerHTML = `<p class="tekst-fare">Medlemmerne kunne ikke hentes: ${escapeHtml(e.message)}</p>`;
@@ -144,7 +158,9 @@ function tegn() {
         ? `${aktive.length} ${aktive.length === 1 ? 'aktiv' : 'aktive'}${iBrug ? ` · ${iBrug} ${iBrug === 1 ? 'familie' : 'familier'}` : ''}` : '';
     el('medlemEksport').hidden = !medlemmer.length;
     el('medlemMail').hidden = !aktive.length;
-    el('medlemMinside').hidden = !medMinside;
+    el('medlemTal').hidden = el('medlemBp').hidden = !medlemmer.length;
+    el('medlemFiltre').hidden = !medlemmer.length;
+    el('medlemMinside').hidden = !medMinside || !medlemmer.length;
     if (medMinside) {
         const nye = medlemmer.filter(m => m.selvoprettet && (m.ligner || []).length && !m.udmeldt).length;
         el('medlemMinside').innerHTML = `Medlemmer og forældre logger ind på <a href="${escapeHtml(minsideAdresse())}" target="_blank" rel="noopener">${escapeHtml(minsideAdresse().replace(/^https?:\/\//, ''))}</a>
@@ -164,7 +180,8 @@ function tegn() {
     const liste = el('medlemListe');
     if (!medlemmer.length) {
         liste.innerHTML = `<p>Der er ingen medlemmer endnu.</p>
-            <p class="am-lille">Tryk på <strong>Hent fra fil</strong> for at hente listen fra jeres nuværende system, eller opret dem et ad gangen med <strong>Nyt medlem</strong>.</p>`;
+            <p class="am-lille">Hent dem fra en fil fra jeres nuværende system, eller opret dem et ad gangen med <strong>Nyt medlem</strong>.</p>
+            <div class="am-knaprad"><button type="button" class="btn-secondary" data-import>Hent medlemmer fra en fil</button></div>`;
         return;
     }
     const soeg = el('medlemSoeg').value.trim().toLowerCase();
@@ -195,10 +212,10 @@ function tegn() {
                     ${m.nejTilBilleder ? '<span class="maerke maerke--neutral">Nej til billeder</span>' : ''}
                     ${m.mangler ? `<span class="maerke maerke--afventer">Mangler ${String(m.mangler).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} kr.</span>` : ''}
                     ${under ? `<div class="am-lille">${escapeHtml(under)}</div>` : ''}</td>
-                ${medHold ? `<td data-navn="Hold">${(m.hold || []).map(h => escapeHtml(h.navn) + (h.venteliste ? ' <span class="am-lille">· venteliste</span>' : '')).join('<br>')}</td>` : ''}
-                <td data-navn="Telefon">${escapeHtml(kontakt.telefon || '')}</td>
-                <td data-navn="Mail">${escapeHtml(kontakt.mail || '')}</td>
-                <td data-navn="Født">${dato(m.foedselsdato)}</td>
+                ${medHold ? `<td class="am-uden-navn">${(m.hold || []).map(h => escapeHtml(h.navn) + (h.venteliste ? ' <span class="am-lille">· venteliste</span>' : '')).join('<br>')}</td>` : ''}
+                <td class="am-uden-navn">${kontakt.telefon ? `<a href="tel:${escapeHtml(kontakt.telefon.replace(/[^\d+]/g, ''))}">${escapeHtml(kontakt.telefon)}</a>` : ''}</td>
+                <td class="am-ikke-telefon">${escapeHtml(kontakt.mail || '')}</td>
+                <td class="am-ikke-telefon">${dato(m.foedselsdato)}</td>
             </tr>`;
     }).join('');
     liste.innerHTML = `
@@ -210,7 +227,8 @@ function tegn() {
 
 // ── Skuffen: et medlem — eller et nyt ──
 
-function aabn(id) {
+async function aabn(id) {
+    if (!await AdminUI.skift()) return;
     const m = id === 'ny' ? null : medlemmer.find(x => x.id === id);
     if (!m && id !== 'ny') return;
     aaben = id;
@@ -237,7 +255,8 @@ function aabn(id) {
     visSlettes(m);
     visBilleder(m);
     if (m) el('medlemUdmeld').textContent = m.udmeldt ? 'Meld ind igen' : 'Meld ud';
-    AdminUI.aabnSkuffe(el('medlemSkuffe'), { vedLuk: () => { aaben = null; } });
+    el('medlemFlere').open = false;
+    AdminUI.aabnSkuffe(el('medlemSkuffe'), { form, vedLuk: () => { aaben = null; } });
     if (!m) form.elements.fornavn.focus();
 }
 
@@ -562,7 +581,8 @@ function gemTal() {
 
 // ── Hent fra fil ──
 
-function aabnImport() {
+async function aabnImport() {
+    if (!await AdminUI.skift()) return;
     importData = null;
     el('importTekst').value = '';
     el('importOverblik').innerHTML = '';

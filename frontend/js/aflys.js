@@ -38,6 +38,7 @@
     }
 
     async function aabn(holdId, { dato = null, efter: naar = null } = {}) {
+        if (!await window.AdminUI.skift()) return;
         const s = hentSkuffe();
         data = null; efter = naar; valgt = dato;
         s.querySelector('#aflysIndhold').innerHTML = '<p class="am-lille">Henter …</p>';

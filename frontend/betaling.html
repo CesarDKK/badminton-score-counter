@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=4">
     <link rel="stylesheet" href="styles.css?v=14">
-    <link rel="stylesheet" href="admin-menu.css?v=92">
+    <link rel="stylesheet" href="admin-menu.css?v=93">
     <link rel="stylesheet" href="admin-styles.css?v=52">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
@@ -23,23 +23,32 @@
                 <div class="am-top">
                     <h1 class="am-titel">Betaling <small id="betalingSum"></small></h1>
                     <div class="am-top__knapper">
-                        <button type="button" class="btn-secondary" id="regnskabKnap" hidden>Fil til regnskabet</button>
-                        <button type="button" class="btn-secondary" id="betalingFil" hidden>Gem som fil</button>
                         <button type="button" class="btn-secondary" id="betalingRykAlle" hidden>Send rykker til alle</button>
+                        <details class="am-mere" id="betalingMere"><summary class="btn-secondary">Mere</summary><div class="am-mere__liste">
+                            <button type="button" id="regnskabKnap" hidden>Fil til regnskabet<small>Betalingerne i en periode til Dinero, e-conomic, Billy eller Excel</small></button>
+                            <button type="button" id="betalingFil" hidden>Gem listen som fil<small>Åbner i Excel</small></button>
+                            <button type="button" id="mobilepayRet">Ret MobilePay-nummer<small>Nummeret, medlemmerne betaler til</small></button>
+                        </div></details>
                     </div>
                 </div>
-                <section class="am-kort bt-mobilepay">
+                <section class="am-kort bt-mobilepay" id="mobilepayKort" hidden>
                     <form id="mobilepayForm" class="bt-mobilepay__form" autocomplete="off">
                         <label class="am-felt">Klubbens MobilePay-nummer<input type="text" name="nummer" inputmode="numeric" maxlength="7" placeholder="fx 123456"></label>
                         <button type="submit" class="btn-secondary">Gem</button>
                     </form>
                     <p class="am-lille"><span class="maerke maerke--afventer" id="mobilepayMangler" hidden>MobilePay-nummer mangler</span> <span id="mobilepayTekst"></span></p>
                 </section>
-                <div class="am-filtre">
+                <div class="am-filtre" id="betalingFiltre">
                     <input type="search" class="am-soeg" id="betalingSoeg" placeholder="Søg navn, hold, arrangement eller tekst" aria-label="Søg i betalinger">
                     <span id="betalingChips" class="am-filtre"></span>
                 </div>
                 <p class="am-lille" id="betalingMail" hidden>Rykkere kan ikke sendes endnu, fordi mail ikke er sat op på serveren.</p>
+                <div class="bt-som" id="betalingSom" hidden>
+                    <label for="betalingMaade">Når du trykker <strong>Betalt</strong>, gemmes det som betalt med</label>
+                    <select id="betalingMaade"></select>
+                    <label for="betalingDato">den</label>
+                    <input type="date" id="betalingDato">
+                </div>
                 <div class="am-kort am-kort--tabel" id="betalingListe"><p class="am-lille">Henter …</p></div>
             </main>
 
@@ -92,13 +101,13 @@
     <script src="js/ikoner.js?v=6"></script>
     <script src="js/logo-match.js?v=2"></script>
     <script src="js/admin-menu.js?v=87"></script>
-    <script src="js/admin-ui.js?v=2"></script>
+    <script src="js/admin-ui.js?v=3"></script>
     <script src="js/nyheder-data.js?v=19"></script>
     <script src="js/nyheder.js?v=5"></script>
     <script src="js/session-vagt.js?v=2"></script>
     <script src="js/auth-guard.js?v=4"></script>
     <script src="js/medlem-fil.js?v=2"></script>
     <script src="js/regnskab-fil.js?v=1"></script>
-    <script src="betaling.js?v=4"></script>
+    <script src="betaling.js?v=5"></script>
 </body>
 </html>

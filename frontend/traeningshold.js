@@ -9,6 +9,7 @@ const el = (id) => document.getElementById(id);
 const kr = (n) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} kr.`;
 
 const GRUPPER = [['ungdom', 'Ungdom'], ['senior', 'Senior'], ['motionist', 'Motionister']];
+const DAGE = ['Mandag', 'Tirsdag', 'Onsdag', 'Torsdag', 'Fredag', 'Lørdag', 'Søndag'];
 let data = { hold: [], fridage: [], haller: [], standard: {}, idag: '' };
 let medlemmer = null;      // de aktive medlemmer, hentes første gang spillerne åbnes
 let filter = 'alle';
@@ -18,6 +19,8 @@ let visning = 'hold';      // 'hold' (kortene) eller 'plan' (ugeplanen)
 
 const fejl = (titel, e) => showMessage(titel, e && e.message ? e.message : String(e));
 const pladsTekst = (h) => (h.pladser ? `${h.spillere.length} af ${h.pladser} pladser` : `${h.spillere.length} ${h.spillere.length === 1 ? 'spiller' : 'spillere'}`);
+// U9 før U11 (ikke bogstav for bogstav), og ungdom først
+const iRaekkefoelge = (a, b) => GRUPPER.findIndex(g => g[0] === a.gruppe) - GRUPPER.findIndex(g => g[0] === b.gruppe) || a.navn.localeCompare(b.navn, 'da', { numeric: true });
 const saeson = (iso) => { const [aar, md] = iso.split('-').map(Number); const s = md >= 7 ? aar : aar - 1; return `${s}/${String(s + 1).slice(2)}`; };
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -70,6 +73,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 async function hent() {
     try {
         data = await api.getTraening();
+        data.hold.sort(iRaekkefoelge);
         tegn();
     } catch (e) {
         el('holdListe').innerHTML = `<p class="tekst-fare">Holdene kunne ikke hentes: ${escapeHtml(e.message)}</p>`;
@@ -98,7 +102,7 @@ function tegn() {
     const liste = el('holdListe');
     if (!data.hold.length) {
         liste.innerHTML = `<div class="am-kort"><p>Der er ingen hold endnu.</p>
-            <p class="am-lille">Tryk på <strong>Nyt hold</strong>, giv holdet et navn og en træningstid, og sæt bagefter medlemmer på under Spillere.</p></div>`;
+            <p class="am-lille">Tryk på <strong>Nyt hold</strong>, og giv holdet et navn og en træningstid. Bagefter sætter I medlemmer på under Spillere${data.medMinside ? ', eller de melder sig selv til på Min side' : ''}.</p></div>`;
         return;
     }
     const viste = filter === 'slut' ? gamle : nu.filter(h => filter === 'alle' || h.gruppe === filter);
@@ -108,7 +112,8 @@ function tegn() {
         return `
         <section class="am-kort th-hold" data-hold="${h.id}">
             <h3>${escapeHtml(h.navn)}</h3>
-            <p class="am-lille">${escapeHtml(h.tidTekst || 'Ingen træningstid endnu')}${h.traener ? `<br>Træner: ${escapeHtml(h.traener)}` : ''}${data.medMinside && h.tilmelding ? '<br>Åben for tilmelding på Min side' : ''}${data.medBetaling ? `<br>${h.pris ? `${kr(h.pris)} for sæsonen${h.rabat ? ' · kan give rabat' : ''}` : 'Ingen pris sat'}` : ''}</p>
+            <ul class="am-lille th-tider">${h.tider.length ? h.tider.map(t => `<li>${escapeHtml([`${DAGE[t.ugedag - 1]} ${t.fra.replace(':', '.')}–${t.til.replace(':', '.')}`, t.hal, t.baner && `bane ${t.baner}`].filter(Boolean).join(' · '))}</li>`).join('') : '<li>Ingen træningstid endnu</li>'}</ul>
+            <p class="am-lille">${h.traener ? `Træner: ${escapeHtml(h.traener)}<br>` : ''}${data.medBetaling ? `${h.pris ? `${kr(h.pris)} for sæsonen${h.rabat ? ' · kan give rabat' : ''}` : 'Ingen pris sat'}<br>` : ''}${data.medMinside && !h.slut ? (h.tilmelding ? 'Åben for tilmelding' : 'Lukket for tilmelding') : ''}</p>
             ${(h.aflyste || []).length ? `<p class="up-aflyst">${window.Ugeplan.aflystTekst(h.aflyste.map(a => a.dato), data.idag)}</p>` : ''}
             ${h.pladser ? `<div class="th-bar"><i style="width:${pct}%"></i></div>` : ''}
             <p class="th-pladser"><strong>${pladsTekst(h)}</strong>${h.venteliste.length ? ` <span class="maerke maerke--afventer">Venteliste ${h.venteliste.length}</span>` : ''}${
@@ -116,9 +121,11 @@ function tegn() {
             <div class="am-knaprad">
                 <button type="button" class="btn-secondary btn-sm" data-goer="spillere">Spillere</button>
                 <a class="btn-secondary btn-sm" href="fremmoede.html#${h.id}">Fremmøde</a>
-                <button type="button" class="btn-secondary btn-sm" data-goer="mail">Mail</button>
-                ${data.medAflysning ? '<button type="button" class="btn-secondary btn-sm" data-goer="aflys">Aflys</button>' : ''}
-                <button type="button" class="btn-secondary btn-sm" data-goer="ret">Ret hold</button>
+                <details class="am-mere"><summary class="btn-secondary btn-sm">Mere</summary><div class="am-mere__liste">
+                    <button type="button" data-goer="ret">Ret holdet<small>Navn, tider, pladser${data.medBetaling ? ', pris' : ''} og træner</small></button>
+                    <button type="button" data-goer="mail">Send mail til holdet<small>Til spillerne og deres forældre</small></button>
+                    ${data.medAflysning ? '<button type="button" data-goer="aflys">Aflys en træning<small>Holdet får besked på mail</small></button>' : ''}
+                </div></details>
             </div>
         </section>`;
     }).join('') || '<p class="am-lille">Ingen hold i den gruppe.</p>';
@@ -136,7 +143,8 @@ function tilfoejTid(t = {}) {
     el('holdTider').append(r);
 }
 
-function aabnHold(id) {
+async function aabnHold(id) {
+    if (!await AdminUI.skift()) return;
     const h = id === 'ny' ? null : data.hold.find(x => x.id === id);
     if (!h && id !== 'ny') return;
     aaben = id;
@@ -156,7 +164,9 @@ function aabnHold(id) {
     el('holdTider').replaceChildren();
     (h && h.tider.length ? h.tider : [{}]).forEach(tilfoejTid);
     el('holdSlet').hidden = !h;
-    AdminUI.aabnSkuffe(el('holdSkuffe'), { vedLuk: () => { aaben = null; } });
+    el('holdFlere').open = false;
+    el('holdFlere').querySelector('summary').textContent = `Sæson (${form.elements.saeson_start.value.split('-').reverse().join('.')} til ${form.elements.saeson_slut.value.split('-').reverse().join('.')}) og note`;
+    AdminUI.aabnSkuffe(el('holdSkuffe'), { form, vedLuk: () => { aaben = null; } });
     if (!h) form.elements.navn.focus();
 }
 
@@ -210,6 +220,7 @@ async function sletHold() {
 // ── Skuffen: spillere og venteliste ──
 
 async function aabnSpillere(id) {
+    if (!await AdminUI.skift()) return;
     aaben = id;
     el('spillerSoeg').value = '';
     tegnSpillere();
@@ -295,10 +306,11 @@ function tilfoejFerie(f = {}) {
     el('ferieListe').append(r);
 }
 
-function aabnFerier() {
+async function aabnFerier() {
+    if (!await AdminUI.skift()) return;
     el('ferieListe').replaceChildren();
     (data.fridage.length ? data.fridage : [{}]).forEach(tilfoejFerie);
-    AdminUI.aabnSkuffe(el('ferieSkuffe'));
+    AdminUI.aabnSkuffe(el('ferieSkuffe'), { form: el('ferieForm') });
 }
 
 async function gemFerier() {
@@ -338,7 +350,8 @@ async function hentMail() {
     } catch (e) { fejl('Modtagerne kunne ikke hentes', e); }
 }
 
-function aabnMail(id) {
+async function aabnMail(id) {
+    if (!await AdminUI.skift()) return;
     const h = data.hold.find(x => x.id === id);
     if (!h) return;
     mailHold = id;
@@ -347,7 +360,7 @@ function aabnMail(id) {
     el('mailTitel').textContent = `Mail til ${h.navn}`;
     el('mailVentelisteFelt').hidden = !h.venteliste.length;
     el('mailHvem').textContent = '';
-    AdminUI.aabnSkuffe(el('mailSkuffe'));
+    AdminUI.aabnSkuffe(el('mailSkuffe'), { form: f, felter: ['emne', 'tekst'] });
     hentMail();
 }
 
@@ -368,7 +381,8 @@ async function sendMail() {
 
 // ── Skuffen: holdene på klubbens egen hjemmeside ──
 
-function aabnHjemmeside() {
+async function aabnHjemmeside() {
+    if (!await AdminUI.skift()) return;
     const adr = `${location.origin}/hold-oversigt.html`;
     el('hjemmesideLink').href = adr;
     el('hjemmesideLink').textContent = `Se siden: ${adr.replace(/^https?:\/\//, '')}`;
@@ -387,10 +401,11 @@ function tilfoejHal(h = {}) {
     el('hallerListe').append(r);
 }
 
-function aabnHaller() {
+async function aabnHaller() {
+    if (!await AdminUI.skift()) return;
     el('hallerListe').replaceChildren();
     (data.haller.length ? data.haller : [{}, {}]).forEach(tilfoejHal);
-    AdminUI.aabnSkuffe(el('hallerSkuffe'));
+    AdminUI.aabnSkuffe(el('hallerSkuffe'), { form: el('hallerForm') });
 }
 
 async function gemHaller() {
