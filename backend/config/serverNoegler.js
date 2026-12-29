@@ -18,7 +18,9 @@ const GRUPPER = {
     google: { navn: 'Google', env: 'GOOGLE_CLIENT_ID', felter: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'] },
     microsoft: { navn: 'Microsoft', env: 'MICROSOFT_CLIENT_ID', felter: ['MICROSOFT_CLIENT_ID', 'MICROSOFT_CLIENT_SECRET'] },
     mail: { navn: 'Mail', env: 'SMTP_HOST', felter: ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'MAIL_FROM', 'MAIL_FROM_KODER', 'MAIL_FROM_NYHEDER', 'MAIL_SVAR_TIL', 'MAIL_DAGLOFT'] },
-    sms: { navn: 'SMS', env: 'SMS_API_KEY', felter: ['SMS_API_KEY', 'SMS_AFSENDER'] }
+    sms: { navn: 'SMS', env: 'SMS_API_KEY', felter: ['SMS_API_KEY', 'SMS_AFSENDER'] },
+    // Deploy fra telefonen (config/fjernDeploy.js). Udløbet sætter serveren selv, når nøglen er prøvet
+    server: { navn: 'Server', env: 'DEPLOY_NOEGLE', felter: ['DEPLOY_NOEGLE', 'DEPLOY_NOEGLE_UDLOEBER'] }
 };
 const enLinje = (v) => !/[\r\n\u0000]/.test(v);
 const erAfsender = (v) => (v.length <= 150 && enLinje(v) && /^(?:[^<>@]{1,100}<[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+>|[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)$/.test(v)) || 'Afsenderen skrives som Badmintonapp <noreply@badmintonapp.dk>';
@@ -42,7 +44,9 @@ const FELTER = {
     MAIL_SVAR_TIL: { tjek: (v) => (v.length <= 150 && /^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(v)) || 'Svaradressen skal være én mailadresse, fx info@badmintonapp.dk' },
     SMS_API_KEY: { kraevet: true, hemmelig: true, tjek: (v) => !/^xsmtpsib-/.test(v) ? (/^\S{20,300}$/.test(v) || 'API-nøglen ser forkert ud — kopiér hele værdien') : 'Det er SMTP-nøglen til mail. SMS bruger en API-nøgle, som begynder med xkeysib-' },
     // Telenettets regel: højst 11 tegn. Kun bogstaver og tal, og mindst ét bogstav.
-    SMS_AFSENDER: { kraevet: true, tjek: (v) => /^(?=.*[A-Za-z])[A-Za-z0-9]{3,11}$/.test(v) || 'Afsenderen skal være 3-11 tegn: kun bogstaver (a-z) og tal, uden mellemrum' }
+    SMS_AFSENDER: { kraevet: true, tjek: (v) => /^(?=.*[A-Za-z])[A-Za-z0-9]{3,11}$/.test(v) || 'Afsenderen skal være 3-11 tegn: kun bogstaver (a-z) og tal, uden mellemrum' },
+    DEPLOY_NOEGLE: { kraevet: true, hemmelig: true, trim: true, tjek: (v) => /^github_pat_[A-Za-z0-9_]{20,300}$/.test(v) || 'Nøglen ser forkert ud — den begynder med github_pat_' },
+    DEPLOY_NOEGLE_UDLOEBER: { tjek: (v) => Number.isFinite(Date.parse(v)) || 'Ugyldig dato' }
 };
 const NOEGLE = (felt) => 'srv_' + felt.toLowerCase();
 const gruppeFor = (felt) => Object.keys(GRUPPER).find(g => GRUPPER[g].felter.includes(felt));
@@ -71,7 +75,7 @@ function forbered(gruppe, ind, gemt = _gemt) {
     for (const felt of g.felter) {
         const f = FELTER[felt];
         let v = ind && typeof ind[felt] === 'string' ? ind[felt] : '';
-        v = f.hemmelig ? v : v.trim();
+        v = f.hemmelig && !f.trim ? v : v.trim();
         if (!v && f.hemmelig && gemt[felt] && gemt[felt].vaerdi) v = gemt[felt].vaerdi;
         if (!v) {
             if (f.kraevet) return { error: 'Udfyld alle felterne' };

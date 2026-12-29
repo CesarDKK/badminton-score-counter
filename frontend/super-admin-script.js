@@ -499,6 +499,8 @@ function helbredTilOverblik(d, fliser) {
     if (o) serveropdateringMaerker(o).forEach(x => punkter.push({ niveau: x.niveau, side: 'server', titel: `Serveropdatering: ${x.tekst}`, tekst: '' }));
     // Et kort udfald hos Hetzner er ikke noget at handle på, så længe målingerne er friske
     if (d.fejl && !(d.maalt && Date.now() - d.maalt < 3600 * 1000)) punkter.push({ niveau: 'advarsel', side: 'server', titel: 'Hetzner svarer ikke', tekst: d.fejl });
+    const fd = fjernDeployVisning(l.fjernDeploy, l.fjernDeploy && l.fjernDeploy.noegle);
+    if (fd && fd.niveau) punkter.push({ niveau: fd.niveau, side: 'noegler', titel: fd.titel, tekst: fd.tekst });
     const fw = firewallVisning(d.firewall);
     if (fw && fw.niveau) punkter.push({ niveau: fw.niveau, side: 'server', titel: fw.titel, tekst: fw.tekst });
     return punkter;
@@ -527,7 +529,7 @@ function renderOverblik() {
     renderOverblikInfo();
 }
 
-const SIDE_KNAP = { klubber: 'klubberne', server: 'serveren', youtube: 'YouTube' };
+const SIDE_KNAP = { klubber: 'klubberne', server: 'serveren', youtube: 'YouTube', noegler: 'nøglen' };
 
 function visMenuMaerker(punkter) {
     document.querySelectorAll('#saMenuPunkter a').forEach(a => {
@@ -1781,9 +1783,31 @@ const NOEGLE_KORT = [
         trin: ['Hos Brevo købes SMS-kreditter under <strong>My Plan</strong> → <strong>SMS &amp; WhatsApp messages</strong>. Hver SMS koster, også testen her.',
             'Lav en nøgle under <strong>SMTP &amp; API</strong> → <strong>API keys</strong>. Den begynder med <code>xkeysib-</code> og er ikke den samme som SMTP-nøglen til mail.',
             'Afsenderen er det navn, modtageren ser. Brevo kan kræve, at navnet er registreret hos dem først.',
-            'Gem, og brug <strong>Send en test-SMS</strong> nedenfor. Fejler den, vises Brevos egen fejlbesked.'] }
+            'Gem, og brug <strong>Send en test-SMS</strong> nedenfor. Fejler den, vises Brevos egen fejlbesked.'] },
+    { gruppe: 'server', titel: 'Deploy fra telefonen', sat: 'Serveren kan hente nye versioner, når du beder om det.', ikke: 'deploy kræver login på serveren',
+        felter: [['DEPLOY_NOEGLE', 'Nøgle fra GitHub', 'github_pat_…']],
+        trin: ['Åbn <a href="https://github.com/settings/personal-access-tokens/new?name=BadmintonApp%20server&amp;description=Deploy%20fra%20telefonen&amp;target_name=CesarDKK&amp;expires_in=366&amp;deployments=write" target="_blank" rel="noopener">en ny nøgle på GitHub</a>.',
+            'Under <strong>Repository access</strong>: vælg <strong>Only select repositories</strong> og badminton-score-counter.',
+            'Under <strong>Permissions</strong> skal der stå <strong>Deployments: Read and write</strong>.',
+            'Tryk <strong>Generate token</strong>, kopiér nøglen, sæt den ind herunder, og tryk <strong>Gem</strong>. Den bliver prøvet hos GitHub, før den gemmes.',
+            'Skal den skiftes, så gør det samme igen, og slet den gamle nøgle på GitHub.'] }
 ];
-const NOEGLE_HEMMELIG = ['GOOGLE_CLIENT_SECRET', 'MICROSOFT_CLIENT_SECRET', 'SMTP_PASS', 'SMS_API_KEY'];
+const NOEGLE_HEMMELIG = ['GOOGLE_CLIENT_SECRET', 'MICROSOFT_CLIENT_SECRET', 'SMTP_PASS', 'SMS_API_KEY', 'DEPLOY_NOEGLE'];
+
+// Deploy fra telefonen (backend/config/fjernDeploy.js). { niveau, titel, tekst } — niveau, når
+// der skal gøres noget; så kommer det også med på overblikket. harNoegle: er en nøgle gemt?
+function fjernDeployVisning(f, harNoegle) {
+    if (!f || !harNoegle) return null;
+    if (f.udloeber && f.dage < 0) return { niveau: 'kritisk', titel: 'Deploy: nøglen er udløbet', tekst: 'Lav en ny på GitHub, og sæt den ind under Login og mail.' };
+    if (f.tilstand === 'afvist') return { niveau: 'kritisk', titel: 'Deploy: GitHub afviser nøglen', tekst: 'Lav en ny på GitHub, og sæt den ind under Login og mail.' };
+    if (f.tilstand === 'ikke-sat-op') return { niveau: '', titel: 'Serveren lytter ikke endnu', tekst: 'Kør scripts/fjern-deploy-opsaet.sh på serveren én gang.' };
+    if (f.tilstand === 'stille') return { niveau: 'advarsel', titel: 'Deploy: serveren lytter ikke', tekst: `Sidst set ${formatDate(f.set)}. Der kan ikke deployes fra telefonen.` };
+    if (f.snart) return { niveau: 'advarsel', titel: `Deploy: nøglen udløber ${f.dage < 1 ? 'i dag' : f.dage === 1 ? 'i morgen' : `om ${f.dage} dage`}`, tekst: 'Lav en ny på GitHub, og sæt den ind under Login og mail.' };
+    const udloeb = f.udloeber ? `Nøglen udløber ${formatDate(f.udloeber)}.` : 'Nøglen udløber ikke.';
+    if (f.tilstand === 'net') return { niveau: '', titel: 'GitHub svarer ikke lige nu', tekst: udloeb };
+    if (f.tilstand === 'mangler') return { niveau: '', titel: 'Serveren henter nøglen', tekst: udloeb };
+    return { niveau: '', titel: 'Serveren lytter', tekst: udloeb };
+}
 
 async function loadNoegler() {
     const holder = document.getElementById('noeglerKort');
@@ -1816,6 +1840,8 @@ function renderNoegler(s, besked) {
                 <input type="${hemmelig ? 'password' : 'text'}" id="nk-${felt}" data-felt="${felt}" value="${hemmelig ? '' : escapeHtml(f.vaerdi || '')}"
                     placeholder="${escapeHtml(pladsholder)}" autocomplete="${hemmelig ? 'new-password' : 'off'}" spellcheck="false"></div>`;
         }).join('');
+        const fd = k.gruppe === 'server' && fjernDeployVisning(s.fjernDeploy, g.kilde === 'admin');
+        const lytter = fd ? `<div class="yt-status">${fd.niveau ? `<span class="sh-advarsel">${ikonAdvarsel()} <strong>${escapeHtml(fd.titel)}</strong></span>` : `<strong>${escapeHtml(fd.titel)}</strong>`} <small>${escapeHtml(fd.tekst)}</small></div>` : '';
         const test = k.gruppe === 'mail' ? `<div class="nk-test"${s.mailVirker ? '' : ' hidden'}>
                 <div class="form-group"><label for="nkTestTil">Send en testmail til</label>
                 <input type="email" id="nkTestTil" placeholder="din@mail.dk" autocomplete="email"></div>
@@ -1826,7 +1852,7 @@ function renderNoegler(s, besked) {
                 <button type="button" class="btn-secondary" data-testsms>Send en test-SMS</button></div>` : '';
         return `<div class="card nk-kort" data-gruppe="${k.gruppe}">
             <div class="card-title">${escapeHtml(k.titel)}</div>
-            <div class="yt-status">${status}</div>
+            <div class="yt-status">${status}</div>${lytter}
             <details class="yt-vejledning"${g.kilde ? '' : ' open'}><summary>Sådan gør du</summary><ol>${k.trin.map(t => `<li>${t.replace('{retur}', retur)}</li>`).join('')}</ol></details>
             <div class="create-form"${env ? ' hidden' : ''}>${felter}
                 <div class="yt-knapper"><button type="button" class="btn-primary" data-gem>Gem</button>
@@ -1863,6 +1889,7 @@ document.addEventListener('click', async (e) => {
         const ok = await confirmModal(`Fjern ${navn}?`, gruppe === 'mail'
             ? 'Serveren sender ingen mail, før opsætningen er skrevet ind igen.'
             : gruppe === 'sms' ? 'Serveren sender ingen SMS, før opsætningen er skrevet ind igen.'
+            : gruppe === 'server' ? 'Der kan hverken deployes eller rulles tilbage fra telefonen, før en nøgle er sat ind igen.'
             : 'Ingen kan logge ind med den udbyder, før nøglerne er skrevet ind igen. Login med adgangskode virker stadig.', { danger: true, okText: 'Fjern' });
         if (!ok) return;
         try {

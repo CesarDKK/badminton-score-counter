@@ -10,6 +10,7 @@ const skaermHaendelser = require('../screens/haendelseslog');
 const youtube = require('../config/youtube');
 const youtubeKlient = require('../config/youtubeKlient');
 const serverNoegler = require('../config/serverNoegler');
+const fjernDeploy = require('../config/fjernDeploy');
 const eksternLogin = require('../config/eksternLogin');
 const mail = require('../config/mail');
 const sms = require('../config/sms');
@@ -1177,7 +1178,8 @@ function noeglerStatus() {
         ...serverNoegler.status(),
         retur: { google: eksternLogin.returAdresse('google'), microsoft: eksternLogin.returAdresse('microsoft') },
         mailVirker: mail.kanSende(),
-        smsVirker: sms.kanSende()
+        smsVirker: sms.kanSende(),
+        fjernDeploy: fjernDeploy.status(serverNoegler.hent('DEPLOY_NOEGLE_UDLOEBER'))
     };
 }
 
@@ -1198,6 +1200,16 @@ router.put('/noegler/:gruppe', klubstyringLimiter, superAdminAuth, async (req, r
         await serverNoegler.indlaes();
         const f = serverNoegler.forbered(gruppe, req.body || {});
         if (f.error) return res.status(400).json({ error: f.error });
+        if (gruppe === 'server') {
+            // Prøves hos GitHub, før den gemmes: en forkert nøgle må ikke erstatte en, der virker
+            const p = await fjernDeploy.proev(f.vaerdier.DEPLOY_NOEGLE);
+            if (!p.ok) return res.status(400).json({ error: p.fejl });
+            f.vaerdier.DEPLOY_NOEGLE_UDLOEBER = p.udloeber;
+            try { fjernDeploy.synk(f.vaerdier.DEPLOY_NOEGLE); } catch (e) {
+                console.error('✗ Nøglen til deploy kunne ikke lægges klar:', e.message);
+                return res.status(500).json({ error: 'Nøglen virker, men kunne ikke lægges klar til serveren. Den er ikke gemt.' });
+            }
+        }
         await serverNoegler.gem(gruppe, f.vaerdier);
         res.json(noeglerStatus());
     } catch (error) { next(error); }
@@ -1210,6 +1222,7 @@ router.delete('/noegler/:gruppe', klubstyringLimiter, superAdminAuth, async (req
         if (!Object.prototype.hasOwnProperty.call(serverNoegler.GRUPPER, gruppe)) return res.status(404).json({ error: 'Ukendt gruppe' });
         if (serverNoegler.iEnv(gruppe)) return res.status(409).json({ error: 'Det er sat op i serverens .env og kan ikke ændres her' });
         await serverNoegler.fjern(gruppe);
+        if (gruppe === 'server') fjernDeploy.synk(null);
         res.json(noeglerStatus());
     } catch (error) { next(error); }
 });

@@ -15,6 +15,7 @@ const { dekrypter } = require('./hemmelig');
 const MASTER = {
     youtube_client_secret: 'YouTube-login-klientens Client secret (super-admin → YouTube)',
     hetzner_token: 'Hetzner-nøglen (super-admin → Serverens helbred)',
+    srv_deploy_noegle: 'Nøglen til deploy fra telefonen (super-admin → Login og mail)',
 };
 
 const tilstand = { tjekket: null, antal: 0, ulaeselige: [], fejl: [] };

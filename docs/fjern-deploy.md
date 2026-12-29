@@ -9,24 +9,24 @@ version selv. Ingen logger ind på serveren, og firewallen skal ikke ændres.
    (`scripts/fjern-deploy.py`, tjenesten `badminton-fjern-deploy`).
 3. Serveren kører `deploy.sh` eller `tilbage.sh` og svarer med én linje, som vises på GitHub.
 
-## Sæt det op (én gang, på en pc)
+## Sæt det op
 
-1. Åbn [en ny nøgle på GitHub](https://github.com/settings/personal-access-tokens/new?name=BadmintonApp%20server&description=Deploy%20fra%20telefonen&target_name=CesarDKK&expires_in=366&deployments=write).
-   Vælg **Only select repositories → badminton-score-counter**. Under *Permissions* skal der stå
-   **Deployments: Read and write**. Tryk **Generate token**, og kopiér nøglen.
-2. På serveren, i mappen med appen:
+På serveren, én gang, i mappen med appen:
 
-   ```bash
-   git pull && ./deploy.sh
-   sudo bash scripts/fjern-deploy-opsaet.sh
-   ```
+```bash
+git pull && ./deploy.sh
+sudo bash scripts/fjern-deploy-opsaet.sh
+```
 
-   Sæt nøglen ind, når der spørges. Den gemmes kun på serveren.
-3. Hent GitHub-appen på telefonen, og slå beskeder om *Actions* til i appens indstillinger.
-4. Prøv: repoet → **Actions → Server → Run workflow → Tjek**.
+Resten kan gøres fra telefonen:
 
-Nøglen udløber efter et år. Tjek siger til de sidste 45 dage; gentag så trin 1 og kør
-`sudo bash scripts/fjern-deploy-opsaet.sh` igen.
+1. Åbn super-admin → **Login og mail** → **Deploy fra telefonen**, og følg trinene til at lave
+   nøglen på GitHub. Sæt den ind, og tryk **Gem**. Den prøves hos GitHub, før den gemmes.
+2. Prøv **Tjek**: bed Claude om det, eller brug GitHub-appen (repoet → **Actions → Server →
+   Run workflow**).
+
+**Skift nøglen** samme sted. Den udløber efter højst et år. Overblikket i super-admin siger til
+fra 30 dage før, og Tjek fra 45 dage før. En ny nøgle virker inden for et halvt minut.
 
 ## De tre valg
 
@@ -54,7 +54,9 @@ databasen ved Tilbage. Databasen kopieres stadig før hvert deploy.
 - Serveren kan kun de tre ting. Ordren er et navn på en liste, aldrig en kommando.
 - Workflowet kan kun startes af repoets ejer og kun fra `main`. Serveren tager kun ordrer, som
   GitHub Actions har lagt, fra de seneste 15 minutter, og deployer kun en commit på `main`.
-- Nøglen på serveren kan kun skrive om deployments i dette repo. Den kan ikke ændre kode.
+- Nøglen kan kun skrive om deployments i dette repo. Den kan hverken ændre kode eller selv starte
+  et deploy. Den gemmes krypteret i databasen og vises aldrig igen. En kopi, som kun appen og root
+  kan læse, ligger i `server-noegle/`, så Tilbage også virker, når appen er nede.
 - Repoet er offentligt. Svaret på GitHub har derfor hverken klubnavne eller log. Hele udskriften
   ligger på serveren: `/var/lib/badminton-fjern-deploy/seneste.log`.
 - Den, der kan skrive til `main`, kan få kode ud på serveren. Hav to-trins-login på GitHub.
