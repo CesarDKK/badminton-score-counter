@@ -16,7 +16,7 @@ const PRAEFIKS = 'mail_antal_';
 const DOEGN = 24 * 60 * 60 * 1000;
 const time = (t) => new Date(t).toISOString().slice(0, 13);
 const praefiks = (konto) => (konto ? `mail_klub_${konto.id}_` : PRAEFIKS);
-const like = (konto) => praefiks(konto).replace(/_/g, '\\_') + '%';
+const like = (konto) => praefiks(konto).replace(/[\\_%]/g, '\\$&') + '%';
 
 // Mails, en udsendelse er ved at sende, og som ikke er talt med endnu, pr. konto
 const paaVej = new Map();
