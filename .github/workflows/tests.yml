@@ -131,7 +131,7 @@ jobs:
 
       - name: Scripts til drift (sh -n, shellcheck)
         run: |
-          shellcheck -S warning deploy.sh tilbage.sh scripts/backup-loop.sh scripts/tjek-tjenester.sh scripts/ensure-env.sh
+          shellcheck -S warning deploy.sh tilbage.sh scripts/backup-loop.sh scripts/tjek-tjenester.sh scripts/ensure-env.sh scripts/fjern-deploy-opsaet.sh
 
       # Base-images hentes fra AWS' spejl: Docker Hub svarer jævnligt 429
       - name: Hent base-images

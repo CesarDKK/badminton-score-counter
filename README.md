@@ -252,7 +252,8 @@ git pull
 
 `deploy.sh`:
 
-1. Spørger først, hvis der spilles kampe lige nu (`-j` fortsætter uden at spørge).
+1. Spørger først, hvis der spilles kampe lige nu (`-j` fortsætter uden at spørge, `-k` fortsætter
+   trods kampe, men stopper, hvis databasen ikke kan kopieres).
 2. Sikrer `.env` og bygger og starter tjenesterne. Migrationerne kører ved
    backendens opstart.
 3. Venter højst 120 sekunder på, at backenden er sund. Ellers viser den loggen og
@@ -382,6 +383,7 @@ Flere råd: [INSTALL.md → Fejlfinding](INSTALL.md#13-fejlfinding).
 |---|---|
 | [CHANGELOG.md](CHANGELOG.md) | Versionshistorik |
 | [INSTALL.md](INSTALL.md) | Installation, firewall, backup og gendannelse |
+| [docs/fjern-deploy.md](docs/fjern-deploy.md) | Deploy og tilbagerulning fra telefonen |
 | [docs/api.md](docs/api.md) | Backendens API |
 | [docs/badmintonplanner-api.md](docs/badmintonplanner-api.md) | API til badmintonplanner.dk |
 | [docs/hold-site.md](docs/hold-site.md), [docs/opstilling-site.md](docs/opstilling-site.md) | Holdleder og reglerne bag opstillingen |
