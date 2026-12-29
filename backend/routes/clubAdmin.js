@@ -152,7 +152,7 @@ router.put('/password', clubAdminAuthTilKodeskift, async (req, res, next) => {
         if (req.clubAdmin.superAdgang) {
             return res.status(403).json({ error: 'Super-admin har ingen adgangskode i klubben — skift den i super-admin' });
         }
-        // Fra Min side skiftes koden dér (og sessionen må ikke blive en almindelig: den har lukkede sider)
+        // Fra Min side skiftes koden dér
         if (req.clubAdmin.viaMinside) return res.status(403).json({ error: 'Du er logget ind med Min side — skift adgangskoden dér' });
         const { currentPassword, newPassword } = req.body;
 

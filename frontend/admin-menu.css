@@ -622,9 +622,3 @@ body.am-side [hidden] { display: none !important; }
 @media (max-width: 700px) { #medlemListe a { text-decoration: underline; text-underline-offset: 3px; } }
 #spillerUnder { margin: 0 0 14px; }
 .th-tider + .am-lille { margin: 0; }
-
-/* Ét login: sider, der er lukkede fra Min side (lukket-side.html) */
-.am-laast { margin-left: auto; opacity: 0.6; font-size: 0.8em; }
-.am--smal .am-laast { display: none; }
-.ls-kort { max-width: 520px; }
-.ls-kort p { margin: 0 0 12px; }

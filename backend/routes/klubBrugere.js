@@ -58,11 +58,9 @@ router.get('/', async (req, res, next) => {
         const brugere = await kb.hentBrugere(query);
         // Klubber med Medlemmer: hvilket medlem er brugeren?
         const medlemmer = harMedlemmer(req) ? await query("SELECT b.bruger_id, m.id, TRIM(CONCAT(m.fornavn, ' ', m.efternavn)) AS navn, m.udmeldt IS NOT NULL AS udmeldt FROM medlem_brugere b JOIN medlemmer m ON m.id = b.medlem_id") : [];
-        // Ét login: kan brugeren komme ind fra Min side, og er nogle af siderne lukkede derfra?
+        // Ét login: kan brugeren komme ind fra Min side?
         const logins = harMinside(req) ? await query('SELECT mail FROM medlem_logins') : [];
-        const udpegede = harMinside(req) ? await boerneattester.hentUdpegede(query) : [];
         const minsideFor = (b) => ({
-            lukkede: etLogin.del(b.page_permissions, req.klubstyring, udpegede.includes(b.id)).laast.length > 0,
             minside: !b.email || !medlemFor(b.id) ? null : logins.some(l => l.mail.toLowerCase() === b.email.toLowerCase()) ? 'klar' : 'mangler'
         });
         const medlemFor = (id) => medlemmer.filter(m => m.bruger_id === id).map(m => ({ id: m.id, navn: m.navn, udmeldt: !!Number(m.udmeldt) }))[0] || null;

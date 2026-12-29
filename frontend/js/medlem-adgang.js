@@ -25,8 +25,7 @@
     // Kan personen bruge ét login, og mangler der noget?
     function loginTekst(m, b) {
         if (!b.email) return `<p class="am-lille">Brugeren har ingen mail. Skriv den under <a href="admin.html#brugere">Brugere</a>, så kan ${escapeHtml(m.fornavn)} også komme ind fra Min side.</p>`;
-        return `<p class="am-lille">Kommer ind fra Min side med <strong>${escapeHtml(b.email)}</strong>${b.minside === 'mangler' ? `, når ${escapeHtml(m.fornavn)} har oprettet sig dér` : ''}.</p>
-            ${!b.lukkede ? '' : '<p class="am-lille">Medlemmer, Betaling, Børneattester og Brugere kan ikke åbnes fra Min side.</p>'}`;
+        return `<p class="am-lille">Kommer ind fra Min side med <strong>${escapeHtml(b.email)}</strong>${b.minside === 'mangler' ? `, når ${escapeHtml(m.fornavn)} har oprettet sig dér` : ''}.</p>`;
     }
 
     async function givAdgang(m, sider, egenMail = false) {
@@ -106,7 +105,7 @@
             </details>`}${ledige.length ? `
             <details class="medlem-svar"${samme ? ' open' : ''}><summary>Kobl til en af klubbens brugere</summary>
                 ${samme ? `<p class="am-lille"><strong>${escapeHtml(samme.username)}</strong> har samme mail.</p>` : ''}
-                <label class="am-felt">Bruger<select data-bruger>${ledige.map(x => `<option value="${x.id}"${x === samme ? ' selected' : ''}>${escapeHtml(x.username)}</option>`).join('')}</select><small>Brugeren beholder den adgang, den har.</small></label>
+                <label class="am-felt">Bruger<select data-bruger>${ledige.map(x => `<option value="${x.id}"${x === samme ? ' selected' : ''}>${escapeHtml(x.username)}</option>`).join('')}</select><small>Brugeren beholder den adgang, den har${minside ? ', og kan også komme ind fra Min side med sin mail' : ''}.</small></label>
                 <div class="am-knaprad"><button type="button" class="btn-secondary btn-sm" data-kobl>Det er samme person</button></div>
             </details>` : ''}`}`;
         const giv = ud.querySelector('[data-giv]');

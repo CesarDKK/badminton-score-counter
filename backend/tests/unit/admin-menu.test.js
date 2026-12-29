@@ -20,7 +20,6 @@ const SIDEFILER = {
     'frontend/betaling.html': '',
     'frontend/boerneattester.html': '',
     'frontend/arrangementer.html': '',
-    'frontend/lukket-side.html': '',
     'opstilling/frontend/index.html': '../'
 };
 const punkter = (ret, klub = true, dele = []) => synligMenu(ret, klub, dele).map(p => p.id || `[${p.gruppe}]`);
@@ -41,13 +40,6 @@ test('en bruger med få sider ser kun dem — og ingen tomme grupper', () => {
     assert.deepEqual(punkter([]), ['oversigt', '[Opsætning]', 'nyheder']);
     assert.equal(punkter(null).filter(x => x[0] !== '[').length, MENU.filter(p => p.id && !p.klubstyring).length);
     assert.equal(punkter(null, true, ['medlemmer', 'traening', 'betaling', 'boerneattester', 'arrangementer']).filter(x => x[0] !== '[').length, MENU.filter(p => p.id && !p.udpeget).length);
-});
-
-test('login fra Min side: låste sider står i menuen, og kun dem, man har', () => {
-    const m = (ret, laast, udpeget) => synligMenu(ret, true, ['medlemmer', 'betaling', 'boerneattester'], udpeget, laast).filter(p => p.id).map(p => p.id);
-    assert.deepEqual(m([], ['betaling']), ['betaling', 'nyheder']);
-    assert.deepEqual(m(['holdkamp'], ['medlemmer', 'boerneattester']), ['oversigt', 'holdkamp', 'medlemmer', 'boerneattester', 'nyheder']);
-    assert.deepEqual(synligMenu([], true, [], [], ['betaling']).filter(p => p.id === 'betaling'), [], 'klubben har ikke delen');
 });
 
 test('kun holdleder: ingen baneoversigt', () => {

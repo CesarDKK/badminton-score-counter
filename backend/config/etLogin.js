@@ -4,18 +4,14 @@
 //   - Adgangen ligger stadig på en bruger (club_admins). Min side åbner den kun, når den,
 //     der har siden Brugere, har koblet brugeren til et medlem, OG loginnets bekræftede mail
 //     er brugerens egen. Medlemmets eller familiens mail tæller ikke: den kan flere rette.
-//   - Loginnet til Min side kan nulstilles med en mail. Derfor er siderne i LAASTE og
-//     Børneattester lukkede derfra.
+//   - Mail og adgangskode er nok til alle de sider, klubben har givet (Jesper 2026-12-29:
+//     ingen to-faktor). Den, der har mailen, kan altså også nulstille sig ind.
 //   - Sessionen slutter, når Min side-loginnet gør det (log ud alle steder, ny kode), når
 //     koblingen eller mailen ændres, eller når brugerens kode nulstilles.
 //   - Login på club-login.html er uændret.
 const { tolkRettigheder } = require('../middleware/klubAdminSession');
 
-// Personoplysninger, penge og adgang for andre
-const LAASTE = ['medlemmer', 'betaling', 'users'];
-
 const ens = (a, b) => !!a && !!b && String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
-const maaAabnes = (session) => !session.viaMinside;
 
 // Brugeren, som Min side-loginnet { mail } må åbne, eller null
 async function brugerFor(q, login) {
@@ -23,28 +19,21 @@ async function brugerFor(q, login) {
     return rk.find(r => ens(r.email, login.mail)) || null;   // databasen ser "å" og "a" som ens
 }
 
-// Siderne delt i dem, der kan åbnes fra Min side, og dem, der ikke kan
-function del(rettigheder, dele, udpeget) {
-    const alle = require('./klubBrugere').siderFor(dele).map(s => s.key).filter(k => !rettigheder || rettigheder.includes(k));
-    return {
-        aabne: alle.filter(k => !LAASTE.includes(k)),
-        laast: [...alle.filter(k => LAASTE.includes(k)), ...(udpeget && dele.includes('boerneattester') ? ['boerneattester'] : [])]
-    };
-}
-
+// → { bruger } eller null, når der ikke er nogen side at åbne
 async function adgang(q, login, dele) {
     const bruger = await brugerFor(q, login);
     if (!bruger) return null;
     const udpeget = (await q('SELECT 1 FROM boerneattest_adgang WHERE bruger_id = ?', [bruger.id])).length > 0;
-    const sider = del(tolkRettigheder(bruger.page_permissions), dele, udpeget);
-    return sider.aabne.length || sider.laast.length ? { bruger, ...sider } : null;
+    const rettigheder = tolkRettigheder(bruger.page_permissions);
+    const sider = require('./klubBrugere').siderFor(dele).some(s => !rettigheder || rettigheder.includes(s.key));
+    return sider || (udpeget && dele.includes('boerneattester')) ? { bruger } : null;
 }
 
 function token(a, login, klub) {
     // Hentes her: clubAdminAuth.js bruger selv klubAdminSession.js, som bruger denne fil
     const { generateClubAdminToken } = require('../middleware/clubAdminAuth');
-    return generateClubAdminToken(a.bruger.id, a.bruger.username, klub, a.aabne, a.bruger.password_hash,
-        { viaMinside: login.id, mv: login.version, laast: a.laast });
+    return generateClubAdminToken(a.bruger.id, a.bruger.username, klub, tolkRettigheder(a.bruger.page_permissions), a.bruger.password_hash,
+        { viaMinside: login.id, mv: login.version });
 }
 
 // Kaldes ved hvert kald med en session fra Min side (klubAdminSession.js)
@@ -57,12 +46,6 @@ const _saetLoginOpslag = (fn) => { hentLogin = fn; };
 async function sessionAfvist(session, bruger) {
     const l = await hentLogin(session);
     return l && l.version === session.mv && ens(l.mail, bruger.email) ? null : 'Åbn klubbens sider fra Min side igen';
-}
-
-// Rettighederne fra Min side: "alle sider" bliver til en liste uden de låste,
-// så backup og gendannelse også er lukket
-function udenLaaste(rettigheder) {
-    return (rettigheder || require('./klubBrugere').VALID_PAGE_KEYS).filter(k => !LAASTE.includes(k));
 }
 
 // Hvem ellers bruger mailen? → { barn } når personen er under 18, eller { andre: [navn] }.
@@ -88,4 +71,4 @@ function brugernavn(person, optagne) {
     return ud;
 }
 
-module.exports = { LAASTE, maaAabnes, brugerFor, del, adgang, token, sessionAfvist, udenLaaste, delesMail, brugernavn, _saetLoginOpslag };
+module.exports = { brugerFor, adgang, token, sessionAfvist, delesMail, brugernavn, _saetLoginOpslag };

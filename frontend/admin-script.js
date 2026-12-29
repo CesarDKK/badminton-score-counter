@@ -117,7 +117,8 @@ async function initializeAdmin() {
     try {
         const mode = await api.getMode();
         if (mode.mode === 'club' && !api.token) {
-            window.location.href = '/club-login.html';
+            // Blev sessionen afvist imens, er api.js på vej til det rigtige login (fx Min side)
+            if (!api._afslutter) window.location.href = '/club-login.html';
             return;
         }
     } catch {}

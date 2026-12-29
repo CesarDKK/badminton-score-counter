@@ -1,18 +1,11 @@
-// Ét login: reglerne for, hvad en session fra Min side må.
+// Ét login: reglerne for en session fra Min side.
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'opdigtet-hemmelighed-til-test-0123456789';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const et = require('../../config/etLogin');
 const { klubAdminAfvist, kodeAftryk, _saetKlubAdminOpslag } = require('../../middleware/klubAdminSession');
 
-test('siderne deles i åbne og låste', () => {
-    const dele = ['medlemmer', 'traening', 'betaling', 'boerneattester'];
-    assert.deepEqual(et.del(['holdkamp', 'fremmoede', 'betaling'], dele, false), { aabne: ['holdkamp', 'fremmoede'], laast: ['betaling'] });
-    assert.deepEqual(et.del(null, dele, true).laast, ['medlemmer', 'betaling', 'users', 'boerneattester']);
-    assert.deepEqual(et.del(['betaling'], ['medlemmer'], true), { aabne: [], laast: [] }, 'klubben har ikke delene');
-});
-
-test('sessionen fra Min side: lukkede sider, og slut når loginnet, mailen eller koden ændres', async () => {
+test('sessionen fra Min side: brugerens egne rettigheder, og slut når loginnet, mailen eller koden ændres', async () => {
     let bruger = { id: 7, email: 'lars@example.dk', password_hash: 'h', page_permissions: null, must_change_password: 1 };
     let login = { mail: 'Lars@example.dk', version: 3 };
     _saetKlubAdminOpslag(async () => bruger);
@@ -20,8 +13,7 @@ test('sessionen fra Min side: lukkede sider, og slut når loginnet, mailen eller
     const s = () => ({ role: 'club_admin', id: 7, pv: kodeAftryk('h'), viaMinside: 1, mv: 3 });
     const a = s();
     assert.equal(await klubAdminAfvist(a), null);
-    assert.ok(Array.isArray(a.permissions) && a.permissions.includes('holdkamp'), '"alle sider" bliver en liste, så backup også er lukket');
-    for (const k of et.LAASTE) assert.ok(!a.permissions.includes(k), k);
+    assert.equal(a.permissions, null, 'alle sider');
     login = { mail: 'lars@example.dk', version: 4 };
     assert.ok(await klubAdminAfvist(s()), 'logget ud alle steder');
     login = { mail: 'lårs@example.dk', version: 3 };

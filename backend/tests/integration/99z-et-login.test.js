@@ -1,7 +1,7 @@
 /**
  * Ét login gennem databasen: medlemmet får adgang med sit login til Min side og åbner
  * klubbens sider derfra. Det vigtigste er grænserne: en forælder får ikke barnets adgang,
- * medlemmer og penge er lukkede fra Min side, og adgangen slutter, når den tages fra en.
+ * man får kun de sider, klubben har valgt, og adgangen slutter, når den tages fra en.
  * Navnene er opdigtede.
  */
 const { test, before, after } = require('node:test');
@@ -45,7 +45,7 @@ test('kun Holdkamp og Fremmøde: ét login er nok, og resten er lukket', async (
     const svar = ok(await giv('Tea', ['fremmoede', 'holdkamp']));
     assert.deepEqual(svar, { brugernavn: 'tea.proeve', mail: 'tea@example.dk', harLogin: true });
     const b = await bruger('Tea');
-    assert.deepEqual([b.minside, b.lukkede, b.must_change_password], ['klar', false, false]);
+    assert.deepEqual([b.minside, b.must_change_password], ['klar', false]);
     assert.equal(ok(await som(tea)('/api/minside')).klubsider, true);
 
     teaKlub = await aabn(tea);
@@ -84,17 +84,17 @@ test('at rette medlemmets mail giver ikke en anden adgangen', async () => {
 });
 
 let kaj;
-test('Medlemmer, Betaling og Børneattester er lukkede fra Min side', async () => {
+test('Medlemmer, Betaling og Børneattester åbner med mail og adgangskode, men kun dem, der er givet', async () => {
     assert.equal(ok(await giv('Kaj', ['fremmoede', 'medlemmer', 'betaling'], { egenMail: true })).harLogin, false);
-    ok(await som()('/api/club-admin/users/boerneattester', 'PUT', { brugere: [(await bruger('Kaj')).id] }));
-    assert.equal((await bruger('Kaj')).lukkede, true);
     kaj = await minside('kaj@example.dk');
-    const t = await aabn(kaj);
-    ok(await som(t)('/api/traening'));
-    const ny = ok(await som(t)('/api/session/forny', 'POST')).token;   // en fornyet session er stadig lukket
-    for (const x of [t, ny]) for (const sti of ['/api/medlemmer', '/api/betaling', '/api/boerneattester']) assert.equal((await som(x)(sti)).status, 403, sti);
-    assert.deepEqual(ok(await som(t)('/api/boerneattester/status')), { adgang: false, antal: 0 });
-    // Heller ikke uden om: kodeskift
+    let t = await aabn(kaj);
+    for (const sti of ['/api/traening', '/api/medlemmer', '/api/betaling']) ok(await som(t)(sti));
+    for (const sti of ['/api/club-admin/users', '/api/boerneattester']) assert.equal((await som(t)(sti)).status, 403, sti);
+    ok(await som()('/api/club-admin/users/boerneattester', 'PUT', { brugere: [(await bruger('Kaj')).id] }));
+    ok(await som(t)('/api/boerneattester'));
+    t = ok(await som(t)('/api/session/forny', 'POST')).token;
+    ok(await som(t)('/api/medlemmer'));
+    // Koden til Min side skiftes dér
     assert.equal((await som(t)('/api/club-admin/password', 'PUT', { currentPassword: 'en-god-kode-123', newPassword: 'noget-andet-1' })).status, 403);
     // Nulstiller klubben koden, slutter sessionen, og Min side kan åbne en ny
     ok(await som()(`/api/club-admin/users/${(await bruger('Kaj')).id}/nulstil-kode`, 'POST'));
@@ -123,11 +123,11 @@ test('en bruger, klubben har i forvejen: samme kode på club-login, og fra Min s
     const login = async (password) => ok(await kald('/api/club-admin/login', { method: 'POST', host: K.host, body: { username: 'eva', password } }));
     const foerste = await login(b.midlertidigKode);
     ok(await som(foerste.token)('/api/club-admin/password', 'PUT', { currentPassword: b.midlertidigKode, newPassword: 'evas-egen-kode' }));
-    ok(await som((await login('evas-egen-kode')).token)('/api/medlemmer'));   // uden ekstra kode, som før
+    ok(await som((await login('evas-egen-kode')).token)('/api/medlemmer'));   // som før
     const eva = await minside('eva@example.dk');
     assert.equal((await som(eva)('/api/minside/klubbens-sider', 'POST')).status, 403, 'samme mail er ikke nok');
     ok(await som()(`/api/club-admin/users/medlem/${M.Eva}`, 'PUT', { brugerId: b.bruger.id }));
     const t = await aabn(eva);
-    for (const sti of ['/api/medlemmer', '/api/club-admin/users', '/api/backup']) assert.ok([403, 404].includes((await som(t)(sti)).status), sti);
+    for (const sti of ['/api/medlemmer', '/api/club-admin/users']) ok(await som(t)(sti));
     ok(await som((await login('evas-egen-kode')).token)('/api/medlemmer'));   // egen kode er stadig den samme
 });

@@ -52,13 +52,9 @@
     // Må brugeren se siden? rettigheder = null (alle sider) eller listen fra tokenet
     // dele: de dele af klubstyringen, klubben har (fra /api/mode)
     // udpeget: de sider med udpeget-mærket, brugeren må se
-    // laast: sider, der står i menuen, men er lukkede for et login fra
-    // Min side (backend/config/etLogin.js)
-    function tilladt(punkt, rettigheder, klubAdmin, dele, udpeget, laast = []) {
+    function tilladt(punkt, rettigheder, klubAdmin, dele, udpeget) {
         if (!punkt || !punkt.id) return false;
         if (punkt.klubstyring && !(dele || []).includes(punkt.klubstyring)) return false;
-        if (laast.includes(punkt.id)) return true;
-        if (laast.length && rettigheder) rettigheder = [...rettigheder, ...laast];
         // Kun holdleder eller kun træner (Fremmøde): har intet at bruge baneoversigten til,
         // og lander derfor på deres egen side efter login
         if (punkt.id === 'oversigt') return !(rettigheder && rettigheder.length === 1 && ['holdleder', 'fremmoede', 'betaling'].includes(rettigheder[0]));
@@ -69,11 +65,11 @@
     }
 
     // Menuen for brugeren: grupper uden tilladte punkter er væk
-    function synligMenu(rettigheder, klubAdmin, dele, udpeget, laast) {
+    function synligMenu(rettigheder, klubAdmin, dele, udpeget) {
         return MENU.filter((p, i) => {
-            if (!p.gruppe) return tilladt(p, rettigheder, klubAdmin, dele, udpeget, laast);
+            if (!p.gruppe) return tilladt(p, rettigheder, klubAdmin, dele, udpeget);
             for (let j = i + 1; j < MENU.length && !MENU[j].gruppe; j++) {
-                if (tilladt(MENU[j], rettigheder, klubAdmin, dele, udpeget, laast)) return true;
+                if (tilladt(MENU[j], rettigheder, klubAdmin, dele, udpeget)) return true;
             }
             return false;
         });
@@ -108,12 +104,9 @@
         const p = MENU.find(x => x.href && (x.href === href || (!x.href.includes('#') && x.href === href.split('#')[0])));
         return p ? maaSe(p.id) : true;
     };
-    // Logget ind fra Min side: de sider, der er lukkede derfra
     const fraMinside = () => !!(api && api.isMinsideSession());
-    const laast = () => (api && api.getLaasteSider()) || [];
-    const erLaast = (id) => laast().includes(id);
-    const adresse = (id) => ROD + (erLaast(id) ? `lukket-side.html?til=${id}` : MENU.find(p => p.id === id).href);
-    const synlige = () => synligMenu(rettigheder(), erKlubAdmin(), dele, udpeget, laast());
+    const adresse = (id) => ROD + MENU.find(p => p.id === id).href;
+    const synlige = () => synligMenu(rettigheder(), erKlubAdmin(), dele, udpeget);
     const foerste = () => synlige().find(p => p.id).id;
 
     const laes = (n) => { try { return localStorage.getItem(n); } catch { return null; } };
@@ -204,10 +197,6 @@
                 a.title = p.navn;
                 a.innerHTML = Ikon(p.ikon);
                 a.append(el('span', 'am-tekst', p.navn));
-                if (erLaast(p.id)) {
-                    a.title = `${p.navn}: kan ikke åbnes fra Min side`;
-                    a.append(Object.assign(el('span', 'am-laast'), { innerHTML: Ikon('laas') }));
-                }
             }
             bund.before(a);
         }
@@ -303,8 +292,7 @@
     function tjekAdgang() {
         if (!(api && api.token && aktiv && !maaSe(aktiv))) return;
         window.AdminMenu.adgang = false;   // sidens script henter intet imens
-        // Lukket fra Min side: hen til forklaringen
-        location.replace(adresse(erLaast(aktiv) && synlige().some(p => p.id === aktiv) ? aktiv : foerste()));
+        location.replace(adresse(foerste()));
     }
 
     async function hentKlub() {
@@ -364,7 +352,7 @@
 
     // klar: løftet indfries, når klubbens dele af klubstyringen er hentet — siderne
     // i klubstyringen venter på det, før de henter noget (og ser så på .adgang)
-    window.AdminMenu = { MENU, dele: () => [...dele], adgang: true, altAdgang, maaSe, maaSeLink, foerste, adresse, saetAktiv, maerke, hentUdpeget, rydLinks, klar: Promise.resolve() };
+    window.AdminMenu = { dele: () => [...dele], adgang: true, altAdgang, maaSe, maaSeLink, foerste, adresse, saetAktiv, maerke, hentUdpeget, rydLinks, klar: Promise.resolve() };
 
     dele = ((laesKlub() || {}).dele || []).filter(d => typeof d === 'string');
     if (migId() && laes(UDPEGET) === migId()) udpeget = ['boerneattester'];
@@ -374,7 +362,7 @@
     // Det samme gælder en bruger, hvis egne sider ligger i klubstyringen (fx en træner med kun
     // Fremmøde): ellers ville den første tilladte side blive valgt, før delene er kendt.
     const iKlubstyring = (id) => !!(MENU.find(p => p.id === id) || {}).klubstyring;
-    const venter = !dele.length && (iKlubstyring(aktiv) || [...(rettigheder() || []), ...laast()].some(iKlubstyring));
+    const venter = !dele.length && (iKlubstyring(aktiv) || (rettigheder() || []).some(iKlubstyring));
     if (!venter) tjekAdgang();
     tegn();
     saetAktiv(aktiv);

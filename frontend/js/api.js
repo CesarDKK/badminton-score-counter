@@ -1098,12 +1098,6 @@ class BadmintonAPI {
         return !!(p && p.role === 'club_admin' && p.viaMinside);
     }
 
-    // Siderne, brugeren har, men som er lukkede fra Min side
-    getLaasteSider() {
-        const p = this.getTokenPayload();
-        return p && p.viaMinside && Array.isArray(p.laast) ? p.laast : [];
-    }
-
     // Medlemmet får adgang med sit login til Min side
     async givMedlemAdgang(medlemId, pagePermissions, egenMail) {
         return this.request(`/club-admin/users/medlem/${medlemId}`, { method: 'POST', body: JSON.stringify({ pagePermissions, egenMail }) });
