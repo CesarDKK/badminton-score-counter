@@ -78,6 +78,9 @@
 .ms-arr__top { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 10px; }
 .ms-arr__tekst { white-space: pre-line; overflow-wrap: anywhere; }
 .ms-arr .ms-hold { margin-top: 14px; padding-bottom: 0; }
+.ms-arr__til .am-felt { flex: 1 1 118px; min-width: 0; max-width: 300px; margin: 0; }
+.ms-arr__til .am-felt select { width: 100%; margin: 0; text-overflow: ellipsis; }
+.ms-arr__til .am-felt + button { flex: none; padding-left: 18px; padding-right: 18px; }
 .ms-arr__valg { display: flex; gap: 20px; }
 .ms-arr > a.btn-primary { margin-top: 14px; }
 #msOensket > .am-knaprad { margin-bottom: 22px; }
