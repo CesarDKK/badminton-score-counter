@@ -67,6 +67,7 @@ router.get('/', async (req, res, next) => {
         res.json({
             brugere: brugere.map(b => ({ ...b, er_mig: b.id === mig(req).id, medlem: medlemFor(b.id), ...(harMinside(req) ? minsideFor(b) : {}) })),
             sider: kb.siderFor(req.klubstyring).map(({ key, navn }) => ({ key, navn })),
+            ...(harMedlemmer(req) ? { rolleSider: rolle.ROLLE_SIDER } : {}),
             // Hvem må se børneattester? Følger ikke med "Alle sider", så det vælges for sig
             ...((req.klubstyring || []).includes('boerneattester') ? { boerneattester: await boerneattester.hentUdpegede(query) } : {})
         });
@@ -172,51 +173,91 @@ router.put('/medlem/:medlemId(\\d+)', async (req, res, next) => {
     }
 });
 
-// POST /api/club-admin/users/medlem/:medlemId — { pagePermissions, egenMail? }: medlemmet får
-// adgang med sit eget login til Min side. Der oprettes en bruger med medlemmets mail og en
-// adgangskode, ingen kender.
-// egenMail: klubben har svaret, at mailen er personens egen, selv om andre også har den
-router.post('/medlem/:medlemId(\\d+)', async (req, res, next) => {
+// PUT /api/club-admin/users/medlem/:medlemId/adgang — ét flueben på medlemmets fane "Adgang":
+//   { rolle, til }    opgaven, og de sider der følger med (config/roller.js)
+//   { side, til }     én side
+//   { opgaver: true } siderne til de opgaver, medlemmet allerede har
+// + mail (medlemmets egen, når den mangler) og egenMail: klubben har svaret, at mailen er
+// personens egen, selv om andre også har den.
+// Medlemmet kommer ind med sit login til Min side. Har det ingen bruger, oprettes en med
+// medlemmets mail og en adgangskode, ingen kender. Fjernes den sidste side, bliver brugeren
+// stående uden adgang, så et forkert tryk ikke sletter noget.
+// → { mangler: null | { slags, tekst } }: opgaven er gemt, men adgangen kunne ikke gives.
+router.put('/medlem/:medlemId(\\d+)/adgang', async (req, res, next) => {
     try {
-        if (!harMinside(req)) return res.status(404).json({ error: 'Klubben bruger ikke Min side' });
         if (!maaKoble(req)) return res.status(403).json({ error: 'Du har ikke adgang til Medlemmer' });
-        const sider = req.body && req.body.pagePermissions;
-        if (!Array.isArray(sider) || !sider.length) return res.status(400).json({ error: 'Vælg mindst én side' });
-        if (sider.includes(kb.BRUGER_SIDE)) return res.status(400).json({ error: 'Adgang til Brugere gives på siden Brugere' });
-        const perms = kb.normalizePagePermissions(sider, req.klubstyring);
-        if (perms.error || perms.value === '[]') return res.status(400).json({ error: perms.error || 'Vælg mindst én side' });
+        const b = req.body || {};
+        const mulige = kb.siderFor(req.klubstyring).map(s => s.key);
+        if ([b.rolle, b.side, b.opgaver].filter(Boolean).length !== 1 || (b.rolle && !rolle.ROLLER.includes(b.rolle))
+            || ((b.rolle || b.side) && typeof b.til !== 'boolean')) return res.status(400).json({ error: 'Ukendt valg' });
+        if (b.side === kb.BRUGER_SIDE) return res.status(400).json({ error: 'Adgang til Brugere gives på siden Brugere' });
+        if (b.side && !mulige.includes(b.side)) return res.status(400).json({ error: 'Klubben har ikke siden' });
+        const nyMail = b.mail ? normaliserMail(b.mail) : null;
+        if (nyMail && nyMail.error) return res.status(400).json({ error: nyMail.error });
 
         // Ingen adgangskode: brugeren kommer ind med sit login til Min side. "Nulstil kode" giver en rigtig
         const hash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
         const idag = koebenhavnNu().dato;
         const under18 = (m) => !!m.foedselsdato && m.foedselsdato > `${Number(idag.slice(0, 4)) - 18}${idag.slice(4)}`;
-        const ud = await transaktion(async ({ query: q }) => {
+        const log = [];
+        const mangler = await transaktion(async ({ query: q }) => {
             const stop = (status, error, mere) => { throw Object.assign(new Error(error), { status, mere }); };
             const alle = await kb.laasBrugere(q);
             const F = "id, fornavn, efternavn, mail, DATE_FORMAT(foedselsdato, '%Y-%m-%d') AS foedselsdato, udmeldt IS NOT NULL AS udmeldt";
             const [m] = await q(`SELECT ${F} FROM medlemmer WHERE id = ? FOR UPDATE`, [req.params.medlemId]);
             if (!m) stop(404, 'Medlemmet findes ikke længere');
-            if (Number(m.udmeldt)) stop(409, 'Medlemmet er udmeldt');
+            const giver = b.opgaver || b.til;
+            if (giver && Number(m.udmeldt)) stop(409, 'Medlemmet er udmeldt');
+            if (nyMail && nyMail.value && !m.mail) {
+                m.mail = nyMail.value;
+                await q('UPDATE medlemmer SET mail = ?, aendret_af = ? WHERE id = ?', [m.mail, mig(req).username, m.id]);
+            }
+
+            const roller = (await q('SELECT rolle FROM medlem_roller WHERE medlem_id = ?', [m.id])).map(x => x.rolle);
+            const efter = b.rolle ? rolle.ROLLER.filter(x => (x === b.rolle ? b.til : roller.includes(x))) : roller;
+            if (b.rolle) await rolle.gemRoller(q, m.id, efter);
+            const beroerte = (b.side ? [b.side] : rolle.siderTil(b.rolle ? [b.rolle] : efter)).filter(k => mulige.includes(k));
+            if (!beroerte.length) return null;
+
+            const [kobling] = await q('SELECT bruger_id FROM medlem_brugere WHERE medlem_id = ?', [m.id]);
+            const bruger = kobling && alle.find(x => x.id === kobling.bruger_id);
+            const foer = bruger ? tolkRettigheder(bruger.page_permissions) : [];
+            // Alle sider, siden Brugere og ens egen adgang ændres ikke herfra
+            const laast = bruger && (kb.harBrugerRet(foer) || bruger.id === mig(req).id);
+            if (laast) return b.side ? stop(409, bruger.id === mig(req).id ? IKKE_SIG_SELV.ret : 'Adgangen ændres på siden Brugere') : null;
+            const bevar = b.rolle ? rolle.siderTil(efter) : [];   // en anden opgave giver siden
+            const nye = giver ? [...new Set([...foer, ...beroerte])] : foer.filter(k => !beroerte.includes(k) || bevar.includes(k));
+            const perms = kb.normalizePagePermissions(nye, req.klubstyring);
+            const tekst = (p) => kb.rettighederTekst(p);
+            if (bruger) {
+                if (tekst(foer) === tekst(nye)) return null;
+                await q('UPDATE club_admins SET page_permissions = ? WHERE id = ?', [perms.value, bruger.id]);
+                log.push(['rettigheder', bruger.username, `${tekst(foer)} → ${tekst(nye)}`]);
+                return null;
+            }
+            if (!giver) return null;
+
+            if (!harMinside(req)) return { slags: 'minside', tekst: `Opret ${m.fornavn} på siden Brugere for at give adgang` };
             const mail = normaliserMail(m.mail);
-            if (mail.error || !mail.value) stop(400, 'Skriv medlemmets egen mail, og gem, før du giver adgang');
-            if (await kb.mailOptaget(q, mail.value, null)) stop(409, 'En af klubbens brugere har allerede mailen. Kobl brugeren til medlemmet i stedet');
+            if (mail.error || !mail.value) return { slags: 'mail', tekst: `${m.fornavn} skal have sin egen mail for at få adgang` };
+            const samme = alle.find(x => (x.email || '').toLowerCase() === mail.value.toLowerCase());
+            if (samme || await kb.mailOptaget(q, mail.value, null)) return { slags: 'bruger', tekst: 'En af klubbens brugere har allerede mailen' };
             const deles = etLogin.delesMail({ ...m, under18: under18(m) }, {
                 medlemmer: (await q(`SELECT ${F} FROM medlemmer WHERE mail = ? AND udmeldt IS NULL`, [mail.value])).map(x => ({ ...x, under18: under18(x) })),
                 kontakter: await q('SELECT navn FROM medlem_kontakter WHERE mail = ?', [mail.value]),
                 logins: await q('SELECT navn FROM medlem_logins WHERE mail = ?', [mail.value])
             });
-            if (deles.stop) stop(409, `Mailen bruges også af ${deles.andre.join(' og ')}. ${m.fornavn} skal have sin egen mail for at få adgang`);
-            if (deles.andre.length && !(req.body.egenMail === true)) stop(409, `Mailen bruges også af ${deles.andre.join(' og ')}`, { delesMed: deles.andre });
-            const navn = etLogin.brugernavn(m, alle.flatMap(b => [b.username, b.email || '']));
+            if (deles.stop) return { slags: 'barn', tekst: `Mailen bruges også af ${deles.andre.join(' og ')}. ${m.fornavn} skal have sin egen mail for at få adgang` };
+            if (deles.andre.length && b.egenMail !== true) stop(409, `Mailen bruges også af ${deles.andre.join(' og ')}`, { delesMed: deles.andre, mail: mail.value });
+            const navn = etLogin.brugernavn(m, alle.flatMap(x => [x.username, x.email || '']));
             const r = await q('INSERT INTO club_admins (username, password_hash, email, page_permissions, must_change_password) VALUES (?, ?, ?, ?, 0)',
                 [navn, hash, mail.value, perms.value]);
             await rolle.kobl(q, m.id, r.insertId);
-            const harLogin = (await q('SELECT mail FROM medlem_logins WHERE mail = ?', [mail.value])).length > 0;
-            return { navn, mail: mail.value, harLogin };
+            log.push(['oprettet', navn, `Adgang: ${tekst(nye)} (med login til Min side)`]);
+            return null;
         });
-        await logAf(req, 'oprettet', ud.navn, `Adgang: ${kb.rettighederTekst(tolkRettigheder(perms.value))} (med login til Min side)`);
-        res.set('Cache-Control', 'no-store');
-        res.status(201).json({ brugernavn: ud.navn, mail: ud.mail, harLogin: ud.harLogin });
+        for (const l of log) await logAf(req, ...l);
+        res.json({ success: true, mangler });
     } catch (e) {
         if (e.status) return res.status(e.status).json({ error: e.message, ...(e.mere || {}) });
         next(e);

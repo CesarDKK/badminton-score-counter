@@ -2,7 +2,9 @@
 // routes/klubBrugere.js (kobling og login) og routes/traening.js (trænere på et hold).
 //
 // Tre ting holdes adskilt:
-//   - Rollen siger, hvad personen gør i klubben. Den giver ingen adgang.
+//   - Rollen siger, hvad personen gør i klubben. Sætter klubben den på medlemmets fane
+//     "Adgang", følger siderne i ROLLE_SIDER med (routes/klubBrugere.js); fjernes den, ryger de
+//     igen. En rolle fra en fil eller fra før giver intet, før klubben trykker "Giv adgang".
 //   - Brugeren (club_admins) giver adgang til de sider, der er valgt til den. Kun den,
 //     der har siden Brugere, kan oprette, koble og rette den (config/klubBrugere.js).
 //   - Login til Min side (medlem_logins) åbner kun klubbens sider, når medlemmet er koblet til
@@ -13,6 +15,11 @@ const holdside = require('./holdside');
 // siger, at personen får løn, der betales skat af, og derfor ikke tælles som frivillig.
 const ROLLER = ['traener', 'holdleder', 'bestyrelse', 'frivillig', 'hjaelper', 'loennet'];
 const ROLLE_NAVN = { traener: 'Træner', holdleder: 'Holdleder', bestyrelse: 'Bestyrelse eller udvalg', frivillig: 'Frivillig med fast opgave', hjaelper: 'Hjælper en gang imellem', loennet: 'Får løn' };
+
+// Siderne, der følger med. Bestyrelse og frivillig åbner intet af sig selv: de dækker over
+// for forskellige opgaver til, at Medlemmer, Betaling eller Brugere må følge med.
+const ROLLE_SIDER = { traener: ['fremmoede'], holdleder: ['holdkamp', 'holdleder'], bestyrelse: [], frivillig: [], hjaelper: [], loennet: [] };
+const siderTil = (roller) => [...new Set(roller.flatMap(r => ROLLE_SIDER[r] || []))];
 
 // undefined → null (rør dem ikke)
 const tolkRoller = (v) => (Array.isArray(v) ? ROLLER.filter(r => v.includes(r)) : null);
@@ -69,4 +76,4 @@ async function slaaSammen(q, fraId, tilId) {
     await medlemSlettet(q, fraId);
 }
 
-module.exports = { ROLLER, ROLLE_NAVN, tolkRoller, gemRoller, kobl, brugerSlettet, medlemSlettet, slaaSammen };
+module.exports = { ROLLER, ROLLE_NAVN, ROLLE_SIDER, siderTil, tolkRoller, gemRoller, kobl, brugerSlettet, medlemSlettet, slaaSammen };

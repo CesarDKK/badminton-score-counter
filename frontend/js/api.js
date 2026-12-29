@@ -1098,9 +1098,13 @@ class BadmintonAPI {
         return !!(p && p.role === 'club_admin' && p.viaMinside);
     }
 
-    // Medlemmet får adgang med sit login til Min side
-    async givMedlemAdgang(medlemId, pagePermissions, egenMail) {
-        return this.request(`/club-admin/users/medlem/${medlemId}`, { method: 'POST', body: JSON.stringify({ pagePermissions, egenMail }) });
+    // Ét flueben på medlemmets fane "Adgang": { rolle, til }, { side, til } eller { opgaver: true }
+    async saetMedlemAdgang(medlemId, valg) {
+        return this.request(`/club-admin/users/medlem/${medlemId}/adgang`, { method: 'PUT', body: JSON.stringify(valg) });
+    }
+
+    async gemMedlemRoller(medlemId, roller) {
+        return this.request(`/medlemmer/${medlemId}/roller`, { method: 'PUT', body: JSON.stringify({ roller }) });
     }
 
     isSuperAdgangSession() {
