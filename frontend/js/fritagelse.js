@@ -1,7 +1,7 @@
 // Fritaget for kontingent: afsnittet i skuffen på Medlemmer og på Betaling.
 // Regler: backend/config/fritagelse.js. Serveren: backend/routes/betaling.js.
 //
-//   Fritagelse.vis(element, medlemId, { efter })   efter: kaldes, når noget er gemt
+//   Fritagelse.vis(element, medlemId, { efter, fold })   efter: kaldes, når noget er gemt; fold: formularen er foldet ud
 //   Fritagelse.AARSAGER                            { noegle: tekst }
 (function () {
     'use strict';
@@ -13,7 +13,7 @@
 
     const tilTekst = (til) => (til ? `til og med sæsonen ${til}` : 'indtil videre');
 
-    async function vis(ud, id, { efter = null } = {}) {
+    async function vis(ud, id, { efter = null, fold = false } = {}) {
         const min = String(++nr);
         ud.dataset.nr = min;
         ud.innerHTML = '<p class="am-lille">Henter …</p>';
@@ -30,7 +30,7 @@
             ${!f ? '<p class="am-lille">Betaler kontingent som normalt.</p>'
         : `<p><strong>${f.hold === 'alle' ? 'Fritaget for alt kontingent' : `Fritaget for ${escapeHtml(valgte.map(h => h.navn).join(', ') || 'et hold')}`}</strong><br>
                 <span class="am-lille">${AARSAGER[f.aarsag] || ''}, ${f.hold === 'alle' ? tilTekst(f.til) : 'til holdets sæson slutter'}</span></p>`}
-            <details class="medlem-svar"${f ? '' : ' data-ny'}><summary>${f ? 'Ret eller fjern fritagelsen' : 'Fritag for kontingent'}</summary>
+            <details class="medlem-svar"${fold && !f ? ' open' : ''}><summary>${f ? 'Ret eller fjern fritagelsen' : 'Fritag for kontingent'}</summary>
                 <form class="fri-form" autocomplete="off">
                     <label class="am-felt">Hvorfor?<select name="aarsag" required>${f ? '' : '<option value="">Vælg …</option>'}${Object.entries(AARSAGER).map(([k, t]) => `<option value="${k}"${f && f.aarsag === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
                     ${d.hold.length ? `<div class="fri-valg" role="radiogroup" aria-label="Hvad skal være gratis?">
@@ -61,7 +61,7 @@
                 await hvad();
                 window.AdminUI.kvittering(tekst);
                 if (efter) await efter();
-                if (ud.dataset.nr === min) await vis(ud, id, { efter });
+                if (ud.dataset.nr === min) await vis(ud, id, { efter, fold });
             } catch (e) { showMessage('Fritagelsen blev ikke gemt', e.message); }
             gemmer = false;
         };

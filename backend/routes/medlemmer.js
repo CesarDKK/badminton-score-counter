@@ -89,7 +89,8 @@ router.get('/', async (req, res, next) => {
         const medBetaling = (req.klubstyring || []).includes('betaling');
         const fri = medBetaling ? await fritagelse.hent(query) : [];
         const roller = await query('SELECT medlem_id, rolle FROM medlem_roller');
-        const brugere = await query('SELECT b.medlem_id, c.id, c.username AS navn FROM medlem_brugere b JOIN club_admins c ON c.id = b.bruger_id');
+        const brugere = await query(`SELECT b.medlem_id, c.id, c.username AS navn, (COALESCE(c.page_permissions, '') <> '[]' OR a.bruger_id IS NOT NULL) AS adgang
+            FROM medlem_brugere b JOIN club_admins c ON c.id = b.bruger_id LEFT JOIN boerneattest_adgang a ON a.bruger_id = c.id`);
         const mangler = new Map();
         if (medBetaling) {
             for (const k of await require('./betaling').hentKrav()) if (k.rest > 0) mangler.set(k.medlem_id, (mangler.get(k.medlem_id) || 0) + k.rest);
@@ -114,7 +115,7 @@ router.get('/', async (req, res, next) => {
                 fritaget: fritagelse.omfang(fri, m.id, saeson(idag)),
                 roller: rolle.ROLLER.filter(r => roller.some(x => x.medlem_id === m.id && x.rolle === r)),
                 // Brugeren til klubbens sider: kun hvem, ikke hvad den har adgang til (det står på Brugere)
-                bruger: brugere.filter(b => b.medlem_id === m.id).map(({ id, navn }) => ({ id, navn }))[0] || null,
+                bruger: brugere.filter(b => b.medlem_id === m.id).map(({ id, navn, adgang }) => ({ id, navn, adgang: !!Number(adgang) }))[0] || null,
                 slettes: slettesDatoer(m.udmeldt),
                 ...(medBilleder ? { nejTilBilleder: !!billeder.nej(m, valg.get(m.id) || [], idag) } : {}),
                 hold: paaHold.filter(p => p.medlem_id === m.id).map(p => ({ navn: p.navn, venteliste: p.status === 'venteliste' }))
@@ -254,6 +255,19 @@ router.post('/:id(\\d+)/udmeld', async (req, res, next) => {
     } catch (error) {
         next(error);
     }
+});
+
+// PUT /api/medlemmer/:id/roller  { roller } — opgaver uden adgang: for den, der ikke har siden Brugere
+router.put('/:id(\\d+)/roller', async (req, res, next) => {
+    try {
+        const roller = rolle.tolkRoller(req.body && req.body.roller);
+        if (!roller) return res.status(400).json({ error: 'Opgaverne mangler' });
+        await transaktion(async ({ query: q, queryOne: qOne }) => {
+            if (!await qOne('SELECT id FROM medlemmer WHERE id = ? FOR UPDATE', [req.params.id])) throw Object.assign(new Error('Medlemmet findes ikke længere'), { status: 404 });
+            await rolle.gemRoller(q, req.params.id, roller);
+        });
+        res.json({ success: true });
+    } catch (error) { svarFejl(res, next)(error); }
 });
 
 // DELETE /api/medlemmer/:id — sletter helt (fx en fejloprettelse, eller når oplysningerne skal væk)

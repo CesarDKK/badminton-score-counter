@@ -54,7 +54,7 @@ test('trænere uden login: på holdet, og flytter med, når de får et login', a
     assert.deepEqual(ok(await som()('/api/traening')).hold.find(h => h.id === H.a).medlemstraenere, [M.Tea]);
 
     const ny = ok(await som()('/api/club-admin/users', 'POST', { username: 'tea.p', pagePermissions: ['fremmoede'], medlemId: M.Tea }));
-    assert.deepEqual((await medlem('Tea')).bruger, { id: ny.bruger.id, navn: 'tea.p' });
+    assert.deepEqual((await medlem('Tea')).bruger, { id: ny.bruger.id, navn: 'tea.p', adgang: true });
     const h = ok(await som()('/api/traening')).hold.find(x => x.id === H.a);
     assert.deepEqual([h.traenere, h.medlemstraenere], [[ny.bruger.id], []]);
     assert.deepEqual(ok(await som()('/api/club-admin/users')).brugere.find(b => b.username === 'tea.p').medlem, { id: M.Tea, navn: 'Tea Prøve', udmeldt: false });

@@ -329,7 +329,29 @@ body.am-side [hidden] { display: none !important; }
 .fri-valg, .fri-hold { display: grid; gap: 10px; margin: 0 0 14px; }
 .fri-hold { padding-left: 26px; }
 .fri-hold[hidden], .fri-til[hidden] { display: none; }
-#medlemLoginIndhold .bruger-sider { margin: 10px 0 14px; }
+/* Fanen Adgang: hele rækken kan trykkes på, også på telefonen */
+.ma-liste { display: grid; gap: 6px; margin-bottom: 8px; }
+.ma-liste--sider { grid-template-columns: 1fr 1fr; }
+.ma-liste--sider .ma-valg { gap: 9px; padding: 7px 9px; font-size: 0.94em; }
+.ma-valg { display: flex; align-items: center; gap: 12px; min-height: 44px; box-sizing: border-box; padding: 7px 12px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 10px; color: #fff; line-height: 1.3; cursor: pointer; }
+.ma-valg:hover { border-color: rgba(255, 255, 255, 0.3); }
+.ma-valg:has(input:checked) { background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.3); }
+.ma-valg:has(input:disabled) { opacity: 0.55; cursor: default; }
+.ma-valg input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--color-accent); }
+.ma-valg span { min-width: 0; overflow-wrap: anywhere; }
+.ma-valg small { display: block; margin-top: 2px; font-size: 0.86em; color: var(--text-secondary); }
+.ma-besked { padding: 12px 14px; margin-bottom: 12px; border: 1px solid rgba(240, 180, 60, 0.5); border-radius: 10px; }
+.ma-besked p { margin: 0 0 10px; }
+.ma-besked p:last-child { margin: 0; }
+.medlem-faner button { flex: 1 1 auto; }
+.medlem-faner button[hidden] { display: none; }
+.medlem-skriv a { text-decoration: none; }
+@media (max-width: 420px) {
+    .ma-liste--sider .ma-valg { gap: 7px; padding: 7px; font-size: 0.86em; }
+    .medlem-faner { gap: 0; }
+    .medlem-faner button { padding: 10px 4px; }
+}
+[data-del="mere"] > div:first-child:not([hidden]) > .skuffe__afsnit { margin-top: 0; padding-top: 0; border-top: 0; }
 .th-andre { flex-basis: 100%; }
 /* Skuffen "Send mail" (js/medlem-mail.js) */
 .mm-valg { margin: 14px 0; }

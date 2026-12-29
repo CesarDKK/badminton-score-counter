@@ -20,7 +20,7 @@ const FILTRE = [
     ['holdleder', 'Holdledere', (m) => !m.udmeldt && m.roller.includes('holdleder')],
     ['bestyrelse', 'Bestyrelse', (m) => !m.udmeldt && m.roller.includes('bestyrelse')],
     ['frivillig', 'Frivillige', (m) => !m.udmeldt && m.roller.includes('frivillig')],
-    ['login', 'Kan logge ind', (m) => !!m.bruger],
+    ['login', 'Har adgang', (m) => !!m.bruger && m.bruger.adgang],
     ['fritaget', 'Fritaget', (m) => !m.udmeldt && !!m.fritaget],
     ['udefra', 'Ikke medlem', (m) => !m.udmeldt && m.type === 'udefra'],
     ['nejbilleder', 'Nej til billeder', (m) => !m.udmeldt && !!m.nejTilBilleder],
@@ -69,7 +69,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const k = e.target.closest('[data-billeder]');
         if (k) gemBilleder(k.dataset.billeder);
     });
-    el('medlemTilLogin').addEventListener('click', (e) => { e.preventDefault(); tilLogin(true); });
+    el('medlemFaner').addEventListener('click', (e) => { const k = e.target.closest('[data-fane]'); if (k) visFane(k.dataset.fane); });
     el('medlemForm').addEventListener('submit', (e) => { e.preventDefault(); gem(); });
     el('medlemFamilie').addEventListener('change', () => visFamilie(null));
     el('medlemUdmeld').addEventListener('click', udmeld);
@@ -103,7 +103,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         else if (e.target.closest('[data-tal-fil]')) gemTal();
         else if (m) aabn(Number(m.dataset.talMedlem));
     });
-    el('medlemAdgangListe').addEventListener('click', (e) => {
+    for (const id of ['medlemEns', 'medlemAdgangListe']) el(id).addEventListener('click', (e) => {
         const k = e.target.closest('[data-goer]');
         if (k && k.dataset.goer === 'sammen') slaaSammen(Number(k.dataset.med));
         if (k && k.dataset.goer === 'fjern') fjernAdgang(Number(k.dataset.login));
@@ -226,7 +226,7 @@ function tegn() {
                     <span class="maerke maerke--kategori">${escapeHtml(gruppe)}</span>
                     ${m.udmeldt ? '' : m.roller.map(r => `<span class="maerke maerke--neutral">${ROLLER[r]}</span>`).join(' ')}
                     ${m.udmeldt ? `<span class="maerke maerke--neutral">Udmeldt ${dato(m.udmeldt)}</span>` : ''}
-                    ${m.udmeldt && m.bruger ? '<span class="maerke maerke--afventer">Kan stadig logge ind</span>' : ''}
+                    ${m.udmeldt && m.bruger && m.bruger.adgang ? '<span class="maerke maerke--afventer">Kan stadig logge ind</span>' : ''}
                     ${m.fritaget && !m.udmeldt ? `<span class="maerke maerke--neutral">${m.fritaget === 'alt' ? 'Fritaget' : 'Fritaget for et hold'}</span>` : ''}
                     ${m.selvoprettet ? `<span class="maerke ${(m.ligner || []).length ? 'maerke--afventer' : 'maerke--neutral'}">${(m.ligner || []).length ? 'Ligner et medlem' : 'Oprettet selv'}</span>` : ''}
                     ${m.nejTilBilleder ? '<span class="maerke maerke--neutral">Nej til billeder</span>' : ''}
@@ -260,7 +260,6 @@ async function aabn(id) {
     for (const f of ['fornavn', 'efternavn', 'foedselsdato', 'koen', 'type', 'mail', 'telefon', 'adresse', 'postnr', 'bynavn', 'indmeldt', 'note', 'bp_spiller_id']) {
         form.elements[f].value = m ? (m[f] || '') : '';
     }
-    for (const i of form.querySelectorAll('[name="rolle"]')) i.checked = !!m && m.roller.includes(i.value);
     // Nyt medlem: typen følger alderen (ungdom til og med U19), hvis man ikke vælger selv
     el('medlemTypeAuto').hidden = !!m;
     el('medlemFamilie').innerHTML = '<option value="">Ingen familie</option>'
@@ -268,10 +267,16 @@ async function aabn(id) {
         + '<option value="ny">Ny familie …</option>';
     el('medlemFamilie').value = m && m.familie_id ? String(m.familie_id) : '';
     visFamilie(m);
-    el('medlemHandlinger').hidden = !m;
     // Mail til medlemmet selv og de voksne i familien: kun når der er en adresse
     const fam = m && familieAf(m);
-    el('medlemSkriv').hidden = !m || !(m.mail || (fam && [...fam.kontakter, ...(fam.logins || [])].some(k => k.mail)));
+    const tlf = m && (m.telefon || (fam && (fam.kontakter.find(k => k.telefon) || {}).telefon));
+    el('medlemSkrivKnap').hidden = !m || !(m.mail || (fam && [...fam.kontakter, ...(fam.logins || [])].some(k => k.mail)));
+    el('medlemRing').hidden = !tlf;
+    if (tlf) el('medlemRing').href = `tel:${tlf.replace(/[^\d+]/g, '')}`;
+    el('medlemSkriv').hidden = el('medlemSkrivKnap').hidden && !tlf;
+    // Forældrene skal ses med det samme ved et barn; ellers står familien i overskriften
+    el('medlemFamilieNavn').textContent = fam ? fam.navn : '';
+    el('medlemFamilieFold').open = !m || m.type === 'ungdom' || /^U/.test(m.aldersgruppe || '');
     visAdgang(m);
     visSlettes(m);
     visBilleder(m);
@@ -281,32 +286,46 @@ async function aabn(id) {
     const udenDato = !!m && !m.indmeldt && m.type !== 'udefra';
     el('medlemFlere').open = udenDato;   // dér står feltet, der mangler
     el('medlemIndmeldtMangler').hidden = !udenDato;
+    visFane('oplysninger');
     AdminUI.aabnSkuffe(el('medlemSkuffe'), { form, vedLuk: () => { aaben = null; } });
     if (!m) form.elements.fornavn.focus();
 }
 
-// ── Adgang til klubbens sider (js/medlem-adgang.js) og fritaget for kontingent (js/fritagelse.js) ──
-// Begge gemmes for sig, uden at røre det, der er skrevet i formularen
+// ── Fanerne. Oplysninger gemmes med "Gem"; på de andre gemmes hvert valg for sig ──
 
-const igen = (vis) => async () => { await hent(); vis(medlemmer.find(x => x.id === aaben)); };
-
-function visLogin(m, fold = false) {
-    el('medlemLogin').hidden = !m;
-    el('medlemTilLogin').hidden = !m;
-    return m && MedlemAdgang.vis(el('medlemLoginIndhold'), m, { efter: igen(visLogin), fold });
+function visFane(fane) {
+    AdminUI.vaelgFane(el('medlemFaner'), fane);
+    for (const d of el('medlemSkuffe').querySelectorAll('[data-del]')) d.hidden = d.dataset.del !== fane;
+    el('medlemSkuffe').scrollTop = 0;
 }
 
-async function tilLogin(fold) {
-    await visLogin(medlemmer.find(x => x.id === aaben), fold);
-    el('medlemLogin').scrollIntoView({ block: 'start' });
+// Opgaver og adgang til klubbens sider (js/medlem-adgang.js)
+function visLogin(m, besked = '') {
+    el('medlemFaner').hidden = !m;   // et nyt medlem har kun Oplysninger, til det er gemt
+    if (!m) return null;
+    const felt = el('medlemForm').elements.mail;
+    return MedlemAdgang.vis(el('medlemLogin'), m, { besked, mail: felt.value.trim(), efter: async (b) => {
+        await hent();
+        const ny = medlemmer.find(x => x.id === aaben);
+        if (!ny || ny.id !== m.id) return;
+        // Mailen kan være skrevet på fanen Adgang: vis den også under Oplysninger
+        if (ny.mail && ny.mail !== m.mail) {
+            const ren = !AdminUI.ugemt();
+            felt.value = ny.mail;
+            if (ren) AdminUI.husk();
+        }
+        await visLogin(ny, b);
+    } });
 }
 
+// Fritaget for kontingent (js/fritagelse.js)
 function visFritaget(m) {
     const kan = AdminMenu.maaSe('betaling');
-    el('medlemFritag').hidden = !m || !medBetaling || (!kan && !m.fritaget);
-    if (el('medlemFritag').hidden) return;
-    if (kan) Fritagelse.vis(el('medlemFritagIndhold'), m.id, { efter: hent });
-    else el('medlemFritagIndhold').innerHTML = `<p class="am-lille">${m.fritaget === 'alt' ? 'Fritaget for kontingent.' : 'Fritaget for kontingent på et eller flere hold.'} Kassereren kan ændre det.</p>`;
+    const vises = !!m && medBetaling && (kan || !!m.fritaget);
+    el('medlemFaner').querySelector('[data-fane="kontingent"]').hidden = !vises;
+    if (!vises) return;
+    if (kan) Fritagelse.vis(el('medlemFritag'), m.id, { efter: hent, fold: true });
+    else el('medlemFritag').innerHTML = `<p class="am-lille">${m.fritaget === 'alt' ? 'Fritaget for kontingent.' : 'Fritaget for kontingent på et eller flere hold.'} Kassereren kan ændre det.</p>`;
 }
 
 // ── Nej til billeder (backend/config/billeder.js): klubben ser kun dem, der har sagt nej ──
@@ -403,16 +422,17 @@ function visAdgang(m) {
     const f = m && familieAf(m);
     const logins = f ? f.logins || [] : [];
     const ens = m ? (m.ligner || []).map(id => medlemmer.find(x => x.id === id)).filter(Boolean) : [];
+    el('medlemEns').innerHTML = '';
     el('medlemAdgang').hidden = !m || !medMinside;
     if (!m || !medMinside) return;
-    el('medlemAdgangListe').innerHTML = `
-        ${ens.map(x => `
+    el('medlemEns').innerHTML = ens.map(x => `
         <div class="medlem-ens">
             <p><strong>${escapeHtml(navn(m))} er oprettet fra Min side og ligner ${escapeHtml(navn(x))}${x.foedselsdato ? `, født ${dato(x.foedselsdato)}` : ''}</strong>, som I selv har oprettet.</p>
             <p class="am-lille">Er det samme person, så slå dem sammen. Så får ${escapeHtml(logins.map(l => l.navn || l.mail).join(' og ') || 'familien')} adgang til ${escapeHtml(navn(x))}. Er I i tvivl, så ring til familien først.</p>
             <button type="button" class="btn-secondary btn-sm" data-goer="sammen" data-med="${x.id}">Slå sammen med ${escapeHtml(navn(x))}</button>
-        </div>`).join('')}
-        ${logins.length ? `<p class="am-lille">Har adgang til familien på Min side:</p>` + logins.map(l => `
+        </div>`).join('');
+    el('medlemAdgangListe').innerHTML = `
+        ${logins.length ? `<p class="am-lille">Kan se familien på Min side:</p>` + logins.map(l => `
         <div class="medlem-login"><span>${escapeHtml(l.navn || l.mail)}${l.navn ? ` <span class="am-lille">${escapeHtml(l.mail)}</span>` : ''}</span>
             <button type="button" class="btn-secondary btn-sm" data-goer="fjern" data-login="${l.id}">Fjern adgang</button></div>`).join('')
         : `<p class="am-lille">Ingen har login til ${f ? 'familien' : 'medlemmet'} endnu. ${f && f.kontakter.some(k => k.mail) || m.mail ? 'Den, der opretter login med en mail, der står her, kommer selv ind.' : 'Skriv en forælders eller medlemmets mail her, så kommer vedkommende selv ind ved at oprette login med den.'}</p>`}`;
@@ -465,7 +485,6 @@ function laesForm() {
     for (const f of ['fornavn', 'efternavn', 'foedselsdato', 'koen', 'type', 'mail', 'telefon', 'adresse', 'postnr', 'bynavn', 'indmeldt', 'note', 'bp_spiller_id']) {
         ud[f] = form.elements[f].value.trim();
     }
-    ud.roller = [...form.querySelectorAll('[name="rolle"]:checked')].map(i => i.value);
     const valg = el('medlemFamilie').value;
     ud.familie = !valg ? null : {
         id: valg === 'ny' ? null : Number(valg),
@@ -482,17 +501,12 @@ async function gem() {
     if (gemmer) return;
     gemmer = true;
     try {
-        const foer = medlemmer.find(x => x.id === aaben);
-        const svar = await api.gemMedlem(foer ? foer.id : null, laesForm());
+        const ny = aaben === 'ny';
+        const svar = await api.gemMedlem(ny ? null : aaben, laesForm());
         AdminUI.lukSkuffe(el('medlemSkuffe'));
         AdminUI.kvittering('Gemt');
         await hent();
-        const m = medlemmer.find(x => x.id === (foer ? foer.id : svar.id));
-        MedlemAdgang.spoerg(m, foer ? foer.roller : []).then(async ja => {
-            if (!ja) return;
-            await aabn(m.id);
-            await tilLogin(true);
-        });
+        if (ny) await aabn(svar.id);   // så opgaver, adgang og fritagelse kan vælges med det samme
     } catch (e) {
         fejl('Medlemmet blev ikke gemt', e);
     } finally {

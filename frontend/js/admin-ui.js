@@ -9,6 +9,7 @@
  *   AdminUI.maaForlade()                 → false, når brugeren vil blive ved det ugemte
  *   AdminUI.skift()                      som maaForlade, og lukker skuffen: før en ny fyldes
  *   AdminUI.husk()                       det, der står i formularen nu, regnes for gemt
+ *   AdminUI.ugemt()                      står der noget i formularen, som ikke er gemt?
  *   AdminUI.kvittering('Gemt')           forsvinder selv; fejl vises som dialog af siden
  *   AdminUI.kvittering('Betalt', { fortryd: fn })   med en knap, der fortryder
  *   <details class="am-mere">            menuen "Mere": lukker selv, når der vælges
@@ -144,5 +145,5 @@
         });
     }
 
-    window.AdminUI = { aabnSkuffe, lukSkuffe, maaForlade, skift, husk, kvittering, vaelgFane, aabenSkuffe: () => (aaben ? aaben.el : null) };
+    window.AdminUI = { aabnSkuffe, lukSkuffe, maaForlade, ugemt, skift, husk, kvittering, vaelgFane, aabenSkuffe: () => (aaben ? aaben.el : null) };
 })();
