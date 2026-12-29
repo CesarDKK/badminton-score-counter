@@ -1,5 +1,6 @@
 // Medlemmets adgang til klubbens sider: afsnittet i skuffen på Medlemmer.
-// En bruger fra siden Brugere kobles til medlemmet, så klubben kan se og rette adgangen her.
+// Medlemmet får adgang med sit eget login til Min side (backend/config/etLogin.js), eller en
+// bruger fra siden Brugere kobles til medlemmet.
 // En rolle giver ikke adgang af sig selv.
 // Serveren: backend/routes/klubBrugere.js og backend/config/roller.js.
 //
@@ -18,6 +19,30 @@
         <label class="bruger-side"><input type="checkbox" data-side="${escapeHtml(s.key)}"${valgte.includes(s.key) ? ' checked' : ''}> ${escapeHtml(s.navn)}</label>`).join('')}</div>`;
     const valgteSider = (ud) => [...ud.querySelectorAll('[data-side]:checked')].map(c => c.dataset.side);
 
+    // Forslag ud fra rollen. Klubben vælger selv, og intet gives uden et tryk
+    const FORSLAG = [['traener', ['fremmoede']], ['holdleder', ['holdkamp', 'holdleder']]];
+
+    // Kan personen bruge ét login, og mangler der noget?
+    function loginTekst(m, b) {
+        if (!b.email) return `<p class="am-lille">Brugeren har ingen mail. Skriv den under <a href="admin.html#brugere">Brugere</a>, så kan ${escapeHtml(m.fornavn)} også komme ind fra Min side.</p>`;
+        return `<p class="am-lille">Kommer ind fra Min side med <strong>${escapeHtml(b.email)}</strong>${b.minside === 'mangler' ? `, når ${escapeHtml(m.fornavn)} har oprettet sig dér` : ''}.</p>`;
+    }
+
+    async function givAdgang(m, sider, egenMail = false) {
+        if (!sider.length) throw new Error('Vælg mindst én side.');
+        let svar;
+        try { svar = await api.givMedlemAdgang(m.id, sider, egenMail); } catch (e) {
+            const deles = e.body && e.body.delesMed;
+            if (!deles) throw e;
+            if (!await confirmDialog(`Er ${m.mail} kun ${m.fornavn}s mail?`, `Den står også ved ${deles.join(' og ')}. Alle, der kan logge ind på Min side med mailen, får adgangen.`, { okText: `Ja, det er ${m.fornavn}s` })) return null;
+            return givAdgang(m, sider, true);
+        }
+        const hvordan = svar.harLogin ? `${m.fornavn} logger ind på Min side og trykker "Klubbens sider".`
+            : `${m.fornavn} skal først oprette sig på Min side med ${svar.mail}. Derefter er knappen "Klubbens sider" der.`;
+        showMessage(`${m.fornavn} har fået adgang`, hvordan);
+        return null;
+    }
+
     async function vis(ud, m, { efter = null } = {}) {
         const min = String(++nr);
         ud.dataset.nr = min;
@@ -33,6 +58,7 @@
         }
         if (ud.dataset.nr !== min) return;   // en anden er åbnet imens
         const sider = svar.sider;
+        const minside = window.AdminMenu.dele().includes('minside');
         const b = m.bruger && svar.brugere.find(x => x.id === m.bruger.id);
         const tekst = (p) => (p === null ? 'Alle sider' : p.length ? p.map(k => (sider.find(s => s.key === k) || {}).navn || k).join(', ') : 'Ingen sider endnu');
 
@@ -53,6 +79,7 @@
             ud.innerHTML = `
                 <p>Logger ind som <strong>${escapeHtml(b.username)}</strong>${b.er_mig ? ' <span class="maerke maerke--neutral">Dig</span>' : ''}${b.must_change_password ? ' <span class="maerke maerke--afventer">Skal vælge sin kode</span>' : ''}<br>
                     <span class="am-lille">Adgang: ${escapeHtml(tekst(b.page_permissions))}</span></p>
+                ${minside ? loginTekst(m, b) : ''}
                 ${!stor && !b.er_mig ? `<details class="medlem-svar"><summary>Ret adgangen</summary>${bokse(sider, b.page_permissions)}
                     <div class="am-knaprad"><button type="button" class="btn-primary btn-sm" data-gem>Gem adgangen</button></div></details>` : ''}
                 <p class="am-lille">Ny kode og sletning ligger under <a href="admin.html#brugere">Brugere</a>.
@@ -70,12 +97,19 @@
         const samme = m.mail && ledige.find(x => (x.email || '').toLowerCase() === m.mail.toLowerCase());
         ud.innerHTML = `
             <p class="am-lille">Har ikke adgang til klubbens sider.</p>
-            ${m.udmeldt ? '' : `            ${ledige.length ? `
+            ${m.udmeldt ? '' : `${!minside ? '' : samme ? '' : !m.mail ? `<p class="am-lille">Skriv ${escapeHtml(m.fornavn)}s egen mail ovenfor, og gem. Så kan du give adgang her.</p>` : `
+            <details class="medlem-svar"><summary>Giv adgang</summary>
+                <p class="am-lille">${escapeHtml(m.fornavn)} bruger sit login til Min side med <strong>${escapeHtml(m.mail)}</strong> og får knappen "Klubbens sider". Vælg, hvad ${escapeHtml(m.fornavn)} skal kunne åbne:</p>
+                ${bokse(sider, FORSLAG.filter(([rolle]) => (m.roller || []).includes(rolle)).flatMap(([, s]) => s))}
+                <div class="am-knaprad"><button type="button" class="btn-primary btn-sm" data-giv>Giv adgang</button></div>
+            </details>`}${ledige.length ? `
             <details class="medlem-svar"${samme ? ' open' : ''}><summary>Kobl til en af klubbens brugere</summary>
                 ${samme ? `<p class="am-lille"><strong>${escapeHtml(samme.username)}</strong> har samme mail.</p>` : ''}
-                <label class="am-felt">Bruger<select data-bruger>${ledige.map(x => `<option value="${x.id}"${x === samme ? ' selected' : ''}>${escapeHtml(x.username)}</option>`).join('')}</select><small>Brugeren beholder den adgang, den har.</small></label>
+                <label class="am-felt">Bruger<select data-bruger>${ledige.map(x => `<option value="${x.id}"${x === samme ? ' selected' : ''}>${escapeHtml(x.username)}</option>`).join('')}</select><small>Brugeren beholder den adgang, den har${minside ? ', og kan også komme ind fra Min side med sin mail' : ''}.</small></label>
                 <div class="am-knaprad"><button type="button" class="btn-secondary btn-sm" data-kobl>Det er samme person</button></div>
             </details>` : ''}`}`;
+        const giv = ud.querySelector('[data-giv]');
+        if (giv) giv.addEventListener('click', () => goer(() => givAdgang(m, valgteSider(ud))));
         const kobl = ud.querySelector('[data-kobl]');
         if (kobl) kobl.addEventListener('click', () => goer(async () => { await api.koblMedlemBruger(m.id, Number(ud.querySelector('[data-bruger]').value)); return 'Koblet'; }));
     }

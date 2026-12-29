@@ -167,6 +167,9 @@ document.addEventListener('DOMContentLoaded', function () {
             window.EksternLogin.knapper(document.getElementById('eksternLogin'), liste, 'admin', showError));
     }
 
+    // Et medlem med adgang bruger sit login til Min side (backend/config/etLogin.js)
+    api.getMode().then(m => { document.getElementById('tilMinside').hidden = !(m.klubstyring || []).includes('minside'); }).catch(() => {});
+
     // Super-admin åbner klubben: byt engangskoden, og gå direkte til admin
     if (superKode) {
         loginBtn.disabled = true;

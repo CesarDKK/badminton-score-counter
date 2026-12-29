@@ -51,10 +51,10 @@ const clubAdminAuthTilKodeskift = lavClubAdminAuth({ tilladKodeskift: true });
 
 // permissions: array af side-noegler brugeren maa tilgaa, eller null = alle sider.
 // passwordHash: admin'ens aktuelle hash — fingeraftrykket (pv) gør tokenet ugyldigt,
-// når adgangskoden skiftes.
-function generateClubAdminToken(adminId, username, clubSubdomain, permissions = null, passwordHash = '') {
+// når adgangskoden skiftes. mere: sessioner fra Min side (config/etLogin.js).
+function generateClubAdminToken(adminId, username, clubSubdomain, permissions = null, passwordHash = '', mere = {}) {
     return jwt.sign(
-        { role: 'club_admin', id: adminId, username, clubSubdomain, permissions, pv: kodeAftryk(passwordHash) },
+        { role: 'club_admin', id: adminId, username, clubSubdomain, permissions, pv: kodeAftryk(passwordHash), ...mere },
         process.env.JWT_SECRET,
         { expiresIn: '24h' }
     );

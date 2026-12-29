@@ -104,8 +104,10 @@
         const p = MENU.find(x => x.href && (x.href === href || (!x.href.includes('#') && x.href === href.split('#')[0])));
         return p ? maaSe(p.id) : true;
     };
+    const fraMinside = () => !!(api && api.isMinsideSession());
     const adresse = (id) => ROD + MENU.find(p => p.id === id).href;
-    const foerste = () => synligMenu(rettigheder(), erKlubAdmin(), dele, udpeget).find(p => p.id).id;
+    const synlige = () => synligMenu(rettigheder(), erKlubAdmin(), dele, udpeget);
+    const foerste = () => synlige().find(p => p.id).id;
 
     const laes = (n) => { try { return localStorage.getItem(n); } catch { return null; } };
     const gem = (n, v) => { try { localStorage.setItem(n, v); } catch { /* privat vindue */ } };
@@ -154,6 +156,14 @@
             gem(SMAL, ramme.classList.contains('am--smal') ? '0' : '1');
             saetBredde();
         });
+        if (fraMinside()) {
+            const min = el('a');
+            min.href = ROD + 'minside.html';
+            min.title = 'Til Min side';
+            min.innerHTML = Ikon('person');
+            min.append(el('span', 'am-tekst', 'Til Min side'));
+            bund.append(min);
+        }
         bund.append(baner, ud, fold);
         punkter.append(bund);
 
@@ -177,12 +187,12 @@
         const bund = punkter.querySelector('.am-bund');
         const gamle = new Map([...punkter.querySelectorAll('a[data-side]')].map(a => [a.dataset.side, a]));
         punkter.querySelectorAll('a[data-side], .am-gruppe').forEach(e => e.remove());
-        for (const p of synligMenu(rettigheder(), erKlubAdmin(), dele, udpeget)) {
+        for (const p of synlige()) {
             if (p.gruppe) { bund.before(el('div', 'am-gruppe', p.gruppe)); continue; }
             let a = gamle.get(p.id);
             if (!a) {
                 a = el('a');
-                a.href = ROD + p.href;
+                a.href = adresse(p.id);
                 a.dataset.side = p.id;
                 a.title = p.navn;
                 a.innerHTML = Ikon(p.ikon);
@@ -342,7 +352,7 @@
 
     // klar: løftet indfries, når klubbens dele af klubstyringen er hentet — siderne
     // i klubstyringen venter på det, før de henter noget (og ser så på .adgang)
-    window.AdminMenu = { adgang: true, altAdgang, maaSe, maaSeLink, foerste, adresse, saetAktiv, maerke, hentUdpeget, rydLinks, klar: Promise.resolve() };
+    window.AdminMenu = { dele: () => [...dele], adgang: true, altAdgang, maaSe, maaSeLink, foerste, adresse, saetAktiv, maerke, hentUdpeget, rydLinks, klar: Promise.resolve() };
 
     dele = ((laesKlub() || {}).dele || []).filter(d => typeof d === 'string');
     if (migId() && laes(UDPEGET) === migId()) udpeget = ['boerneattester'];

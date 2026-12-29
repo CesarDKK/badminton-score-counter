@@ -5,7 +5,8 @@
 //   - Rollen siger, hvad personen gør i klubben. Den giver ingen adgang.
 //   - Brugeren (club_admins) giver adgang til de sider, der er valgt til den. Kun den,
 //     der har siden Brugere, kan oprette, koble og rette den (config/klubBrugere.js).
-//   - Login til Min side (medlem_logins) giver aldrig adgang til klubbens sider.
+//   - Login til Min side (medlem_logins) åbner kun klubbens sider, når medlemmet er koblet til
+//     en bruger med loginnets mail (config/etLogin.js).
 const ROLLER = ['traener', 'holdleder', 'bestyrelse', 'frivillig'];
 const ROLLE_NAVN = { traener: 'Træner', holdleder: 'Holdleder', bestyrelse: 'Bestyrelse', frivillig: 'Frivillig' };
 

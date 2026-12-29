@@ -62,6 +62,8 @@
     const validAuth   = sessionStorage.getItem('authToken');
     const validDevice = deviceToken;
     if (!validAuth && !validDevice) {
+        // Sessionen blev afvist imens: api.js er allerede på vej til det rigtige login (fx Min side)
+        if (window.BadmintonAPI && window.BadmintonAPI._afslutter) return;
         const redirect = encodeURIComponent(window.location.pathname + window.location.search);
         window.location.href = '/club-login.html?redirect=' + redirect;
         return;

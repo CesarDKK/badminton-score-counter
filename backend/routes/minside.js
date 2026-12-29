@@ -23,6 +23,7 @@ const betalingRuter = require('./betaling');
 const fritagelse = require('../config/fritagelse');
 const arr = require('../config/arrangementer');
 const arrangementer = require('./arrangementer');
+const etLogin = require('../config/etLogin');
 const { koebenhavnNu } = require('./tournaments');
 
 router.use(kraevDel('minside'));
@@ -294,6 +295,7 @@ router.get('/', async (req, res, next) => {
             klub: klubNavn(req), idag, medHold: harTraening(req), medBetaling, mobilepay: nummer, kontakt,
             ...(medBilleder ? { billeder: billeder.tekstFor(klubNavn(req)) } : {}),
             mig: { mail: l.mail, navn: l.navn, telefon: l.telefon },
+            klubsider: !!await etLogin.adgang(query, l, req.klubstyring || []),
             invitationer: tilMig.map(i => ({ id: i.id, familie: i.familie, fra: i.fra || i.fra_mail || '' })),
             familier: familier.map(x => ({
                 id: x.id, navn: x.navn,
@@ -309,6 +311,20 @@ router.get('/', async (req, res, next) => {
             hold: hold.aabne,
             arrangementer: harArrangementer(req) ? await arrangementer.forFamilie(req, liste, idag) : []
         });
+    } catch (error) {
+        next(error);
+    }
+});
+
+// POST /api/minside/klubbens-sider → { token } til klubbens sider, for den, klubben har
+// givet adgang. Hvad tokenet kan, står i config/etLogin.js.
+router.post('/klubbens-sider', async (req, res, next) => {
+    try {
+        const a = await etLogin.adgang(query, mig(req), req.klubstyring || []);
+        if (!a) return res.status(403).json({ error: 'Du har ikke længere adgang til klubbens sider' });
+        await require('./clubAdmin').registrerLogin(a.bruger, req.clubSubdomain);
+        res.set('Cache-Control', 'no-store');
+        res.json({ token: etLogin.token(a, mig(req), req.clubSubdomain) });
     } catch (error) {
         next(error);
     }

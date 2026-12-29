@@ -114,6 +114,9 @@ async function ryd(q, idag) {
     // Logins: datoen for den sidste familie sættes den første nat uden og fjernes, hvis der kommer en igen
     await q('UPDATE medlem_logins SET uden_familie = NULL WHERE uden_familie IS NOT NULL AND id IN (SELECT login_id FROM medlem_login_familier)');
     await q('UPDATE medlem_logins SET uden_familie = ? WHERE uden_familie IS NULL AND id NOT IN (SELECT login_id FROM medlem_login_familier)', [idag]);
+    // Bruges loginnet til klubbens sider (config/etLogin.js), bliver det, så længe adgangen gør
+    await q(`UPDATE medlem_logins SET uden_familie = NULL WHERE uden_familie IS NOT NULL AND mail IN (SELECT CONVERT(a.email USING utf8mb4) COLLATE utf8mb4_unicode_ci
+             FROM club_admins a JOIN medlem_brugere b ON b.bruger_id = a.id WHERE a.email IS NOT NULL)`);
     await slet('logins', `DELETE FROM medlem_logins WHERE uden_familie <= DATE_SUB(?, INTERVAL ${FRISTER.loginDage} DAY)`, [idag]);
     await rydEksterneLogins(q);
     await q('DELETE FROM medlem_login_koder WHERE udloeber < UTC_TIMESTAMP() - INTERVAL 1 DAY');

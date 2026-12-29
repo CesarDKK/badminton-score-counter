@@ -22,6 +22,14 @@ let medTraening = false;
 const laesToken = () => { try { return localStorage.getItem(NOEGLE); } catch { return null; } };
 const gemToken = (t) => { try { t ? localStorage.setItem(NOEGLE, t) : localStorage.removeItem(NOEGLE); } catch { /* privat fane: gælder til siden lukkes */ } tokenNu = t; };
 let tokenNu = laesToken();
+// Loginnet til klubbens sider (js/api.js). Kun det, der kom herfra, glemmes ved "Log ud"
+const KLUB_TOKEN = 'authToken';
+function glemKlubsider() {
+    try {
+        const t = sessionStorage.getItem(KLUB_TOKEN);
+        if (t && JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).viaMinside) sessionStorage.removeItem(KLUB_TOKEN);
+    } catch { /* intet at glemme */ }
+}
 
 async function kald(sti, method = 'GET', body) {
     let svar;
@@ -244,11 +252,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     });
     el('msProfilFortryd').addEventListener('click', () => tegn());
-    el('msLogud').addEventListener('click', () => { gemToken(null); data = null; aabentMedlem = null; saetOenske(''); saetArr(0); visLogin('Du er logget ud.'); });
+    // Klubbens sider: et login til admin for den, klubben har givet adgang. Det gælder kun i denne fane
+    el('msKlubsider').addEventListener('click', () => {
+        goer(async () => {
+            const svar = await kald('/klubbens-sider', 'POST');
+            sessionStorage.setItem(KLUB_TOKEN, svar.token);
+            location.href = 'admin.html';
+        });
+    });
+    el('msLogud').addEventListener('click', () => { glemKlubsider(); gemToken(null); data = null; aabentMedlem = null; saetOenske(''); saetArr(0); visLogin('Du er logget ud.'); });
     el('msLogudAlle').addEventListener('click', async () => {
         if (!await spoerg('Log ud alle steder?', ['Du bliver logget ud på alle telefoner og computere, også her.'], 'Log ud')) return;
         goer(async () => {
             await kald('/logud-alle', 'POST');
+            glemKlubsider();
             gemToken(null); data = null; aabentMedlem = null;
             visLogin('Du er logget ud alle steder.');
         });
@@ -353,6 +370,7 @@ function tegn() {
         return;
     }
     visDel('msInde');
+    el('msKlubsider').hidden = !data.klubsider;
     const ingen = !data.medlemmer.length;
     const erSelvMedlem = data.medlemmer.some(m => m.mail && m.mail.toLowerCase() === data.mig.mail);
     el('msNyMig').hidden = erSelvMedlem;
