@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=4">
     <link rel="stylesheet" href="styles.css?v=14">
-    <link rel="stylesheet" href="admin-menu.css?v=97">
+    <link rel="stylesheet" href="admin-menu.css?v=98">
     <link rel="stylesheet" href="admin-styles.css?v=52">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
@@ -25,7 +25,8 @@
                     <div id="fmHoldListe" class="fm-holdliste"><p class="am-lille">Henter …</p></div>
                 </div>
                 <div id="fmListe" hidden>
-                    <button type="button" class="btn-secondary btn-sm" id="fmTilbage">&larr; Alle hold</button>
+                    <div class="fm-linje"><button type="button" class="btn-secondary btn-sm" id="fmTilbage">&larr; Alle hold</button>
+                        <button type="button" class="btn-secondary btn-sm" id="fmBillederBtn" hidden>Billeder</button></div>
                     <div class="am-filtre fm-idag" id="fmIdag" hidden></div>
                     <h1 class="am-titel fm-titel"><span id="fmNavn"></span> <small id="fmTid"></small></h1>
                     <div class="am-filtre" id="fmDage"></div>
@@ -63,6 +64,7 @@
     <script src="js/auth-guard.js?v=5"></script>
     <script src="js/aflys.js?v=2"></script>
     <script src="js/ugeplan.js?v=4"></script>
-    <script src="fremmoede.js?v=6"></script>
+    <script src="js/hold-billeder.js?v=1"></script>
+    <script src="fremmoede.js?v=7"></script>
 </body>
 </html>

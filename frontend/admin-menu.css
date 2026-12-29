@@ -391,6 +391,7 @@ body.am-side [hidden] { display: none !important; }
 .fm-idag { margin: 12px 0 0; }
 .fm-idag .am-chip { text-decoration: none; }
 .fm-idag .am-chip[aria-current="true"] { background: rgba(255, 255, 255, 0.16); color: #fff; }
+.fm-linje { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
 .fm-titel { margin-top: 14px; }
 .fm-tal { margin: 0 0 12px; font-weight: 600; }
 #fmBilleder { margin: 0 0 12px; }
@@ -558,6 +559,10 @@ button.up-blok { box-sizing: border-box; width: 100%; border-width: 0 0 0 4px; c
 button.up-blok:hover { background: rgba(255, 255, 255, 0.1); }
 
 /* ── Holdets side (js/holdside-admin.js): billeder og trænere ── */
+.hs-afsnit { display: grid; gap: 12px; justify-items: start; margin-top: 12px; }
+.hs-afsnit > .hs-nej { margin: 0; }
+.hs-afsnit > .hs-billeder { width: 100%; }
+.hs-billeder:empty { display: none; }
 .hs-billeder { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
 .hs-billede { position: relative; }
 .hs-billede img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; }

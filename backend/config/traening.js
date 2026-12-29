@@ -165,8 +165,11 @@ const tiderTekst = (tider) => tiderLinjer(tider).map(l => [`${l.dage} ${l.kl}`, 
 // Får et nyt medlem plads, eller kommer det på ventelisten?
 const nyStatus = (pladser, optaget) => (pladser === null || pladser === undefined || optaget < pladser ? 'plads' : 'venteliste');
 
+// Er brugeren sat på holdet som træner? (Fremmøde giver kun adgang til egne hold)
+const erEgetHold = async (qOne, holdId, brugerId) => !!await qOne('SELECT hold_id FROM traeningshold_traenere WHERE hold_id = ? AND bruger_id = ?', [holdId, Number(brugerId) || 0]);
+
 module.exports = {
-    normaliserHaller,
+    normaliserHaller, erEgetHold,
     GRUPPER, UGEDAGE, tolkTid, standardSaeson, normaliserHold, normaliserFridage,
     ugedagAf, traeningsdage, fremmoedeDage, tiderIDag, naesteTraening, tiderLinjer, tiderTekst, nyStatus
 };
