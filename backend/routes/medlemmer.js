@@ -16,6 +16,9 @@ const { rydTommeFamilier, slettesDatoer } = require('../config/medlemSletning');
 const billeder = require('../config/billeder');
 const bpKobling = require('../config/bpKobling');
 const { saesonNu } = require('../config/holdOpstilling');
+const rolle = require('../config/roller');
+const fritagelse = require('../config/fritagelse');
+const { saeson } = require('../config/betaling');
 
 router.use(medlemLimiter, clubAdminAuth, kraevDel('medlemmer'), requirePage('medlemmer'));
 
@@ -83,8 +86,12 @@ router.get('/', async (req, res, next) => {
         const medBilleder = (req.klubstyring || []).includes('billeder');
         const valg = medBilleder ? await billeder.hent(query) : new Map();
         // Klubber med Betaling: hvad hvert medlem mangler at betale
+        const medBetaling = (req.klubstyring || []).includes('betaling');
+        const fri = medBetaling ? await fritagelse.hent(query) : [];
+        const roller = await query('SELECT medlem_id, rolle FROM medlem_roller');
+        const brugere = await query('SELECT b.medlem_id, c.id, c.username AS navn FROM medlem_brugere b JOIN club_admins c ON c.id = b.bruger_id');
         const mangler = new Map();
-        if ((req.klubstyring || []).includes('betaling')) {
+        if (medBetaling) {
             for (const k of await require('./betaling').hentKrav()) if (k.rest > 0) mangler.set(k.medlem_id, (mangler.get(k.medlem_id) || 0) + k.rest);
         }
         const [liste, familier, kontakter, paaHold, logins] = await Promise.all([
@@ -98,12 +105,16 @@ router.get('/', async (req, res, next) => {
             medMinside ? query('SELECT g.id, lf.familie_id, g.mail, g.navn FROM medlem_login_familier lf JOIN medlem_logins g ON g.id = lf.login_id ORDER BY g.id') : []
         ]);
         res.json({
-            idag, medHold, medMinside, medBilleder,
+            idag, medHold, medMinside, medBilleder, medBetaling,
             medlemmer: liste.map(m => ({
                 ...m, selvoprettet: !!m.selvoprettet, aldersgruppe: medlemmer.aldersgruppe(m.foedselsdato, idag),
                 // Et selvoprettet medlem, der ligner et, klubben har i forvejen (kun et vink)
                 ligner: m.selvoprettet ? minside.ligner(m, liste) : [],
                 mangler: mangler.get(m.id) || 0,
+                fritaget: fritagelse.omfang(fri, m.id, saeson(idag)),
+                roller: rolle.ROLLER.filter(r => roller.some(x => x.medlem_id === m.id && x.rolle === r)),
+                // Brugeren til klubbens sider: kun hvem, ikke hvad den har adgang til (det står på Brugere)
+                bruger: brugere.filter(b => b.medlem_id === m.id).map(({ id, navn }) => ({ id, navn }))[0] || null,
                 slettes: slettesDatoer(m.udmeldt),
                 ...(medBilleder ? { nejTilBilleder: !!billeder.nej(m, valg.get(m.id) || [], idag) } : {}),
                 hold: paaHold.filter(p => p.medlem_id === m.id).map(p => ({ navn: p.navn, venteliste: p.status === 'venteliste' }))
@@ -192,8 +203,11 @@ router.post('/', async (req, res, next) => {
         const f = tolkFamilie(req.body);
         if (m.error || f.error) return res.status(400).json({ error: m.error || f.error });
         m.value.indmeldt = m.value.indmeldt || koebenhavnNu().dato;   // oprettet i hånden: meldt ind nu
-        const id = await transaktion(async ({ query: q, queryOne: qOne }) =>
-            indsaet(q, m.value, await gemFamilie(q, qOne, f.value), hvem(req)));
+        const id = await transaktion(async ({ query: q, queryOne: qOne }) => {
+            const ny = await indsaet(q, m.value, await gemFamilie(q, qOne, f.value), hvem(req));
+            await rolle.gemRoller(q, ny, rolle.tolkRoller(req.body.roller));
+            return ny;
+        });
         res.status(201).json({ success: true, id });
     } catch (error) {
         svarFejl(res, next)(error);
@@ -215,6 +229,7 @@ router.put('/:id(\\d+)', async (req, res, next) => {
                 `UPDATE medlemmer SET ${KOLONNER.map(k => `${k} = ?`).join(', ')}, familie_id = ?, aendret_af = ? WHERE id = ?`,
                 [...KOLONNER.map(k => m.value[k]), familieId, hvem(req), req.params.id]
             );
+            await rolle.gemRoller(q, req.params.id, rolle.tolkRoller(req.body.roller));
             await rydTommeFamilier(q);
         });
         res.json({ success: true });
@@ -231,7 +246,10 @@ router.post('/:id(\\d+)/udmeld', async (req, res, next) => {
             [ud ? koebenhavnNu().dato : null, hvem(req), req.params.id]);
         if (!r.affectedRows) return res.status(404).json({ error: 'Medlemmet findes ikke længere' });
         // Et udmeldt medlem optager ikke en plads på sine træningshold (fremmødet bliver stående)
-        if (ud) await query('DELETE FROM traeningshold_medlemmer WHERE medlem_id = ?', [req.params.id]);
+        if (ud) {
+            await query('DELETE FROM traeningshold_medlemmer WHERE medlem_id = ?', [req.params.id]);
+            await fritagelse.udmeldt(query, req.params.id, koebenhavnNu().dato);
+        }
         res.json({ success: true });
     } catch (error) {
         next(error);
@@ -247,6 +265,7 @@ router.delete('/:id(\\d+)', async (req, res, next) => {
             await q('DELETE FROM traeningshold_medlemmer WHERE medlem_id = ?', [req.params.id]);
             await q('DELETE FROM traening_fremmoede WHERE medlem_id = ?', [req.params.id]);
             await q('DELETE FROM medlem_billedvalg WHERE medlem_id = ?', [req.params.id]);
+            await rolle.medlemSlettet(q, req.params.id);
             await q('DELETE FROM arrangement_tilmeldinger WHERE medlem_id = ?', [req.params.id]);
             // Krav, der ikke er betalt på, forsvinder med medlemmet; de betalte står i regnskabet
             await q('DELETE FROM betalingskrav WHERE medlem_id = ? AND betalt = 0', [req.params.id]);
@@ -300,6 +319,7 @@ router.post('/:id(\\d+)/slaa-sammen', async (req, res, next) => {
             await q(`DELETE b FROM betalingskrav b JOIN betalingskrav f ON f.hold_id = b.hold_id AND f.saeson_start = b.saeson_start AND f.arrangement_id = b.arrangement_id AND f.medlem_id = ?
                      WHERE b.medlem_id = ? AND b.betalt = 0`, [fra.id, behold.id]);
             await q('UPDATE IGNORE betalingskrav SET medlem_id = ? WHERE medlem_id = ?', [behold.id, fra.id]);
+            await rolle.slaaSammen(q, fra.id, behold.id);
             // Valgene om billeder: alle følger med
             await q('UPDATE medlem_billedvalg SET medlem_id = ? WHERE medlem_id = ?', [behold.id, fra.id]);
             // Tomme felter hos klubbens medlem udfyldes fra det selvoprettede
@@ -477,7 +497,7 @@ router.post('/import', storJson, async (req, res, next) => {
                     }
                     iFilen.set(r.familie.noegle, familieId);
                 }
-                await indsaet(q, r.medlem, familieId, hvem(req), r.medlem.udmeldt);
+                await rolle.gemRoller(q, await indsaet(q, r.medlem, familieId, hvem(req), r.medlem.udmeldt), r.roller);
             }
             for (const d of saetDato) await q('UPDATE medlemmer SET indmeldt = ?, aendret_af = ? WHERE id = ?', [d.indmeldt, hvem(req), d.id]);
         });

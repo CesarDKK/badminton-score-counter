@@ -17,12 +17,13 @@ const router = express.Router();
 const bcrypt = require('bcrypt');
 const { query, transaktion } = require('../config/database');
 const { clubAdminAuth } = require('../middleware/clubAdminAuth');
-const { requirePage } = require('../middleware/pagePermission');
+const { requirePage, maaSide } = require('../middleware/pagePermission');
 const { tolkRettigheder } = require('../middleware/klubAdminSession');
 const { normaliserMail } = require('../config/adminMail');
 const kb = require('../config/klubBrugere');
 const boerneattester = require('../config/boerneattester');
 const { kraevDel } = require('../config/klubstyring');
+const rolle = require('../config/roller');
 
 router.use(clubAdminAuth, requirePage(kb.BRUGER_SIDE));
 
@@ -37,6 +38,10 @@ const mig = (req) => req.clubAdmin;
 const logAf = (req, handling, bruger, detaljer) =>
     kb.log(query, { af: mig(req).username, rolle: mig(req).superAdgang ? 'super' : 'klub', handling, bruger, detaljer });
 
+const harMedlemmer = (req) => (req.klubstyring || []).includes('medlemmer');
+// At koble et medlem kræver også siden Medlemmer: ellers kunne man prøve sig frem til navnene
+const maaKoble = (req) => harMedlemmer(req) && maaSide(req.user, 'medlemmer');
+
 function id(req) {
     const n = Number(req.params.id);
     return Number.isInteger(n) && n > 0 ? n : null;
@@ -46,8 +51,11 @@ function id(req) {
 router.get('/', async (req, res, next) => {
     try {
         const brugere = await kb.hentBrugere(query);
+        // Klubber med Medlemmer: hvilket medlem er brugeren?
+        const medlemmer = harMedlemmer(req) ? await query("SELECT b.bruger_id, m.id, TRIM(CONCAT(m.fornavn, ' ', m.efternavn)) AS navn, m.udmeldt IS NOT NULL AS udmeldt FROM medlem_brugere b JOIN medlemmer m ON m.id = b.medlem_id") : [];
+        const medlemFor = (id) => medlemmer.filter(m => m.bruger_id === id).map(m => ({ id: m.id, navn: m.navn, udmeldt: !!Number(m.udmeldt) }))[0] || null;
         res.json({
-            brugere: brugere.map(b => ({ ...b, er_mig: b.id === mig(req).id })),
+            brugere: brugere.map(b => ({ ...b, er_mig: b.id === mig(req).id, medlem: medlemFor(b.id) })),
             sider: kb.siderFor(req.klubstyring).map(({ key, navn }) => ({ key, navn })),
             // Hvem må se børneattester? Følger ikke med "Alle sider", så det vælges for sig
             ...((req.klubstyring || []).includes('boerneattester') ? { boerneattester: await boerneattester.hentUdpegede(query) } : {})
@@ -62,8 +70,8 @@ router.get('/log', async (req, res, next) => {
     } catch (e) { next(e); }
 });
 
-// POST /api/club-admin/users — { username, email?, pagePermissions } → 201 med
-// den midlertidige kode (vises kun her)
+// POST /api/club-admin/users — { username, email?, pagePermissions, medlemId? } → 201 med
+// den midlertidige kode (vises kun her). medlemId: brugeren er dette medlem
 router.post('/', async (req, res, next) => {
     try {
         const navn = kb.normaliserBrugernavn(req.body.username);
@@ -78,15 +86,23 @@ router.post('/', async (req, res, next) => {
             return res.status(409).json({ error: 'Brugernavnet er en anden brugers mailadresse i klubben' });
         }
 
+        const medlemId = Number(req.body.medlemId) || null;
+        if (medlemId && !maaKoble(req)) return res.status(403).json({ error: 'Du har ikke adgang til Medlemmer' });
+
         const kode = kb.midlertidigKode();
         const hash = await bcrypt.hash(kode, 10);
         let result;
         try {
-            result = await query(
-                'INSERT INTO club_admins (username, password_hash, email, page_permissions, must_change_password) VALUES (?, ?, ?, ?, 1)',
-                [navn.value, hash, mail.value, perms.value]
-            );
+            result = await transaktion(async ({ query: q }) => {
+                const r = await q(
+                    'INSERT INTO club_admins (username, password_hash, email, page_permissions, must_change_password) VALUES (?, ?, ?, ?, 1)',
+                    [navn.value, hash, mail.value, perms.value]
+                );
+                if (medlemId) await rolle.kobl(q, medlemId, r.insertId);
+                return r;
+            });
         } catch (e) {
+            if (e.status) return res.status(e.status).json({ error: e.message });
             if (e.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Brugernavnet findes allerede i klubben' });
             throw e;
         }
@@ -121,6 +137,29 @@ router.put('/boerneattester', kraevDel('boerneattester'), async (req, res, next)
         for (const [handling, navn] of aendret) await logAf(req, handling, navn);
         res.json({ success: true });
     } catch (e) { next(e); }
+});
+
+// PUT /api/club-admin/users/medlem/:medlemId — { brugerId: id | null }: medlemmet er denne
+// bruger, eller ingen. Koblingen ændrer ikke, hvad brugeren har adgang til.
+router.put('/medlem/:medlemId(\\d+)', async (req, res, next) => {
+    try {
+        if (!maaKoble(req)) return res.status(403).json({ error: 'Du har ikke adgang til Medlemmer' });
+        const medlemId = Number(req.params.medlemId);
+        const brugerId = Number(req.body && req.body.brugerId) || null;
+        const navn = await transaktion(async ({ query: q }) => {
+            const alle = await kb.laasBrugere(q);
+            const [foer] = await q('SELECT bruger_id FROM medlem_brugere WHERE medlem_id = ?', [medlemId]);
+            const b = alle.find(x => x.id === (brugerId || (foer && foer.bruger_id)));
+            if (brugerId && !b) throw Object.assign(new Error('Brugeren findes ikke'), { status: 404 });
+            await rolle.kobl(q, medlemId, brugerId);
+            return b ? b.username : null;
+        });
+        if (navn) await logAf(req, brugerId ? 'medlem_til' : 'medlem_fra', navn);
+        res.json({ success: true });
+    } catch (e) {
+        if (e.status) return res.status(e.status).json({ error: e.message });
+        next(e);
+    }
 });
 
 // PUT /api/club-admin/users/:id — { pagePermissions?, email? }
@@ -202,6 +241,7 @@ router.delete('/:id', async (req, res, next) => {
             // Telefon og mail (Holdleder) slettes sammen med brugeren
             await t.query('DELETE FROM hold_kontakter WHERE brugernavn = ?', [bruger.username]);
             await boerneattester.sletForBruger(t.query, brugerId);
+            await rolle.brugerSlettet(t.query, brugerId);
             return { status: 200, body: { success: true }, navn: bruger.username };
         });
         if (svar.navn) await logAf(req, 'slettet', svar.navn);

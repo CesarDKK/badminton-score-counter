@@ -435,6 +435,7 @@ router.delete('/clubs/:id/admins/:adminId', superAdminAuth, async (req, res, nex
             // Telefon og mail (Holdleder) slettes sammen med brugeren
             await q('DELETE FROM hold_kontakter WHERE brugernavn = ?', [navn]);
             await require('../config/boerneattester').sletForBruger(q, req.params.adminId);
+            await require('../config/roller').brugerSlettet(q, req.params.adminId);
             await superLog(q, req, 'slettet', navn);
             res.json({ success: true });
         });

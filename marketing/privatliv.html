@@ -89,12 +89,14 @@
         BadmintonApp.dk behandler oplysningerne for klubben. Det drejer sig om:</p>
     <ul>
         <li>medlemmets navn, fødselsdato, køn, mail, telefon, adresse, medlemstype, ind- og udmeldelse og en kort note</li>
+        <li>opgaver i klubben (træner, holdleder, bestyrelse eller frivillig), og hvilket login til klubbens sider der hører til medlemmet</li>
         <li>forældres navn, mail og telefon, og hvilken familie de hører til</li>
         <li>login til Min side: mail og adgangskode, som kun gemmes som hash</li>
         <li>træningshold, venteliste, fremmøde og aflyste træninger med den besked, klubben har skrevet</li>
         <li>tilmeldinger til klubbens arrangementer, og hvad deltageren har valgt og svaret</li>
         <li>nej til billeder: at familien har sagt nej, hvem der sagde det, og hvornår. Billederne selv gemmes ikke her</li>
-        <li>kontingent og betaling for arrangementer: beløb, og hvornår og hvordan der er betalt. Kort- og kontonumre gemmes ikke</li>
+        <li>kontingent og betaling for arrangementer: beløb, og hvornår og hvordan der er betalt. Kort- og kontonumre gemmes ikke.
+            Er medlemmet fritaget for kontingent, gemmes perioden og en af fire årsager: æresmedlem, træner, frivilligt arbejde eller andet</li>
         <li>børneattester: navnet på trænere, holdledere og andre, der skal have en, og datoen for, hvornår klubben har indhentet den. Selve
             attesten, og hvad der står på den, gemmes ikke. Kun de personer, klubben har udpeget, kan se listen</li>
         <li>mailadresser, der har afmeldt klubbens nyhedsbreve, så de ikke får flere. De slettes, når adressen ikke længere hører til nogen i
@@ -105,10 +107,11 @@
         dataansvarlig for billederne. Bruger klubben Min side til det, kan familien når som helst sige nej der, og man kan altid skrive til klubben.</p>
     <p><strong>Sletning sker automatisk:</strong></p>
     <ul>
-        <li>Udmeldt medlem: kontaktoplysninger, køn, note og nej til billeder 3 år efter udmeldelsen. Navn, fødselsdato, postnummer og by, medlemstype og
+        <li>Udmeldt medlem: kontaktoplysninger, køn, note, opgaver i klubben og nej til billeder 3 år efter udmeldelsen. Navn, fødselsdato, postnummer og by, medlemstype og
             datoer 5 år efter udgangen af det år, medlemmet blev udmeldt, fordi kommuner kan kræve medlemslister gemt</li>
         <li>Forældre og login: når familiens sidste medlem har været udmeldt i 3 år</li>
-        <li>Betaling for kontingent og arrangementer: 6 år efter sæsonen eller betalingen. Det, der ikke er betalt: 3 år efter sæsonen</li>
+        <li>Betaling for kontingent og arrangementer: 6 år efter sæsonen eller betalingen. Det, der ikke er betalt, og fritagelse for
+            kontingent: 3 år efter sæsonen</li>
         <li>Fremmøde og aflyste træninger: 1 år efter sæsonen. Tilmeldinger til arrangementer og svarene: 1 år efter arrangementet</li>
         <li>Dato for børneattest: når trænerens eller holdlederens bruger slettes, eller et år efter det seneste hold. Personer uden bruger
             står på listen, til klubben fjerner dem</li>

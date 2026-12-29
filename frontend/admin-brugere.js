@@ -119,11 +119,13 @@ function tegnBrugere() {
         const maerker = [
             b.er_mig ? '<span class="maerke maerke--neutral">Dig</span>' : '',
             b.must_change_password ? '<span class="maerke maerke--afventer">Skal vælge sin kode</span>' : '',
+            b.medlem && b.medlem.udmeldt ? '<span class="maerke maerke--afventer">Udmeldt af klubben</span>' : '',
             b.slettes ? `<span class="maerke maerke--afventer">Slettes ${sletteDato(b.slettes)}</span>` : ''
         ].filter(Boolean).join(' ');
         return `
             <tr data-bruger="${b.id}">
                 <td><button type="button" class="am-tabel__navn">${escapeHtml(b.username)}</button> ${maerker}
+                    ${b.medlem ? `<div class="am-lille">${escapeHtml(b.medlem.navn)}</div>` : ''}
                     ${b.email ? `<div class="am-lille">${escapeHtml(b.email)}</div>` : ''}</td>
                 <td data-navn="Adgang">${escapeHtml(brugerAdgangTekst(b.page_permissions))}</td>
                 <td data-navn="Sidst inde">${escapeHtml(sidstLoginKort(b.last_login_at))}</td>
@@ -298,6 +300,8 @@ const BRUGER_LOG_TEKST = {
     kode_sat: (r) => `satte en ny kode for ${r.bruger}`,
     boerneattest_til: (r) => `gav ${r.bruger} adgang til Børneattester`,
     boerneattest_fra: (r) => `fjernede ${r.bruger}s adgang til Børneattester`,
+    medlem_til: (r) => `koblede ${r.bruger} til et medlem`,
+    medlem_fra: (r) => `fjernede koblingen mellem ${r.bruger} og et medlem`,
     kode_skiftet: () => 'skiftede sin adgangskode'
 };
 

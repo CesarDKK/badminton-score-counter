@@ -19,6 +19,7 @@ const UBETALT_AAR = require('../config/medlemSletning').FRISTER.ubetaltAar;   //
 const mail = require('../config/mail');
 const { tolkDato } = require('../config/medlemmer');
 const { koebenhavnNu } = require('./tournaments');
+const fritagelse = require('../config/fritagelse');
 
 const D = (felt) => `DATE_FORMAT(${felt}, '%Y-%m-%d')`;
 const fejl = (status, tekst, ekstra) => Object.assign(new Error(tekst), { status }, ekstra);
@@ -79,10 +80,12 @@ const mobilepayNummer = async (q = query) => ((await q("SELECT setting_value FRO
 // Kravene med det regnede beløb: pris efter rabat og hvad der mangler
 async function hentKrav(q = query, hvor = '', vaerdier = []) {
     const liste = await q(`SELECT ${KRAV} FROM betalingskrav k ${hvor} ORDER BY k.id`, vaerdier);
+    const fri = await fritagelse.hent(q, vaerdier.length ? [...new Set(liste.map(k => k.medlem_id))] : null);
+    for (const k of liste) k.fritaget = (fritagelse.gaelder(fri, k) || {}).aarsag || null;
     const regnet = betaling.beregnAlle(liste);
     return liste.map(k => {
         const r = regnet.get(k.id);
-        return { ...k, rabat: r.rabat, kanRabat: !!k.rabat, pris: r.pris, rest: r.rest, tilbage: betaling.tilbage(k, r.pris), tekst: betaling.tekst(k.id), navn: k.medlem_navn };
+        return { ...k, fritagetKr: r.fritaget, rabat: r.rabat, kanRabat: !!k.rabat, pris: r.pris, rest: r.rest, tilbage: betaling.tilbage(k, r.pris), tekst: betaling.tekst(k.id), navn: k.medlem_navn };
     });
 }
 
@@ -203,9 +206,11 @@ router.post('/krav/:id(\\d+)/tilbage', async (req, res, next) => {
             const k = await qOne('SELECT id, medlem_id, betalt_maade FROM betalingskrav WHERE id = ? FOR UPDATE', [req.params.id]);
             if (!k) throw fejl(404, 'Kravet findes ikke længere');
             const mit = (await kravForMedlemmer(q, [k.medlem_id])).find(x => x.id === k.id);
-            if (!(mit.tilbage > 0)) throw fejl(400, 'Der er ikke noget at betale tilbage');
-            await q('UPDATE betalingskrav SET tilbagebetalt = tilbagebetalt + ?, tilbage_dato = ?, betalt_af = ? WHERE id = ?', [mit.tilbage, idag, hvem(req), k.id]);
-            await skrivPost(q, { kravId: k.id, dato: idag, beloeb: -mit.tilbage, maade: k.betalt_maade, af: hvem(req) });
+            // Fritaget, efter at der var betalt: kassereren vælger selv at betale tilbage
+            const beloeb = mit.tilbage || (mit.fritaget ? Math.max(0, betaling.netto(mit)) : 0);
+            if (!(beloeb > 0)) throw fejl(400, 'Der er ikke noget at betale tilbage');
+            await q('UPDATE betalingskrav SET tilbagebetalt = tilbagebetalt + ?, tilbage_dato = ?, betalt_af = ? WHERE id = ?', [beloeb, idag, hvem(req), k.id]);
+            await skrivPost(q, { kravId: k.id, dato: idag, beloeb: -beloeb, maade: k.betalt_maade, af: hvem(req) });
         });
         res.json({ success: true });
     } catch (error) {
@@ -259,6 +264,75 @@ router.delete('/krav/:id(\\d+)', async (req, res, next) => {
                 throw fejl(400, 'Medlemmet er stadig tilmeldt. Tag medlemmet af arrangementet først.');
             }
             await q('DELETE FROM betalingskrav WHERE id = ?', [k.id]);
+        });
+        res.json({ success: true });
+    } catch (error) {
+        svarFejl(res, next)(error);
+    }
+});
+
+// ── Fritaget for kontingent (config/fritagelse.js) ──
+
+// Medlemmets hold med en pris, som ikke er slut: dem, der kan fritages hver for sig
+const holdMedPris = (q, medlemId, idag) => q(
+    `SELECT DISTINCT h.id, h.navn, h.pris, ${betaling.SAESON_SQL('h.saeson_slut')} AS saeson FROM traeningshold h
+      WHERE h.pris > 0 AND h.saeson_slut >= ? AND (EXISTS (SELECT 1 FROM traeningshold_medlemmer hm WHERE hm.hold_id = h.id AND hm.medlem_id = ?)
+            OR EXISTS (SELECT 1 FROM betalingskrav k WHERE k.hold_id = h.id AND k.medlem_id = ?)) ORDER BY h.navn, h.id`, [idag, medlemId, medlemId]);
+
+async function findMedlem(q, id) {
+    const [m] = await q("SELECT id, TRIM(CONCAT(fornavn, ' ', efternavn)) AS navn FROM medlemmer WHERE id = ? FOR UPDATE", [id]);
+    if (!m) throw fejl(404, 'Medlemmet findes ikke længere');
+    return m;
+}
+
+// GET /api/betaling/fritagelse/:medlemId → { navn, saesoner: [nu, næste], hold, fritagelse: { aarsag, hold: 'alle' | [id], til } | null }
+router.get('/fritagelse/:medlemId(\\d+)', async (req, res, next) => {
+    try {
+        const idag = koebenhavnNu().dato;
+        const nu = betaling.saeson(idag);
+        const id = Number(req.params.medlemId);
+        const m = await findMedlem(query, id);
+        const mine = (await fritagelse.hent(query, [id])).filter(r => !r.til_saeson || r.til_saeson >= nu);
+        const alle = mine.find(r => r.hold_id === 0);
+        res.json({
+            navn: m.navn, saesoner: [nu, fritagelse.plusSaeson(nu)], hold: await holdMedPris(query, id, idag),
+            fritagelse: !mine.length ? null : alle ? { aarsag: alle.aarsag, hold: 'alle', til: alle.til_saeson } : { aarsag: mine[0].aarsag, hold: mine.map(r => r.hold_id), til: null }
+        });
+    } catch (error) {
+        svarFejl(res, next)(error);
+    }
+});
+
+// PUT /api/betaling/fritagelse/:medlemId  { aarsag, hold: 'alle' | [id], til } — erstatter den, der gælder nu
+router.put('/fritagelse/:medlemId(\\d+)', async (req, res, next) => {
+    try {
+        const idag = koebenhavnNu().dato;
+        const v = fritagelse.normaliser(req.body, idag);
+        if (v.error) return res.status(400).json({ error: v.error });
+        const { aarsag, hold, til } = v.value;
+        await transaktion(async ({ query: q }) => {
+            const m = await findMedlem(q, Number(req.params.medlemId));
+            const mulige = await holdMedPris(q, m.id, idag);
+            const valgt = hold && mulige.filter(h => hold.includes(h.id));
+            if (hold && valgt.length !== hold.length) throw fejl(400, 'Medlemmet er ikke på alle de valgte hold længere. Åbn siden igen.');
+            await fritagelse.stop(q, m.id, idag);
+            const raekker = hold ? valgt.map(h => [h.id, h.saeson, h.saeson]) : [[0, betaling.saeson(idag), til]];
+            for (const [holdId, fra, slut] of raekker) {
+                await q('INSERT INTO medlem_fritagelser (medlem_id, hold_id, aarsag, fra_saeson, til_saeson, af) VALUES (?, ?, ?, ?, ?, ?)', [m.id, holdId, aarsag, fra, slut, hvem(req)]);
+            }
+        });
+        res.json({ success: true });
+    } catch (error) {
+        svarFejl(res, next)(error);
+    }
+});
+
+// DELETE /api/betaling/fritagelse/:medlemId — fra og med denne sæson skal der betales igen
+router.delete('/fritagelse/:medlemId(\\d+)', async (req, res, next) => {
+    try {
+        await transaktion(async ({ query: q }) => {
+            const m = await findMedlem(q, Number(req.params.medlemId));
+            await fritagelse.stop(q, m.id, koebenhavnNu().dato);
         });
         res.json({ success: true });
     } catch (error) {

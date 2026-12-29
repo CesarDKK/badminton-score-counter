@@ -23,6 +23,8 @@ function standardSaeson(idag) {
     return { start: idag, slut: `${saesonStart(idag) + 1}-06-30` };
 }
 
+const ider = (v) => [...new Set((Array.isArray(v) ? v : []).map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, 50);
+
 // Et hold fra et kald → { value: { hold, tider } } eller { error }
 function normaliserHold(ind, idag) {
     const b = ind || {};
@@ -53,7 +55,8 @@ function normaliserHold(ind, idag) {
     tider.sort((a, c) => a.ugedag - c.ugedag || a.fra.localeCompare(c.fra));
     return { value: { hold: { navn, gruppe, saeson_start: start, saeson_slut: slut, pladser, traener: tekst(b.traener, 120), note: tekst(b.note, 300), tilmelding: b.tilmelding === true }, tider,
         // Brugernes id'er; om de findes i klubben, tjekker ruten
-        traenere: [...new Set((Array.isArray(b.traenere) ? b.traenere : []).map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, 50) } };
+        // medlemstraenere: medlemmer uden bruger. Mangler listen, røres de ikke
+        traenere: ider(b.traenere), medlemstraenere: Array.isArray(b.medlemstraenere) ? ider(b.medlemstraenere) : null } };
 }
 
 // Ferier og lukkedage: [{ fra, til, navn }] → gyldige, sorteret. til tom = én dag

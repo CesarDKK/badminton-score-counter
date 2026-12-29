@@ -694,6 +694,7 @@ function voksneKort(f) {
 function prisTekst(m, h) {
     const t = m.betaling && m.betaling.tilbud[h.id];
     if (!t) return '';
+    if (t.betal === 0) return `<p class="ms-pris"><strong>Gratis</strong><br><span class="ms-lille">${escapeHtml(m.fornavn)} er fritaget for kontingent.</span></p>`;
     return `<p class="ms-pris"><strong>${kr(t.betal)}</strong> for hele sæsonen${t.betal < t.fuld ? `<br><span class="ms-lille">Normalt ${kr(t.fuld)} Du får ${kr(t.fuld - t.betal)} i rabat for flere hold.</span>` : ''}</p>`;
 }
 
@@ -754,6 +755,7 @@ function vaelgHold(m, ledige) {
 // Er holdet betalt? Selve betalingen står samlet øverst på siden
 function kravMaerke(k) {
     if (!k) return '';
+    if (k.fritaget) return '<span class="maerke maerke--neutral">Fritaget for kontingent</span>';
     return k.rest > 0 ? `<span class="maerke maerke--afventer">Mangler ${kr(k.rest)}</span>` : '<span class="maerke maerke--vundet">Betalt</span>';
 }
 
@@ -770,7 +772,7 @@ function medlemKort(m) {
                 ${tiderListe(h)}
                 <div class="ms-hold__bund"><span class="ms-lille">${h.traener ? `Træner: ${escapeHtml(h.traener)}` : ''}</span>
                 <button type="button" class="ms-link ms-lille" data-goer="fra" data-hold="${h.id}">Meld fra</button></div></div>`).join('')}
-            ${krav.filter(k => !k.arrangementId && !paa.has(k.holdId)).map(k => `
+            ${krav.filter(k => !k.arrangementId && !k.fritaget && !paa.has(k.holdId)).map(k => `
             <div class="ms-hold"><div class="ms-hold__top"><strong>${escapeHtml(k.hold)}</strong>${kravMaerke(k)}</div><p class="ms-lille">Ikke på holdet længere. Kontingentet gælder hele sæsonen ${escapeHtml(k.saeson)}.</p></div>`).join('')}
             ${data.medHold && !m.hold.length ? '<p class="ms-tekst">Er ikke på et hold lige nu.</p>' : ''}
             <div class="am-knaprad">
@@ -833,15 +835,15 @@ async function tilmeld(m, h) {
     const tid = (h.tidLinjer || []).map(l => `${l.dage} ${l.kl}`).join(', ');
     const ja = h.fuldt
         ? await spoerg(`Skriv ${m.fornavn} på venteliste til ${h.navn}?`, [tid, 'Holdet er fuldt lige nu. Klubben giver besked, når der er en plads.',
-            t ? `Det koster først noget, når ${m.fornavn} får pladsen: ${kr(t.betal)} for hele sæsonen.` : ''], 'Skriv på venteliste')
+            t && t.betal ? `Det koster først noget, når ${m.fornavn} får pladsen: ${kr(t.betal)} for hele sæsonen.` : ''], 'Skriv på venteliste')
         : await spoerg(`Tilmeld ${m.fornavn} til ${h.navn}?`, [tid,
-            t ? `Det koster ${kr(t.betal)} for hele sæsonen. Du kan betale bagefter her på siden.` : ''], `Tilmeld ${m.fornavn}`);
+            !t ? '' : t.betal === 0 ? `${m.fornavn} er fritaget for kontingent, så det er gratis.` : `Det koster ${kr(t.betal)} for hele sæsonen. Du kan betale bagefter her på siden.`], `Tilmeld ${m.fornavn}`);
     if (!ja) return;
     goer(async () => {
         const svar = await kald(`/hold/${h.id}/tilmeld`, 'POST', { medlem_id: m.id });
         aabentMedlem = null;
         if (h.navn === oensketHold) saetOenske('');
-        await hent(svar.status === 'plads' ? `${m.fornavn} er tilmeldt ${h.navn}.${t ? ' Kontingentet står under "Skal betales".' : ''}`
+        await hent(svar.status === 'plads' ? `${m.fornavn} er tilmeldt ${h.navn}.${t && t.betal ? ' Kontingentet står under "Skal betales".' : ''}`
             : `${m.fornavn} står på ventelisten til ${h.navn}. Klubben giver besked, når der er en plads.`);
     });
 }
@@ -850,7 +852,7 @@ async function meldFra(m, h) {
     // Teksten om kontingent skal passe til, hvad der faktisk mangler: intet krav
     // (hold uden pris, venteliste) = ingen tekst; betalt = ingen "skal stadig betales"
     const krav = m.betaling && m.betaling.krav.find(k => k.holdId === h.id);
-    const omKontingent = !krav ? ''
+    const omKontingent = !krav || krav.fritaget ? ''
         : krav.rest <= 0 ? 'Kontingentet for sæsonen er betalt.'
         : krav.rest < krav.pris ? `Kontingentet gælder hele sæsonen, og de sidste ${kr(krav.rest)} skal stadig betales.`
         : 'Kontingentet gælder hele sæsonen og skal stadig betales.';

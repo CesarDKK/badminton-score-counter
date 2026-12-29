@@ -7,6 +7,10 @@
 //     pris. Går medlemmet også på et hold med altid fuld pris, er alle rabatholdene
 //     til halv pris (det fulde hold er da "det første").
 //   - Rabatten gælder pr. medlem. Der er ingen søskenderabat.
+// Er medlemmet fritaget for holdet (config/fritagelse.js), skal der ikke betales mere på
+// kravet. Rabatten på de andre hold regnes, som om holdet blev betalt, så en fritagelse
+// aldrig gør et andet hold dyrere. Er der allerede betalt, bliver betalingen stående, og
+// kassereren vælger selv, om den skal betales tilbage.
 // Der betales for hele sæsonen: et krav bliver stående, selv om medlemmet stopper.
 // MobilePay er ikke koblet på: kassereren markerer selv, hvad der er betalt.
 
@@ -35,8 +39,8 @@ const netto = (k) => k.betalt - (k.tilbagebetalt || 0);
 
 const halv = (pris) => Math.ceil(pris / 2);
 
-// Ét medlems krav i én sæson: [{ id, fuld_pris, rabat, betalt }]
-// → Map id → { pris, rabat (kroner trukket fra), rest (mangler at blive betalt) }
+// Ét medlems krav i én sæson: [{ id, fuld_pris, rabat, betalt, fritaget }]
+// → Map id → { pris, rabat (kroner trukket fra), fritaget (kroner, medlemmet slipper for), rest (mangler at blive betalt) }
 // Er der betalt for meget på ét krav (fx fuld pris, før et dyrere hold kom til og
 // gjorde dette til halv pris), går det overskydende til medlemmets andre krav.
 function beregn(krav) {
@@ -45,8 +49,9 @@ function beregn(krav) {
     const rabathold = krav.filter(k => k.rabat).sort((a, b) => b.fuld_pris - a.fuld_pris || a.id - b.id);
     const fuldtRabathold = harFuldt || !rabathold.length ? null : rabathold[0].id;
     for (const k of krav) {
-        const pris = k.rabat && k.id !== fuldtRabathold ? halv(k.fuld_pris) : k.fuld_pris;
-        ud.set(k.id, { pris, rabat: k.fuld_pris - pris, rest: 0 });
+        const normal = k.rabat && k.id !== fuldtRabathold ? halv(k.fuld_pris) : k.fuld_pris;
+        const pris = k.fritaget ? Math.min(normal, Math.max(0, netto(k))) : normal;
+        ud.set(k.id, { pris, rabat: k.fuld_pris - normal, fritaget: normal - pris, rest: 0 });
     }
     let pulje = krav.reduce((s, k) => s + Math.max(0, netto(k) - ud.get(k.id).pris), 0);
     for (const k of [...krav].sort((a, b) => a.id - b.id)) {
@@ -79,7 +84,7 @@ const tilbage = (k, pris) => (k.arrangement_id ? Math.max(0, netto(k) - pris) : 
 // betal er forskellen i den samlede pris, så rækkefølgen af tilmeldinger er ligegyldig.
 function tilbud(krav, nyt) {
     const sum = (liste) => [...beregn(liste).values()].reduce((s, v) => s + v.pris, 0);
-    const med = [...krav, { id: Number.MAX_SAFE_INTEGER, fuld_pris: nyt.pris, rabat: !!nyt.rabat, betalt: 0 }];
+    const med = [...krav, { id: Number.MAX_SAFE_INTEGER, fuld_pris: nyt.pris, rabat: !!nyt.rabat, betalt: 0, fritaget: !!nyt.fritaget }];
     return { fuld: nyt.pris, betal: Math.max(0, sum(med) - sum(krav)) };
 }
 
