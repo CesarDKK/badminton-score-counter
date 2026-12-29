@@ -112,7 +112,7 @@ function tegn() {
         return `
         <section class="am-kort th-hold" data-hold="${h.id}">
             <h3>${escapeHtml(h.navn)}</h3>
-            <ul class="am-lille th-tider">${h.tider.length ? h.tider.map(t => `<li>${escapeHtml([`${DAGE[t.ugedag - 1]} ${t.fra.replace(':', '.')}–${t.til.replace(':', '.')}`, t.hal, t.baner && `bane ${t.baner}`].filter(Boolean).join(' · '))}</li>`).join('') : '<li>Ingen træningstid endnu</li>'}</ul>
+            <ul class="am-lille th-tider">${h.tider.length ? h.tider.map(t => `<li>${escapeHtml([`${DAGE[t.ugedag - 1]} ${t.fra.replace(':', '.')}–${t.til.replace(':', '.')}`, t.hal, t.baner && window.Ugeplan.baneTekst(t.baner)].filter(Boolean).join(' · '))}</li>`).join('') : '<li>Ingen træningstid endnu</li>'}</ul>
             <p class="am-lille">${h.traener ? `Træner: ${escapeHtml(h.traener)}<br>` : ''}${data.medBetaling ? `${h.pris ? `${kr(h.pris)} for sæsonen${h.rabat ? ' · kan give rabat' : ''}` : 'Ingen pris sat'}<br>` : ''}${data.medMinside && !h.slut ? (h.tilmelding ? 'Åben for tilmelding' : 'Lukket for tilmelding') : ''}</p>
             ${(h.aflyste || []).length ? `<p class="up-aflyst">${window.Ugeplan.aflystTekst(h.aflyste.map(a => a.dato), data.idag)}</p>` : ''}
             ${h.pladser ? `<div class="th-bar"><i style="width:${pct}%"></i></div>` : ''}

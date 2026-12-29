@@ -105,7 +105,7 @@ function ugeplan() {
         const dag = b.filter(x => x.ugedag === i + 1);
         return dag.length ? `<section class="ho-dag"><h3>${navn}${i + 1 === nu && !fri ? ' <span class="maerke maerke--neutral">I dag</span>' : ''}</h3><ul>${dag.map(x => `
             <li class="er-${escapeHtml(x.gruppe)}"><span class="ho-kl">${kl(x.fra)}–${kl(x.til)}</span><strong>${escapeHtml(x.hold)}</strong>
-                ${x.hal || x.baner ? `<span class="ms-lille">${escapeHtml([x.hal, x.baner && (/^[\d\s,–-]+$/.test(x.baner) ? `bane\u00a0${String(x.baner).replace(/([–-])/g, '\u2060$1\u2060')}` : x.baner)].filter(Boolean).join(', '))}</span>` : ''}
+                ${x.hal || x.baner ? `<span class="ms-lille">${escapeHtml([x.hal, x.baner && window.Ugeplan.baneTekst(x.baner)].filter(Boolean).join(', '))}</span>` : ''}
                 ${x.aflyst.length ? `<span class="ho-aflyst">${window.Ugeplan.aflystTekst(x.aflyst, idag)}</span>` : ''}</li>`).join('')}</ul></section>` : '';
     }).join('')}</div>`;
 }

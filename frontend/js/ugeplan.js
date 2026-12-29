@@ -19,6 +19,12 @@
         return ud.size ? [...ud].sort((x, y) => x - y) : null;
     }
 
+    /** "1-3" → "bane 1–3", som ikke knækker over to linjer · "midterbanen" → uændret */
+    const baneTekst = (tekst) => (/^[\d\s,–-]+$/.test(tekst)
+        ? `bane\u00a0${String(tekst).trim().replace(/\s*[–-]\s*/g, '\u2060–\u2060')}` : String(tekst || ''));
+
+    const stort = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+
     // Holdets aflyste datoer på en ugedag: h.aflyst er datoer (hold-oversigt), h.aflyste er [{ dato }] (admin)
     const aflystPaa = (h, ugedag) => (h.aflyst || (h.aflyste || []).map((a) => a.dato))
         .filter((d) => (new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7 + 1 === ugedag);
@@ -100,14 +106,14 @@
                 <div class="up-blok up-blok--${esc(x.gruppe)}${ramt.has(`${x.id}|${x.ugedag}|${x.fra}`) ? ' up-blok--ramt' : ''}">
                     <span class="up-tid">${kl(x.fra)}–${kl(x.til)}</span>
                     <strong>${esc(x.hold)}</strong>
-                    ${(medBaner && x.baner) || x.hal ? `<span class="up-bane">${esc(x.hal)}${x.hal && medBaner && x.baner ? ' · ' : ''}${medBaner && x.baner ? `${/^[\d\s,–-]+$/.test(x.baner) ? (x.hal ? 'bane ' : 'Bane ') : ''}${esc(x.baner)}` : ''}</span>` : ''}
+                    ${(medBaner && x.baner) || x.hal ? `<span class="up-bane">${esc([x.hal, medBaner && x.baner && (x.hal ? baneTekst(x.baner) : stort(baneTekst(x.baner)))].filter(Boolean).join(' · '))}</span>` : ''}
                     ${x.aflyst.length ? `<span class="up-aflyst">${aflystTekst(x.aflyst, idag)}</span>` : ''}
                 </div>`).join('')}</section>` : '';
         }).join('')}</div>
         ${grupper.length > 1 ? `<p class="up-forklaring">${grupper.map((g) => `<span class="up-prik up-blok--${g}"></span>${GRUPPER[g]}`).join(' ')}</p>` : ''}`;
     }
 
-    const Ugeplan = { baner, blokke, sammenfald, sammenfaldTekst, udenforHallen, udenforTekst, aflystTekst, html };
+    const Ugeplan = { baner, baneTekst, blokke, sammenfald, sammenfaldTekst, udenforHallen, udenforTekst, aflystTekst, html };
     if (typeof module !== 'undefined' && module.exports) module.exports = Ugeplan;
     else window.Ugeplan = Ugeplan;
 })();
