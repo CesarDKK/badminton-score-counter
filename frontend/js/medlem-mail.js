@@ -34,7 +34,7 @@
                     <p class="am-lille" id="mmHvem" role="status"></p>
                     <label class="am-felt">Emne<input type="text" name="emne" maxlength="120" required></label>
                     <label class="am-felt">Besked<textarea name="tekst" rows="10" maxlength="10000" required></textarea></label>
-                    <label class="am-felt">Svar sendes til<input type="email" name="svarTil" maxlength="150" placeholder="fx kontakt@klubben.dk"><small>Tomt = mailen kan ikke besvares.</small></label>
+                    <label class="am-felt">Svar sendes til<input type="email" name="svarTil" maxlength="150" placeholder="fx kontakt@klubben.dk"><small>Er feltet tomt, kan modtagerne ikke svare på mailen.</small></label>
                     <label class="th-traener"><input type="checkbox" name="nyhedsbrev"> Det er et nyhedsbrev</label>
                     <p class="am-lille">Et nyhedsbrev kan afmeldes med et link i mailen. Lad feltet stå tomt ved praktiske beskeder, fx aflyst træning, så alle får dem.</p>
                     <div class="am-knaprad"><button type="submit" class="btn-primary" id="mmSend">Send</button></div>
@@ -131,6 +131,7 @@
 
     async function hent() {
         data = await kald();
+        data.hold.sort((a, b) => a.navn.localeCompare(b.navn, 'da', { numeric: true }));
         el('mmLukket').hidden = data.mail;
         el('mmSidst').innerHTML = data.sidst.length ? '<h3 class="skuffe__afsnit">Sendt før</h3>' + data.sidst.map(x =>
             `<p class="am-lille"><strong>${escapeHtml(x.emne)}</strong><br>${escapeHtml(x.til)} · ${escapeHtml(new Date(x.sendt).toLocaleString('da-DK', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))} · ${x.antal < x.ialt ? `${x.antal} af ${x.ialt}` : x.antal} ${x.ialt === 1 ? 'mail' : 'mails'} · ${escapeHtml(x.af)}</p>`).join('') : '';
@@ -163,6 +164,7 @@
             if (antal > 5 && !await confirmDialog(`Send til ${adresser(antal)}?`, 'Mailen kan ikke kaldes tilbage, når den er sendt.', { okText: 'Send' })) { sender = false; return taelOp(); }
             const svar = await kald('', { ...v, emne: e.emne.value, tekst: e.tekst.value, svarTil: e.svarTil.value });
             e.emne.value = ''; e.tekst.value = ''; e.nyhedsbrev.checked = false;
+            AdminUI.husk();
             skuffe.scrollTop = 0;
             visStatus({ sendt: 0, fejlet: 0, ialt: svar.ialt });
         } catch (fejl) {
@@ -173,6 +175,7 @@
     }
 
     async function aabn({ medlemmer = null, emne = '', tekst = '', titel = 'Send mail' } = {}) {
+        if (!await AdminUI.skift()) return;
         if (!skuffe) byg();
         el('mmTitel').textContent = titel;
         f.reset();
@@ -183,7 +186,7 @@
         til = medlemmer ? 'valgte' : 'alle';
         el('mmHvem').textContent = '';
         el('mmSend').disabled = true;
-        AdminUI.aabnSkuffe(skuffe);
+        AdminUI.aabnSkuffe(skuffe, { form: f, felter: ['emne', 'tekst'] });
         try {
             await hent();
             tegnHold(); tegn(); tegnValgte();

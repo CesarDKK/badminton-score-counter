@@ -21,6 +21,7 @@ const FILTRE = [
 let data = null;
 let filter = 'mangler';
 let gemmer = false;
+let retNummer = false;     // MobilePay-nummeret rettes: kortet er fremme, selv om der er et nummer
 
 document.addEventListener('DOMContentLoaded', async () => {
     await AdminMenu.klar;
@@ -33,6 +34,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         tegn();
     });
     el('mobilepayForm').addEventListener('submit', (e) => { e.preventDefault(); gemNummer(); });
+    el('betalingMaade').innerHTML = Object.entries(MAADER).map(([m, t]) => `<option value="${m}">${t}</option>`).join('');
+    el('mobilepayRet').addEventListener('click', () => {
+        retNummer = true;
+        tegn();
+        el('mobilepayForm').elements.nummer.focus();
+    });
     el('betalingListe').addEventListener('click', klik);
     el('betalingFil').addEventListener('click', gemFil);
     el('regnskabKnap').addEventListener('click', aabnRegnskab);
@@ -45,6 +52,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 async function hent() {
     try {
         data = await api.getBetaling();
+        const d = el('betalingDato');
+        if (!d.value) d.value = data.idag;
+        d.max = data.idag;
         el('mobilepayForm').elements.nummer.value = data.mobilepay || '';
         tegn();
     } catch (e) {
@@ -64,13 +74,18 @@ function tegn() {
     el('betalingSum').textContent = data.krav.length
         ? (s.mangler ? `Mangler ${kr(s.mangler)} fra ${s.medlemmer} ${s.medlemmer === 1 ? 'medlem' : 'medlemmer'}` : 'Alt er betalt') : '';
     // Uden nummer får medlemmerne hverken knap eller QR-kode: sig det tydeligt til kassereren
+    // Nummeret skrives én gang. Bagefter er kortet væk og ligger under Mere
+    el('mobilepayKort').hidden = !!data.mobilepay && !retNummer;
+    el('mobilepayRet').hidden = !data.mobilepay;
     el('mobilepayMangler').hidden = !!data.mobilepay;
     el('mobilepayTekst').textContent = data.mobilepay
-        ? 'Medlemmerne får en knap og en QR-kode til MobilePay med beløb og tekst udfyldt. I får ikke besked fra MobilePay: find betalingen på teksten, og marker den her.'
+        ? 'Nummeret, medlemmerne betaler til fra Min side.'
         : 'Skriv klubbens erhvervsnummer til MobilePay (5 eller 6 cifre), så får medlemmerne en knap og en QR-kode med beløb og tekst udfyldt. Uden nummer ser de kun beløbet og kan ikke betale med MobilePay fra Min side.';
     el('betalingMail').hidden = data.mail || !data.krav.some(k => k.rest > 0);
     el('betalingFil').hidden = !data.krav.length;
     el('regnskabKnap').hidden = !data.krav.length;
+    el('betalingMere').hidden = !data.krav.length && !data.mobilepay;
+    el('betalingFiltre').hidden = !data.krav.length;
 
     if (!data.krav.some(FILTRE.find(f => f[0] === filter)[2])) filter = 'alle';
     el('betalingChips').innerHTML = FILTRE
@@ -79,6 +94,7 @@ function tegn() {
         .map(([id, tekst, antal]) => `<button type="button" class="am-chip" data-filter="${id}" aria-pressed="${id === filter}">${tekst} <span>${antal}</span></button>`).join('');
 
     const liste = el('betalingListe');
+    el('betalingSom').hidden = !viste().some(k => k.rest > 0);
     if (!data.krav.length) {
         el('betalingRykAlle').hidden = true;
         liste.innerHTML = `<p>Der er ingen betalinger endnu.</p>
@@ -95,7 +111,7 @@ function tegn() {
     }
     liste.innerHTML = `
         <table class="am-tabel am-tabel--kort">
-            <thead><tr><th>Medlem</th><th>For</th><th>Tekst</th><th class="bt-tal">Pris</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><th>Medlem</th><th>For</th><th>Betalingstekst</th><th class="bt-tal">Pris</th><th>Status</th><th></th></tr></thead>
             <tbody>${v.map(raekke).join('')}</tbody>
         </table>`;
 }
@@ -111,19 +127,17 @@ function raekke(k) {
         ? '<button type="button" class="btn-primary btn-sm" data-goer="tilbage">Marker betalt tilbage</button> <button type="button" class="btn-secondary btn-sm" data-goer="fortryd">Var ikke betalt</button>'
         : k.tilbagebetalt && !k.pris ? '<button type="button" class="btn-secondary btn-sm" data-goer="ikketilbage">Fortryd</button>'
         : k.rest > 0
-        ? `<select class="bt-maade" aria-label="Betalt med">${data.maader.map(m => `<option value="${m}">${MAADER[m]}</option>`).join('')}</select>
-           <input type="date" class="bt-maade" value="${data.idag}" max="${data.idag}" aria-label="Betalt dato">
-           <button type="button" class="btn-primary btn-sm" data-goer="betalt">Marker betalt</button>
+        ? `<button type="button" class="btn-primary btn-sm" data-goer="betalt" aria-label="${escapeHtml(k.navn)} har betalt ${kr(k.rest)}">Betalt</button>
            ${data.mail && k.harMail ? '<button type="button" class="btn-secondary btn-sm" data-goer="ryk">Send rykker</button>' : ''}
            ${!k.betalt && !k.paaHold ? '<button type="button" class="btn-secondary btn-sm" data-goer="slet">Fjern</button>' : ''}`
         : (k.betalt ? '<button type="button" class="btn-secondary btn-sm" data-goer="fortryd">Fortryd</button>' : '');
     return `
         <tr data-krav="${k.id}">
             <td><strong>${escapeHtml(k.navn)}</strong>${k.paaHold ? '' : `<div class="am-lille">${k.arrangement_id ? 'Ikke tilmeldt mere' : 'Står ikke på holdet mere'}</div>`}</td>
-            <td data-navn="For">${escapeHtml(k.hold_navn)}<div class="am-lille">${k.arrangement_id ? 'Arrangement' : escapeHtml(k.saeson)}</div></td>
-            <td data-navn="Tekst" class="am-tal">${escapeHtml(k.tekst)}</td>
-            <td data-navn="Pris" class="bt-tal am-tal">${kr(k.pris)}${k.rabat ? `<div class="am-lille">${kr(k.fuld_pris)} − ${kr(k.rabat)} rabat</div>` : ''}</td>
-            <td data-navn="Status">${status}</td>
+            <td class="am-uden-navn">${escapeHtml(k.hold_navn)} <span class="am-lille bt-saeson">${k.arrangement_id ? 'Arrangement' : escapeHtml(k.saeson)}</span></td>
+            <td data-navn="Tekst" class="am-tal bt-tekst">${escapeHtml(k.tekst)}</td>
+            <td data-navn="Pris" class="bt-tal am-tal${k.rabat ? '' : ' am-ikke-telefon'}">${kr(k.pris)}${k.rabat ? `<div class="am-lille">${kr(k.fuld_pris)} − ${kr(k.rabat)} rabat</div>` : ''}</td>
+            <td class="am-uden-navn">${status}</td>
             <td class="bt-knapper">${knapper}</td>
         </tr>`;
 }
@@ -138,19 +152,34 @@ async function klik(e) {
     if (hvad === 'ryk') return ryk([k.medlem_id]);
     if (hvad === 'fortryd' && !await confirmDialog(`Fortryd betalingen fra ${k.navn}?`, `${k.tilbage ? `Der er ikke noget at betale tilbage for ${k.hold_navn}` : `${k.hold_navn} står igen som ikke betalt`}. Er betalingen allerede læst ind i regnskabet, skal den også rettes der.`, { okText: 'Fortryd betalingen' })) return;
     if (hvad === 'slet' && !await confirmDialog(`Fjern kravet til ${k.navn}?`, `${k.hold_navn} (${kr(k.rest)}) fjernes fra listen. Brug det, når medlemmet blev sat på holdet ved en fejl.`, { okText: 'Fjern' })) return;
+    const maade = el('betalingMaade').value;
+    const dagen = el('betalingDato').value || data.idag;
     gemmer = true;
     try {
-        if (hvad === 'betalt') await api.markerBetalt(k.id, r.querySelector('input.bt-maade').value || data.idag, r.querySelector('select.bt-maade').value);
+        if (hvad === 'betalt') await api.markerBetalt(k.id, dagen, maade);
         if (hvad === 'fortryd') await api.fortrydBetalt(k.id);
         if (hvad === 'tilbage') await api.markerTilbagebetalt(k.id);
         if (hvad === 'ikketilbage') await api.fortrydTilbagebetalt(k.id);
         if (hvad === 'slet') await api.sletBetalingskrav(k.id);
-        AdminUI.kvittering(hvad === 'betalt' ? `${k.navn} er markeret som betalt` : hvad === 'fortryd' ? 'Betalingen er fortrudt' : hvad === 'tilbage' ? `${kr(k.tilbage)} er markeret som betalt tilbage til ${k.navn}` : hvad === 'ikketilbage' ? 'Tilbagebetalingen er fortrudt' : 'Kravet er fjernet');
+        // Var der betalt noget i forvejen, ville Fortryd også fjerne det: så er knappen der ikke
+        if (hvad === 'betalt') AdminUI.kvittering(`${k.navn}: ${kr(k.rest)} betalt med ${MAADER[maade]} den ${dato(dagen)}`, k.betalt ? {} : { fortryd: () => fortrydBetaling(k) });
+        else AdminUI.kvittering(hvad === 'fortryd' ? 'Betalingen er fortrudt' : hvad === 'tilbage' ? `${kr(k.tilbage)} er markeret som betalt tilbage til ${k.navn}` : hvad === 'ikketilbage' ? 'Tilbagebetalingen er fortrudt' : 'Kravet er fjernet');
         await hent();
     } catch (err) {
         fejl('Det blev ikke gemt', err);
     } finally {
         gemmer = false;
+    }
+}
+
+// Fra knappen "Fortryd" lige efter et tryk på Betalt
+async function fortrydBetaling(k) {
+    try {
+        await api.fortrydBetalt(k.id);
+        AdminUI.kvittering(`${k.navn} står igen som ikke betalt`);
+        await hent();
+    } catch (err) {
+        fejl('Betalingen blev ikke fortrudt', err);
     }
 }
 
@@ -176,6 +205,7 @@ async function gemNummer() {
     gemmer = true;
     try {
         await api.gemMobilepayNummer(el('mobilepayForm').elements.nummer.value);
+        retNummer = false;
         AdminUI.kvittering('MobilePay-nummeret er gemt');
         await hent();
     } catch (err) {
@@ -208,6 +238,7 @@ let regnskab = null;       // { fra, til, poster }
 let regnskabNr = 0;        // kun det seneste svar vises
 
 async function aabnRegnskab() {
+    if (!await AdminUI.skift()) return;
     AdminUI.aabnSkuffe(el('regnskabSkuffe'));
     const f = el('regnskabForm').elements;
     try { f.program.value = localStorage.getItem('regnskabProgram') || 'dinero'; } catch { /* uden lager: Dinero */ }

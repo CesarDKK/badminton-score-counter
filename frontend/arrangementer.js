@@ -90,6 +90,11 @@ function kort(a) {
         : a.forbi ? '' : !a.aaben ? '<span class="maerke maerke--neutral">Ikke vist på Min side</span>'
             : a.kan ? '' : '<span class="maerke maerke--neutral">Fristen er gået</span>';
     const mangler = a.deltagere.filter(t => t.mangler > 0).length;
+    const mere = [
+        data.mail && a.kan && AdminMenu.maaSe('medlemmer') && ['inviter', 'Inviter på mail', 'Til alle, udvalgte hold eller enkelte medlemmer'],
+        a.aaben && !a.aflyst && !a.forbi && ['link', 'Kopiér link', 'Til Facebook eller klubbens hjemmeside'],
+        data.mail && n + a.venteliste.length > 0 && ['mail', 'Skriv til de tilmeldte', 'Praktisk besked på mail']
+    ].filter(Boolean);
     return `
         <section class="am-kort th-hold" data-arr="${a.id}">
             <h3>${escapeHtml(a.navn)}</h3>
@@ -99,10 +104,8 @@ function kort(a) {
             ${mangler ? `<p class="am-lille">${mangler} mangler at betale</p>` : ''}
             <div class="am-knaprad">
                 <button type="button" class="btn-secondary btn-sm" data-goer="deltagere">Deltagere</button>
-                ${data.mail && n + a.venteliste.length ? '<button type="button" class="btn-secondary btn-sm" data-goer="mail">Mail til tilmeldte</button>' : ''}
-                ${a.aaben && !a.aflyst && !a.forbi ? '<button type="button" class="btn-secondary btn-sm" data-goer="link">Kopiér link</button>' : ''}
-                ${data.mail && a.kan && AdminMenu.maaSe('medlemmer') ? '<button type="button" class="btn-secondary btn-sm" data-goer="inviter">Inviter på mail</button>' : ''}
                 ${a.aflyst ? '' : '<button type="button" class="btn-secondary btn-sm" data-goer="ret">Ret</button>'}
+                ${mere.length ? `<details class="am-mere"><summary class="btn-secondary btn-sm">Mere</summary><div class="am-mere__liste">${mere.map(([goer, t, s]) => `<button type="button" data-goer="${goer}">${t}<small>${s}</small></button>`).join('')}</div></details>` : ''}
             </div>
         </section>`;
 }
@@ -129,7 +132,8 @@ async function inviter(id) {
 
 // ── Skuffen: ét arrangement ──
 
-function aabn(id) {
+async function aabn(id) {
+    if (!await AdminUI.skift()) return;
     aaben = id;
     const a = id === 'ny' ? null : nu();
     if (!a && id !== 'ny') return;
@@ -146,7 +150,9 @@ function aabn(id) {
     const tilmeldte = a ? a.deltagere.length + a.venteliste.length : 0;
     el('arrAflys').hidden = !a || !tilmeldte || a.forbi;
     el('arrSlet').hidden = !a || !!tilmeldte;
-    AdminUI.aabnSkuffe(el('arrSkuffe'), { vedLuk: () => { aaben = null; } });
+    // Er der noget i det foldede afsnit, skal man kunne se det
+    el('arrFlere').open = !!a && !!(a.alder_min != null || a.alder_max != null || a.raekker.length || a.spoergsmaal);
+    AdminUI.aabnSkuffe(el('arrSkuffe'), { form: el('arrForm'), vedLuk: () => { aaben = null; } });
     if (!a) f.navn.focus();
 }
 
@@ -195,6 +201,7 @@ async function slet() {
 // ── Skuffen: deltagerne ──
 
 async function aabnDeltagere(id) {
+    if (!await AdminUI.skift()) return;
     aaben = id;
     retter = null;
     el('deltagerSoeg').value = '';
@@ -296,7 +303,8 @@ function gemFil() {
 
 // ── Skuffen: mail til deltagerne ──
 
-function aabnMail(id) {
+async function aabnMail(id) {
+    if (!await AdminUI.skift()) return;
     aaben = id;
     const a = nu();
     if (!a) return;
@@ -307,7 +315,7 @@ function aabnMail(id) {
     if (a.aflyst) el('arrMailForm').elements.emne.value = `${a.navn} er aflyst`;
     // Er alle på venteliste, er det dem, der skrives til
     el('arrMailForm').elements.venteliste.checked = a.aflyst || !a.deltagere.length;
-    AdminUI.aabnSkuffe(el('arrMailSkuffe'), { vedLuk: () => { aaben = null; } });
+    AdminUI.aabnSkuffe(el('arrMailSkuffe'), { form: el('arrMailForm'), felter: ['emne', 'tekst'], vedLuk: () => { aaben = null; } });
 }
 
 async function sendMail() {

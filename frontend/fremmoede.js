@@ -28,6 +28,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const k = e.target.closest('[data-moedt]');
         if (k) saet(Number(k.closest('[data-medlem]').dataset.medlem), k.dataset.moedt === '1', k);
     });
+    el('fmResten').addEventListener('click', restenErMoedt);
     el('fmAflys').addEventListener('click', () => window.Aflys.aabn(liste.hold.id, {
         dato: liste.dato >= liste.idag ? liste.dato : null,
         efter: () => { alleHold = null; aabn(liste.hold.id, liste.dato); }
@@ -48,11 +49,13 @@ async function hentHold() {
     try {
         const data = await api.getTraening();
         alleHold = data.hold;
-        const hold = data.hold.filter(h => !h.slut);
+        const GRUPPER = ['ungdom', 'senior', 'motionist'];
+        const hold = data.hold.filter(h => !h.slut)
+            .sort((a, b) => GRUPPER.indexOf(a.gruppe) - GRUPPER.indexOf(b.gruppe) || a.navn.localeCompare(b.navn, 'da', { numeric: true }));
         const kort = (h, idag) => `
             <a class="am-kort fm-hold" href="#${h.id}">
                 <strong>${idag ? `<span class="fm-kl">${h.iDag.map(t => `${kl(t.fra)}–${kl(t.til)}`).join(' og ')}</span> ` : ''}${escapeHtml(h.navn)}${(h.aflyste || []).length ? ` <span class="maerke maerke--fare">${h.aflyste[0].dato === data.idag ? 'Aflyst i dag' : `Aflyst ${dagTekst(h.aflyste[0].dato)}`}</span>` : ''}</strong>
-                <span class="am-lille">${idag ? (h.iDag[0].baner ? `Bane ${escapeHtml(h.iDag[0].baner)} · ` : '') : escapeHtml(h.tidTekst || 'Ingen træningstid endnu') + ' · '}${h.spillere.length} ${h.spillere.length === 1 ? 'spiller' : 'spillere'}${h.traener ? ` · ${escapeHtml(h.traener)}` : ''}</span>
+                <span class="am-lille">${idag ? (h.iDag[0].baner ? `Bane ${escapeHtml(h.iDag[0].baner)}<br>` : '') : escapeHtml(h.tidTekst || 'Ingen træningstid endnu') + '<br>'}${h.spillere.length} ${h.spillere.length === 1 ? 'spiller' : 'spillere'}${h.traener ? ` · ${escapeHtml(h.traener)}` : ''}</span>
             </a>`;
         const nu = iDag();
         const andre = hold.filter(h => !nu.includes(h));
@@ -81,7 +84,7 @@ async function aabn(id, dato) {
         if (!alleHold) alleHold = (await api.getTraening()).hold;
         tegnIdag(id);
     } catch (e) {
-        el('fmIdag').hidden = el('fmAflys').hidden = el('fmAflyst').hidden = true;
+        el('fmIdag').hidden = el('fmResten').hidden = el('fmAflys').hidden = el('fmAflyst').hidden = true;
         el('fmNavn').textContent = 'Fremmøde';
         el('fmTid').textContent = '';
         el('fmDage').innerHTML = '';
@@ -105,6 +108,7 @@ function tegn() {
     el('fmBilleder').hidden = !nej.length;
     el('fmBilleder').textContent = nej.length ? `Må ikke vises på billeder: ${nej.join(', ')}.` : '';
     const ud = el('fmSpillere');
+    el('fmResten').hidden = true;
     if (!dato) {
         el('fmTal').textContent = '';
         ud.innerHTML = '<p class="am-lille">Holdet har ingen træningsdage endnu. Træningstid og sæson sættes under Træningshold.</p>';
@@ -132,6 +136,7 @@ function tael() {
     const moedt = liste.spillere.filter(s => s.moedt === true).length;
     const mangler = liste.spillere.filter(s => s.moedt === null).length;
     el('fmTal').textContent = `${moedt} af ${liste.spillere.length} mødt${mangler ? ` · ${mangler} mangler et kryds` : ''}`;
+    el('fmResten').hidden = !mangler || liste.dato > liste.idag;
 }
 
 // Tryk på den valgte knap igen fjerner krydset
@@ -154,4 +159,22 @@ async function saet(medlemId, moedt, knap) {
         vis(foer);
         showMessage('Krydset blev ikke gemt', e.message);
     }
+}
+
+// De fleste er som regel mødt: kryds dem, der mangler, og lad resten blive mødt med ét tryk
+async function restenErMoedt() {
+    const { hold, dato } = liste;
+    const knap = el('fmResten');
+    knap.disabled = true;
+    try {
+        for (const s of liste.spillere.filter(x => x.moedt === null)) {
+            if (s.moedt !== null) continue;   // krydset i hånden imens
+            await api.saetFremmoede(hold.id, dato, s.medlem_id, true);
+            s.moedt = true;
+        }
+    } catch (e) {
+        showMessage('Ikke alle kryds blev gemt', e.message);
+    }
+    knap.disabled = false;
+    if (liste.hold.id === hold.id && liste.dato === dato) tegn();
 }
