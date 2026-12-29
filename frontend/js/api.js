@@ -229,8 +229,15 @@ class BadmintonAPI {
      * videre; ellers (lokal installation med ét fælles kodeord) viser siden selv
      * sit adgangskode-login.
      */
-    async logoutTilLogin() {
+    async logoutTilLogin({ beholdMinside = false } = {}) {
+        // Kom man fra Min side, er det dét login, man logger ud af (js/admin-menu.js)
+        const fraMinside = this.isMinsideSession();
         this.logout();
+        if (fraMinside) {
+            try { if (!beholdMinside) localStorage.removeItem('minsideToken'); } catch { /* privat fane */ }
+            window.location.href = '/minside.html';
+            return true;
+        }
         try {
             const mode = await this.getMode();
             if (mode && mode.mode === 'club') {
@@ -268,8 +275,10 @@ class BadmintonAPI {
         this._afslutter = true;
         const varSuperAdmin = !!sessionStorage.getItem('superAdminToken');
         sessionStorage.removeItem('superAdminToken');
-        if (besked) sessionStorage.setItem('loginBesked', besked);
-        if (!varSuperAdmin && await this.logoutTilLogin()) return;
+        // Fra Min side: tilbage dertil, hvor man stadig er logget ind og kan åbne siderne igen
+        const fraMinside = this.isMinsideSession();
+        if (besked && !fraMinside) sessionStorage.setItem('loginBesked', besked);
+        if (!varSuperAdmin && await this.logoutTilLogin({ beholdMinside: !!besked })) return;
         this.logout();
         window.location.reload();
     }
@@ -1083,6 +1092,38 @@ class BadmintonAPI {
     }
 
     // Er det super-admin, der er inde i klubben ("Åbn klubbens admin")?
+    // Åbnet fra Min side med "Klubbens sider" (backend/config/etLogin.js)
+    isMinsideSession() {
+        const p = this.getTokenPayload();
+        return !!(p && p.role === 'club_admin' && p.viaMinside);
+    }
+
+    // Siderne, der først åbner med den ekstra kode
+    getLaasteSider() {
+        const p = this.getTokenPayload();
+        return p && p.viaMinside && !p.ekstra && Array.isArray(p.laast) ? p.laast : [];
+    }
+
+    async getEkstraKode() {
+        return this.request('/club-admin/ekstra-kode');
+    }
+
+    async startEkstraKode(adgangskode) {
+        return this.request('/club-admin/ekstra-kode/start', { method: 'POST', body: JSON.stringify({ adgangskode }) });
+    }
+
+    async sendEkstraKode(kode) {
+        const result = await this.request('/club-admin/ekstra-kode', { method: 'POST', body: JSON.stringify({ kode }) });
+        this.token = result.token;
+        sessionStorage.setItem('authToken', result.token);
+        return result;
+    }
+
+    // Medlemmet får adgang med sit login til Min side
+    async givMedlemAdgang(medlemId, pagePermissions, egenMail) {
+        return this.request(`/club-admin/users/medlem/${medlemId}`, { method: 'POST', body: JSON.stringify({ pagePermissions, egenMail }) });
+    }
+
     isSuperAdgangSession() {
         const p = this.getTokenPayload();
         return !!(p && p.role === 'club_admin' && p.superAdgang);

@@ -52,9 +52,13 @@
     // Må brugeren se siden? rettigheder = null (alle sider) eller listen fra tokenet
     // dele: de dele af klubstyringen, klubben har (fra /api/mode)
     // udpeget: de sider med udpeget-mærket, brugeren må se
-    function tilladt(punkt, rettigheder, klubAdmin, dele, udpeget) {
+    // laast: sider, der står i menuen, men først åbner med den ekstra kode (login fra
+    // Min side, backend/config/etLogin.js)
+    function tilladt(punkt, rettigheder, klubAdmin, dele, udpeget, laast = []) {
         if (!punkt || !punkt.id) return false;
         if (punkt.klubstyring && !(dele || []).includes(punkt.klubstyring)) return false;
+        if (laast.includes(punkt.id)) return true;
+        if (laast.length && rettigheder) rettigheder = [...rettigheder, ...laast];
         // Kun holdleder eller kun træner (Fremmøde): har intet at bruge baneoversigten til,
         // og lander derfor på deres egen side efter login
         if (punkt.id === 'oversigt') return !(rettigheder && rettigheder.length === 1 && ['holdleder', 'fremmoede', 'betaling'].includes(rettigheder[0]));
@@ -65,11 +69,11 @@
     }
 
     // Menuen for brugeren: grupper uden tilladte punkter er væk
-    function synligMenu(rettigheder, klubAdmin, dele, udpeget) {
+    function synligMenu(rettigheder, klubAdmin, dele, udpeget, laast) {
         return MENU.filter((p, i) => {
-            if (!p.gruppe) return tilladt(p, rettigheder, klubAdmin, dele, udpeget);
+            if (!p.gruppe) return tilladt(p, rettigheder, klubAdmin, dele, udpeget, laast);
             for (let j = i + 1; j < MENU.length && !MENU[j].gruppe; j++) {
-                if (tilladt(MENU[j], rettigheder, klubAdmin, dele, udpeget)) return true;
+                if (tilladt(MENU[j], rettigheder, klubAdmin, dele, udpeget, laast)) return true;
             }
             return false;
         });
@@ -104,8 +108,13 @@
         const p = MENU.find(x => x.href && (x.href === href || (!x.href.includes('#') && x.href === href.split('#')[0])));
         return p ? maaSe(p.id) : true;
     };
-    const adresse = (id) => ROD + MENU.find(p => p.id === id).href;
-    const foerste = () => synligMenu(rettigheder(), erKlubAdmin(), dele, udpeget).find(p => p.id).id;
+    // Logget ind fra Min side: de sider, der mangler den ekstra kode
+    const fraMinside = () => !!(api && api.isMinsideSession());
+    const laast = () => (api && api.getLaasteSider()) || [];
+    const erLaast = (id) => laast().includes(id);
+    const adresse = (id) => ROD + (erLaast(id) ? `ekstra-kode.html?til=${id}` : MENU.find(p => p.id === id).href);
+    const synlige = () => synligMenu(rettigheder(), erKlubAdmin(), dele, udpeget, laast());
+    const foerste = () => synlige().find(p => p.id).id;
 
     const laes = (n) => { try { return localStorage.getItem(n); } catch { return null; } };
     const gem = (n, v) => { try { localStorage.setItem(n, v); } catch { /* privat vindue */ } };
@@ -154,6 +163,14 @@
             gem(SMAL, ramme.classList.contains('am--smal') ? '0' : '1');
             saetBredde();
         });
+        if (fraMinside()) {
+            const min = el('a');
+            min.href = ROD + 'minside.html';
+            min.title = 'Til Min side';
+            min.innerHTML = Ikon('person');
+            min.append(el('span', 'am-tekst', 'Til Min side'));
+            bund.append(min);
+        }
         bund.append(baner, ud, fold);
         punkter.append(bund);
 
@@ -177,16 +194,20 @@
         const bund = punkter.querySelector('.am-bund');
         const gamle = new Map([...punkter.querySelectorAll('a[data-side]')].map(a => [a.dataset.side, a]));
         punkter.querySelectorAll('a[data-side], .am-gruppe').forEach(e => e.remove());
-        for (const p of synligMenu(rettigheder(), erKlubAdmin(), dele, udpeget)) {
+        for (const p of synlige()) {
             if (p.gruppe) { bund.before(el('div', 'am-gruppe', p.gruppe)); continue; }
             let a = gamle.get(p.id);
             if (!a) {
                 a = el('a');
-                a.href = ROD + p.href;
+                a.href = adresse(p.id);
                 a.dataset.side = p.id;
                 a.title = p.navn;
                 a.innerHTML = Ikon(p.ikon);
                 a.append(el('span', 'am-tekst', p.navn));
+                if (erLaast(p.id)) {
+                    a.title = `${p.navn}: kræver din ekstra kode`;
+                    a.append(Object.assign(el('span', 'am-laast'), { innerHTML: Ikon('laas') }));
+                }
             }
             bund.before(a);
         }
@@ -282,7 +303,8 @@
     function tjekAdgang() {
         if (!(api && api.token && aktiv && !maaSe(aktiv))) return;
         window.AdminMenu.adgang = false;   // sidens script henter intet imens
-        location.replace(adresse(foerste()));
+        // Mangler kun den ekstra kode: hen til den
+        location.replace(adresse(erLaast(aktiv) && synlige().some(p => p.id === aktiv) ? aktiv : foerste()));
     }
 
     async function hentKlub() {
@@ -342,7 +364,7 @@
 
     // klar: løftet indfries, når klubbens dele af klubstyringen er hentet — siderne
     // i klubstyringen venter på det, før de henter noget (og ser så på .adgang)
-    window.AdminMenu = { adgang: true, altAdgang, maaSe, maaSeLink, foerste, adresse, saetAktiv, maerke, hentUdpeget, rydLinks, klar: Promise.resolve() };
+    window.AdminMenu = { MENU, dele: () => [...dele], adgang: true, altAdgang, maaSe, maaSeLink, foerste, adresse, saetAktiv, maerke, hentUdpeget, rydLinks, klar: Promise.resolve() };
 
     dele = ((laesKlub() || {}).dele || []).filter(d => typeof d === 'string');
     if (migId() && laes(UDPEGET) === migId()) udpeget = ['boerneattester'];
@@ -352,7 +374,7 @@
     // Det samme gælder en bruger, hvis egne sider ligger i klubstyringen (fx en træner med kun
     // Fremmøde): ellers ville den første tilladte side blive valgt, før delene er kendt.
     const iKlubstyring = (id) => !!(MENU.find(p => p.id === id) || {}).klubstyring;
-    const venter = !dele.length && (iKlubstyring(aktiv) || (rettigheder() || []).some(iKlubstyring));
+    const venter = !dele.length && (iKlubstyring(aktiv) || [...(rettigheder() || []), ...laast()].some(iKlubstyring));
     if (!venter) tjekAdgang();
     tegn();
     saetAktiv(aktiv);

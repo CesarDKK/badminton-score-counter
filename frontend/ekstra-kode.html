@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ekstra kode - Badminton Admin</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=5">
+    <link rel="icon" type="image/png" href="/favicon.png?v=5">
+    <link rel="stylesheet" href="fonts.css?v=2">
+    <link rel="stylesheet" href="fundament.css?v=4">
+    <link rel="stylesheet" href="styles.css?v=14">
+    <link rel="stylesheet" href="admin-menu.css?v=95">
+    <link rel="stylesheet" href="admin-styles.css?v=52">
+    <script src="js/theme-loader.js?v=16"></script>
+</head>
+<body class="am-side">
+    <div class="bg-glow"></div>
+    <div class="container">
+        <div class="am">
+            <nav class="am-menu" id="adminMenu" data-logud data-titel="Ekstra kode - Badminton Admin" aria-label="Admin"></nav>
+            <main class="am-indhold">
+                <!-- Ét login: koden fra kode-appen, før sider med personoplysninger åbnes fra Min side
+                     (ekstra-kode.js, backend/routes/ekstraKode.js) -->
+                <h1 class="am-titel">Ekstra kode</h1>
+                <p class="tekst-fare" id="ekFejl" role="alert" hidden></p>
+                <section class="am-kort ek-kort" id="ekKlar" hidden>
+                    <p><span id="ekSide"></span> har oplysninger om klubbens medlemmer. Skriv koden fra din kode-app for at åbne den.</p>
+                    <form id="ekKodeForm">
+                        <label class="am-felt">Kode fra appen<input type="text" name="kode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required><small>6 tal. Den skifter hvert halve minut.</small></label>
+                        <button type="submit" class="btn-primary">Åbn</button>
+                    </form>
+                    <p class="am-lille">Har du fået ny telefon? Bed den, der styrer Brugere i klubben, om en ny startkode.</p>
+                </section>
+                <section class="am-kort ek-kort" id="ekStart" hidden>
+                    <p><span id="ekSideNy"></span> har oplysninger om klubbens medlemmer. Derfor skal du bruge en ekstra kode fra en app på din telefon. Den sættes op én gang.</p>
+                    <form id="ekStartForm">
+                        <label class="am-felt">Startkode<input type="text" name="adgangskode" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200" required><small>Den har du fået af klubben. Har du i forvejen en adgangskode til klubbens sider, så brug den.</small></label>
+                        <button type="submit" class="btn-primary">Fortsæt</button>
+                    </form>
+                    <p class="am-lille">Har du ingen startkode? Bed den, der styrer Brugere i klubben, om en.</p>
+                </section>
+                <section class="am-kort ek-kort" id="ekApp" hidden>
+                    <h2 class="ek-h2">1. Tilføj BadmintonApp i din kode-app</h2>
+                    <p>Brug fx Google Authenticator, Microsoft Authenticator eller Adgangskoder på iPhone.</p>
+                    <p><a class="btn-secondary" id="ekLink">Åbn kode-appen på denne telefon</a></p>
+                    <p class="am-lille">Eller scan billedet med appen fra en anden skærm:</p>
+                    <div class="ek-qr" id="ekQr"></div>
+                    <p class="am-lille">Kan du ikke scanne? Skriv nøglen i appen: <code class="ek-noegle" id="ekNoegle"></code></p>
+                    <h2 class="ek-h2">2. Skriv koden, appen viser</h2>
+                    <form id="ekFoersteForm">
+                        <label class="am-felt">Kode fra appen<input type="text" name="kode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label>
+                        <button type="submit" class="btn-primary">Færdig</button>
+                    </form>
+                </section>
+            </main>
+        </div>
+    </div>
+
+    <!-- Message Overlay -->
+    <div id="messageOverlay" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.9); z-index: 10000; justify-content: center; align-items: center;">
+        <div style="text-align: center; color: white; max-width: 600px; padding: 40px;">
+            <h1 id="messageTitle" style="font-size: 2.5em; margin-bottom: 30px; color: var(--color-accent);"></h1>
+            <p id="messageText" style="font-size: 1.5em; margin-bottom: 40px; line-height: 1.5;"></p>
+            <div id="messageButtons" style="display: flex; flex-wrap: wrap; gap: 20px; justify-content: center;"></div>
+        </div>
+    </div>
+
+    <script src="js/utils.js?v=4"></script>
+    <script src="js/api.js?v=95"></script>
+    <!-- Siden findes kun for klubber (js/auth-guard.js sender til login) -->
+    <script src="js/kun-login.js?v=1"></script>
+    <script src="js/ikoner.js?v=6"></script>
+    <script src="js/logo-match.js?v=2"></script>
+    <script src="js/admin-menu.js?v=88"></script>
+    <script src="js/admin-ui.js?v=3"></script>
+    <script src="js/nyheder-data.js?v=19"></script>
+    <script src="js/nyheder.js?v=5"></script>
+    <script src="js/session-vagt.js?v=2"></script>
+    <script src="js/auth-guard.js?v=4"></script>
+    <script src="ekstra-kode.js?v=1"></script>
+</body>
+</html>

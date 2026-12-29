@@ -305,7 +305,8 @@ async function tilpasTilKlubAdmin() {
         if (mode.mode !== 'club' || !api.isClubAdminSession()) return;
         if ((mode.klubstyring || []).length) visSkjultEmne('mail');
         // Super-admin inde i klubben har ingen adgangskode her (skiftes i super-admin)
-        if (api.isSuperAdgangSession()) { skjulEmne('adgangskode'); return; }
+        // Fra Min side: adgangskoden er den til Min side og skiftes dér
+        if (api.isSuperAdgangSession() || api.isMinsideSession()) { skjulEmne('adgangskode'); return; }
         document.getElementById('currentPasswordWrap').hidden = false;
         document.getElementById('adgangskodeHjaelp').textContent = 'Din egen kode til admin. De andre brugeres koder ændres ikke.';
         visEksterneKonti(mode.eksternLogin || []);

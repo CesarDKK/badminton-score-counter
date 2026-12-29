@@ -458,6 +458,7 @@ router.put('/clubs/:id/admins/:adminId/password', superAdminAuth, async (req, re
                 'UPDATE club_admins SET password_hash = ?, must_change_password = 0 WHERE id = ?', [hash, req.params.adminId]
             );
             if (result.affectedRows === 0) return res.status(404).json({ error: 'Admin ikke fundet' });
+            await require('../config/etLogin').nulstil(q, req.params.adminId);
             await superLog(q, req, 'kode_sat', await brugerNavn(q, req.params.adminId));
             res.json({ success: true });
         });

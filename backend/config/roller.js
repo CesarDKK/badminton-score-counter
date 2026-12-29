@@ -5,7 +5,8 @@
 //   - Rollen siger, hvad personen gør i klubben. Den giver ingen adgang.
 //   - Brugeren (club_admins) giver adgang til de sider, der er valgt til den. Kun den,
 //     der har siden Brugere, kan oprette, koble og rette den (config/klubBrugere.js).
-//   - Login til Min side (medlem_logins) giver aldrig adgang til klubbens sider.
+//   - Login til Min side (medlem_logins) åbner kun klubbens sider, når medlemmet er koblet til
+//     en bruger med loginnets mail (config/etLogin.js).
 const ROLLER = ['traener', 'holdleder', 'bestyrelse', 'frivillig'];
 const ROLLE_NAVN = { traener: 'Træner', holdleder: 'Holdleder', bestyrelse: 'Bestyrelse', frivillig: 'Frivillig' };
 
@@ -41,7 +42,8 @@ async function brugerSlettet(q, brugerId) {
                  SELECT t.hold_id, b.medlem_id FROM traeningshold_traenere t JOIN medlem_brugere b ON b.bruger_id = t.bruger_id WHERE t.bruger_id = ?`, [brugerId]);
         await q('DELETE FROM medlem_brugere WHERE bruger_id = ?', [brugerId]);
         await q('DELETE FROM traeningshold_traenere WHERE bruger_id = ?', [brugerId]);
-    } catch (e) { if (e.code !== 'ER_NO_SUCH_TABLE') throw e; }   // før migration 093
+        await q('DELETE FROM bruger_ekstrakode WHERE bruger_id = ?', [brugerId]);
+    } catch (e) { if (e.code !== 'ER_NO_SUCH_TABLE') throw e; }   // før migration 093 og 094
 }
 
 // Medlemmet slettes, eller kontaktoplysningerne gør: roller og kobling med

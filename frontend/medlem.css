@@ -180,3 +180,6 @@
     .ho-dag li { grid-template-columns: 1fr; }
     .ho-dag li > .ms-lille, .ho-aflyst { grid-column: 1; }
 }
+
+/* Klubbens sider: for den, klubben har givet adgang */
+.ms-klubsider { margin-bottom: 16px; }
