@@ -62,7 +62,9 @@ function synkFraGemt(sn = require('./serverNoegler')) {
 }
 
 /**
- * Til super-admin: { tilstand, set, udloeber, dage }.
+ * Til super-admin: { tilstand, set, udloeber, dage, snart, ukendt }.
+ * Udløbet læser scriptet i GitHubs svar, hver gang det spørger. Datoen fra da nøglen blev
+ * gemt bruges, til scriptet har svaret. ukendt: ingen af dem har fået en dato.
  * tilstand: 'ikke-sat-op' (scriptet er aldrig kørt), 'stille' (det kører ikke mere),
  * 'mangler' (ingen nøgle), 'afvist' (GitHub siger nej), 'net' (GitHub svarer ikke), 'ok'
  */
@@ -71,11 +73,12 @@ function status(udloebGemt = null, nu = Date.now()) {
     try { j = JSON.parse(fs.readFileSync(INFO(), 'utf8').slice(0, 4096)); } catch { /* aldrig kørt */ }
     if (!j || typeof j !== 'object') j = null;
     const set = j && isoTid(j.set);
-    const udloeber = isoTid(udloebGemt);
+    const fraServer = j && ['ok', 'i-gang'].includes(j.tilstand) && typeof j.udloeber === 'string' ? j.udloeber : null;
+    const udloeber = (fraServer && udloebTid(fraServer)) || (fraServer === '' ? null : isoTid(udloebGemt));
     const tilstand = !set ? 'ikke-sat-op' : nu - Date.parse(set) > (STILLE_MS[j.tilstand] || STILLE_ELLERS_MS) ? 'stille'
         : ['mangler', 'afvist', 'net'].includes(j.tilstand) ? j.tilstand : 'ok';
     const dage = udloeber ? Math.floor((Date.parse(udloeber) - nu) / 86400000) : null;
-    return { tilstand, set, udloeber, dage, snart: dage !== null && dage < VARSEL_DAGE };
+    return { tilstand, set, udloeber, dage, snart: dage !== null && dage < VARSEL_DAGE, ukendt: !udloeber && fraServer !== '' };
 }
 
 module.exports = { proev, synk, synkFraGemt, status, udloebTid };

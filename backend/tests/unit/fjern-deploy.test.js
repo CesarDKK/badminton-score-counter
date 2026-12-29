@@ -44,7 +44,7 @@ function opsaet({ migration = 'ALTER TABLE x ADD COLUMN a INT DEFAULT NULL;', de
     fs.writeFileSync(path.join(rod, 'server-noegle/noegle'), 'hemmelig\n');
     return {
         gammel, ny, rod, tilstand,
-        admin: () => JSON.parse(fs.readFileSync(path.join(info, 'fjern-deploy.json'), 'utf8')).tilstand,
+        admin: (felt = 'tilstand') => JSON.parse(fs.readFileSync(path.join(info, 'fjern-deploy.json'), 'utf8'))[felt],
         saet: (nu, forrige) => {
             fs.writeFileSync(path.join(info, 'version.json'), JSON.stringify({ sha: nu.slice(0, 12) }));
             fs.writeFileSync(path.join(info, 'forrige.txt'), `${forrige.slice(0, 12)}\n`);
@@ -56,6 +56,7 @@ function opsaet({ migration = 'ALTER TABLE x ADD COLUMN a INT DEFAULT NULL;', de
                 created_at: new Date().toISOString().replace(/\.\d+Z/, 'Z'), ...o };
             const meldt = [];
             const srv = http.createServer((req, res) => {
+                res.setHeader('github-authentication-token-expiration', '2027-12-29 13:20:00 UTC');
                 let b = ''; req.on('data', x => { b += x; }); req.on('end', () => {
                     assert.equal(req.headers.authorization, 'Bearer hemmelig');
                     if (o.afvis === req.method) { res.statusCode = o.kode; return res.end('{}'); }
@@ -151,7 +152,7 @@ test('tjek: melder version og antal, og en afbrudt ordre får et svar', async ()
 test('super-admin får at vide, om nøglen mangler, afvises eller virker', async () => {
     const s = opsaet();
     const ingen = { task: 'andet' };
-    await s.ordre(ingen); assert.equal(s.admin(), 'ok');
+    await s.ordre(ingen); assert.equal(s.admin(), 'ok'); assert.equal(s.admin('udloeber'), '2027-12-29 13:20:00 UTC');
     await s.ordre({ ...ingen, afvis: 'GET', kode: 401 }); assert.equal(s.admin(), 'afvist');
     await s.ordre({ ...ingen, afvis: 'GET', kode: 502 }); assert.equal(s.admin(), 'net');
     // Må nøglen læse, men ikke svare, står den som afvist, til den skiftes
@@ -193,6 +194,12 @@ test('nøglen fra super-admin: prøves, lægges klar og vises aldrig igen', asyn
     assert.deepEqual([info({ set: '2027-12-01T11:59:00Z', tilstand: 'ok' })].map(x => [x.tilstand, x.dage, x.snart])[0], ['ok', 28, true]);
     assert.equal(info({ set: '2027-12-01T11:50:00Z', tilstand: 'ok' }).tilstand, 'stille');
     assert.equal(info({ set: '2027-12-01T11:50:00Z', tilstand: 'i-gang' }).tilstand, 'ok');
+    // Serverens egen dato går forud. Uden dato fra nogen er udløbet ukendt, ikke "aldrig"
+    const ok = { set: '2027-12-01T11:59:00Z', tilstand: 'ok' };
+    assert.equal(info({ ...ok, udloeber: '2028-03-01 10:00:00 UTC' }).udloeber, '2028-03-01T10:00:00.000Z');
+    assert.deepEqual([info({ ...ok, udloeber: '' })].map(x => [x.udloeber, x.ukendt])[0], [null, false]);
+    assert.equal(info({ ...ok, udloeber: null }).udloeber, '2027-12-29T13:20:00.000Z');
+    assert.equal(fd.status(null, nu).ukendt, true);
     for (const n of ['SERVER_NOEGLE_DIR', 'FJERN_DEPLOY_FIL', 'GITHUB_API_URL']) delete process.env[n];
 });
 
