@@ -53,14 +53,12 @@ async function klubAdminAfvist(decoded, { tilladKodeskift = false } = {}) {
     if (!row) return 'Brugeren findes ikke længere — log ind igen';
     if (!decoded.pv || decoded.pv !== kodeAftryk(row.password_hash)) return 'Adgangskoden er ændret — log ind igen';
     // Åbnet fra Min side (config/etLogin.js): følger også loginnet dér, og siderne med
-    // personoplysninger er lukkede, til den ekstra kode er skrevet. En startkode, der ikke
-    // er brugt, stopper kun login på club-login.html.
+    // personoplysninger er lukkede. En midlertidig kode stopper kun login på club-login.html.
     if (decoded.viaMinside) {
         const et = require('../config/etLogin');
         const fejl = await et.sessionAfvist(decoded, row);
         if (fejl) return fejl;
-        const alle = tolkRettigheder(row.page_permissions);
-        decoded.permissions = decoded.ekstra ? alle : et.udenLaaste(alle);
+        decoded.permissions = et.udenLaaste(tolkRettigheder(row.page_permissions));
         return null;
     }
     if (row.must_change_password && !tilladKodeskift) return 'Du skal vælge din egen adgangskode — log ind igen';

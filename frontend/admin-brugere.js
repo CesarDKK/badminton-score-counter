@@ -118,7 +118,7 @@ function tegnBrugere() {
     const raekker = _brugere.map(b => {
         const maerker = [
             b.er_mig ? '<span class="maerke maerke--neutral">Dig</span>' : '',
-            b.must_change_password ? `<span class="maerke maerke--afventer">${b.minside ? 'Mangler ekstra kode' : 'Skal vælge sin kode'}</span>` : '',
+            b.must_change_password ? '<span class="maerke maerke--afventer">Skal vælge sin kode</span>' : '',
             b.medlem && b.medlem.udmeldt ? '<span class="maerke maerke--afventer">Udmeldt af klubben</span>' : '',
             b.slettes ? `<span class="maerke maerke--afventer">Slettes ${sletteDato(b.slettes)}</span>` : ''
         ].filter(Boolean).join(' ');
@@ -194,8 +194,7 @@ function aabnBruger(id) {
 const lukBruger = () => AdminUI.lukSkuffe(document.getElementById('brugerSkuffe'));
 
 // Den midlertidige kode vises én gang — med en knap til at kopiere den
-// minside: brugeren er koblet til et medlem og kan komme ind fra Min side
-function visMidlertidigKode(titel, navn, kode, minside = false) {
+function visMidlertidigKode(titel, navn, kode) {
     const adresse = `${location.origin}/club-login.html`;
     showMessage(titel, '', [{ text: 'Jeg har givet koden videre', style: 'primary' }], {
         bodyHtml: `
@@ -204,7 +203,6 @@ function visMidlertidigKode(titel, navn, kode, minside = false) {
                 <code id="midlertidigKode">${escapeHtml(kode)}</code>
                 <button type="button" class="btn-secondary btn-sm" data-klik="kopierMidlertidigKode(this)">Kopiér</button>
             </div>
-            ${minside ? `<p class="tekst-daempet tekst-mindre">Bruger ${escapeHtml(navn)} Min side, er koden startkoden, når den ekstra kode sættes op.</p>` : ''}
             <p class="tekst-daempet tekst-mindre">${escapeHtml(navn)} logger ind på <strong>${escapeHtml(adresse)}</strong> og vælger sin egen kode ved første login.</p>`
     });
 }
@@ -267,7 +265,7 @@ async function nulstilBrugerKode(id) {
     try {
         const svar = await api.nulstilKlubBrugerKode(id);
         await hentBrugere();
-        visMidlertidigKode('Koden er nulstillet', b.username, svar.midlertidigKode, !!b.minside);
+        visMidlertidigKode('Koden er nulstillet', b.username, svar.midlertidigKode);
     } catch (err) {
         showMessage('Koden blev ikke nulstillet', err.message);
     }
@@ -304,7 +302,6 @@ const BRUGER_LOG_TEKST = {
     boerneattest_fra: (r) => `fjernede ${r.bruger}s adgang til Børneattester`,
     medlem_til: (r) => `koblede ${r.bruger} til et medlem`,
     medlem_fra: (r) => `fjernede koblingen mellem ${r.bruger} og et medlem`,
-    ekstrakode_til: () => 'satte sin ekstra kode op',
     kode_skiftet: () => 'skiftede sin adgangskode'
 };
 

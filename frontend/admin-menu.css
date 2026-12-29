@@ -623,12 +623,8 @@ body.am-side [hidden] { display: none !important; }
 #spillerUnder { margin: 0 0 14px; }
 .th-tider + .am-lille { margin: 0; }
 
-/* Ét login: låste sider i menuen og siden med den ekstra kode (ekstra-kode.html) */
+/* Ét login: sider, der er lukkede fra Min side (lukket-side.html) */
 .am-laast { margin-left: auto; opacity: 0.6; font-size: 0.8em; }
 .am--smal .am-laast { display: none; }
-.ek-kort { max-width: 520px; }
-.ek-kort form { margin: 16px 0; }
-.ek-h2 { margin: 0 0 8px; font-size: 1.15rem; }
-.ek-kort form + p, .ek-kort p { margin: 0 0 12px; }
-.ek-qr img { display: block; width: 220px; border-radius: 8px; background: #fff; margin: 0 0 12px; }
-.ek-noegle { overflow-wrap: anywhere; }
+.ls-kort { max-width: 520px; }
+.ls-kort p { margin: 0 0 12px; }

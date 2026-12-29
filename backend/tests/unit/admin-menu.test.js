@@ -20,7 +20,7 @@ const SIDEFILER = {
     'frontend/betaling.html': '',
     'frontend/boerneattester.html': '',
     'frontend/arrangementer.html': '',
-    'frontend/ekstra-kode.html': '',
+    'frontend/lukket-side.html': '',
     'opstilling/frontend/index.html': '../'
 };
 const punkter = (ret, klub = true, dele = []) => synligMenu(ret, klub, dele).map(p => p.id || `[${p.gruppe}]`);

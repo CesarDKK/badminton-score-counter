@@ -26,18 +26,7 @@
     function loginTekst(m, b) {
         if (!b.email) return `<p class="am-lille">Brugeren har ingen mail. Skriv den under <a href="admin.html#brugere">Brugere</a>, så kan ${escapeHtml(m.fornavn)} også komme ind fra Min side.</p>`;
         return `<p class="am-lille">Kommer ind fra Min side med <strong>${escapeHtml(b.email)}</strong>${b.minside === 'mangler' ? `, når ${escapeHtml(m.fornavn)} har oprettet sig dér` : ''}.</p>
-            ${!b.kraeverKode ? '' : `<p class="am-lille">${b.ekstrakode ? 'Den ekstra kode er sat op.' : 'Den ekstra kode er ikke sat op endnu.'}
-                ${b.er_mig ? '' : `<button type="button" class="btn-secondary btn-sm" data-start>${b.ekstrakode ? 'Ny telefon? Lav startkode' : 'Lav ny startkode'}</button>`}</p>`}`;
-    }
-
-    // Koden vises én gang. Den må ikke sendes på mail: mailen kan i forvejen åbne Min side
-    function visStartkode(m, kode, foerst = '') {
-        showMessage('Startkode', '', [{ text: 'Jeg har givet koden videre', style: 'primary' }], {
-            bodyHtml: `${foerst}
-                <p>Giv startkoden til <strong>${escapeHtml(navnAf(m))}</strong>, helst mundtligt eller på sms, ikke på mail. Den vises kun nu.</p>
-                <div class="bruger-kode"><code>${escapeHtml(kode)}</code></div>
-                <p class="tekst-daempet tekst-mindre">${escapeHtml(m.fornavn)} skal bruge den én gang, første gang en side med medlemmer eller betaling åbnes. Derefter bruges en kode-app på telefonen.</p>`
-        });
+            ${!b.lukkede ? '' : '<p class="am-lille">Medlemmer, Betaling, Børneattester og Brugere kan ikke åbnes fra Min side.</p>'}`;
     }
 
     async function givAdgang(m, sider, egenMail = false) {
@@ -51,8 +40,7 @@
         }
         const hvordan = svar.harLogin ? `${m.fornavn} logger ind på Min side og trykker "Klubbens sider".`
             : `${m.fornavn} skal først oprette sig på Min side med ${svar.mail}. Derefter er knappen "Klubbens sider" der.`;
-        if (svar.startkode) visStartkode(m, svar.startkode, `<p>${escapeHtml(hvordan)}</p>`);
-        else showMessage(`${m.fornavn} har fået adgang`, hvordan);
+        showMessage(`${m.fornavn} har fået adgang`, hvordan);
         return null;
     }
 
@@ -90,7 +78,7 @@
         if (b) {
             const stor = b.page_permissions === null || b.page_permissions.includes('users');
             ud.innerHTML = `
-                <p>Logger ind som <strong>${escapeHtml(b.username)}</strong>${b.er_mig ? ' <span class="maerke maerke--neutral">Dig</span>' : ''}${b.must_change_password && !b.minside ? ' <span class="maerke maerke--afventer">Skal vælge sin kode</span>' : ''}<br>
+                <p>Logger ind som <strong>${escapeHtml(b.username)}</strong>${b.er_mig ? ' <span class="maerke maerke--neutral">Dig</span>' : ''}${b.must_change_password ? ' <span class="maerke maerke--afventer">Skal vælge sin kode</span>' : ''}<br>
                     <span class="am-lille">Adgang: ${escapeHtml(tekst(b.page_permissions))}</span></p>
                 ${minside ? loginTekst(m, b) : ''}
                 ${!stor && !b.er_mig ? `<details class="medlem-svar"><summary>Ret adgangen</summary>${bokse(sider, b.page_permissions)}
@@ -99,11 +87,6 @@
                     <button type="button" class="btn-secondary btn-sm" data-fjern>Det er ikke samme person</button></p>`;
             const gem = ud.querySelector('[data-gem]');
             if (gem) gem.addEventListener('click', () => goer(async () => { await api.retKlubBruger(b.id, { pagePermissions: valgteSider(ud) }); return 'Adgangen er gemt'; }));
-            const start = ud.querySelector('[data-start]');
-            if (start) start.addEventListener('click', async () => {
-                if (!b.must_change_password && !await confirmDialog(`Lav en ny startkode til ${m.fornavn}?`, `${b.ekstrakode ? `${m.fornavn} skal sætte sin kode-app op igen. ` : ''}Har ${b.username} en adgangskode til klubbens sider, bliver den erstattet af startkoden.`, { okText: 'Lav startkode' })) return;
-                goer(async () => { visStartkode(m, (await api.nulstilKlubBrugerKode(b.id)).midlertidigKode); });
-            });
             ud.querySelector('[data-fjern]').addEventListener('click', async () => {
                 if (!await confirmDialog(`Er ${b.username} en anden end ${navnAf(m)}?`, `${b.username} bliver ikke slettet og beholder sin adgang, men hører ikke længere til medlemmet.`, { okText: 'Fjern koblingen' })) return;
                 goer(async () => { await api.koblMedlemBruger(m.id, null); return 'Koblingen er fjernet'; });

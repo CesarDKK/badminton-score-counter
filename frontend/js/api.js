@@ -1098,25 +1098,10 @@ class BadmintonAPI {
         return !!(p && p.role === 'club_admin' && p.viaMinside);
     }
 
-    // Siderne, der først åbner med den ekstra kode
+    // Siderne, brugeren har, men som er lukkede fra Min side
     getLaasteSider() {
         const p = this.getTokenPayload();
-        return p && p.viaMinside && !p.ekstra && Array.isArray(p.laast) ? p.laast : [];
-    }
-
-    async getEkstraKode() {
-        return this.request('/club-admin/ekstra-kode');
-    }
-
-    async startEkstraKode(adgangskode) {
-        return this.request('/club-admin/ekstra-kode/start', { method: 'POST', body: JSON.stringify({ adgangskode }) });
-    }
-
-    async sendEkstraKode(kode) {
-        const result = await this.request('/club-admin/ekstra-kode', { method: 'POST', body: JSON.stringify({ kode }) });
-        this.token = result.token;
-        sessionStorage.setItem('authToken', result.token);
-        return result;
+        return p && p.viaMinside && Array.isArray(p.laast) ? p.laast : [];
     }
 
     // Medlemmet får adgang med sit login til Min side

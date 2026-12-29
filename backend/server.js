@@ -100,7 +100,6 @@ app.use('/api/club-admin/login', loginLimiter);
 app.use('/api/club-admin/super-adgang', loginLimiter);
 // Siden Brugere: klubbens egne admins opretter/sletter brugere (side-rettigheden users)
 app.use('/api/club-admin/users', require('./routes/klubBrugere'));
-app.use('/api/club-admin/ekstra-kode', require('./routes/ekstraKode'));
 app.use('/api/club-admin', require('./routes/clubAdmin'));
 app.use('/api/device-tokens', require('./routes/deviceTokens'));
 app.use('/api/screens', require('./routes/screens'));

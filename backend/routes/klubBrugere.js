@@ -15,6 +15,7 @@
 const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcrypt');
+const crypto = require('crypto');
 const { query, transaktion } = require('../config/database');
 const { clubAdminAuth } = require('../middleware/clubAdminAuth');
 const { requirePage, maaSide } = require('../middleware/pagePermission');
@@ -57,14 +58,12 @@ router.get('/', async (req, res, next) => {
         const brugere = await kb.hentBrugere(query);
         // Klubber med Medlemmer: hvilket medlem er brugeren?
         const medlemmer = harMedlemmer(req) ? await query("SELECT b.bruger_id, m.id, TRIM(CONCAT(m.fornavn, ' ', m.efternavn)) AS navn, m.udmeldt IS NOT NULL AS udmeldt FROM medlem_brugere b JOIN medlemmer m ON m.id = b.medlem_id") : [];
-        // Ét login: kan brugeren komme ind fra Min side, og er kode-appen sat op?
+        // Ét login: kan brugeren komme ind fra Min side, og er nogle af siderne lukkede derfra?
         const logins = harMinside(req) ? await query('SELECT mail FROM medlem_logins') : [];
-        const koder = harMinside(req) ? await query('SELECT bruger_id FROM bruger_ekstrakode WHERE bekraeftet IS NOT NULL') : [];
         const udpegede = harMinside(req) ? await boerneattester.hentUdpegede(query) : [];
         const minsideFor = (b) => ({
-            kraeverKode: etLogin.del(b.page_permissions, req.klubstyring, udpegede.includes(b.id)).laast.length > 0,
-            minside: !b.email || !medlemFor(b.id) ? null : logins.some(l => l.mail.toLowerCase() === b.email.toLowerCase()) ? 'klar' : 'mangler',
-            ekstrakode: koder.some(k => k.bruger_id === b.id)
+            lukkede: etLogin.del(b.page_permissions, req.klubstyring, udpegede.includes(b.id)).laast.length > 0,
+            minside: !b.email || !medlemFor(b.id) ? null : logins.some(l => l.mail.toLowerCase() === b.email.toLowerCase()) ? 'klar' : 'mangler'
         });
         const medlemFor = (id) => medlemmer.filter(m => m.bruger_id === id).map(m => ({ id: m.id, navn: m.navn, udmeldt: !!Number(m.udmeldt) }))[0] || null;
         res.json({
@@ -177,8 +176,7 @@ router.put('/medlem/:medlemId(\\d+)', async (req, res, next) => {
 
 // POST /api/club-admin/users/medlem/:medlemId — { pagePermissions, egenMail? }: medlemmet får
 // adgang med sit eget login til Min side. Der oprettes en bruger med medlemmets mail og en
-// adgangskode, ingen kender. Skal nogle af siderne bruge den ekstra kode, er svarets
-// startkode den midlertidige adgangskode, som kode-appen sættes op med (vises kun her).
+// adgangskode, ingen kender.
 // egenMail: klubben har svaret, at mailen er personens egen, selv om andre også har den
 router.post('/medlem/:medlemId(\\d+)', async (req, res, next) => {
     try {
@@ -190,9 +188,8 @@ router.post('/medlem/:medlemId(\\d+)', async (req, res, next) => {
         const perms = kb.normalizePagePermissions(sider, req.klubstyring);
         if (perms.error || perms.value === '[]') return res.status(400).json({ error: perms.error || 'Vælg mindst én side' });
 
-        const kode = kb.midlertidigKode();
-        const kraever = tolkRettigheder(perms.value).some(s => etLogin.LAASTE.includes(s));
-        const hash = await bcrypt.hash(kode, 10);
+        // Ingen adgangskode: brugeren kommer ind med sit login til Min side. "Nulstil kode" giver en rigtig
+        const hash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
         const idag = koebenhavnNu().dato;
         const under18 = (m) => !!m.foedselsdato && m.foedselsdato > `${Number(idag.slice(0, 4)) - 18}${idag.slice(4)}`;
         const ud = await transaktion(async ({ query: q }) => {
@@ -213,15 +210,15 @@ router.post('/medlem/:medlemId(\\d+)', async (req, res, next) => {
             if (deles.stop) stop(409, `Mailen bruges også af ${deles.andre.join(' og ')}. ${m.fornavn} skal have sin egen mail for at få adgang`);
             if (deles.andre.length && !(req.body.egenMail === true)) stop(409, `Mailen bruges også af ${deles.andre.join(' og ')}`, { delesMed: deles.andre });
             const navn = etLogin.brugernavn(m, alle.flatMap(b => [b.username, b.email || '']));
-            const r = await q('INSERT INTO club_admins (username, password_hash, email, page_permissions, must_change_password) VALUES (?, ?, ?, ?, ?)',
-                [navn, hash, mail.value, perms.value, kraever ? 1 : 0]);
+            const r = await q('INSERT INTO club_admins (username, password_hash, email, page_permissions, must_change_password) VALUES (?, ?, ?, ?, 0)',
+                [navn, hash, mail.value, perms.value]);
             await rolle.kobl(q, m.id, r.insertId);
             const harLogin = (await q('SELECT mail FROM medlem_logins WHERE mail = ?', [mail.value])).length > 0;
             return { navn, mail: mail.value, harLogin };
         });
         await logAf(req, 'oprettet', ud.navn, `Adgang: ${kb.rettighederTekst(tolkRettigheder(perms.value))} (med login til Min side)`);
         res.set('Cache-Control', 'no-store');
-        res.status(201).json({ brugernavn: ud.navn, mail: ud.mail, harLogin: ud.harLogin, startkode: kraever ? kode : null });
+        res.status(201).json({ brugernavn: ud.navn, mail: ud.mail, harLogin: ud.harLogin });
     } catch (e) {
         if (e.status) return res.status(e.status).json({ error: e.message, ...(e.mere || {}) });
         next(e);
@@ -283,8 +280,6 @@ router.post('/:id/nulstil-kode', async (req, res, next) => {
         if (!rows.length) return res.status(404).json({ error: 'Brugeren findes ikke' });
         const r = await query('UPDATE club_admins SET password_hash = ?, must_change_password = 1 WHERE id = ?', [hash, brugerId]);
         if (!r.affectedRows) return res.status(404).json({ error: 'Brugeren findes ikke' });
-        // Har brugeren fået ny telefon, sættes kode-appen op igen med den nye kode
-        await etLogin.nulstil(query, brugerId);
         await logAf(req, 'kode_nulstillet', rows[0].username);
         res.json({ success: true, midlertidigKode: kode });
     } catch (e) { next(e); }

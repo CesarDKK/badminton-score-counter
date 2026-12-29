@@ -1,14 +1,13 @@
 /**
  * Ét login gennem databasen: medlemmet får adgang med sit login til Min side og åbner
  * klubbens sider derfra. Det vigtigste er grænserne: en forælder får ikke barnets adgang,
- * medlemmer og penge kræver den ekstra kode, og adgangen slutter, når den tages fra en.
+ * medlemmer og penge er lukkede fra Min side, og adgangen slutter, når den tages fra en.
  * Navnene er opdigtede.
  */
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const { kald, rodQuery, opretKlub, superToken, ADMIN_HOST } = require('./faelles');
-const totp = require('../../config/totp');
+const { kald, opretKlub, superToken, ADMIN_HOST } = require('./faelles');
 
 let K, L, sa;
 const M = {};
@@ -25,10 +24,6 @@ const aabn = async (t) => (ok(await som(t)('/api/minside/klubbens-sider', 'POST'
 const brugere = async () => ok(await som()('/api/club-admin/users')).brugere;
 const bruger = async (medlem) => (await brugere()).find(b => b.medlem && b.medlem.id === M[medlem]);
 const medlem = async (fornavn, mere) => { M[fornavn] = ok(await som()('/api/medlemmer', 'POST', { fornavn, efternavn: 'Prøve', foedselsdato: '1990-05-05', ...mere })).id; };
-// Koden for et senere trin, så den samme ikke bruges to gange i testen
-const kode = (h, d = 0) => totp.kodeFor(h, totp.trinNu() + d);
-const nulstilTrin = () => rodQuery(K.db, 'UPDATE bruger_ekstrakode SET sidste_trin = 0, fejl = 0, spaerret_til = NULL');
-
 before(async () => {
     K = await opretKlub('etlogin', 'Etloginklubben');
     L = await opretKlub('etlogin2', 'Nabologinklubben');
@@ -48,9 +43,9 @@ test('kun Holdkamp og Fremmøde: ét login er nok, og resten er lukket', async (
     assert.equal((await som(tea)('/api/minside/klubbens-sider', 'POST')).status, 403);
 
     const svar = ok(await giv('Tea', ['fremmoede', 'holdkamp']));
-    assert.deepEqual(svar, { brugernavn: 'tea.proeve', mail: 'tea@example.dk', harLogin: true, startkode: null });
+    assert.deepEqual(svar, { brugernavn: 'tea.proeve', mail: 'tea@example.dk', harLogin: true });
     const b = await bruger('Tea');
-    assert.deepEqual([b.minside, b.ekstrakode, b.kraeverKode, b.must_change_password], ['klar', false, false, false]);
+    assert.deepEqual([b.minside, b.lukkede, b.must_change_password], ['klar', false, false]);
     assert.equal(ok(await som(tea)('/api/minside')).klubsider, true);
 
     teaKlub = await aabn(tea);
@@ -88,78 +83,23 @@ test('at rette medlemmets mail giver ikke en anden adgangen', async () => {
     assert.equal(ok(await som(tea)('/api/minside')).klubsider, true);
 });
 
-let kaj, kajKlub, hemmelig, startkode;
-test('Medlemmer og Betaling er lukkede, til den ekstra kode er skrevet', async () => {
-    const svar = ok(await giv('Kaj', ['fremmoede', 'medlemmer', 'betaling'], { egenMail: true }));
-    startkode = svar.startkode;
-    assert.deepEqual([svar.harLogin, /^\w{4}-\w{4}-\w{4}$/.test(startkode)], [false, true]);
+let kaj;
+test('Medlemmer, Betaling og Børneattester er lukkede fra Min side', async () => {
+    assert.equal(ok(await giv('Kaj', ['fremmoede', 'medlemmer', 'betaling'], { egenMail: true })).harLogin, false);
+    ok(await som()('/api/club-admin/users/boerneattester', 'PUT', { brugere: [(await bruger('Kaj')).id] }));
+    assert.equal((await bruger('Kaj')).lukkede, true);
     kaj = await minside('kaj@example.dk');
-    kajKlub = await aabn(kaj);
-    ok(await som(kajKlub)('/api/traening'));
-    for (const sti of ['/api/medlemmer', '/api/betaling']) assert.equal((await som(kajKlub)(sti)).status, 403, sti);
-    // En fornyet session er stadig låst
-    const ny = ok(await som(kajKlub)('/api/session/forny', 'POST')).token;
-    assert.equal((await som(ny)('/api/medlemmer')).status, 403);
-    // Heller ikke uden om: kodeskift
-    assert.equal((await som(kajKlub)('/api/club-admin/password', 'PUT', { currentPassword: startkode, newPassword: 'noget-andet-1' })).status, 403);
-
-    const ek = (sti, body) => som(kajKlub)('/api/club-admin/ekstra-kode' + sti, body ? 'POST' : 'GET', body);
-    assert.deepEqual(ok(await ek('')), { status: 'ny' });
-    assert.equal((await ek('', { kode: '123456' })).status, 409);
-    assert.equal((await ek('/start', { adgangskode: 'forkert' })).status, 400);
-    assert.equal((await ek('/start', { adgangskode: 'en-god-kode-123' })).status, 400, 'koden til Min side er ikke nok');
-    const s = ok(await ek('/start', { adgangskode: startkode }));
-    hemmelig = s.hemmelig;
-    assert.ok(s.adresse.startsWith('otpauth://totp/Etloginklubben') && s.qr.includes('<svg'));
-    const [raa] = await rodQuery(K.db, 'SELECT hemmelig, bekraeftet FROM bruger_ekstrakode');
-    assert.ok(!raa.hemmelig.includes(hemmelig) && !raa.bekraeftet, 'krypteret, og ikke sat op før første kode');
-
-    const aaben = ok(await ek('', { kode: kode(hemmelig) })).token;
-    for (const sti of ['/api/medlemmer', '/api/betaling', '/api/traening']) ok(await som(aaben)(sti));
-    assert.equal((await som(aaben)('/api/club-admin/users')).status, 403, 'kun de sider, der er givet');
-    // Startkoden er brugt og virker heller ikke på klubbens almindelige login
-    assert.equal((await kald('/api/club-admin/login', { method: 'POST', host: K.host, body: { username: 'kaj.proeve', password: startkode } })).status, 401);
-    assert.equal((await som(kajKlub)('/api/traening')).status, 401, 'den låste session sluttede');
-    assert.deepEqual([(await bruger('Kaj')).ekstrakode, (await bruger('Kaj')).must_change_password], [true, false]);
-});
-
-test('næste gang: kun koden, én gang pr. kode, og spærret efter fem forkerte', async () => {
-    kajKlub = await aabn(kaj);
-    const ek = (body, sti = '') => som(kajKlub)('/api/club-admin/ekstra-kode' + sti, body ? 'POST' : 'GET', body);
-    assert.deepEqual(ok(await ek()), { status: 'klar' });
-    assert.equal((await ek({ adgangskode: startkode }, '/start')).status, 409, 'kan ikke sættes op oveni');
-    await nulstilTrin();
-    ok(await ek({ kode: kode(hemmelig) }));
-    assert.equal((await ek({ kode: kode(hemmelig) })).status, 400, 'samme kode igen');
-    await nulstilTrin();
-    const forkert = kode(hemmelig) === '000000' ? '000001' : '000000';
-    for (let i = 0; i < 5; i++) assert.equal((await ek({ kode: forkert })).status, 400);
-    assert.equal((await ek({ kode: kode(hemmelig) })).status, 429);
-    await nulstilTrin();
-    // En almindelig klub-session har ikke brug for den
-    assert.equal((await som()('/api/club-admin/ekstra-kode')).status, 400);
-});
-
-test('Børneattester: udpeget, men lukket til koden', async () => {
-    const id = (await bruger('Kaj')).id;
-    ok(await som()('/api/club-admin/users/boerneattester', 'PUT', { brugere: [id] }));
-    const laast = await aabn(kaj);
-    assert.deepEqual(ok(await som(laast)('/api/boerneattester/status')), { adgang: false, antal: 0 });
-    assert.equal((await som(laast)('/api/boerneattester')).status, 403);
-    await nulstilTrin();
-    const aaben = ok(await som(laast)('/api/club-admin/ekstra-kode', 'POST', { kode: kode(hemmelig) })).token;
-    ok(await som(aaben)('/api/boerneattester'));
-});
-
-test('ny telefon: ny startkode slutter sessionen, og appen sættes op igen', async () => {
-    await nulstilTrin();
-    const aaben = ok(await som(await aabn(kaj))('/api/club-admin/ekstra-kode', 'POST', { kode: kode(hemmelig) })).token;
-    const id = (await bruger('Kaj')).id;
-    const ny = ok(await som()(`/api/club-admin/users/${id}/nulstil-kode`, 'POST')).midlertidigKode;
-    assert.equal((await som(aaben)('/api/medlemmer')).status, 401);
     const t = await aabn(kaj);
-    assert.deepEqual(ok(await som(t)('/api/club-admin/ekstra-kode')), { status: 'ny' });
-    ok(await som(t)('/api/club-admin/ekstra-kode/start', 'POST', { adgangskode: ny }));
+    ok(await som(t)('/api/traening'));
+    const ny = ok(await som(t)('/api/session/forny', 'POST')).token;   // en fornyet session er stadig lukket
+    for (const x of [t, ny]) for (const sti of ['/api/medlemmer', '/api/betaling', '/api/boerneattester']) assert.equal((await som(x)(sti)).status, 403, sti);
+    assert.deepEqual(ok(await som(t)('/api/boerneattester/status')), { adgang: false, antal: 0 });
+    // Heller ikke uden om: kodeskift
+    assert.equal((await som(t)('/api/club-admin/password', 'PUT', { currentPassword: 'en-god-kode-123', newPassword: 'noget-andet-1' })).status, 403);
+    // Nulstiller klubben koden, slutter sessionen, og Min side kan åbne en ny
+    ok(await som()(`/api/club-admin/users/${(await bruger('Kaj')).id}/nulstil-kode`, 'POST'));
+    assert.equal((await som(t)('/api/traening')).status, 401);
+    ok(await som(await aabn(kaj))('/api/traening'));
 });
 
 test('adgangen slutter: log ud alle steder, færre sider, koblingen og brugeren', async () => {
@@ -175,7 +115,6 @@ test('adgangen slutter: log ud alle steder, færre sider, koblingen og brugeren'
     assert.equal((await som(t)('/api/team-matches', 'POST', {})).status, 401);
     assert.equal(ok(await som(kaj)('/api/minside')).klubsider, false);
     ok(await som()(`/api/club-admin/users/${id}`, 'DELETE'));
-    assert.equal((await rodQuery(K.db, 'SELECT * FROM bruger_ekstrakode WHERE bruger_id = ?', [id])).length, 0);
     ok(await som(kaj)('/api/minside'));   // Min side virker som før
 });
 
@@ -190,8 +129,5 @@ test('en bruger, klubben har i forvejen: samme kode på club-login, og fra Min s
     ok(await som()(`/api/club-admin/users/medlem/${M.Eva}`, 'PUT', { brugerId: b.bruger.id }));
     const t = await aabn(eva);
     for (const sti of ['/api/medlemmer', '/api/club-admin/users', '/api/backup']) assert.ok([403, 404].includes((await som(t)(sti)).status), sti);
-    const s = ok(await som(t)('/api/club-admin/ekstra-kode/start', 'POST', { adgangskode: 'evas-egen-kode' }));
-    const aaben = ok(await som(t)('/api/club-admin/ekstra-kode', 'POST', { kode: kode(s.hemmelig) })).token;
-    ok(await som(aaben)('/api/club-admin/users'));
     ok(await som((await login('evas-egen-kode')).token)('/api/medlemmer'));   // egen kode er stadig den samme
 });

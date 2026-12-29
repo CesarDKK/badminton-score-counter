@@ -52,8 +52,8 @@
     // Må brugeren se siden? rettigheder = null (alle sider) eller listen fra tokenet
     // dele: de dele af klubstyringen, klubben har (fra /api/mode)
     // udpeget: de sider med udpeget-mærket, brugeren må se
-    // laast: sider, der står i menuen, men først åbner med den ekstra kode (login fra
-    // Min side, backend/config/etLogin.js)
+    // laast: sider, der står i menuen, men er lukkede for et login fra
+    // Min side (backend/config/etLogin.js)
     function tilladt(punkt, rettigheder, klubAdmin, dele, udpeget, laast = []) {
         if (!punkt || !punkt.id) return false;
         if (punkt.klubstyring && !(dele || []).includes(punkt.klubstyring)) return false;
@@ -108,11 +108,11 @@
         const p = MENU.find(x => x.href && (x.href === href || (!x.href.includes('#') && x.href === href.split('#')[0])));
         return p ? maaSe(p.id) : true;
     };
-    // Logget ind fra Min side: de sider, der mangler den ekstra kode
+    // Logget ind fra Min side: de sider, der er lukkede derfra
     const fraMinside = () => !!(api && api.isMinsideSession());
     const laast = () => (api && api.getLaasteSider()) || [];
     const erLaast = (id) => laast().includes(id);
-    const adresse = (id) => ROD + (erLaast(id) ? `ekstra-kode.html?til=${id}` : MENU.find(p => p.id === id).href);
+    const adresse = (id) => ROD + (erLaast(id) ? `lukket-side.html?til=${id}` : MENU.find(p => p.id === id).href);
     const synlige = () => synligMenu(rettigheder(), erKlubAdmin(), dele, udpeget, laast());
     const foerste = () => synlige().find(p => p.id).id;
 
@@ -205,7 +205,7 @@
                 a.innerHTML = Ikon(p.ikon);
                 a.append(el('span', 'am-tekst', p.navn));
                 if (erLaast(p.id)) {
-                    a.title = `${p.navn}: kræver din ekstra kode`;
+                    a.title = `${p.navn}: kan ikke åbnes fra Min side`;
                     a.append(Object.assign(el('span', 'am-laast'), { innerHTML: Ikon('laas') }));
                 }
             }
@@ -303,7 +303,7 @@
     function tjekAdgang() {
         if (!(api && api.token && aktiv && !maaSe(aktiv))) return;
         window.AdminMenu.adgang = false;   // sidens script henter intet imens
-        // Mangler kun den ekstra kode: hen til den
+        // Lukket fra Min side: hen til forklaringen
         location.replace(adresse(erLaast(aktiv) && synlige().some(p => p.id === aktiv) ? aktiv : foerste()));
     }
 

@@ -65,7 +65,7 @@ module.exports = function eksternLoginRuter(u) {
         clubAdminAuth(req, res, (fejl) => {
             if (fejl) return next(fejl);
             if (req.clubAdmin.superAdgang) return res.status(400).json({ error: 'Log ind som klubbens egen bruger for at koble en konto på' });
-            // Ellers kunne et login fra Min side omgå den ekstra kode (config/etLogin.js)
+            // Ellers kunne et login fra Min side åbne de lukkede sider (config/etLogin.js)
             if (req.clubAdmin.viaMinside) return res.status(400).json({ error: 'Du er logget ind med Min side. Kontoen kobles på dér' });
             svar();
         });

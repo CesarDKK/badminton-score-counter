@@ -18,7 +18,7 @@ const { maaAabnes } = require('../config/etLogin');
 router.use(boerneattestLimiter, clubAdminAuth, kraevDel('boerneattester'));
 router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
-// Fra Min side først, når den ekstra kode er skrevet (config/etLogin.js)
+// Lukket fra Min side (config/etLogin.js)
 const erUdpeget = async (req) => !req.clubAdmin.superAdgang && maaAabnes(req.clubAdmin)
     && !!await queryOne('SELECT bruger_id FROM boerneattest_adgang WHERE bruger_id = ?', [Number(req.clubAdmin.id) || 0]);
 
