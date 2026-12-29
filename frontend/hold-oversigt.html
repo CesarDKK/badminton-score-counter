@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="styles.css?v=14">
     <link rel="stylesheet" href="admin-menu.css?v=95">
     <link rel="stylesheet" href="admin-styles.css?v=52">
-    <link rel="stylesheet" href="medlem.css?v=88">
+    <link rel="stylesheet" href="medlem.css?v=89">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
 <body class="am-side ho-side">
@@ -25,6 +25,7 @@
             <div><p class="ms-klub" id="hoKlub"></p><h1 class="am-titel">Træning</h1></div>
             <a class="btn-secondary btn-sm" id="hoMinside" href="minside.html" hidden>Min side</a>
         </div>
+        <p class="ms-status" id="hoStatus" role="status" hidden></p>
         <p class="ms-tekst" id="hoBesked">Henter …</p>
         <div class="ho-faner" id="hoFaner" hidden>
             <button type="button" data-fane="hold" aria-pressed="true">Find et hold</button>
@@ -34,8 +35,17 @@
         <section id="hoListe" aria-label="Hold" hidden></section>
         <section id="hoPlan" aria-label="Ugeplan" hidden></section>
     </main>
+
+    <!-- Hvem i familien skal på holdet? (js/tilmeld-hold.js) -->
+    <dialog class="ms-dialog" id="msDialog" aria-labelledby="msDialogTitel">
+        <h2 id="msDialogTitel"></h2>
+        <section id="msDialogTekst"></section>
+        <div><button type="button" class="btn-primary" id="msDialogJa"></button><button type="button" class="btn-secondary" id="msDialogNej">Fortryd</button></div>
+    </dialog>
+
     <script src="js/utils.js?v=4"></script>
+    <script src="js/tilmeld-hold.js?v=1"></script>
     <script src="js/ugeplan.js?v=3"></script>
-    <script src="hold-oversigt.js?v=5"></script>
+    <script src="hold-oversigt.js?v=6"></script>
 </body>
 </html>
