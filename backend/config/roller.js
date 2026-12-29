@@ -7,6 +7,7 @@
 //     der har siden Brugere, kan oprette, koble og rette den (config/klubBrugere.js).
 //   - Login til Min side (medlem_logins) åbner kun klubbens sider, når medlemmet er koblet til
 //     en bruger med loginnets mail (config/etLogin.js).
+const holdside = require('./holdside');
 const ROLLER = ['traener', 'holdleder', 'bestyrelse', 'frivillig'];
 const ROLLE_NAVN = { traener: 'Træner', holdleder: 'Holdleder', bestyrelse: 'Bestyrelse', frivillig: 'Frivillig' };
 
@@ -29,6 +30,7 @@ async function kobl(q, medlemId, brugerId) {
     if ((await q('SELECT medlem_id FROM medlem_brugere WHERE bruger_id = ? AND medlem_id <> ?', [brugerId, medlemId])).length) throw fejl(409, 'Brugeren er allerede koblet til et andet medlem');
     if ((await q('SELECT bruger_id FROM medlem_brugere WHERE medlem_id = ? AND bruger_id <> ?', [medlemId, brugerId])).length) throw fejl(409, 'Medlemmet er allerede koblet til en anden bruger');
     await q('INSERT IGNORE INTO medlem_brugere (medlem_id, bruger_id) VALUES (?, ?)', [medlemId, brugerId]);
+    await holdside.profilTilMedlem(q, brugerId, medlemId);
     // Holdene, medlemmet var træner på uden bruger, er nu brugerens
     await q('INSERT IGNORE INTO traeningshold_traenere (hold_id, bruger_id) SELECT hold_id, ? FROM traeningshold_medlemstraenere WHERE medlem_id = ?', [brugerId, medlemId]);
     return q('DELETE FROM traeningshold_medlemstraenere WHERE medlem_id = ?', [medlemId]);
@@ -42,12 +44,13 @@ async function brugerSlettet(q, brugerId) {
                  SELECT t.hold_id, b.medlem_id FROM traeningshold_traenere t JOIN medlem_brugere b ON b.bruger_id = t.bruger_id WHERE t.bruger_id = ?`, [brugerId]);
         await q('DELETE FROM medlem_brugere WHERE bruger_id = ?', [brugerId]);
         await q('DELETE FROM traeningshold_traenere WHERE bruger_id = ?', [brugerId]);
-    } catch (e) { if (e.code !== 'ER_NO_SUCH_TABLE') throw e; }   // før migration 093
+        await q('DELETE FROM traener_profiler WHERE bruger_id = ?', [brugerId]);
+    } catch (e) { if (e.code !== 'ER_NO_SUCH_TABLE') throw e; }   // før migration 093 og 094
 }
 
 // Medlemmet slettes, eller kontaktoplysningerne gør: roller og kobling med
 async function medlemSlettet(q, medlemId) {
-    for (const t of ['medlem_roller', 'medlem_brugere', 'traeningshold_medlemstraenere', 'medlem_fritagelser']) await q(`DELETE FROM ${t} WHERE medlem_id = ?`, [medlemId]);
+    for (const t of ['medlem_roller', 'medlem_brugere', 'traeningshold_medlemstraenere', 'medlem_fritagelser', 'traener_profiler']) await q(`DELETE FROM ${t} WHERE medlem_id = ?`, [medlemId]);
 }
 
 // To medlemmer bliver til ét (Min side): det, klubbens medlem ikke har i forvejen, følger med
@@ -56,6 +59,7 @@ async function slaaSammen(q, fraId, tilId) {
     await q('INSERT IGNORE INTO traeningshold_medlemstraenere (hold_id, medlem_id) SELECT hold_id, ? FROM traeningshold_medlemstraenere WHERE medlem_id = ?', [tilId, fraId]);
     await q('UPDATE IGNORE medlem_brugere SET medlem_id = ? WHERE medlem_id = ?', [tilId, fraId]);
     await q('UPDATE medlem_fritagelser SET medlem_id = ? WHERE medlem_id = ?', [tilId, fraId]);
+    await q('UPDATE IGNORE traener_profiler SET medlem_id = ? WHERE medlem_id = ?', [tilId, fraId]);
     // Har klubbens medlem en bruger, er holdene brugerens
     const [b] = await q('SELECT bruger_id FROM medlem_brugere WHERE medlem_id = ?', [tilId]);
     if (b) await kobl(q, tilId, b.bruger_id);

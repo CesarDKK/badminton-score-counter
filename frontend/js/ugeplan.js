@@ -94,8 +94,8 @@
     }
     const udenforTekst = (u) => `${u.blok.hold} står på ${banerTekst(u.mangler)} ${UGEDAGE[u.blok.ugedag - 1].toLowerCase()} ${kl(u.blok.fra)}, men ${u.hal.navn} har kun ${u.hal.baner} ${u.hal.baner === 1 ? 'bane' : 'baner'}`;
 
-    /** Ugeplanen som HTML: én kolonne pr. dag med træning. medBaner: false skjuler banerne. */
-    function html(hold, { medBaner = true, idag = '' } = {}) {
+    /** Ugeplanen som HTML: én kolonne pr. dag med træning. medBaner: false skjuler banerne, knap: true gør holdene klikbare (data-hold). */
+    function html(hold, { medBaner = true, idag = '', knap = false } = {}) {
         const b = blokke(hold);
         if (!b.length) return '<p class="am-lille">Der er ingen træningstider endnu.</p>';
         const ramt = new Set(sammenfald(hold).flatMap((s) => [s.a, s.b]).map((x) => `${x.id}|${x.ugedag}|${x.fra}`));
@@ -103,17 +103,25 @@
         return `<div class="up">${UGEDAGE.map((navn, i) => {
             const dag = b.filter((x) => x.ugedag === i + 1);
             return dag.length ? `<section class="up-dag"><h3>${navn}</h3>${dag.map((x) => `
-                <div class="up-blok up-blok--${esc(x.gruppe)}${ramt.has(`${x.id}|${x.ugedag}|${x.fra}`) ? ' up-blok--ramt' : ''}">
+                <${knap ? `button type="button" data-hold="${esc(x.id)}"` : 'div'} class="up-blok up-blok--${esc(x.gruppe)}${ramt.has(`${x.id}|${x.ugedag}|${x.fra}`) ? ' up-blok--ramt' : ''}">
                     <span class="up-tid">${kl(x.fra)}–${kl(x.til)}</span>
                     <strong>${esc(x.hold)}</strong>
                     ${(medBaner && x.baner) || x.hal ? `<span class="up-bane">${esc([x.hal, medBaner && x.baner && (x.hal ? baneTekst(x.baner) : stort(baneTekst(x.baner)))].filter(Boolean).join(' · '))}</span>` : ''}
                     ${x.aflyst.length ? `<span class="up-aflyst">${aflystTekst(x.aflyst, idag)}</span>` : ''}
-                </div>`).join('')}</section>` : '';
+                </${knap ? 'button' : 'div'}>`).join('')}</section>` : '';
         }).join('')}</div>
         ${grupper.length > 1 ? `<p class="up-forklaring">${grupper.map((g) => `<span class="up-prik up-blok--${g}"></span>${GRUPPER[g]}`).join(' ')}</p>` : ''}`;
     }
 
-    const Ugeplan = { baner, baneTekst, blokke, sammenfald, sammenfaldTekst, udenforHallen, udenforTekst, aflystTekst, html };
+    const dagMaaned = (s) => new Intl.DateTimeFormat('da-DK', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(s + 'T00:00:00Z'));
+    /** Ferier de næste to måneder, som medlemmerne ser dem. fridage: [{ fra, til, navn }], idag: ISO */
+    function ferier(fridage, idag) {
+        const om60 = new Date(Date.parse(idag + 'T00:00:00Z') + 60 * 86400000).toISOString().slice(0, 10);
+        const f = (fridage || []).filter((x) => x.til >= idag && x.fra <= om60);
+        return f.length ? `<div class="ho-ferie">${f.map((x) => `<p><strong>Ingen træning ${dagMaaned(x.fra)}${x.til !== x.fra ? ` til ${dagMaaned(x.til)}` : ''}</strong>${x.navn ? ` (${esc(x.navn)})` : ''}</p>`).join('')}</div>` : '';
+    }
+
+    const Ugeplan = { baner, baneTekst, blokke, sammenfald, sammenfaldTekst, udenforHallen, udenforTekst, aflystTekst, ferier, html };
     if (typeof module !== 'undefined' && module.exports) module.exports = Ugeplan;
     else window.Ugeplan = Ugeplan;
 })();

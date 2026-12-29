@@ -25,6 +25,7 @@
                     <div class="am-top__knapper">
                         <button type="button" class="btn-primary" id="holdNy">Nyt hold</button>
                         <details class="am-mere" id="holdMere"><summary class="btn-secondary">Mere</summary><div class="am-mere__liste">
+                            <button type="button" id="traenereBtn">Trænere<small>Billede og et par ord til holdenes sider</small></button>
                             <button type="button" id="ferierBtn">Ferier og lukkedage<small>Dage uden træning for alle hold</small></button>
                             <button type="button" id="hallerBtn">Haller<small>Har klubben flere haller? Skriv dem her</small></button>
                             <button type="button" id="hjemmesideBtn">Vis holdene på jeres hjemmeside<small>Holdene med tider, pris og ledige pladser</small></button>
@@ -91,6 +92,58 @@
                 </form>
             </aside>
 
+            <!-- Skuffen: holdets side (js/holdside-admin.js) -->
+            <aside class="skuffe" id="hsSkuffe" role="dialog" aria-labelledby="hsTitel" aria-hidden="true">
+                <div class="skuffe__top">
+                    <h2 id="hsTitel"></h2>
+                    <button type="button" class="btn-secondary btn-sm" data-luk aria-label="Luk">&times;</button>
+                </div>
+                <p class="am-lille">Siden åbner, når man trykker på holdet i holdlisten eller ugeplanen. Alle kan se den. <a id="hsSe" target="_blank" rel="noopener">Se holdets side</a></p>
+                <form id="hsForm" autocomplete="off">
+                    <label class="am-felt">Om holdet<textarea name="beskrivelse" rows="8" maxlength="3000" placeholder="Hvem er holdet for, hvad laver I til træning, og hvad skal man have med?"></textarea></label>
+                    <div class="am-knaprad"><button type="submit" class="btn-primary">Gem beskrivelsen</button></div>
+                </form>
+                <h3 class="skuffe__afsnit">Billeder fra træningen</h3>
+                <p class="hs-nej" id="hsNej" hidden></p>
+                <div class="hs-billeder" id="hsBilleder"></div>
+                <p class="am-lille" id="hsAntal" role="status"></p>
+                <label class="btn-secondary hs-vaelg" id="hsVaelg">Tilføj billeder<input type="file" id="hsFil" accept="image/jpeg,image/png,image/webp" multiple></label>
+                <p class="am-lille">Vælg billeder af selve træningen. Skal et billede vise ét barn tæt på, så spørg familien først.</p>
+                <h3 class="skuffe__afsnit">Trænere</h3>
+                <div id="hsTraenere"></div>
+            </aside>
+
+            <!-- Skuffen: alle trænere -->
+            <aside class="skuffe" id="hsAlleSkuffe" role="dialog" aria-labelledby="hsAlleTitel" aria-hidden="true">
+                <div class="skuffe__top">
+                    <h2 id="hsAlleTitel">Trænere</h2>
+                    <button type="button" class="btn-secondary btn-sm" data-luk aria-label="Luk">&times;</button>
+                </div>
+                <p class="am-lille">Tryk på en træner for at lægge et billede og et par ord ind. Det vises på siden for hvert af trænerens hold.</p>
+                <div id="hsAlle"></div>
+            </aside>
+
+            <!-- Skuffen: det, der vises om én træner -->
+            <aside class="skuffe" id="hsTraenerSkuffe" role="dialog" aria-labelledby="hsTraenerTitel" aria-hidden="true">
+                <div class="skuffe__top">
+                    <h2 id="hsTraenerTitel"></h2>
+                    <button type="button" class="btn-secondary btn-sm" data-luk aria-label="Luk">&times;</button>
+                </div>
+                <form id="hsTraenerForm" autocomplete="off">
+                    <div class="hs-foto">
+                        <div id="hsFoto"></div>
+                        <div><label class="btn-secondary btn-sm hs-vaelg"><span id="hsFotoTekst"></span><input type="file" id="hsFotoFil" accept="image/jpeg,image/png,image/webp"></label>
+                            <button type="button" class="btn-secondary btn-sm" id="hsFotoFjern">Fjern billedet</button></div>
+                    </div>
+                    <label class="am-felt">Navn på siden<input type="text" name="navn" maxlength="120" required></label>
+                    <label class="am-felt">Om træneren<textarea name="tekst" rows="5" maxlength="600" placeholder="fx hvor længe træneren har spillet, og hvad der er vigtigt til træningen"></textarea></label>
+                    <label class="th-traener"><input type="checkbox" name="ja"> Træneren har sagt ja til at stå på holdets side</label>
+                    <p class="am-lille">Alle kan se siden, også uden login. Er træneren under 18 år, så spørg også en forælder.</p>
+                    <div class="am-knaprad am-gem"><button type="submit" class="btn-primary">Gem</button>
+                        <button type="button" class="btn-danger btn-sm" id="hsTraenerSlet" hidden>Fjern fra siden …</button></div>
+                </form>
+            </aside>
+
             <!-- Skuffen: klubbens haller -->
             <aside class="skuffe" id="hallerSkuffe" role="dialog" aria-labelledby="hallerTitel" aria-hidden="true">
                 <div class="skuffe__top">
@@ -135,7 +188,7 @@
                     <h2 id="hjemmesideTitel">Holdene på jeres hjemmeside</h2>
                     <button type="button" class="btn-secondary btn-sm" data-luk aria-label="Luk">&times;</button>
                 </div>
-                <p>Siden viser de hold, der er åbne for tilmelding: navn, tider, pris og om der er plads. Den viser ingen medlemmer og ingen trænere.</p>
+                <p>Siden viser de hold, der er åbne for tilmelding: navn, tider, pris og om der er plads. Den viser ingen medlemmer. Trykker man på et hold, åbner holdets side med jeres beskrivelse, billeder og de trænere, der har sagt ja til at stå dér.</p>
                 <p><a id="hjemmesideLink" target="_blank" rel="noopener"></a></p>
                 <h3 class="skuffe__afsnit">Sæt den ind på hjemmesiden</h3>
                 <p class="am-lille">Kopiér koden, og sæt den ind dér, hvor holdene skal vises. Den, der passer hjemmesiden, ved hvor.</p>
@@ -204,6 +257,7 @@
     <script src="js/auth-guard.js?v=5"></script>
     <script src="js/ugeplan.js?v=3"></script>
     <script src="js/aflys.js?v=2"></script>
-    <script src="traeningshold.js?v=9"></script>
+    <script src="js/holdside-admin.js?v=1"></script>
+    <script src="traeningshold.js?v=10"></script>
 </body>
 </html>

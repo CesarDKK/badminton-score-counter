@@ -172,6 +172,7 @@ app.use('/api/planner', require('./routes/plannerAdmin'));
 app.use('/api/hold', require('./routes/hold'));
 app.use('/api/medlemmer', require('./routes/medlemmer'));
 app.use('/api/traening', require('./routes/traening'));
+app.use('/api/holdside', require('./routes/holdside'));
 app.use('/api/aflysning', require('./routes/aflysning'));
 app.use('/api/minside', require('./routes/minside'));
 app.use('/api/medlem-mail', require('./routes/medlemMail'));

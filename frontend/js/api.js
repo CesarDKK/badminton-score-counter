@@ -1648,6 +1648,25 @@ class BadmintonAPI {
         return this.request('/traening');
     }
 
+    // Holdets side (js/holdside-admin.js): beskrivelse, billeder og trænerne
+    async getHoldside(holdId) { return this.request(`/holdside/hold/${holdId}`); }
+    async gemHoldside(holdId, beskrivelse) { return this.request(`/holdside/hold/${holdId}`, { method: 'PUT', body: JSON.stringify({ beskrivelse }) }); }
+    async sletHoldbillede(id) { return this.request(`/holdside/billeder/${id}`, { method: 'DELETE' }); }
+    async getTraenere() { return this.request('/holdside/traenere'); }
+    async sletTraener(noegle) { return this.request(`/holdside/traener/${noegle}`, { method: 'DELETE' }); }
+    async sendHoldbillede(holdId, fil) {
+        const fd = new FormData();
+        fd.append('billede', fil, 'billede.jpg');
+        return this.sendFormular('POST', `/holdside/hold/${holdId}/billeder`, fd);
+    }
+    async gemTraener(noegle, fd) { return this.sendFormular('PUT', `/holdside/traener/${noegle}`, fd); }
+    async sendFormular(method, sti, fd) {
+        const svar = await fetch(API_BASE_URL + sti, { method, body: fd, headers: this.token ? { Authorization: `Bearer ${this.token}` } : {} });
+        const data = await svar.json().catch(() => ({}));
+        if (!svar.ok) throw new Error(data.error || (svar.status === 413 ? 'Billedet fylder for meget' : `Fejl ${svar.status}`));
+        return data;
+    }
+
     async getTraeningMedlemmer() {
         return this.request('/traening/medlemmer');
     }
