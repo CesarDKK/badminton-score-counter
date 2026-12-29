@@ -12,8 +12,9 @@ const erDato = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(
 // "03-05-2015", "3/5/2015", "03.05.15", "2015-05-03" → "2015-05-03". Tom → null.
 // Ukendt form → undefined (så den kan meldes som fejl). To-cifrede år: 00-idag er
 // 2000-tallet, resten 1900-tallet.
+// Et klokkeslæt efter datoen ("2015-05-03 00:00:00") ses bort fra.
 function tolkDato(v, iAar = new Date().getFullYear()) {
-    const s = tekst(v, 30);
+    const s = tekst(v, 40).replace(/[T ,]+\d{1,2}[:.]\d{2}([:.]\d{2}(\.\d+)?)?( ?Z|[+-]\d{2}:?\d{2})?$/i, '');
     if (!s) return null;
     let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
     let aar, md, dag;
@@ -25,6 +26,33 @@ function tolkDato(v, iAar = new Date().getFullYear()) {
     }
     const iso = `${aar}-${String(md).padStart(2, '0')}-${String(dag).padStart(2, '0')}`;
     return erDato(iso) ? iso : undefined;
+}
+
+const MAANEDER = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+
+// Indmeldelsen i en fil: en dato, eller det mindre, systemer og regneark kan have.
+//   "2015" → 1. januar 2015      "08-2015", "august 2015" → 1. august 2015
+//   "12", "12 år" → så mange år før i dag      "42217" → Excels dagtal
+// → { dato, slags: 'dato'|'maaned'|'aar'|'antal' }, null (tom) eller undefined (kan ikke læses)
+function tolkIndmeldt(v, idag) {
+    const s = tekst(v, 40).toLowerCase();
+    if (!s || /^0+([-/.]0+)*( .*)?$/.test(s) || s === '-') return null;   // tom, 0 og 00-00-0000
+    const iAar = Number(idag.slice(0, 4));
+    const ud = (dato, slags) => (erDato(dato) && dato >= '1901-01-01' && dato <= `${iAar + 1}${idag.slice(4).replace('02-29', '02-28')}` ? { dato, slags } : undefined);
+    const to = (n) => String(n).padStart(2, '0');
+    let m;
+    if (/^\d{4}$/.test(s)) return ud(`${s}-01-01`, 'aar');
+    if ((m = s.match(/^(\d{1,2})([.,]\d+)?( ?år)?$/))) {
+        return Number(m[1]) ? ud(`${iAar - Number(m[1])}${idag.slice(4).replace('02-29', '02-28')}`, 'antal') : null;
+    }
+    if (/^\d{5}$/.test(s)) return ud(new Date(Date.UTC(1899, 11, 30) + Number(s) * 86400000).toISOString().slice(0, 10), 'dato');
+    if ((m = s.match(/^(\d{1,2})[-/.](\d{4})$/))) return ud(`${m[2]}-${to(m[1])}-01`, 'maaned');
+    if ((m = s.match(/^(?:(\d{1,2})\.? )?([a-zæøå]{3,9})\.? (\d{4})$/))) {
+        const md = MAANEDER.indexOf(m[2].slice(0, 3)) + 1;
+        return md ? ud(`${m[3]}-${to(md)}-${to(m[1] || 1)}`, m[1] ? 'dato' : 'maaned') : undefined;
+    }
+    const d = tolkDato(s, iAar);
+    return d ? ud(d, 'dato') : undefined;
 }
 
 // Sæsonen går fra 1. juli til 30. juni. "2026-12-27" → 2026 (sæsonen 2026/27).
@@ -67,7 +95,8 @@ function tolkKoen(v) {
 const MAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Felterne fra et kald eller en importeret række → { value } klar til databasen,
-// eller { error }. idag: "ÅÅÅÅ-MM-DD" (dansk dato), bruges til typen og indmeldt.
+// eller { error }. idag: "ÅÅÅÅ-MM-DD" (dansk dato), bruges til typen. Uden indmeldelsesdato
+// er indmeldt null: den må ikke gættes, for medlemstallene regner med den (config/medlemstal.js).
 function normaliserMedlem(ind, idag) {
     const b = ind || {};
     let fornavn = tekst(b.fornavn, 80);
@@ -99,7 +128,7 @@ function normaliserMedlem(ind, idag) {
     return { value: {
         fornavn, efternavn, foedselsdato: foedt, koen: tolkKoen(b.koen), type, mail,
         telefon: tekst(b.telefon, 25), adresse: tekst(b.adresse, 150), postnr: tekst(b.postnr, 10),
-        bynavn: tekst(b.bynavn != null ? b.bynavn : b.by, 80), indmeldt: indmeldt || idag,
+        bynavn: tekst(b.bynavn != null ? b.bynavn : b.by, 80), indmeldt: indmeldt || null,
         udmeldt: udmeldt || null, bp_spiller_id: bp || null, note: tekst(b.note, 500)
     } };
 }
@@ -135,8 +164,8 @@ const KOLONNER = [
     ['adresse', /^(adresse|vej|gade|address)$/],
     ['postnr', /^(postnr\.?|postnummer|zip|zip ?code)$/],
     ['bynavn', /^(by|bynavn|city|postdistrikt)$/],
-    ['indmeldt', /^(indmeldt|indmeldelsesdato|indmeldelse|oprettet|medlem siden)$/],
-    ['udmeldt', /^(udmeldt|udmeldelsesdato|udmeldelse)$/],
+    ['indmeldt', /^((dato for )?(indmeldt|indmeldelse|indmelding)( ?(den|d\.|dato|pr\.?|år))?|indmeld(else|ing)s-?(dato|dag|år)|indmeldtdato|medlem (siden|fra)( (dato|år))?|medlemskab (siden|fra|start(et)?)|(antal )?år som medlem|(antal )?medlems-?år|medlem i( antal)? år|anciennitet|join(ed|ing)?( ?date)?|member since)$/],
+    ['udmeldt', /^((dato for )?(udmeldt|udmeldelse|udmelding)( ?(den|d\.|dato|pr\.?))?|udmeld(else|ing)s-?(dato|dag)|udmeldtdato)$/],
     ['bp_spiller_id', /^(spiller-? ?id|badmintonplayer( id)?|badmintonplayer-id|bp-? ?id)$/],
     ['note', /^(note|noter|bem(æ|ae)rkning|kommentar)$/],
     ['familie', /^(familie|familienavn|husstand)$/],
@@ -147,6 +176,9 @@ const KOLONNER = [
     ['f2mail', /^(for(æ|ae)lder ?2 (e-?mail|mail)|v(æ|ae)rge ?2 (e-?mail|mail))$/],
     ['f2telefon', /^(for(æ|ae)lder ?2 (telefon|tlf\.?|mobil)|v(æ|ae)rge ?2 (telefon|tlf\.?|mobil))$/],
 ];
+// Kan være indmeldelsen, men også noget andet (fx da medlemmet blev oprettet i det gamle
+// system). Bruges kun, når ingen kolonne passer bedre, og klubben kan vælge en anden.
+const MAASKE_INDMELDT = /^(oprettet( ?(den|dato|d\.))?|oprettelsesdato|dato oprettet|start( ?dato)?|tilmeldt( ?(den|dato))?|tilmeldingsdato|registreret|registreringsdato|created( ?(at|date))?|start ?date)$/;
 const FELT_NAVN = {
     fornavn: 'Fornavn', efternavn: 'Efternavn', navn: 'Navn', foedselsdato: 'Fødselsdato', koen: 'Køn', type: 'Type',
     mail: 'Mail', telefon: 'Telefon', adresse: 'Adresse', postnr: 'Postnr.', bynavn: 'By', indmeldt: 'Indmeldt', udmeldt: 'Udmeldt',
@@ -155,19 +187,29 @@ const FELT_NAVN = {
     f2navn: 'Forælder 2', f2mail: 'Forælder 2 mail', f2telefon: 'Forælder 2 telefon'
 };
 
-// ['Fornavn', 'E-mail', 'Skostørrelse'] → { felter: ['fornavn', 'mail', null], ukendte: ['Skostørrelse'] }
-// Hver felt bruges højst én gang (den første kolonne vinder).
-function genkendKolonner(kolonner) {
+// ['Fornavn', 'E-mail', 'Skostørrelse'] → { felter: ['fornavn', 'mail', null], ukendte: ['Skostørrelse'], gaet }
+// Hver felt bruges højst én gang (den første kolonne vinder). indmeldtNr: kolonnen, klubben
+// selv har valgt som indmeldelsesdato (-1 = ingen). gaet: indmeldelsen er fundet på et
+// navn, der kan betyde noget andet.
+function genkendKolonner(kolonner, indmeldtNr) {
     const brugt = new Set();
-    const ukendte = [];
-    const felter = (kolonner || []).map((k) => {
-        const n = tekst(k, 60).toLowerCase().replace(/[_:]/g, ' ').replace(/\s+/g, ' ').trim();
+    const navne = (kolonner || []).map(k => tekst(k, 60).toLowerCase().replace(/[_:]/g, ' ').replace(/\s+/g, ' ').trim());
+    const felter = navne.map((n) => {
         const fundet = KOLONNER.find(([felt, re]) => !brugt.has(felt) && re.test(n));
-        if (!fundet) { if (n) ukendte.push(tekst(k, 60)); return null; }
+        if (!fundet) return null;
         brugt.add(fundet[0]);
         return fundet[0];
     });
-    return { felter, ukendte };
+    let gaet = false;
+    if (Number.isInteger(indmeldtNr)) {
+        const foer = felter.indexOf('indmeldt');
+        if (foer >= 0) felter[foer] = null;
+        if (indmeldtNr >= 0 && indmeldtNr < felter.length && !felter[indmeldtNr]) felter[indmeldtNr] = 'indmeldt';
+    } else if (!brugt.has('indmeldt')) {
+        const nr = navne.findIndex((n, i) => !felter[i] && MAASKE_INDMELDT.test(n));
+        if (nr >= 0) { felter[nr] = 'indmeldt'; gaet = true; }
+    }
+    return { felter, ukendte: (kolonner || []).filter((k, i) => !felter[i] && navne[i]).map(k => tekst(k, 60)), gaet };
 }
 
 const noegle = (m) => `${m.fornavn} ${m.efternavn}`.toLowerCase() + '|' + (m.foedselsdato || '');
@@ -204,11 +246,13 @@ function findFamilie(f, eksisterende) {
 const udenApostrof = (v) => (typeof v === 'string' && /^'[=+\-@]/.test(v) ? v.slice(1) : v);
 
 // Tolker en hel fil. findes: nøgler (se noegle) for dem, der allerede er medlemmer.
-// → { felter, ukendte, klar: [{ medlem, familie, kontakter }], dubletter, fejl: [{ linje, tekst }] }
+// → { felter, ukendte, klar: [{ medlem, familie, kontakter }], dubletter, fejl: [{ linje, tekst }],
+//     indmeldt (se herunder), datoer: [{ noegle, indmeldt }] for dem, der allerede er medlemmer }
+// indmeldtNr: se genkendKolonner. Kan indmeldelsen ikke læses, kommer medlemmet med uden dato.
 // familie: se familieAf. linje: linjen i filen (tomme linjer tæller med, så
 // nummeret passer med det, klubben ser i sit regneark).
-function tolkImport({ kolonner, raekker }, idag, findes = new Set()) {
-    const { felter, ukendte } = genkendKolonner(kolonner);
+function tolkImport({ kolonner, raekker, indmeldtNr }, idag, findes = new Set()) {
+    const { felter, ukendte, gaet } = genkendKolonner(kolonner, indmeldtNr);
     if (!felter.includes('fornavn') && !felter.includes('navn')) {
         return { error: 'Filen mangler en kolonne med navn (Fornavn eller Navn) i første linje' };
     }
@@ -219,19 +263,44 @@ function tolkImport({ kolonner, raekker }, idag, findes = new Set()) {
     const fejl = [];
     const set = new Set(findes);
     let dubletter = 0;
+    const datoer = [];
+    const nr = felter.indexOf('indmeldt');
+    // Kolonner, der kan være indmeldelsen: dem, vi ikke bruger, og som har mindst én dato eller et årstal
+    const valg = felter.map((f, i) => ({ nr: i, navn: tekst((kolonner || [])[i], 60) })).filter(k => k.navn && (k.nr === nr || (!felter[k.nr]
+        && raekker.some(r => { const d = Array.isArray(r) && tolkIndmeldt(r[k.nr], idag); return d && d.slags !== 'antal'; }))));
+    const indmeldt = { nr, navn: nr >= 0 ? tekst(kolonner[nr], 60) : '', gaet, valg, med: 0, fra: null, til: null, aar: 0, antalAar: 0, uden: [] };
     raekker.forEach((r, i) => {
         if (!Array.isArray(r) || r.every(c => !tekst(c, 5))) return;   // tom linje
         const ind = {};
         felter.forEach((f, k) => { if (f) ind[f] = udenApostrof(r[k]); });
-        const m = normaliserMedlem(ind, idag);
+        const raa = tekst(ind.indmeldt, 40);
+        let ind2 = tolkIndmeldt(raa, idag);
+        const m = normaliserMedlem({ ...ind, indmeldt: '' }, idag);
         if (m.error) return fejl.push({ linje: i + 2, tekst: m.error });   // linje 1 er overskrifterne
+        // Før fødslen eller efter udmeldelsen: en tastefejl, ikke en indmeldelse. Kun et årstal må gerne være fødselsåret
+        const { foedselsdato: foedt, udmeldt } = m.value;
+        if (ind2 && ((foedt && ind2.dato < (ind2.slags === 'dato' ? foedt : foedt.slice(0, 4))) || (udmeldt && ind2.dato > udmeldt))) ind2 = undefined;
+        m.value.indmeldt = ind2 ? ind2.dato : null;
         const k = normaliserKontakter([
             { navn: ind.f1navn, mail: ind.f1mail, telefon: ind.f1telefon },
             { navn: ind.f2navn, mail: ind.f2mail, telefon: ind.f2telefon }
         ]);
         if (k.error) return fejl.push({ linje: i + 2, tekst: k.error });
-        if (set.has(noegle(m.value))) { dubletter++; return; }
+        if (set.has(noegle(m.value))) {
+            dubletter++;
+            if (ind2 && findes.has(noegle(m.value))) datoer.push({ noegle: noegle(m.value), indmeldt: ind2.dato });
+            return;
+        }
         set.add(noegle(m.value));
+        if (ind2) {
+            indmeldt.med++;
+            if (!indmeldt.fra || ind2.dato < indmeldt.fra) indmeldt.fra = ind2.dato;
+            if (!indmeldt.til || ind2.dato > indmeldt.til) indmeldt.til = ind2.dato;
+            if (ind2.slags === 'aar') indmeldt.aar++;
+            if (ind2.slags === 'antal') indmeldt.antalAar++;
+        } else {
+            indmeldt.uden.push({ linje: i + 2, navn: `${m.value.fornavn} ${m.value.efternavn}`.trim(), tekst: ind2 === undefined ? `"${raa}" passer ikke som dato` : '' });
+        }
         klar.push({ medlem: m.value, familie: familieAf(tekst(ind.familie, 120), k.value, m.value.efternavn), kontakter: k.value });
     });
     // En række med familienavn, men uden forældre (fx kun skrevet ved det første
@@ -245,10 +314,10 @@ function tolkImport({ kolonner, raekker }, idag, findes = new Set()) {
             r.familie = den.familie;
         }
     }
-    return { felter, ukendte, klar, dubletter, fejl };
+    return { felter, ukendte, klar, dubletter, fejl, indmeldt, datoer };
 }
 
 module.exports = {
-    TYPER, TYPE_NAVN, FELT_NAVN, MAKS_IMPORT, tolkDato, saesonStart, aldersgruppe, tolkType, tolkKoen,
+    TYPER, TYPE_NAVN, FELT_NAVN, MAKS_IMPORT, tolkDato, tolkIndmeldt, saesonStart, aldersgruppe, tolkType, tolkKoen,
     normaliserMedlem, normaliserKontakter, genkendKolonner, tolkImport, noegle, familieAf, findFamilie
 };

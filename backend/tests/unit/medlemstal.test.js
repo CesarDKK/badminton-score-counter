@@ -65,8 +65,18 @@ test('ikke med: passive, for kort tid, aldrig i gang og den samme to gange', () 
 test('hentet fra en fil uden indmeldelsesdato: nævnes, og tælles kun med, når klubben siger det', () => {
     const fil = Array.from({ length: 10 }, () => medlem({ indmeldt: '2026-12-01', oprettet: '2026-12-01' }));
     const alle = [...fil, medlem(), medlem({ indmeldt: '2026-12-05', oprettet: '2026-12-05' })];   // den sidste er bare ny
-    const uden = t.beregn(alle, 2026), med = t.beregn(alle, 2026, { medtagFil: true });
-    assert.deepEqual([uden.ialt.ialt, uden.fil], [1, { antal: 10, datoer: ['2026-12-01'], medtaget: false }]);
-    assert.deepEqual([med.ialt.ialt, med.fil.antal, med.ikkeMed.kort.length], [11, 10, 1]);
-    assert.equal(t.beregn(fil.slice(1), 2026).fil.antal, 0, 'under ti er bare nye medlemmer');
+    const uden = t.beregn(alle, 2026), med = t.beregn(alle, 2026, { medtagUdenDato: true });
+    assert.deepEqual([uden.ialt.ialt, uden.udenDato.antal, uden.udenDato.medlemmer.length, uden.udenDato.medtaget], [1, 10, 10, false]);
+    assert.deepEqual([med.ialt.ialt, med.udenDato.antal, med.ikkeMed.kort.length], [11, 10, 1]);
+    assert.equal(t.beregn(fil.slice(1), 2026).udenDato.antal, 0, 'under ti er bare nye medlemmer');
+});
+
+test('indmeldelsesdato mangler: tælles, når de har stået her længe nok, ellers spørges klubben', () => {
+    const uden = (o) => medlem({ indmeldt: null, ...o });
+    const alle = [uden({ oprettet: '2026-05-01' }), uden({ oprettet: '2026-12-01' }), uden({ oprettet: '2027-01-05' }),
+        uden({ oprettet: '2026-12-01', type: 'passiv' }), uden({ oprettet: '2026-12-01', udmeldt: '2025-03-01' }), uden({ oprettet: '2026-12-01', udmeldt: '2026-02-01' })];
+    const r = t.beregn(alle, 2026);
+    assert.deepEqual([r.ialt.ialt, r.udenDato.antal, r.ikkeMed.passiv.length, r.ikkeMed.kort.length], [1, 2, 1, 1]);
+    assert.equal(t.beregn(alle, 2026, { medtagUdenDato: true }).ialt.ialt, 3);
+    assert.equal(t.beregn(alle.slice(0, 2), 2027).ialt.ialt, 2, 'året efter tælles de af sig selv');
 });

@@ -21,8 +21,10 @@ const GRUPPER = [['0-6 år', 0, 6], ['7-12 år', 7, 12], ['13-18 år', 13, 18], 
     ['25-39 år', 25, 39], ['40-59 år', 40, 59], ['60-69 år', 60, 69], ['70 år og derover', 70, 999]];
 const MAANEDER = 3;
 const HOLDSTART_DAGE = 14;
-// Så mange medlemmer med samme indmeldelsesdato som oprettelsesdato er en liste hentet
-// fra en fil uden indmeldelsesdatoer (datoen bliver da den dag, filen blev hentet)
+// Uden indmeldelsesdato er medlemmet mindst medlem fra den dag, det blev oprettet her.
+// Er det ikke nok, siger klubben selv, om de skal tælles med. Indtil 2026-12-29 fik de,
+// der blev hentet fra en fil uden dato, dagen for hentningen som indmeldelse: så mange
+// medlemmer med samme indmeldelses- og oprettelsesdato behandles, som om datoen mangler
 const FRA_FIL = 10;
 
 const dag = (iso) => Date.parse(iso + 'T00:00:00Z') / 86400000;
@@ -58,9 +60,9 @@ function tidIAaret({ indmeldt, udmeldt, holdstarter }, aar) {
  * medlemmer: [{ id, fornavn, efternavn, foedselsdato, koen, type, indmeldt, udmeldt,
  *   oprettet (dato), selvoprettet, uroert (kun rettet fra Min side), paaHold (har haft
  *   plads, fremmøde eller kontingent), holdstarter: [dato] }]
- * medtagFil: tæl dem med, hvis indmeldelsesdato kun er den dag, filen blev hentet.
+ * medtagUdenDato: tæl dem med, hvis indmeldelsesdato mangler.
  */
-function beregn(medlemmer, aar, { medtagFil = false } = {}) {
+function beregn(medlemmer, aar, { medtagUdenDato = false } = {}) {
     const grupper = GRUPPER.map(([navn]) => ({ navn, m: 0, k: 0, ukendt: 0, ialt: 0 }));
     const udenAlder = { navn: 'Fødselsdato mangler', m: 0, k: 0, ukendt: 0, ialt: 0 };
     const mangler = [];
@@ -70,18 +72,21 @@ function beregn(medlemmer, aar, { medtagFil = false } = {}) {
     const sammeDag = new Map();
     const somOprettet = (m) => !m.selvoprettet && m.indmeldt && m.oprettet && Math.abs(dag(m.indmeldt) - dag(m.oprettet)) <= 1;
     for (const m of medlemmer) if (somOprettet(m)) sammeDag.set(m.indmeldt, (sammeDag.get(m.indmeldt) || 0) + 1);
-    const fil = { antal: 0, datoer: new Set(), medtaget: medtagFil };
+    const udenDato = { antal: 0, medtaget: medtagUdenDato, medlemmer: [] };
 
     // Klubbens egen oprettelse før den fra Min side, så det er den, der tælles af to ens
     const set = new Set();
     for (const m of [...medlemmer].sort((a, b) => Number(a.selvoprettet) - Number(b.selvoprettet))) {
-        let tid = tidIAaret(m, aar);
-        if (tid !== 'nok' && m.type !== 'passiv' && somOprettet(m) && sammeDag.get(m.indmeldt) >= FRA_FIL
-            && tidIAaret({ ...m, indmeldt: null }, aar) === 'nok') {
-            fil.antal++;
-            fil.datoer.add(m.indmeldt);
-            if (!medtagFil) continue;
-            tid = 'nok';
+        const gaettet = !m.indmeldt || (somOprettet(m) && sammeDag.get(m.indmeldt) >= FRA_FIL);
+        let tid = tidIAaret({ ...m, indmeldt: m.indmeldt || m.oprettet }, aar);
+        if (tid !== 'nok' && gaettet) {
+            const uden = tidIAaret({ ...m, indmeldt: null }, aar);
+            if (uden === 'nok' && m.type !== 'passiv' && !(m.selvoprettet && m.uroert && !m.paaHold)) {
+                udenDato.antal++;
+                udenDato.medlemmer.push(kort(m));
+                if (!medtagUdenDato) continue;
+            }
+            tid = uden;
         }
         if (tid === 'nej') continue;
         if (m.type === 'passiv') { ikkeMed.passiv.push(kort(m)); continue; }
@@ -103,7 +108,7 @@ function beregn(medlemmer, aar, { medtagFil = false } = {}) {
     const sum = (felt) => grupper.reduce((s, g) => s + g[felt], 0);
     return {
         grupper, ialt: { m: sum('m'), k: sum('k'), ukendt: sum('ukendt'), ialt: sum('ialt') },
-        mangler, ikkeMed, fil: { ...fil, datoer: [...fil.datoer].sort() }
+        mangler, ikkeMed, udenDato
     };
 }
 

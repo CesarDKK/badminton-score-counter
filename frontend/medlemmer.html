@@ -78,7 +78,7 @@
                     </div>
 
                     <details class="am-fold-ud skuffe__fold" id="medlemFlere">
-                        <summary>Adresse, medlemstype og note</summary>
+                        <summary>Adresse, indmeldelse, medlemstype og note</summary>
                         <label class="am-felt">Adresse<input type="text" name="adresse" maxlength="150"></label>
                         <div class="am-felter">
                             <label class="am-felt">Postnr.<input type="text" name="postnr" maxlength="10" inputmode="numeric"></label>
@@ -86,7 +86,7 @@
                         </div>
                         <div class="am-felter">
                             <label class="am-felt">Type<select name="type"><option value="" id="medlemTypeAuto">Ud fra alderen</option><option value="ungdom">Ungdom</option><option value="senior">Senior</option><option value="motionist">Motionist</option><option value="passiv">Passiv</option></select></label>
-                            <label class="am-felt">Indmeldt<input type="date" name="indmeldt"></label>
+                            <label class="am-felt">Indmeldt<input type="date" name="indmeldt"><small id="medlemIndmeldtMangler" hidden>Mangler. Bruges til medlemstallene.</small></label>
                         </div>
                         <label class="am-felt">Note<input type="text" name="note" maxlength="500"><small>Kun til klubben, fx "træner U11". Skriv ikke oplysninger om helbred.</small></label>
                         <label class="am-felt">Spiller-id på BadmintonPlayer<input type="text" name="bp_spiller_id" maxlength="9" inputmode="numeric">
@@ -121,13 +121,13 @@
                     <button type="button" class="btn-secondary btn-sm" data-luk aria-label="Luk">&times;</button>
                 </div>
                 <p class="am-lille">Brug en liste fra jeres nuværende system eller et regneark. Første linje skal være overskrifter,
-                    fx Fornavn, Efternavn, Fødselsdato, Mail, Telefon, Forælder, Forælder mail. Intet gemmes, før du har set, hvad filen giver.</p>
+                    fx Fornavn, Efternavn, Fødselsdato, Køn, Indmeldelsesdato, Mail, Telefon, Forælder, Forælder mail. Intet gemmes, før du har set, hvad filen giver.</p>
                 <div class="am-knaprad">
                     <button type="button" class="btn-secondary" id="importVaelg">Vælg fil (CSV) …</button>
                     <input type="file" id="importFil" accept=".csv,.txt,text/csv,text/plain" hidden>
                 </div>
                 <label class="am-felt medlem-indsaet">Eller kopiér rækkerne i Excel, og sæt dem ind her
-                    <textarea id="importTekst" rows="5" spellcheck="false" placeholder="Fornavn&#9;Efternavn&#9;Fødselsdato&#9;Mail"></textarea></label>
+                    <textarea id="importTekst" rows="5" spellcheck="false" placeholder="Fornavn&#9;Efternavn&#9;Fødselsdato&#9;Indmeldelsesdato"></textarea></label>
                 <div class="am-knaprad"><button type="button" class="btn-secondary btn-sm" id="importLaes">Se hvad det giver</button></div>
                 <div id="importOverblik"></div>
             </aside>
@@ -144,7 +144,7 @@
     </div>
 
     <script src="js/utils.js?v=4"></script>
-    <script src="js/api.js?v=87"></script>
+    <script src="js/api.js?v=93"></script>
     <!-- Siden findes kun for klubber (js/auth-guard.js sender til login) -->
     <script src="js/kun-login.js?v=1"></script>
     <script src="js/ikoner.js?v=6"></script>
@@ -158,6 +158,6 @@
     <script src="js/medlem-fil.js?v=2"></script>
     <script src="js/medlem-mail.js?v=3"></script>
     <script src="js/kom-i-gang.js?v=1"></script>
-    <script src="medlemmer.js?v=11"></script>
+    <script src="medlemmer.js?v=12"></script>
 </body>
 </html>

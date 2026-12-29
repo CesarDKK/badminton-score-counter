@@ -160,7 +160,7 @@ test('medlemstal: tæller efter reglerne på medlemstal.dk, også for dem, der e
     const fil = async (raekker, kolonner = ['Fornavn', 'Efternavn', 'Fødselsdato', 'Køn', 'Type', 'Indmeldt', 'Udmeldt']) =>
         ok(await som(K)('/api/medlemmer/import', 'POST', { kolonner, raekker, gem: true }));
     const foer = (await liste()).medlemmer.map(m => m.id);
-    assert.equal((await hent()).ialt.ialt, 0, 'de tre fra før er først meldt ind i dag');
+    assert.equal((await hent()).ialt.ialt, 0, 'de tre fra før har ingen indmeldelsesdato');
     await fil([
         ['Tal', 'Et', `01-01-${aar - 10}`, 'Dreng', '', '01-01-2020', ''],
         ['Tal', 'To', `01-01-${aar - 40}`, 'Kvinde', '', '01-01-2020', `01-04-${aar}`],
@@ -176,8 +176,26 @@ test('medlemstal: tæller efter reglerne på medlemstal.dk, også for dem, der e
     // Ti uden indmeldelsesdato i filen (og de tre fra før, som også er oprettet i dag)
     await fil(Array.from({ length: 10 }, (_, i) => [`Fil${i}`, 'Uden Dato', '01-01-1980', 'Mand']), ['Fornavn', 'Efternavn', 'Fødselsdato', 'Køn']);
     r = await hent();
-    assert.deepEqual([r.ialt.ialt, r.fil.antal, r.fil.datoer], [3, 13, [idag]]);
+    assert.deepEqual([r.ialt.ialt, r.udenDato.antal, r.udenDato.medlemmer[0].indmeldt], [3, 13, null]);
     assert.equal((await hent('&medtag=1')).ialt.ialt, 16);
+
+    // Filen hentes igen med datoer: dem uden får dem, og ingen oprettes to gange. En dato, klubben selv har sat, røres ikke
+    const mdDato = { kolonner: ['Fornavn', 'Efternavn', 'Fødselsdato', 'Køn', 'Startede'], raekker: [
+        ...Array.from({ length: 9 }, (_, i) => [`Fil${i}`, 'Uden Dato', '01-01-1980', 'Mand', '2015']), ['Tal', 'Et', `01-01-${aar - 10}`, 'Dreng', '01-01-2017']] };
+    const se = ok(await som(K)('/api/medlemmer/import', 'POST', { ...mdDato, gem: false }));
+    assert.deepEqual([se.nye, se.nyeDatoer, se.indmeldt.nr, se.indmeldt.valg], [0, 0, -1, [{ nr: 4, navn: 'Startede' }]]);
+    assert.equal(ok(await som(K)('/api/medlemmer/import', 'POST', { ...mdDato, indmeldtNr: 4, gem: true })).nyeDatoer, 9);
+    r = await hent();
+    assert.deepEqual([r.ialt.ialt, r.udenDato.antal], [12, 4]);
+    let alle = (await liste()).medlemmer;
+    const find = (f, e) => alle.find(m => m.fornavn === f && m.efternavn === e);
+    assert.deepEqual([find('Fil0', 'Uden Dato').indmeldt, find('Fil9', 'Uden Dato').indmeldt, find('Tal', 'Et').indmeldt], ['2015-01-01', null, '2020-01-01']);
+    // At rette noget andet på et medlem uden dato må ikke give det dagen i dag; et nyt medlem får den
+    const f9 = find('Fil9', 'Uden Dato');
+    ok(await som(K)(`/api/medlemmer/${f9.id}`, 'PUT', { fornavn: 'Fil9', efternavn: 'Uden Dato', foedselsdato: '1980-01-01', indmeldt: '', telefon: '12345678' }));
+    const ny = ok(await som(K)('/api/medlemmer', 'POST', { fornavn: 'Helt', efternavn: 'Ny' }));
+    alle = (await liste()).medlemmer;
+    assert.deepEqual([find('Fil9', 'Uden Dato').indmeldt, alle.find(m => m.id === ny.id).indmeldt], [null, idag]);
 
     assert.equal((await som(K)('/api/medlemmer/medlemstal?aar=1999')).status, 400);
     assert.equal((await som(K)('/api/medlemmer/medlemstal')).status, 200);
