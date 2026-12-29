@@ -15,7 +15,7 @@ Det, klubberne selv kan se og bruge, står også i appen på siden
 
 ## På vej
 
-- Drift: deploy, tilbagerulning og tjek af serveren fra telefonen via GitHub-appen, uden login på
+- Drift: deploy, tilbagerulning og tjek af serveren fra telefonen (nøglen i super-admin), uden login på
   serveren (`docs/fjern-deploy.md`). To deploys kan ikke længere køre samtidig.
 - badmintonapp.dk: kortere forside med Holdleder, holdkamp på telefonen, U9, pris og spørgsmål
   og svar, og et nyt billede af tabletten. Forsiden og Tæl en kamp får billede og tekst, når

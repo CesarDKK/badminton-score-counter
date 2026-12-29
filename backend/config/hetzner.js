@@ -18,6 +18,8 @@ const opstart = require('./opstart');
 const migrationRunner = require('./migrationRunner');
 const noeglekontrol = require('./noeglekontrol');
 const cloudflareFirewall = require('./cloudflareFirewall');
+const fjernDeploy = require('./fjernDeploy');
+const noegler = require('./serverNoegler');
 
 const API ='https://api.hetzner.cloud/v1';
 const TIMEOUT_MS = 8000;
@@ -244,7 +246,9 @@ function lokal() {
         // Hvad fylder disken (målt af deploy.sh efter hvert deploy)
         diskforbrug: diskforbrug(),
         // Seneste kørsel af ./opdater-server.sh (Linux, Docker og base-images)
-        serveropdatering: serveropdatering()
+        serveropdatering: serveropdatering(),
+        // Deploy fra telefonen: lytter serveren, og udløber nøglen snart?
+        fjernDeploy: { ...fjernDeploy.status(noegler.hent('DEPLOY_NOEGLE_UDLOEBER')), noegle: !!noegler.hent('DEPLOY_NOEGLE') }
     };
 }
 

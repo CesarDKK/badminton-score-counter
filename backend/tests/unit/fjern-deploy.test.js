@@ -26,9 +26,8 @@ function opsaet({ migration = 'ALTER TABLE x ADD COLUMN a INT DEFAULT NULL;', de
     const kilde = path.join(d, 'github'), rod = path.join(d, 'server'), tilstand = path.join(d, 'tilstand');
     for (const m of ['scripts', 'backend/migrations']) fs.mkdirSync(path.join(kilde, m), { recursive: true });
     fs.mkdirSync(tilstand);
-    fs.writeFileSync(path.join(d, 'noegle'), 'hemmelig\n');
     const f = (n, t) => fs.writeFileSync(path.join(kilde, n), t);
-    f('.gitignore', 'deploy-info/\n');
+    f('.gitignore', 'deploy-info/\nserver-noegle/\n');
     f('deploy.sh', `echo "deploy $*" >> deploy-info/kald\n${deploy}\n`);
     f('tilbage.sh', tilbage || 'echo "tilbage $*" >> deploy-info/kald\nF=$(cat deploy-info/forrige.txt)\nprintf \'{"sha":"%s"}\' "$F" > deploy-info/version.json\n');
     f('scripts/tjek-tjenester.sh', tjek);
@@ -41,8 +40,11 @@ function opsaet({ migration = 'ALTER TABLE x ADD COLUMN a INT DEFAULT NULL;', de
     const ny = git(kilde, 'rev-parse', 'HEAD');
     const info = path.join(rod, 'deploy-info');
     fs.mkdirSync(info);
+    fs.mkdirSync(path.join(rod, 'server-noegle'));
+    fs.writeFileSync(path.join(rod, 'server-noegle/noegle'), 'hemmelig\n');
     return {
         gammel, ny, rod, tilstand,
+        admin: () => JSON.parse(fs.readFileSync(path.join(info, 'fjern-deploy.json'), 'utf8')).tilstand,
         saet: (nu, forrige) => {
             fs.writeFileSync(path.join(info, 'version.json'), JSON.stringify({ sha: nu.slice(0, 12) }));
             fs.writeFileSync(path.join(info, 'forrige.txt'), `${forrige.slice(0, 12)}\n`);
@@ -56,6 +58,7 @@ function opsaet({ migration = 'ALTER TABLE x ADD COLUMN a INT DEFAULT NULL;', de
             const srv = http.createServer((req, res) => {
                 let b = ''; req.on('data', x => { b += x; }); req.on('end', () => {
                     assert.equal(req.headers.authorization, 'Bearer hemmelig');
+                    if (o.afvis === req.method) { res.statusCode = o.kode; return res.end('{}'); }
                     if (req.method === 'POST') { meldt.push({ url: req.url, ...JSON.parse(b) }); return res.end('{}'); }
                     res.end(JSON.stringify(req.url.includes('/statuses') ? (o.status || []) : [d1]));
                 });
@@ -63,7 +66,7 @@ function opsaet({ migration = 'ALTER TABLE x ADD COLUMN a INT DEFAULT NULL;', de
             await new Promise(r => srv.listen(0, '127.0.0.1', r));
             const p = spawn('python3', [path.join(ROD, 'scripts/fjern-deploy.py'), '--en-gang'], { env: {
                 ...process.env, no_proxy: '*', FJERN_API: `http://127.0.0.1:${srv.address().port}`,
-                FJERN_ROD: rod, FJERN_TILSTAND: tilstand, FJERN_NOEGLE: path.join(d, 'noegle') } });
+                FJERN_ROD: rod, FJERN_TILSTAND: tilstand } });
             let ud = ''; p.stdout.on('data', x => { ud += x; }); p.stderr.on('data', x => { ud += x; });
             await new Promise(r => p.on('close', r));
             srv.close();
@@ -143,6 +146,54 @@ test('tjek: melder version og antal, og en afbrudt ordre får et svar', async ()
     assert.match(r.meldt[0].description, /afbrudt/);
     assert.match(r.sidst.description, /Alt svarer\. Version \w{12}\. Kampe i gang i 1 klub\./);
     assert.equal(s.kald(), '');
+});
+
+test('super-admin får at vide, om nøglen mangler, afvises eller virker', async () => {
+    const s = opsaet();
+    const ingen = { task: 'andet' };
+    await s.ordre(ingen); assert.equal(s.admin(), 'ok');
+    await s.ordre({ ...ingen, afvis: 'GET', kode: 401 }); assert.equal(s.admin(), 'afvist');
+    await s.ordre({ ...ingen, afvis: 'GET', kode: 502 }); assert.equal(s.admin(), 'net');
+    // Må nøglen læse, men ikke svare, står den som afvist, til den skiftes
+    await s.ordre({ task: 'server-tjek', afvis: 'POST', kode: 403 });
+    await s.ordre(ingen); assert.equal(s.admin(), 'afvist');
+    fs.writeFileSync(path.join(s.rod, 'server-noegle/noegle'), '');
+    await s.ordre(ingen); assert.equal(s.admin(), 'mangler');
+});
+
+test('nøglen fra super-admin: prøves, lægges klar og vises aldrig igen', async () => {
+    const fd = require('../../config/fjernDeploy'), sn = require('../../config/serverNoegler');
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'noegle-'));
+    process.env.SERVER_NOEGLE_DIR = d; process.env.FJERN_DEPLOY_FIL = path.join(d, 'info.json');
+    let kode = 404;
+    const srv = http.createServer((req, res) => { req.resume(); res.writeHead(kode, { 'github-authentication-token-expiration': '2027-12-29 13:20:00 UTC' }); res.end('{}'); });
+    await new Promise(r => srv.listen(0, '127.0.0.1', r));
+    process.env.GITHUB_API_URL = `http://127.0.0.1:${srv.address().port}`;
+    assert.deepEqual(await fd.proev('x'), { ok: true, udloeber: '2027-12-29T13:20:00.000Z' });
+    for (kode of [401, 403, 500]) assert.equal((await fd.proev('x')).ok, false);
+    srv.close();
+    assert.equal(fd.udloebTid('2027-12-29 13:20:00 +0100'), '2027-12-29T12:20:00.000Z');
+
+    const N = 'github_pat_' + 'a'.repeat(40), fil = path.join(d, 'noegle');
+    assert.equal(sn.forbered('server', { DEPLOY_NOEGLE: ` ${N}\n` }, {}).vaerdier.DEPLOY_NOEGLE, N);
+    assert.ok(sn.forbered('server', { DEPLOY_NOEGLE: 'ghp_forkert' }, {}).error);
+    sn._saet({ DEPLOY_NOEGLE: { vaerdi: N } });
+    fd.synkFraGemt();
+    assert.equal(fs.readFileSync(fil, 'utf8'), N + '\n');
+    assert.equal(fs.statSync(fil).mode & 0o777, 0o600);
+    assert.ok(!JSON.stringify(sn.status()).includes(N));
+    sn._saet({ DEPLOY_NOEGLE: { vaerdi: '', ulaeselig: true } }); fd.synkFraGemt();
+    assert.ok(fs.existsSync(fil), 'kan den gemte ikke læses, beholder serveren sin');
+    sn._saet({}); fd.synkFraGemt();
+    assert.ok(!fs.existsSync(fil));
+
+    const nu = Date.parse('2027-12-01T12:00:00Z');
+    const info = (o) => { fs.writeFileSync(path.join(d, 'info.json'), JSON.stringify(o)); return fd.status('2027-12-29T13:20:00Z', nu); };
+    assert.equal(fd.status(null, nu).tilstand, 'ikke-sat-op');
+    assert.deepEqual([info({ set: '2027-12-01T11:59:00Z', tilstand: 'ok' })].map(x => [x.tilstand, x.dage, x.snart])[0], ['ok', 28, true]);
+    assert.equal(info({ set: '2027-12-01T11:50:00Z', tilstand: 'ok' }).tilstand, 'stille');
+    assert.equal(info({ set: '2027-12-01T11:50:00Z', tilstand: 'i-gang' }).tilstand, 'ok');
+    for (const n of ['SERVER_NOEGLE_DIR', 'FJERN_DEPLOY_FIL', 'GITHUB_API_URL']) delete process.env[n];
 });
 
 test('deploy.sh og tilbage.sh: to kan ikke køre samtidig', () => {

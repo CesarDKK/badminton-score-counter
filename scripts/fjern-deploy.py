@@ -23,6 +23,7 @@ kort linje uden klubnavne og uden log. Hele udskriften bliver på serveren:
     /var/lib/badminton-fjern-deploy/seneste.log
 """
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -34,7 +35,7 @@ import urllib.request
 
 ROD = os.environ.get("FJERN_ROD") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TILSTAND = os.environ.get("FJERN_TILSTAND", "/var/lib/badminton-fjern-deploy")
-NOEGLE = os.environ.get("FJERN_NOEGLE", "/etc/badminton-fjern-deploy.noegle")
+NOEGLE = os.path.join(ROD, "server-noegle/noegle")  # skrives fra super-admin (config/fjernDeploy.js)
 API = os.environ.get("FJERN_API", "https://api.github.com/repos/CesarDKK/badminton-score-counter")
 PAUSE = 15
 MAKS_ALDER = 15 * 60
@@ -72,6 +73,26 @@ def github(metode, vej, data=None):
         return json.loads(svar.read() or b"null")
 
 
+def nu_iso():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def til_admin(tilstand):
+    """deploy-info/fjern-deploy.json, som super-admin viser: mangler | afvist | net | ok | i-gang"""
+    fil = os.path.join(ROD, "deploy-info/fjern-deploy.json")
+    try:
+        os.makedirs(os.path.dirname(fil), exist_ok=True)
+        with open(fil + ".ny", "w", encoding="utf-8") as f:
+            json.dump({"set": nu_iso(), "tilstand": tilstand}, f)
+        os.replace(fil + ".ny", fil)
+    except OSError as fejl:
+        print(f"kunne ikke skrive til super-admin: {fejl}", flush=True)
+
+
+def noegle_id():
+    return hashlib.sha256(laes(NOEGLE).encode()).hexdigest()
+
+
 def meld(ordre, tilstand, tekst):
     """Status til GitHub. Prøver længe: under et deploy kan nettet blinke."""
     print(f"ordre {ordre}: {tilstand}: {tekst}", flush=True)
@@ -80,6 +101,12 @@ def meld(ordre, tilstand, tekst):
             github("POST", f"/deployments/{ordre}/statuses",
                    {"state": tilstand, "description": tekst[:140], "auto_inactive": False})
             return True
+        except urllib.error.HTTPError as fejl:
+            print(f"GitHub afviste svaret: {fejl}", flush=True)
+            if fejl.code in (401, 403):  # nøglen må ikke skrive: det hjælper ikke at prøve igen
+                skriv("afvist", noegle_id())
+                return False
+            time.sleep(min(2 ** forsoeg, 30))
         except (urllib.error.URLError, OSError, ValueError) as fejl:
             print(f"kunne ikke melde tilbage: {fejl}", flush=True)
             time.sleep(min(2 ** forsoeg, 30))
@@ -250,17 +277,26 @@ def main():
     if afbrudt:
         meld(afbrudt, "failure", "Serveren blev afbrudt undervejs. Kør Tjek for at se, om alt svarer.")
         os.remove(sti("i-gang"))
-    fejlede = 0
+    fejlede, sidst, sagt = 0, None, 0.0
     while True:
-        try:
-            d = find_ordre()
-            fejlede = 0
-        except Exception as fejl:
-            d = None
-            fejlede += 1
-            if fejlede in (1, 20):  # ikke en linje hvert kvarte minut, når GitHub er nede
-                print(f"GitHub svarer ikke, eller nøglen virker ikke: {fejl}", flush=True)
+        d = None
+        if not laes(NOEGLE):
+            tilstand = "mangler"
+        else:
+            try:
+                d = find_ordre()
+                fejlede = 0
+                tilstand = "afvist" if laes(sti("afvist")) == noegle_id() else "ok"
+            except Exception as fejl:
+                fejlede += 1
+                tilstand = "afvist" if getattr(fejl, "code", 0) == 401 else "net"
+                if fejlede in (1, 20):  # ikke en linje hvert kvarte minut, når GitHub er nede
+                    print(f"GitHub svarer ikke, eller nøglen virker ikke: {fejl}", flush=True)
+        if tilstand != sidst or time.time() - sagt > 60:
+            til_admin(tilstand)
+            sidst, sagt = tilstand, time.time()
         if d:
+            til_admin("i-gang")
             udfoer(d)
             return  # systemd starter tjenesten igen, så en ny udgave af filen tages i brug
         if "--en-gang" in sys.argv:

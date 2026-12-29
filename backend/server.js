@@ -222,6 +222,8 @@ async function startOp() {
                 .catch(e => console.error('✗ YouTube-klienten kunne ikke indlæses:', e.message));
             await require('./config/serverNoegler').indlaes()
                 .catch(e => console.error('✗ Nøglerne til login og mail kunne ikke indlæses:', e.message));
+            // Nøglen til deploy fra telefonen skal også kunne læses, når appen er nede
+            try { require('./config/fjernDeploy').synkFraGemt(); } catch (e) { console.error('✗ Nøglen til deploy kunne ikke lægges klar:', e.message); }
             await require('./config/youtubeKvote').indlaes()
                 .catch(e => console.error('✗ YouTube-kvoten kunne ikke indlæses:', e.message));
 

@@ -552,6 +552,7 @@
 .sa-ny-bruger > summary { font-size: 1.05em; }
 
 /* Login og mail: ét kort pr. udbyder (super-admin-script.js, NOEGLE_KORT) */
+.nk-kort button[hidden] { display: none; }
 .nk-kort { margin-bottom: 18px; }
 .nk-kort .yt-kopi { display: inline-flex; margin-top: 4px; }
 .nk-test { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
