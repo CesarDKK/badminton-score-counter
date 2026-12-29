@@ -1,7 +1,8 @@
 // Klubbens åbne træningshold og ugeplan (hold-oversigt.html): til medlemmer og til
 // klubbens egen hjemmeside. Åben for alle, uden login. Viser kun hold, tider, pris
-// og om der er plads — ingen personer. "Meld til" åbner Min side i et nyt vindue
-// (et login hører ikke hjemme i en ramme) og husker, hvilket hold der blev valgt.
+// og om der er plads — ingen personer. Er man logget ind på Min side, spørger "Meld til"
+// her på siden, hvem i familien det er (js/tilmeld-hold.js). Ellers, og i en ramme (et login
+// hører ikke hjemme dér), åbner den Min side i et nyt vindue og husker holdet.
 // #ugeplan i adressen åbner ugeplanen direkte. Serveren: backend/routes/klubHold.js.
 
 const { escapeHtml } = window.BadmintonUtils;
@@ -20,8 +21,7 @@ const valgt = (liste) => liste.filter(h => !gruppe || h.gruppe === gruppe);
 const fane = () => (location.hash === '#ugeplan' ? 'ugeplan' : 'hold');
 
 document.addEventListener('DOMContentLoaded', async () => {
-    const ramme = window.self !== window.top;
-    if (ramme) document.body.classList.add('ho-side--ramme');
+    if (window.self !== window.top) document.body.classList.add('ho-side--ramme');
     try {
         const svar = await fetch('/api/klub-hold', { cache: 'no-store' });
         if (!svar.ok) throw new Error();
@@ -55,8 +55,35 @@ document.addEventListener('DOMContentLoaded', async () => {
         tegn();
     });
     window.addEventListener('hashchange', tegn);
+    el('hoListe').addEventListener('click', (e) => {
+        const k = e.target.closest('[data-meldtil]');
+        // Uden login, og når linket åbnes i en ny fane med vilje, virker det som et almindeligt link
+        if (!k || !window.TilmeldHold.loggetInd() || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        e.preventDefault();
+        meldTil(k);
+    });
     tegn();
 });
+
+function status(tekst, fejl) {
+    const s = el('hoStatus');
+    s.hidden = !tekst;
+    s.classList.toggle('ms-status--fejl', !!fejl);
+    s.textContent = tekst ? tekst + ' ' : '';
+    if (tekst && !fejl) s.append(Object.assign(document.createElement('a'), { href: 'minside.html', className: 'ho-tilminside', textContent: 'Gå til Min side' }));
+}
+
+async function meldTil(k) {
+    status('');
+    try {
+        const tekst = await window.TilmeldHold.herfra(k.dataset.meldtil, k.href);
+        if (!tekst) return;
+        status(tekst);
+        // Holdet kan være blevet fuldt
+        const ny = await fetch('/api/klub-hold', { cache: 'no-store' }).catch(() => null);
+        if (ny && ny.ok) { data = await ny.json(); tegn(); }
+    } catch (e) { status(e.message, true); }
+}
 
 function tegn() {
     const f = fane();
@@ -74,7 +101,7 @@ function holdListe() {
     return GRUPPER.map(([g, titel]) => {
         const mine = hold.filter(h => h.gruppe === g);
         return mine.length ? `${gruppe ? '' : `<h2 class="ms-h2">${titel}</h2>`}<div class="ho-gitter">${mine.map(holdKort).join('')}</div>` : '';
-    }).join('') + (data.minside ? '<p class="ho-fod">Når du trykker "Meld til", kommer du til Min side. Er du ny, opretter du dig dér med din mail.</p>' : '');
+    }).join('') + (data.minside && !window.TilmeldHold.loggetInd() ? '<p class="ho-fod">Når du trykker "Meld til", kommer du til Min side. Er du ny, opretter du dig dér med din mail.</p>' : '');
 }
 
 function holdKort(h) {
@@ -85,7 +112,7 @@ function holdKort(h) {
             <div class="ms-hold__top"><h3 class="ms-h3">${escapeHtml(h.navn)}</h3>${plads}</div>
             <ul class="ms-tider">${h.tidLinjer.length ? h.tidLinjer.map(t => `<li>${escapeHtml(t.dage)} <b>${escapeHtml(t.kl)}</b>${t.hal ? `, ${escapeHtml(t.hal)}` : ''}</li>`).join('') : '<li>Tiden er ikke lagt endnu</li>'}</ul>
             <p class="ms-pris">${h.pris ? `<strong>${kr(h.pris)}</strong> for hele sæsonen ${escapeHtml(h.saeson || '')}` : ''}</p>
-            ${data.minside ? `<a class="${h.fuldt ? 'btn-secondary' : 'btn-primary'}" href="minside.html?hold=${encodeURIComponent(h.navn)}" target="_blank" rel="noopener">${h.fuldt ? 'Skriv på venteliste' : 'Meld til'}</a>` : ''}
+            ${data.minside ? `<a class="${h.fuldt ? 'btn-secondary' : 'btn-primary'}" href="minside.html?hold=${encodeURIComponent(h.navn)}" data-meldtil="${escapeHtml(h.navn)}" target="_blank" rel="noopener">${h.fuldt ? 'Skriv på venteliste' : 'Meld til'}</a>` : ''}
         </section>`;
 }
 
