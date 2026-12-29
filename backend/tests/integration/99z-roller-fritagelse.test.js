@@ -44,6 +44,14 @@ test('roller gemmes, og en rettelse uden roller rører dem ikke', async () => {
     assert.deepEqual((await medlem('Tea')).roller, ['traener']);
     ok(await som()(`/api/medlemmer/${M.Sif}`, 'PUT', { fornavn: 'Sif', efternavn: 'Prøve', foedselsdato: '1990-05-05', roller: ['holdleder', 'frivillig'] }));
     assert.deepEqual((await medlem('Sif')).roller, ['holdleder', 'frivillig']);
+    // Frivillige i medlemstallene: Tea og Udo (udefra) er trænere, Sif er holdleder og frivillig
+    const fr = async () => ok(await som()('/api/medlemmer/medlemstal')).frivillige;
+    let f = await fr();
+    assert.deepEqual([f.antal, ...f.grupper.map(g => g.ialt)], [3, 0, 3, 1, 0]);
+    ok(await som()(`/api/medlemmer/${M.Sif}`, 'PUT', { fornavn: 'Sif', efternavn: 'Prøve', foedselsdato: '1990-05-05', roller: ['holdleder', 'frivillig', 'loennet'] }));
+    f = await fr();
+    assert.deepEqual([f.antal, f.loen.map(m => m.id)], [2, [M.Sif]]);
+    ok(await som()(`/api/medlemmer/${M.Sif}`, 'PUT', { fornavn: 'Sif', efternavn: 'Prøve', foedselsdato: '1990-05-05', roller: ['holdleder', 'frivillig'] }));
 });
 
 test('trænere uden login: på holdet, og flytter med, når de får et login', async () => {

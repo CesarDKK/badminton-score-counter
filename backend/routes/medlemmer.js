@@ -139,7 +139,7 @@ router.get('/medlemstal', async (req, res, next) => {
         const { valg, standard } = medlemstal.aarValg(idag);
         const aar = req.query.aar === undefined ? standard : Number(req.query.aar);
         if (!valg.includes(aar)) return res.status(400).json({ error: 'Vælg et af de tre seneste år' });
-        const [liste, hold] = await Promise.all([
+        const [liste, hold, roller, [kunBruger]] = await Promise.all([
             query(`SELECT m.id, m.fornavn, m.efternavn, ${D('m.foedselsdato')} AS foedselsdato, m.koen, m.type,
                           ${D('m.indmeldt')} AS indmeldt, ${D('m.udmeldt')} AS udmeldt, ${D('m.oprettet')} AS oprettet,
                           m.selvoprettet, m.aendret_af,
@@ -148,8 +148,13 @@ router.get('/medlemstal', async (req, res, next) => {
                            OR EXISTS (SELECT 1 FROM betalingskrav k WHERE k.medlem_id = m.id AND k.arrangement_id = 0)) AS paa_hold
                    FROM medlemmer m ORDER BY m.fornavn, m.efternavn, m.id`),
             query(`SELECT hm.medlem_id, ${D('h.saeson_start')} AS start FROM traeningshold_medlemmer hm
-                   JOIN traeningshold h ON h.id = hm.hold_id WHERE hm.status = 'plads'`)
+                   JOIN traeningshold h ON h.id = hm.hold_id WHERE hm.status = 'plads'`),
+            query('SELECT medlem_id, rolle FROM medlem_roller'),
+            // Trænere på et hold, som kun er brugere og ikke koblet til et medlem: dem kender listen ikke
+            query('SELECT COUNT(DISTINCT bruger_id) AS antal FROM traeningshold_traenere WHERE bruger_id NOT IN (SELECT bruger_id FROM medlem_brugere)')
         ]);
+        const rollerFor = new Map();
+        for (const r of roller) rollerFor.set(r.medlem_id, [...(rollerFor.get(r.medlem_id) || []), r.rolle]);
         const starter = new Map();
         for (const h of hold) starter.set(h.medlem_id, [...(starter.get(h.medlem_id) || []), h.start]);
         res.json({
@@ -157,7 +162,11 @@ router.get('/medlemstal', async (req, res, next) => {
             ...medlemstal.beregn(liste.map(m => ({
                 ...m, selvoprettet: !!m.selvoprettet, uroert: m.aendret_af === 'Min side', paaHold: !!Number(m.paa_hold),
                 holdstarter: starter.get(m.id) || []
-            })), aar, { medtagUdenDato: req.query.medtag === '1' })
+            })), aar, { medtagUdenDato: req.query.medtag === '1' }),
+            frivillige: {
+                ...medlemstal.beregnFrivillige(liste.map(m => ({ ...m, roller: rollerFor.get(m.id) || [] })), aar),
+                kunBruger: Number(kunBruger.antal)
+            }
         });
     } catch (error) {
         next(error);

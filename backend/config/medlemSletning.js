@@ -15,6 +15,8 @@
 //   Betalt kontingent        6 år efter sæsonen eller betalingen, den seneste
 //   Ubetalt kontingent       3 år efter sæsonen
 //   Fremmøde og aflysninger  1 år efter sæsonen
+//   Billeder på holdets side  1 år efter sæsonen
+//   Det, der vises om en træner   sammen med trin 1, eller når brugeren slettes
 //   Træningshold             6 år efter sæsonen
 //   Arrangementer            1 år efter: arrangementet, tilmeldinger og svar (betalingen som kontingent)
 //   Selvoprettet, aldrig i gang   1 år
@@ -33,7 +35,7 @@ const FRISTER = {
 };
 
 // Klubstyringens tabeller med personoplysninger — alle tømmes, når klubstyring har været slået fra i 90 dage
-const TABELLER = ['traening_fremmoede', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traeningshold_medlemstraenere', 'traeningshold_tider', 'traeningshold',
+const TABELLER = ['traening_fremmoede', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traeningshold_medlemstraenere', 'traeningshold_tider', 'traeningshold_billeder', 'traener_profiler', 'traeningshold',
     'traening_fridage', 'arrangement_tilmeldinger', 'arrangementer', 'traening_aflysninger', 'betalingskrav_poster', 'betalingskrav', 'medlem_mails',
     'medlem_nyhedsbrev_fra', 'medlem_invitationer', 'medlem_login_koder', 'medlem_login_familier', 'medlem_logins', 'medlem_billedvalg', 'medlem_roller', 'medlem_brugere', 'medlem_fritagelser', 'medlemmer',
     'medlem_kontakter', 'medlem_familier', 'boerneattester', 'boerneattest_adgang'];
@@ -90,8 +92,9 @@ async function ryd(q, idag) {
 
     await slet('fremmoede', `DELETE f FROM traening_fremmoede f JOIN traeningshold h ON h.id = f.hold_id WHERE ${foer('h.saeson_slut', FRISTER.fremmoedeAar)}`, [idag]);
     await slet('aflysninger', `DELETE a FROM traening_aflysninger a JOIN traeningshold h ON h.id = a.hold_id WHERE ${foer('h.saeson_slut', FRISTER.fremmoedeAar)}`, [idag]);
+    await slet('holdbilleder', `DELETE b FROM traeningshold_billeder b JOIN traeningshold h ON h.id = b.hold_id WHERE ${foer('h.saeson_slut', FRISTER.fremmoedeAar)}`, [idag]);
     await slet('hold', `DELETE FROM traeningshold WHERE ${foer('saeson_slut', FRISTER.holdAar)}`, [idag]);
-    for (const t of ['traeningshold_tider', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traeningshold_medlemstraenere', 'traening_fremmoede', 'traening_aflysninger']) {
+    for (const t of ['traeningshold_tider', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traeningshold_medlemstraenere', 'traening_fremmoede', 'traening_aflysninger', 'traeningshold_billeder']) {
         await q(`DELETE FROM ${t} WHERE hold_id NOT IN (SELECT id FROM traeningshold)`);
     }
     await slet('arrangementer', `DELETE FROM arrangementer WHERE ${foer('slut', FRISTER.arrangementAar)}`, [idag]);
@@ -105,6 +108,9 @@ async function ryd(q, idag) {
     for (const t of ['medlem_roller', 'medlem_brugere', 'traeningshold_medlemstraenere']) {
         await slet(t, `DELETE t FROM ${t} t LEFT JOIN medlemmer m ON m.id = t.medlem_id WHERE m.id IS NULL OR m.udmeldt <= DATE_SUB(?, INTERVAL ${FRISTER.kontaktAar} YEAR)`, [idag]);
     }
+    await slet('traenerprofiler', `DELETE t FROM traener_profiler t LEFT JOIN medlemmer m ON m.id = t.medlem_id
+        WHERE t.medlem_id IS NOT NULL AND (m.id IS NULL OR m.udmeldt <= DATE_SUB(?, INTERVAL ${FRISTER.kontaktAar} YEAR))`, [idag]);
+    await q('DELETE FROM traener_profiler WHERE bruger_id IS NOT NULL AND bruger_id NOT IN (SELECT id FROM club_admins)');
     await q('DELETE FROM medlem_brugere WHERE bruger_id NOT IN (SELECT id FROM club_admins)');
     // Fritagelsen skal leve mindst så længe som kravet, ellers ville det komme til at mangle betaling
     await slet('fritagelser', `DELETE f FROM medlem_fritagelser f LEFT JOIN medlemmer m ON m.id = f.medlem_id
@@ -140,10 +146,11 @@ async function toem(q) {
  */
 async function koerAlle({ log = console, kun = null } = {}) {
     const masterDb = require('./masterDatabase');
-    const { transaktion } = require('./database');
+    const { query, transaktion } = require('./database');
     const { runWithTenant } = require('./tenantPools');
     const { rydInaktive } = require('./klubBrugere');
     const { koebenhavnNu } = require('../routes/tournaments');
+    const { rydFiler } = require('./holdside');
     const idag = koebenhavnNu().dato;
     // Slået fra, før datoen blev gemt: fristen regnes fra nu
     await masterDb.query("UPDATE clubs SET klubstyring_fra = NOW(), updated_at = updated_at WHERE klubstyring = 0 AND klubstyring_dele <> '' AND klubstyring_fra IS NULL");
@@ -160,11 +167,13 @@ async function koerAlle({ log = console, kun = null } = {}) {
         try {
             if (Number(k.toemmes) === 1) {
                 await runWithTenant(k.db_name, () => transaktion(({ query: q }) => toem(q)));
+                await runWithTenant(k.db_name, () => rydFiler(query, k.db_name));
                 await masterDb.query("UPDATE clubs SET klubstyring_fra = NULL, klubstyring_dele = '', updated_at = updated_at WHERE id = ? AND klubstyring = 0", [k.id]);
                 log.log(`🧹 ${k.db_name}: medlemsoplysninger slettet, klubstyring har været slået fra i ${FRISTER.slaaetFraDage} dage`);
                 continue;
             }
             const antal = await runWithTenant(k.db_name, () => transaktion(({ query: q }) => ryd(q, idag)));
+            await runWithTenant(k.db_name, () => rydFiler(query, k.db_name));
             const tekst = Object.entries(antal).filter(([, n]) => n).map(([navn, n]) => `${navn} ${n}`).join(', ');
             if (tekst) log.log(`🧹 ${k.db_name}: slettet efter fristerne: ${tekst}`);
         } catch (e) {

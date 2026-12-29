@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>Holdet</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=5">
+    <link rel="icon" type="image/png" href="/favicon.png?v=5">
+    <link rel="stylesheet" href="fonts.css?v=2">
+    <link rel="stylesheet" href="fundament.css?v=4">
+    <link rel="stylesheet" href="styles.css?v=14">
+    <link rel="stylesheet" href="admin-menu.css?v=97">
+    <link rel="stylesheet" href="admin-styles.css?v=52">
+    <link rel="stylesheet" href="medlem.css?v=90">
+    <script src="js/theme-loader.js?v=16"></script>
+</head>
+<body class="am-side ho-side">
+    <div class="bg-glow"></div>
+    <!-- Klubstyring: ét holds side (hold.html?hold=<navn>). Åben for alle, også i en ramme
+         (iframe) på klubbens hjemmeside. Viser klubbens beskrivelse og billeder og de
+         trænere, der har sagt ja, og aldrig spillere: hold.js, backend/routes/klubHold.js. -->
+    <main class="ho">
+        <p class="ms-tilbage"><a class="ms-link" id="hsTilbage" href="hold-oversigt.html">Se alle hold</a></p>
+        <div class="ms-top hs-top"><div><p class="ms-klub" id="hsKlub"></p><h1 class="am-titel hs-titel" id="hsNavn"></h1></div></div>
+        <p class="ms-status" id="hsStatus" role="status" hidden></p>
+        <p class="ms-tekst" id="hsBesked">Henter …</p>
+        <div class="hs" id="hsIndhold" hidden></div>
+    </main>
+
+    <!-- Et billede i stor størrelse -->
+    <dialog class="hs-vis" id="hsVis" aria-label="Billede">
+        <img id="hsVisBillede" alt="">
+        <div><button type="button" class="btn-secondary" id="hsForrige">Forrige</button><button type="button" class="btn-secondary" id="hsLuk">Luk</button><button type="button" class="btn-secondary" id="hsNaeste">Næste</button></div>
+    </dialog>
+
+    <!-- Hvem i familien skal på holdet? (js/tilmeld-hold.js) -->
+    <dialog class="ms-dialog" id="msDialog" aria-labelledby="msDialogTitel">
+        <h2 id="msDialogTitel"></h2>
+        <section id="msDialogTekst"></section>
+        <div><button type="button" class="btn-primary" id="msDialogJa"></button><button type="button" class="btn-secondary" id="msDialogNej">Fortryd</button></div>
+    </dialog>
+
+    <script src="js/utils.js?v=4"></script>
+    <script src="js/tilmeld-hold.js?v=1"></script>
+    <script src="js/ugeplan.js?v=4"></script>
+    <script src="hold.js?v=1"></script>
+</body>
+</html>

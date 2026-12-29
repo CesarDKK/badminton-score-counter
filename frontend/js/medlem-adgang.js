@@ -12,14 +12,16 @@
     const api = window.BadmintonAPI;
     const styrer = () => window.AdminMenu.maaSe('users');
     const navnAf = (m) => `${m.fornavn} ${m.efternavn}`.trim();
-    const OPGAVER = [['traener', 'Træner'], ['holdleder', 'Holdleder'], ['bestyrelse', 'Bestyrelse'], ['frivillig', 'Frivillig']];
+    const OPGAVER = [['traener', 'Træner'], ['holdleder', 'Holdleder'], ['bestyrelse', 'Bestyrelse eller udvalg'], ['frivillig', 'Frivillig med fast opgave'], ['hjaelper', 'Hjælper en gang imellem']];
+    // Ingen opgave, men afgør, om personen tælles som frivillig (backend/config/medlemstal.js)
+    const LOEN = ['loennet', 'Får løn, der betales skat af'];
     const opremsning = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} og ${l[l.length - 1]}` : l[0] || '');
     let nr = 0;
 
-    const opgaveListe = (m, under, laast = false) => `<div class="ma-liste">${OPGAVER.map(([k, t]) => {
+    const opgaveListe = (m, under, laast = false) => `<div class="ma-liste">${[...OPGAVER, LOEN].map(([k, t]) => {
         const paa = m.roller.includes(k);
         return `<label class="ma-valg"><input type="checkbox" data-rolle="${k}"${paa ? ' checked' : ''}${laast || (m.udmeldt && !paa) ? ' disabled' : ''}>
-            <span>${t}${under ? `<small>${under(k)}</small>` : ''}</span></label>`;
+            <span>${t}${under ? `<small>${k === LOEN[0] ? 'Tælles ikke med som frivillig til DIF og DGI' : under(k)}</small>` : ''}</span></label>`;
     }).join('')}</div>`;
 
     async function vis(ud, m, { efter = null, mail = '', besked = '' } = {}) {
