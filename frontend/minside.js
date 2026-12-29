@@ -608,9 +608,23 @@ function arrKort(a) {
             <p class="ms-tekst">${[a.pris ? `<strong>${kr(a.pris)}</strong>${a.mine.length + kan.length > 1 ? ' pr. deltager' : ''}` : '', a.alderTekst, a.kan ? `Tilmeld senest ${kortDato(a.frist)}` : 'Tilmeldingen er lukket'].filter(Boolean).join('. ').replace('kr.</strong>. ', 'kr.</strong> ')} ${plads}</p>`}
             ${a.mine.map(t => arrMin(a, t, medlem(t.medlem_id))).join('')}
             ${uden.map(m => `<p class="ms-lille">${escapeHtml(m.fornavn)} kan ikke tilmeldes, før klubben har fødselsdatoen. Skriv til klubben.</p>`).join('')}
-            ${kan.some(m => !erAabent(a, m)) ? `<div class="am-knaprad">${kan.filter(m => !erAabent(a, m)).map(m => `<button type="button" class="${a.fuldt ? 'btn-secondary' : 'btn-primary'}" data-arrgoer="til" data-medlem-id="${m.id}">${a.fuldt ? `Skriv ${escapeHtml(m.fornavn)} på venteliste` : `Tilmeld ${escapeHtml(m.fornavn)}`}</button>`).join('')}</div>` : ''}
+            ${arrTil(a, kan.filter(m => !erAabent(a, m)))}
             ${kan.filter(m => erAabent(a, m)).map(m => arrValg(a, m, null)).join('')}
         </section>`;
+}
+
+// Alene i familien? Så er der ingen tvivl om, hvem knappen gælder
+const tilTekst = (m, fuldt) => {
+    const hvem = data.medlemmer.length > 1 ? ` ${escapeHtml(m.fornavn)}` : '';
+    return fuldt ? `Skriv${hvem} på venteliste` : `Tilmeld${hvem}`;
+};
+
+// Én knap til tilmelding. Er der flere, der kan tilmeldes, vælges personen i en liste ved siden af
+function arrTil(a, kan) {
+    if (!kan.length) return '';
+    const flere = kan.length > 1;
+    return `<div class="am-knaprad ms-arr__til">${flere ? `<label class="am-felt"><select aria-label="Hvem skal med til ${escapeHtml(a.navn)}?" data-arrhvem><option value="">Vælg hvem</option>${kan.map(m => `<option value="${m.id}">${escapeHtml(data.familier.length > 1 ? navn(m) : m.fornavn)}</option>`).join('')}</select></label>` : ''}
+                <button type="button" class="${a.fuldt ? 'btn-secondary' : 'btn-primary'}" data-arrgoer="til"${flere ? '' : ` data-medlem-id="${kan[0].id}"`}>${flere ? (a.fuldt ? 'Skriv på venteliste' : 'Tilmeld') : tilTekst(kan[0], a.fuldt)}</button></div>`;
 }
 
 // En fra familien, der er tilmeldt
@@ -664,7 +678,12 @@ async function arrKlik(e) {
     const k = e.target.closest('[data-arrgoer]');
     if (!k) return;
     const a = data.arrangementer.find(x => x.id === Number(k.closest('[data-arr]').dataset.arr));
-    const m = data.medlemmer.find(x => x.id === Number(k.dataset.medlemId));
+    const liste = k.dataset.medlemId ? null : k.parentElement.querySelector('[data-arrhvem]');
+    if (liste && !liste.value) {
+        status('Vælg først, hvem der skal med.', true);
+        return liste.focus();
+    }
+    const m = data.medlemmer.find(x => x.id === Number(liste ? liste.value : k.dataset.medlemId));
     if (!a || !m) return;
     const hvad = k.dataset.arrgoer;
     if (hvad === 'fortryd' || hvad === 'ret' || (hvad === 'til' && harValg(a))) {
@@ -779,7 +798,7 @@ function tilbudKort(m, h) {
         ${tiderListe(h)}
         ${h.traener ? `<p class="ms-lille">Træner: ${escapeHtml(h.traener)}</p>` : ''}
         ${prisTekst(m, h)}
-        <button type="button" class="${h.fuldt ? 'btn-secondary' : 'btn-primary'}" data-goer="til" data-hold="${h.id}">${h.fuldt ? `Skriv ${escapeHtml(m.fornavn)} på venteliste` : `Tilmeld ${escapeHtml(m.fornavn)}`}</button></div>`;
+        <button type="button" class="${h.fuldt ? 'btn-secondary' : 'btn-primary'}" data-goer="til" data-hold="${h.id}">${tilTekst(m, h.fuldt)}</button></div>`;
 }
 
 function vaelgHold(m, ledige) {
