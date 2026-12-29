@@ -12,6 +12,7 @@ let alleHold = null;  // holdene, brugeren må se (til "i dag" øverst)
 const kl = (t) => t.replace(':', '.');
 // Dagens hold efter klokkeslæt: en træner kan have flere hold samme dag
 const iDag = () => (alleHold || []).filter(h => !h.slut && h.iDag && h.iDag.length).sort((a, b) => a.iDag[0].fra.localeCompare(b.iDag[0].fra) || a.navn.localeCompare(b.navn, 'da'));
+const UGEDAGE = ['Mandag', 'Tirsdag', 'Onsdag', 'Torsdag', 'Fredag', 'Lørdag', 'Søndag'];
 const DAGE = ['søn', 'man', 'tir', 'ons', 'tor', 'fre', 'lør'];
 const MDR = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 const dagTekst = (iso) => { const d = new Date(iso + 'T12:00:00'); return `${DAGE[d.getDay()]} ${d.getDate()}. ${MDR[d.getMonth()]}`; };
@@ -52,10 +53,15 @@ async function hentHold() {
         const GRUPPER = ['ungdom', 'senior', 'motionist'];
         const hold = data.hold.filter(h => !h.slut)
             .sort((a, b) => GRUPPER.indexOf(a.gruppe) - GRUPPER.indexOf(b.gruppe) || a.navn.localeCompare(b.navn, 'da', { numeric: true }));
+        // Sted og bane: klubben kan have flere haller, så hallen skal med
+        const sted = (t) => [t.hal, t.baner && window.Ugeplan.baneTekst(t.baner)].filter(Boolean).join(' · ');
+        const tider = (h, idag) => (idag ? [...new Set(h.iDag.map(sted))].filter(Boolean)
+            : h.tider.length ? h.tider.map(t => [`${UGEDAGE[t.ugedag - 1]} ${kl(t.fra)}–${kl(t.til)}`, sted(t)].filter(Boolean).join(' · ')) : ['Ingen træningstid endnu'])
+            .map(l => `${escapeHtml(l)}<br>`).join('');
         const kort = (h, idag) => `
             <a class="am-kort fm-hold" href="#${h.id}">
                 <strong>${idag ? `<span class="fm-kl">${h.iDag.map(t => `${kl(t.fra)}–${kl(t.til)}`).join(' og ')}</span> ` : ''}${escapeHtml(h.navn)}${(h.aflyste || []).length ? ` <span class="maerke maerke--fare">${h.aflyste[0].dato === data.idag ? 'Aflyst i dag' : `Aflyst ${dagTekst(h.aflyste[0].dato)}`}</span>` : ''}</strong>
-                <span class="am-lille">${idag ? (h.iDag[0].baner ? `Bane ${escapeHtml(h.iDag[0].baner)}<br>` : '') : escapeHtml(h.tidTekst || 'Ingen træningstid endnu') + '<br>'}${h.spillere.length} ${h.spillere.length === 1 ? 'spiller' : 'spillere'}${h.traener ? ` · ${escapeHtml(h.traener)}` : ''}</span>
+                <span class="am-lille">${tider(h, idag)}${h.spillere.length} ${h.spillere.length === 1 ? 'spiller' : 'spillere'}${h.traener ? ` · ${escapeHtml(h.traener)}` : ''}</span>
             </a>`;
         const nu = iDag();
         const andre = hold.filter(h => !nu.includes(h));

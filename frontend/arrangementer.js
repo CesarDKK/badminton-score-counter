@@ -239,7 +239,7 @@ function tegnDeltagere() {
 
 function deltager(a, t) {
     const venter = t.status !== 'plads';
-    const linjer = [t.raekker.join(', '), t.svar, t.kontakt ? `${t.kontakt.navn} ${t.kontakt.telefon}`.trim() : ''].filter(Boolean).map(escapeHtml);
+    const linjer = [t.raekker.join(', '), t.svar, t.kontakt ? `${t.kontakt.navn} ${t.kontakt.telefon.replace(/ /g, '\u00a0')}`.trim() : ''].filter(Boolean).map(escapeHtml);
     const betaling = t.mangler > 0 ? `<span class="maerke maerke--afventer">Mangler ${kr(t.mangler)}</span>` : t.betalt > 0 && !a.aflyst ? '<span class="maerke maerke--vundet">Betalt</span>' : '';
     const kanRettes = (a.raekker.length || a.spoergsmaal) && !a.aflyst;
     return `

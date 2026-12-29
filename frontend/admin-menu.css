@@ -264,6 +264,9 @@ body.am-side [hidden] { display: none !important; }
 .am-chip[aria-pressed="true"] { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.4); color: #fff; }
 .am-chip span { margin-left: 4px; color: var(--text-muted); }
 
+/* Et telefonnummer står altid på én linje */
+.am a[href^="tel:"] { white-space: nowrap; }
+
 /* Et felt: <label class="am-felt">Navn <input></label> */
 .am-felt { display: block; margin: 0 0 14px; font-size: 0.86em; color: var(--text-muted); }
 .am-felt small { display: block; margin-top: 5px; font-size: 0.95em; line-height: 1.45; color: var(--text-muted); }
@@ -308,7 +311,10 @@ body.am-side [hidden] { display: none !important; }
 .th-hold a.btn-sm { text-decoration: none; }
 .th-forslag { display: flex; flex-wrap: wrap; gap: 6px; margin: -6px 0 8px; }
 .th-knapper { text-align: right; white-space: nowrap; }
-.th-tid, .th-ferie { grid-template-columns: repeat(auto-fit, minmax(min(110px, 100%), 1fr)); }
+/* Dagen (eller feriens navn) for sig og så felterne to og to: fra og til, hal og baner */
+.th-tid, .th-ferie { grid-template-columns: 1fr 1fr; }
+.th-tid > :first-child, .th-ferie > :first-child { grid-column: 1 / -1; }
+.th-tid + .th-tid, .th-ferie + .th-ferie { margin-top: 4px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
 
 .medlem-ens { padding: 12px 14px; margin-bottom: 12px; border: 1px solid rgba(240, 180, 60, 0.5); border-radius: 10px; }
 .medlem-ens p { margin: 0 0 8px; }
@@ -504,6 +510,7 @@ body.am-side [hidden] { display: none !important; }
 .up { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: start; }
 .up-dag h3 { margin: 0 0 8px; font-size: 0.95rem; }
 .up-blok { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; margin-bottom: 8px; border-radius: 8px; border-left: 4px solid #6b7c8f; background: rgba(255, 255, 255, 0.05); }
+.up-blok strong, .ho-dag strong { min-width: 0; overflow-wrap: break-word; hyphens: auto; }
 .up-tid { font-variant-numeric: tabular-nums; opacity: 0.85; font-size: 0.9rem; }
 .up-bane { opacity: 0.7; font-size: 0.85rem; }
 .up-blok--ungdom { border-left-color: #4fb3d9; }
@@ -586,6 +593,7 @@ body.am-side [hidden] { display: none !important; }
 .kig__tekst { flex: 1; min-width: 0; }
 .kig__tekst strong { display: block; }
 .kig li > a, .kig li > button { flex: none; text-decoration: none; }
+.kig__top > button { flex: none; }
 .kig__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 @media (max-width: 700px) { .kig li { flex-wrap: wrap; } .kig__tekst { flex-basis: calc(100% - 44px); } .kig li > a, .kig li > button { margin-left: 44px; } }
 
