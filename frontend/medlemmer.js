@@ -8,15 +8,23 @@ const api = window.BadmintonAPI;
 const { escapeHtml, showMessage, confirmDialog } = window.BadmintonUtils;
 const el = (id) => document.getElementById(id);
 
-const TYPER = { ungdom: 'Ungdom', senior: 'Senior', motionist: 'Motionist', passiv: 'Passiv' };
+const TYPER = { ungdom: 'Ungdom', senior: 'Senior', motionist: 'Motionist', passiv: 'Passiv', udefra: 'Ikke medlem' };
+const ROLLER = { traener: 'Træner', holdleder: 'Holdleder', bestyrelse: 'Bestyrelse', frivillig: 'Frivillig' };
 const FILTRE = [
     ['alle', 'Alle', (m) => !m.udmeldt],
     ['ungdom', 'Ungdom', (m) => !m.udmeldt && m.type === 'ungdom'],
     ['senior', 'Senior', (m) => !m.udmeldt && m.type === 'senior'],
     ['motionist', 'Motionist', (m) => !m.udmeldt && m.type === 'motionist'],
     ['passiv', 'Passiv', (m) => !m.udmeldt && m.type === 'passiv'],
+    ['traener', 'Trænere', (m) => !m.udmeldt && m.roller.includes('traener')],
+    ['holdleder', 'Holdledere', (m) => !m.udmeldt && m.roller.includes('holdleder')],
+    ['bestyrelse', 'Bestyrelse', (m) => !m.udmeldt && m.roller.includes('bestyrelse')],
+    ['frivillig', 'Frivillige', (m) => !m.udmeldt && m.roller.includes('frivillig')],
+    ['login', 'Kan logge ind', (m) => !!m.bruger],
+    ['fritaget', 'Fritaget', (m) => !m.udmeldt && !!m.fritaget],
+    ['udefra', 'Ikke medlem', (m) => !m.udmeldt && m.type === 'udefra'],
     ['nejbilleder', 'Nej til billeder', (m) => !m.udmeldt && !!m.nejTilBilleder],
-    ['udendato', 'Uden indmeldelsesdato', (m) => !m.udmeldt && !m.indmeldt],
+    ['udendato', 'Uden indmeldelsesdato', (m) => !m.udmeldt && !m.indmeldt && m.type !== 'udefra'],
     ['udmeldt', 'Udmeldte', (m) => !!m.udmeldt]
 ];
 const MAKS_FORAELDRE = 2;   // felter i skuffen (serveren tager op til fire fra en fil)
@@ -26,6 +34,7 @@ let familier = [];
 let medHold = false;   // klubben har Træningshold: listen viser holdene
 let medMinside = false;   // klubben har Min side: medlemmer og forældre logger selv ind
 let medBilleder = false;   // klubben har Nej til billeder
+let medBetaling = false;   // klubben har Betaling
 let holdValg = '';         // holdet under "Nej til billeder"
 let filter = 'alle';
 let aaben = null;      // id på medlemmet i skuffen, 'ny' eller null
@@ -144,6 +153,7 @@ async function hent() {
         medHold = !!svar.medHold;
         medMinside = !!svar.medMinside;
         medBilleder = !!svar.medBilleder;
+        medBetaling = !!svar.medBetaling;
         tegn();
         KomIGang.vis(el('komIGang'), { medlemmer, familier, medMinside });
         if (tal) hentTal();   // et medlem kan være rettet fra listen over dem, der mangler noget
@@ -157,12 +167,13 @@ const minsideAdresse = () => `${location.origin}/minside.html`;
 const familieAf = (m) => (m.familie_id ? familier.find(f => f.id === m.familie_id) : null);
 
 function tegn() {
-    const aktive = medlemmer.filter(m => !m.udmeldt);
+    const paaListen = medlemmer.filter(m => !m.udmeldt);
+    const aktive = paaListen.filter(m => m.type !== 'udefra');
     const iBrug = new Set(aktive.map(m => m.familie_id).filter(Boolean)).size;
     el('medlemAntal').textContent = medlemmer.length
         ? `${aktive.length} ${aktive.length === 1 ? 'aktiv' : 'aktive'}${iBrug ? ` · ${iBrug} ${iBrug === 1 ? 'familie' : 'familier'}` : ''}` : '';
     el('medlemEksport').hidden = !medlemmer.length;
-    el('medlemMail').hidden = !aktive.length;
+    el('medlemMail').hidden = !paaListen.length;
     el('medlemTal').hidden = el('medlemBp').hidden = !medlemmer.length;
     el('medlemFiltre').hidden = !medlemmer.length;
     el('medlemMinside').hidden = !medMinside || !medlemmer.length;
@@ -205,14 +216,17 @@ function tegn() {
     }
     const raekker = viste.map(m => {
         const f = familieAf(m);
-        const gruppe = m.type === 'ungdom' || /^U/.test(m.aldersgruppe) ? (m.aldersgruppe || 'Ungdom') : TYPER[m.type];
+        const gruppe = m.type === 'udefra' ? TYPER.udefra : m.type === 'ungdom' || /^U/.test(m.aldersgruppe) ? (m.aldersgruppe || 'Ungdom') : TYPER[m.type];
         const under = f ? `${f.navn}${f.kontakter.length ? ' · ' + f.kontakter.map(k => k.navn).join(' og ') : ''}` : m.mail;
         const kontakt = f && f.kontakter.length && !m.telefon && !m.mail ? f.kontakter[0] : m;
         return `
             <tr data-medlem="${m.id}">
                 <td><button type="button" class="am-tabel__navn">${escapeHtml(navn(m))}</button>
                     <span class="maerke maerke--kategori">${escapeHtml(gruppe)}</span>
+                    ${m.udmeldt ? '' : m.roller.map(r => `<span class="maerke maerke--neutral">${ROLLER[r]}</span>`).join(' ')}
                     ${m.udmeldt ? `<span class="maerke maerke--neutral">Udmeldt ${dato(m.udmeldt)}</span>` : ''}
+                    ${m.udmeldt && m.bruger ? '<span class="maerke maerke--afventer">Kan stadig logge ind</span>' : ''}
+                    ${m.fritaget && !m.udmeldt ? `<span class="maerke maerke--neutral">${m.fritaget === 'alt' ? 'Fritaget' : 'Fritaget for et hold'}</span>` : ''}
                     ${m.selvoprettet ? `<span class="maerke ${(m.ligner || []).length ? 'maerke--afventer' : 'maerke--neutral'}">${(m.ligner || []).length ? 'Ligner et medlem' : 'Oprettet selv'}</span>` : ''}
                     ${m.nejTilBilleder ? '<span class="maerke maerke--neutral">Nej til billeder</span>' : ''}
                     ${m.mangler ? `<span class="maerke maerke--afventer">Mangler ${String(m.mangler).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} kr.</span>` : ''}
@@ -241,10 +255,11 @@ async function aabn(id) {
     form.reset();
     el('medlemTitel').textContent = m ? navn(m) : 'Nyt medlem';
     el('medlemUnder').textContent = !m ? 'Kun fornavn skal udfyldes. Resten kan komme til senere.'
-        : [m.aldersgruppe && `Aldersgruppe i denne sæson: ${m.aldersgruppe}`, m.indmeldt ? `Indmeldt ${dato(m.indmeldt)}` : 'Indmeldelsesdato mangler', m.udmeldt && `Udmeldt ${dato(m.udmeldt)}`].filter(Boolean).join(' · ');
+        : [m.aldersgruppe && `Aldersgruppe i denne sæson: ${m.aldersgruppe}`, m.type === 'udefra' ? 'Ikke medlem' : m.indmeldt ? `Indmeldt ${dato(m.indmeldt)}` : 'Indmeldelsesdato mangler', m.udmeldt && `Udmeldt ${dato(m.udmeldt)}`].filter(Boolean).join(' · ');
     for (const f of ['fornavn', 'efternavn', 'foedselsdato', 'koen', 'type', 'mail', 'telefon', 'adresse', 'postnr', 'bynavn', 'indmeldt', 'note', 'bp_spiller_id']) {
         form.elements[f].value = m ? (m[f] || '') : '';
     }
+    for (const i of form.querySelectorAll('[name="rolle"]')) i.checked = !!m && m.roller.includes(i.value);
     // Nyt medlem: typen følger alderen (ungdom til og med U19), hvis man ikke vælger selv
     el('medlemTypeAuto').hidden = !!m;
     el('medlemFamilie').innerHTML = '<option value="">Ingen familie</option>'
@@ -259,11 +274,32 @@ async function aabn(id) {
     visAdgang(m);
     visSlettes(m);
     visBilleder(m);
+    visLogin(m);
+    visFritaget(m);
     if (m) el('medlemUdmeld').textContent = m.udmeldt ? 'Meld ind igen' : 'Meld ud';
-    el('medlemFlere').open = !!m && !m.indmeldt;   // dér står feltet, der mangler
-    el('medlemIndmeldtMangler').hidden = !m || !!m.indmeldt;
+    const udenDato = !!m && !m.indmeldt && m.type !== 'udefra';
+    el('medlemFlere').open = udenDato;   // dér står feltet, der mangler
+    el('medlemIndmeldtMangler').hidden = !udenDato;
     AdminUI.aabnSkuffe(el('medlemSkuffe'), { form, vedLuk: () => { aaben = null; } });
     if (!m) form.elements.fornavn.focus();
+}
+
+// ── Adgang til klubbens sider (js/medlem-adgang.js) og fritaget for kontingent (js/fritagelse.js) ──
+// Begge gemmes for sig, uden at røre det, der er skrevet i formularen
+
+const igen = (vis) => async () => { await hent(); vis(medlemmer.find(x => x.id === aaben)); };
+
+function visLogin(m) {
+    el('medlemLogin').hidden = !m;
+    if (m) MedlemAdgang.vis(el('medlemLoginIndhold'), m, { efter: igen(visLogin) });
+}
+
+function visFritaget(m) {
+    const kan = AdminMenu.maaSe('betaling');
+    el('medlemFritag').hidden = !m || !medBetaling || (!kan && !m.fritaget);
+    if (el('medlemFritag').hidden) return;
+    if (kan) Fritagelse.vis(el('medlemFritagIndhold'), m.id, { efter: hent });
+    else el('medlemFritagIndhold').innerHTML = `<p class="am-lille">${m.fritaget === 'alt' ? 'Fritaget for kontingent.' : 'Fritaget for kontingent på et eller flere hold.'} Kassereren kan ændre det.</p>`;
 }
 
 // ── Nej til billeder (backend/config/billeder.js): klubben ser kun dem, der har sagt nej ──
@@ -422,6 +458,7 @@ function laesForm() {
     for (const f of ['fornavn', 'efternavn', 'foedselsdato', 'koen', 'type', 'mail', 'telefon', 'adresse', 'postnr', 'bynavn', 'indmeldt', 'note', 'bp_spiller_id']) {
         ud[f] = form.elements[f].value.trim();
     }
+    ud.roller = [...form.querySelectorAll('[name="rolle"]:checked')].map(i => i.value);
     const valg = el('medlemFamilie').value;
     ud.familie = !valg ? null : {
         id: valg === 'ny' ? null : Number(valg),
@@ -459,6 +496,7 @@ async function udmeld() {
         await api.udmeldMedlem(m.id, !m.udmeldt);
         AdminUI.lukSkuffe(el('medlemSkuffe'));
         AdminUI.kvittering(m.udmeldt ? 'Meldt ind igen' : 'Meldt ud');
+        if (!m.udmeldt) await MedlemAdgang.efterUdmeldt(m);
         await hent();
     } catch (e) {
         fejl('Det lykkedes ikke', e);
@@ -478,6 +516,7 @@ async function slet() {
         await api.sletMedlem(m.id);
         AdminUI.lukSkuffe(el('medlemSkuffe'));
         AdminUI.kvittering('Slettet');
+        await MedlemAdgang.efterUdmeldt(m);
         await hent();
     } catch (e) {
         fejl('Medlemmet blev ikke slettet', e);
@@ -490,13 +529,13 @@ async function slet() {
 
 function eksporter() {
     const hoved = ['Fornavn', 'Efternavn', 'Fødselsdato', 'Køn', 'Type', 'Mail', 'Telefon', 'Adresse', 'Postnr', 'By', 'Indmeldt', 'Udmeldt', 'Spiller-id',
-        'Familie', 'Forælder 1', 'Forælder 1 mail', 'Forælder 1 telefon', 'Forælder 2', 'Forælder 2 mail', 'Forælder 2 telefon', 'Note'];
+        'Familie', 'Forælder 1', 'Forælder 1 mail', 'Forælder 1 telefon', 'Forælder 2', 'Forælder 2 mail', 'Forælder 2 telefon', 'Note', 'Rolle'];
     const raekker = medlemmer.map(m => {
         const f = familieAf(m);
         const k = (i, felt) => (f && f.kontakter[i] ? f.kontakter[i][felt] : '');
         return [m.fornavn, m.efternavn, dato(m.foedselsdato).replace(/\./g, '-'), { k: 'Kvinde', m: 'Mand' }[m.koen] || '', TYPER[m.type], m.mail, m.telefon,
             m.adresse, m.postnr, m.bynavn, dato(m.indmeldt).replace(/\./g, '-'), dato(m.udmeldt).replace(/\./g, '-'), m.bp_spiller_id || '', f ? f.navn : '',
-            k(0, 'navn'), k(0, 'mail'), k(0, 'telefon'), k(1, 'navn'), k(1, 'mail'), k(1, 'telefon'), m.note];
+            k(0, 'navn'), k(0, 'mail'), k(0, 'telefon'), k(1, 'navn'), k(1, 'mail'), k(1, 'telefon'), m.note, m.roller.map(r => ROLLER[r]).join(', ')];
     });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([MedlemFil.skrivTabel([hoved, ...raekker])], { type: 'text/csv;charset=utf-8' }));

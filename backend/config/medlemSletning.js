@@ -9,6 +9,8 @@
 //   Udmeldt medlem, trin 2   resten: 5 hele kalenderår efter udmeldelsesåret
 //                            (kommuner kræver medlemslister gemt i 5 år)
 //   Nej til billeder         sammen med trin 1 (også de gamle valg)
+//   Roller og kobling til en bruger   sammen med trin 1 (brugeren selv: 3 år uden login)
+//   Fritagelse for kontingent   3 år efter sæsonen, som det krav, den gælder for
 //   Forældre og login        når familien ikke har flere medlemmer (trin 1)
 //   Betalt kontingent        6 år efter sæsonen eller betalingen, den seneste
 //   Ubetalt kontingent       3 år efter sæsonen
@@ -31,9 +33,9 @@ const FRISTER = {
 };
 
 // Klubstyringens tabeller med personoplysninger — alle tømmes, når klubstyring har været slået fra i 90 dage
-const TABELLER = ['traening_fremmoede', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traeningshold_tider', 'traeningshold',
+const TABELLER = ['traening_fremmoede', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traeningshold_medlemstraenere', 'traeningshold_tider', 'traeningshold',
     'traening_fridage', 'arrangement_tilmeldinger', 'arrangementer', 'traening_aflysninger', 'betalingskrav_poster', 'betalingskrav', 'medlem_mails',
-    'medlem_nyhedsbrev_fra', 'medlem_invitationer', 'medlem_login_koder', 'medlem_login_familier', 'medlem_logins', 'medlem_billedvalg', 'medlemmer',
+    'medlem_nyhedsbrev_fra', 'medlem_invitationer', 'medlem_login_koder', 'medlem_login_familier', 'medlem_logins', 'medlem_billedvalg', 'medlem_roller', 'medlem_brugere', 'medlem_fritagelser', 'medlemmer',
     'medlem_kontakter', 'medlem_familier', 'boerneattester', 'boerneattest_adgang'];
 
 // Datoerne, et udmeldt medlem slettes på: { kontakt, helt } som ÅÅÅÅ-MM-DD, eller null
@@ -89,7 +91,7 @@ async function ryd(q, idag) {
     await slet('fremmoede', `DELETE f FROM traening_fremmoede f JOIN traeningshold h ON h.id = f.hold_id WHERE ${foer('h.saeson_slut', FRISTER.fremmoedeAar)}`, [idag]);
     await slet('aflysninger', `DELETE a FROM traening_aflysninger a JOIN traeningshold h ON h.id = a.hold_id WHERE ${foer('h.saeson_slut', FRISTER.fremmoedeAar)}`, [idag]);
     await slet('hold', `DELETE FROM traeningshold WHERE ${foer('saeson_slut', FRISTER.holdAar)}`, [idag]);
-    for (const t of ['traeningshold_tider', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traening_fremmoede', 'traening_aflysninger']) {
+    for (const t of ['traeningshold_tider', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traeningshold_medlemstraenere', 'traening_fremmoede', 'traening_aflysninger']) {
         await q(`DELETE FROM ${t} WHERE hold_id NOT IN (SELECT id FROM traeningshold)`);
     }
     await slet('arrangementer', `DELETE FROM arrangementer WHERE ${foer('slut', FRISTER.arrangementAar)}`, [idag]);
@@ -99,6 +101,14 @@ async function ryd(q, idag) {
     // Valgene om billeder følger kontaktoplysningerne: de har navn og mail på forældrene
     await slet('billedvalg', `DELETE s FROM medlem_billedvalg s LEFT JOIN medlemmer m ON m.id = s.medlem_id
         WHERE m.id IS NULL OR m.udmeldt <= DATE_SUB(?, INTERVAL ${FRISTER.kontaktAar} YEAR)`, [idag]);
+
+    for (const t of ['medlem_roller', 'medlem_brugere', 'traeningshold_medlemstraenere']) {
+        await slet(t, `DELETE t FROM ${t} t LEFT JOIN medlemmer m ON m.id = t.medlem_id WHERE m.id IS NULL OR m.udmeldt <= DATE_SUB(?, INTERVAL ${FRISTER.kontaktAar} YEAR)`, [idag]);
+    }
+    await q('DELETE FROM medlem_brugere WHERE bruger_id NOT IN (SELECT id FROM club_admins)');
+    // Fritagelsen skal leve mindst så længe som kravet, ellers ville det komme til at mangle betaling
+    await slet('fritagelser', `DELETE f FROM medlem_fritagelser f LEFT JOIN medlemmer m ON m.id = f.medlem_id
+        WHERE m.id IS NULL OR STR_TO_DATE(CONCAT(LEFT(f.til_saeson, 4) + 1, '-06-30'), '%Y-%m-%d') < DATE_SUB(?, INTERVAL ${FRISTER.ubetaltAar} YEAR)`, [idag]);
 
     await rydTommeFamilier(q);
     // Logins: datoen for den sidste familie sættes den første nat uden og fjernes, hvis der kommer en igen

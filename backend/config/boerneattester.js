@@ -89,7 +89,8 @@ async function hentPersoner(q, idag) {
     const [aar, aktive, raekker, brugere] = [
         await fornyAar(q), await paaHold(q, idag),
         await q(`SELECT id, bruger_id, navn, rolle, skal, ${D('indhentet')} AS indhentet, ${D('sidst_aktiv')} AS sidst_aktiv FROM boerneattester`),
-        await q('SELECT c.id, c.username, k.navn FROM club_admins c LEFT JOIN hold_kontakter k ON k.brugernavn = c.username')
+        await q(`SELECT c.id, c.username, COALESCE(NULLIF(k.navn, ''), TRIM(CONCAT(m.fornavn, ' ', m.efternavn))) AS navn FROM club_admins c
+                 LEFT JOIN hold_kontakter k ON k.brugernavn = c.username LEFT JOIN medlem_brugere mb ON mb.bruger_id = c.id LEFT JOIN medlemmer m ON m.id = mb.medlem_id`)
     ];
     const faerdig = (p) => ({
         ...p, status: p.pause ? 'pause' : status(p, aar, idag),
@@ -115,14 +116,19 @@ async function hentPersoner(q, idag) {
 
 const antalHandling = (personer) => personer.filter(p => HANDLING.includes(p.status)).length;
 
-// Trænere, der kun er skrevet som tekst på et ungdomshold: de kommer ikke selv på listen
+// Trænere uden bruger på et ungdomshold (skrevet som tekst, eller valgt blandt medlemmerne):
+// de kommer ikke selv på listen
 async function hentForslag(q, idag, personer) {
     const kendte = new Set(personer.map(p => p.navn.trim().toLowerCase()));
     const r = await q(
         `SELECT TRIM(h.traener) AS navn, h.navn AS hold FROM traeningshold h
           WHERE h.gruppe = 'ungdom' AND h.saeson_slut >= ? AND TRIM(h.traener) <> ''
             AND NOT EXISTS (SELECT 1 FROM traeningshold_traenere t JOIN club_admins c ON c.id = t.bruger_id WHERE t.hold_id = h.id)
-          ORDER BY h.navn, h.id`, [idag]);
+            AND NOT EXISTS (SELECT 1 FROM traeningshold_medlemstraenere mt WHERE mt.hold_id = h.id)
+          UNION SELECT TRIM(CONCAT(m.fornavn, ' ', m.efternavn)), h.navn FROM traeningshold_medlemstraenere mt
+            JOIN traeningshold h ON h.id = mt.hold_id JOIN medlemmer m ON m.id = mt.medlem_id
+          WHERE h.gruppe = 'ungdom' AND h.saeson_slut >= ? AND m.udmeldt IS NULL
+          ORDER BY hold, navn`, [idag, idag]);
     const ud = new Map();
     for (const x of r) if (!kendte.has(x.navn.toLowerCase())) ud.set(x.navn, [...(ud.get(x.navn) || []), x.hold]);
     return [...ud].map(([navn, hold]) => ({ navn, hold }));

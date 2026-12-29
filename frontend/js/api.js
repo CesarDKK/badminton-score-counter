@@ -1118,6 +1118,11 @@ class BadmintonAPI {
         });
     }
 
+    // Medlemmet er denne bruger (null = fjern koblingen)
+    async koblMedlemBruger(medlemId, brugerId) {
+        return this.request(`/club-admin/users/medlem/${medlemId}`, { method: 'PUT', body: JSON.stringify({ brugerId }) });
+    }
+
     async retKlubBruger(id, { pagePermissions, email }) {
         return this.request(`/club-admin/users/${id}`, {
             method: 'PUT',

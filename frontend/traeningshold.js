@@ -46,6 +46,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const id = Number(k.closest('[data-hold]').dataset.hold);
         if (k.dataset.goer === 'ret') aabnHold(id); else if (k.dataset.goer === 'mail') aabnMail(id); else if (k.dataset.goer === 'aflys') window.Aflys.aabn(id, { efter: hent }); else aabnSpillere(id);
     });
+    el('holdTraenere').addEventListener('change', traenerNavne);
     el('holdForm').addEventListener('submit', (e) => { e.preventDefault(); gemHold(); });
     el('tidNy').addEventListener('click', () => tilfoejTid());
     el('holdSlet').addEventListener('click', sletHold);
@@ -159,8 +160,7 @@ async function aabnHold(id) {
     el('holdPrisFelt').hidden = !data.medBetaling;
     form.elements.pris.value = h && h.pris ? h.pris : '';
     form.elements.rabat.checked = !!(h && h.rabat);
-    el('holdTraenere').innerHTML = (data.brugere || []).map(b => `
-        <label class="th-traener"><input type="checkbox" value="${b.id}"${h && (h.traenere || []).includes(b.id) ? ' checked' : ''}> ${escapeHtml(b.navn)}</label>`).join('');
+    tegnTraenere(h);
     el('holdTider').replaceChildren();
     (h && h.tider.length ? h.tider : [{}]).forEach(tilfoejTid);
     el('holdSlet').hidden = !h;
@@ -168,6 +168,26 @@ async function aabnHold(id) {
     el('holdFlere').querySelector('summary').textContent = `Sæson (${form.elements.saeson_start.value.split('-').reverse().join('.')} til ${form.elements.saeson_slut.value.split('-').reverse().join('.')}) og note`;
     AdminUI.aabnSkuffe(el('holdSkuffe'), { form, vedLuk: () => { aaben = null; } });
     if (!h) form.elements.navn.focus();
+}
+
+// Trænerne: dem med rollen (Medlemmer) og dem, der er på holdet nu. Klubbens øvrige brugere er foldet sammen
+function tegnTraenere(h) {
+    const paa = (p) => !!h && (p.bruger_id ? (h.traenere || []).includes(p.bruger_id) : (h.medlemstraenere || []).includes(p.medlem_id));
+    const boks = (p) => `
+        <label class="th-traener"><input type="checkbox" data-${p.bruger_id ? 'bruger' : 'medlem'}="${p.bruger_id || p.medlem_id}" data-navn="${escapeHtml(p.navn)}"${paa(p) ? ' checked' : ''}> ${escapeHtml(p.navn)}${p.bruger_id ? '' : ' <span class="am-lille">uden login</span>'}</label>`;
+    const alle = [...(data.personer || [])].sort((a, b) => a.navn.localeCompare(b.navn, 'da'));
+    const foerst = alle.filter(p => p.rolle || paa(p));
+    const andre = alle.filter(p => !foerst.includes(p));
+    el('holdTraenere').innerHTML = !foerst.length ? andre.map(boks).join('') || '<p class="am-lille">Der er ingen at vælge endnu.</p>'
+        : foerst.map(boks).join('') + (andre.length ? `<details class="medlem-svar th-andre"><summary>Andre med login</summary><div class="th-traenere">${andre.map(boks).join('')}</div></details>` : '');
+}
+
+// Navnet, medlemmerne ser, følger de valgte trænere, så længe det ikke er skrevet i hånden
+function traenerNavne(e) {
+    if (!e.target.dataset.navn) return;
+    const felt = el('holdForm').elements.traener;
+    const navne = (undtagen) => [...document.querySelectorAll('#holdTraenere input')].filter(i => (i === undtagen ? !i.checked : i.checked)).map(i => i.dataset.navn).join(', ');
+    if (!felt.value.trim() || felt.value.trim() === navne(e.target)) felt.value = navne(null).slice(0, 120);
 }
 
 async function gemHold() {
@@ -179,7 +199,8 @@ async function gemHold() {
     hold.tilmelding = form.elements.tilmelding.checked;
     hold.pris = form.elements.pris.value.trim();
     hold.rabat = form.elements.rabat.checked;
-    hold.traenere = [...document.querySelectorAll('#holdTraenere input:checked')].map(i => Number(i.value));
+    hold.traenere = [...document.querySelectorAll('#holdTraenere input[data-bruger]:checked')].map(i => Number(i.dataset.bruger));
+    hold.medlemstraenere = [...document.querySelectorAll('#holdTraenere input[data-medlem]:checked')].map(i => Number(i.dataset.medlem));
     gemmer = true;
     try {
         const gemt = await api.gemTraeningshold(aaben === 'ny' ? null : aaben, hold);

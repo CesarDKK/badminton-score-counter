@@ -71,12 +71,13 @@ function beregn(medlemmer, aar, { medtagUdenDato = false } = {}) {
 
     const sammeDag = new Map();
     const somOprettet = (m) => !m.selvoprettet && m.indmeldt && m.oprettet && Math.abs(dag(m.indmeldt) - dag(m.oprettet)) <= 1;
-    for (const m of medlemmer) if (somOprettet(m)) sammeDag.set(m.indmeldt, (sammeDag.get(m.indmeldt) || 0) + 1);
+    for (const m of medlemmer) if (m.type !== 'udefra' && somOprettet(m)) sammeDag.set(m.indmeldt, (sammeDag.get(m.indmeldt) || 0) + 1);
     const udenDato = { antal: 0, medtaget: medtagUdenDato, medlemmer: [] };
 
     // Klubbens egen oprettelse før den fra Min side, så det er den, der tælles af to ens
     const set = new Set();
-    for (const m of [...medlemmer].sort((a, b) => Number(a.selvoprettet) - Number(b.selvoprettet))) {
+    // 'udefra' er ikke medlem (fx en træner udefra) og tælles slet ikke
+    for (const m of medlemmer.filter(x => x.type !== 'udefra').sort((a, b) => Number(a.selvoprettet) - Number(b.selvoprettet))) {
         const gaettet = !m.indmeldt || (somOprettet(m) && sammeDag.get(m.indmeldt) >= FRA_FIL);
         let tid = tidIAaret({ ...m, indmeldt: m.indmeldt || m.oprettet }, aar);
         if (tid !== 'nok' && gaettet) {

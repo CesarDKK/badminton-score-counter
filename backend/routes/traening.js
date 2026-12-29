@@ -69,10 +69,23 @@ async function findEgetHold(req) {
 }
 
 // Trænerne på et hold skal være brugere i klubben
-async function gemTraenere(q, holdId, ider) {
+async function gemTraenere(q, holdId, ider, medlemIder) {
     const findes = ider.length ? (await q(`SELECT id FROM club_admins WHERE id IN (${ider.map(() => '?').join(',')})`, ider)).map(r => r.id) : [];
     await q('DELETE FROM traeningshold_traenere WHERE hold_id = ?', [holdId]);
     for (const id of findes) await q('INSERT INTO traeningshold_traenere (hold_id, bruger_id) VALUES (?, ?)', [holdId, id]);
+    if (!medlemIder) return;
+    // Trænere blandt medlemmerne, som ikke har en bruger. Har de fået en imens, er det den, der gælder
+    await q('DELETE FROM traeningshold_medlemstraenere WHERE hold_id = ?', [holdId]);
+    if (medlemIder.length) {
+        const ind = medlemIder.map(() => '?').join(',');
+        await q(`INSERT IGNORE INTO traeningshold_traenere (hold_id, bruger_id) SELECT ?, bruger_id FROM medlem_brugere WHERE medlem_id IN (${ind})`, [holdId, ...medlemIder]);
+        await q(`INSERT INTO traeningshold_medlemstraenere (hold_id, medlem_id) SELECT ?, id FROM medlemmer
+                 WHERE id IN (${ind}) AND udmeldt IS NULL AND id NOT IN (SELECT medlem_id FROM medlem_brugere)`, [holdId, ...medlemIder]);
+    }
+    // Den, der er træner på et hold, har rollen på Medlemmer
+    await q(`INSERT IGNORE INTO medlem_roller (medlem_id, rolle)
+             SELECT medlem_id, 'traener' FROM traeningshold_medlemstraenere WHERE hold_id = ?
+             UNION SELECT b.medlem_id, 'traener' FROM medlem_brugere b JOIN traeningshold_traenere t ON t.bruger_id = b.bruger_id WHERE t.hold_id = ?`, [holdId, holdId]);
 }
 
 // GET /api/traening → { idag, saeson, hold: [...], fridage }
@@ -97,6 +110,17 @@ router.get('/', se, async (req, res, next) => {
             styrer ? query('SELECT id, username FROM club_admins ORDER BY username') : [],
             aflysning.hent(query, idag)
         ]);
+        // Trænerne at vælge imellem: klubbens brugere (med medlemmets navn, når de er koblet) og
+        // medlemmer med rollen træner, som ikke har en bruger
+        const medlemstraenere = styrer ? await query('SELECT t.hold_id, t.medlem_id FROM traeningshold_medlemstraenere t JOIN medlemmer m ON m.id = t.medlem_id AND m.udmeldt IS NULL') : [];
+        const personer = styrer ? [
+            ...await query(`SELECT c.id AS bruger_id, NULL AS medlem_id, COALESCE(TRIM(CONCAT(m.fornavn, ' ', m.efternavn)), c.username) AS navn, c.username AS login,
+                                   (r.medlem_id IS NOT NULL) AS rolle FROM club_admins c LEFT JOIN medlem_brugere b ON b.bruger_id = c.id LEFT JOIN medlemmer m ON m.id = b.medlem_id
+                            LEFT JOIN medlem_roller r ON r.medlem_id = m.id AND r.rolle = 'traener' ORDER BY navn, c.id`),
+            ...await query(`SELECT NULL AS bruger_id, m.id AS medlem_id, TRIM(CONCAT(m.fornavn, ' ', m.efternavn)) AS navn, NULL AS login, 1 AS rolle FROM medlemmer m
+                            WHERE m.udmeldt IS NULL AND m.id NOT IN (SELECT medlem_id FROM medlem_brugere) AND (EXISTS (SELECT 1 FROM medlem_roller r WHERE r.medlem_id = m.id AND r.rolle = 'traener')
+                                  OR EXISTS (SELECT 1 FROM traeningshold_medlemstraenere t WHERE t.medlem_id = m.id)) ORDER BY navn, m.id`)
+        ].map(p => ({ ...p, rolle: !!Number(p.rolle) })) : [];
         const hold = styrer ? alleHold : alleHold.filter(h => mineHold.has(h.id));
         const tal = new Map(moedt.map(r => [`${r.hold_id}:${r.medlem_id}`, r]));
         res.json({
@@ -104,7 +128,7 @@ router.get('/', se, async (req, res, next) => {
             maaStyre: styrer, medMinside: (req.klubstyring || []).includes('minside'), medBetaling: (req.klubstyring || []).includes('betaling'),
             medAflysning: (req.klubstyring || []).includes('aflysning'),
             // Til valget af trænere på et hold (kun for den, der styrer holdene)
-            ...(styrer ? { brugere: brugere.map(b => ({ id: b.id, navn: b.username })) } : {}),
+            ...(styrer ? { brugere: brugere.map(b => ({ id: b.id, navn: b.username })), personer } : {}),
             hold: hold.map(h => {
                 const mine = tider.filter(t => t.hold_id === h.id).map(({ hold_id, ...t }) => t);
                 const spillere = paa.filter(p => p.hold_id === h.id).map(p => {
@@ -112,7 +136,7 @@ router.get('/', se, async (req, res, next) => {
                     return { medlem_id: p.medlem_id, navn: navn(p), aldersgruppe: aldersgruppe(p.foedselsdato, idag), status: p.status,
                         moedt: f ? Number(f.moedt) : 0, gange: f ? Number(f.gange) : 0 };
                 });
-                return { ...h, iDag: traening.tiderIDag(h, mine, fridage, idag), aflyste: aflysning.aflyste(h, mine, fridage, aflysninger.filter(a => a.hold_id === h.id), idag, klNu), tilmelding: !!h.tilmelding, rabat: !!h.rabat, ...(styrer ? { traenere: traenere.filter(t => t.hold_id === h.id).map(t => t.bruger_id) } : {}), tider: mine, tidTekst: traening.tiderTekst(mine), slut: h.saeson_slut < idag,
+                return { ...h, iDag: traening.tiderIDag(h, mine, fridage, idag), aflyste: aflysning.aflyste(h, mine, fridage, aflysninger.filter(a => a.hold_id === h.id), idag, klNu), tilmelding: !!h.tilmelding, rabat: !!h.rabat, ...(styrer ? { traenere: traenere.filter(t => t.hold_id === h.id).map(t => t.bruger_id), medlemstraenere: medlemstraenere.filter(t => t.hold_id === h.id).map(t => t.medlem_id) } : {}), tider: mine, tidTekst: traening.tiderTekst(mine), slut: h.saeson_slut < idag,
                     spillere: spillere.filter(s => s.status === 'plads'), venteliste: spillere.filter(s => s.status === 'venteliste') };
             })
         });
@@ -126,7 +150,7 @@ router.get('/medlemmer', styr, async (req, res, next) => {
     try {
         const idag = koebenhavnNu().dato;
         const liste = await query(`SELECT id, fornavn, efternavn, ${D('foedselsdato')} AS foedselsdato, type FROM medlemmer
-                                   WHERE udmeldt IS NULL ORDER BY fornavn, efternavn, id`);
+                                   WHERE udmeldt IS NULL AND type <> 'udefra' ORDER BY fornavn, efternavn, id`);
         res.json(liste.map(m => ({ id: m.id, navn: navn(m), type: m.type, aldersgruppe: aldersgruppe(m.foedselsdato, idag) })));
     } catch (error) {
         next(error);
@@ -159,7 +183,7 @@ router.post('/hold', styr, async (req, res, next) => {
                 [h.navn, h.gruppe, h.saeson_start, h.saeson_slut, h.pladser, h.traener, h.note, h.tilmelding]);
             if (pris) await q('UPDATE traeningshold SET pris = ?, rabat = ? WHERE id = ?', [pris.pris, pris.rabat, r.insertId]);
             await gemTider(q, r.insertId, v.value.tider);
-            await gemTraenere(q, r.insertId, v.value.traenere);
+            await gemTraenere(q, r.insertId, v.value.traenere, v.value.medlemstraenere);
             return r.insertId;
         });
         res.status(201).json({ success: true, id });
@@ -182,7 +206,7 @@ router.put('/hold/:id(\\d+)', styr, async (req, res, next) => {
                 [h.navn, h.gruppe, h.saeson_start, h.saeson_slut, h.pladser, h.traener, h.note, h.tilmelding, req.params.id]);
             if (pris) await q('UPDATE traeningshold SET pris = ?, rabat = ? WHERE id = ?', [pris.pris, pris.rabat, req.params.id]);
             await gemTider(q, req.params.id, v.value.tider);
-            await gemTraenere(q, req.params.id, v.value.traenere);
+            await gemTraenere(q, req.params.id, v.value.traenere, v.value.medlemstraenere);
             // Ny pris: kravene, der ikke er betalt på, følger med
             await synkHvisBetaling(req, q);
         });
@@ -197,7 +221,7 @@ router.delete('/hold/:id(\\d+)', styr, async (req, res, next) => {
     try {
         await transaktion(async ({ query: q, queryOne: qOne }) => {
             await findHold(req.params.id, qOne);
-            for (const t of ['traeningshold_tider', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traening_fremmoede', 'traening_aflysninger']) {
+            for (const t of ['traeningshold_tider', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traeningshold_medlemstraenere', 'traening_fremmoede', 'traening_aflysninger']) {
                 await q(`DELETE FROM ${t} WHERE hold_id = ?`, [req.params.id]);
             }
             await q('DELETE FROM traeningshold WHERE id = ?', [req.params.id]);

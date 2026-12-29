@@ -77,6 +77,15 @@
                         <p class="am-lille" id="medlemSoeskende"></p>
                     </div>
 
+                    <h3 class="skuffe__afsnit">Opgaver i klubben</h3>
+                    <div class="th-traenere" id="medlemRoller">
+                        <label class="th-traener"><input type="checkbox" name="rolle" value="traener"> Træner</label>
+                        <label class="th-traener"><input type="checkbox" name="rolle" value="holdleder"> Holdleder</label>
+                        <label class="th-traener"><input type="checkbox" name="rolle" value="bestyrelse"> Bestyrelse</label>
+                        <label class="th-traener"><input type="checkbox" name="rolle" value="frivillig"> Frivillig</label>
+                    </div>
+                    <p class="am-lille">Opgaverne giver ikke i sig selv adgang til klubbens sider.</p>
+
                     <details class="am-fold-ud skuffe__fold" id="medlemFlere">
                         <summary>Adresse, indmeldelse, medlemstype og note</summary>
                         <label class="am-felt">Adresse<input type="text" name="adresse" maxlength="150"></label>
@@ -85,16 +94,24 @@
                             <label class="am-felt">By<input type="text" name="bynavn" maxlength="80"></label>
                         </div>
                         <div class="am-felter">
-                            <label class="am-felt">Type<select name="type"><option value="" id="medlemTypeAuto">Ud fra alderen</option><option value="ungdom">Ungdom</option><option value="senior">Senior</option><option value="motionist">Motionist</option><option value="passiv">Passiv</option></select></label>
+                            <label class="am-felt">Type<select name="type"><option value="" id="medlemTypeAuto">Ud fra alderen</option><option value="ungdom">Ungdom</option><option value="senior">Senior</option><option value="motionist">Motionist</option><option value="passiv">Passiv</option><option value="udefra">Ikke medlem (fx træner udefra)</option></select></label>
                             <label class="am-felt">Indmeldt<input type="date" name="indmeldt"><small id="medlemIndmeldtMangler" hidden>Mangler. Bruges til medlemstallene.</small></label>
                         </div>
-                        <label class="am-felt">Note<input type="text" name="note" maxlength="500"><small>Kun til klubben, fx "træner U11". Skriv ikke oplysninger om helbred.</small></label>
+                        <label class="am-felt">Note<input type="text" name="note" maxlength="500"><small>Kun til klubben, fx "har nøgle til hallen". Skriv ikke oplysninger om helbred.</small></label>
                         <label class="am-felt">Spiller-id på BadmintonPlayer<input type="text" name="bp_spiller_id" maxlength="9" inputmode="numeric">
                             <small>Kun for dem, der spiller turneringer eller holdkampe. Lad feltet stå tomt for alle andre.</small></label>
                     </details>
 
                     <div class="am-knaprad am-gem"><button type="submit" class="btn-primary" id="medlemGem">Gem</button></div>
                 </form>
+                <div id="medlemLogin" hidden>
+                    <h3 class="skuffe__afsnit">Adgang til klubbens sider</h3>
+                    <div id="medlemLoginIndhold"></div>
+                </div>
+                <div id="medlemFritag" hidden>
+                    <h3 class="skuffe__afsnit">Kontingent</h3>
+                    <div id="medlemFritagIndhold"></div>
+                </div>
                 <div id="medlemAdgang" hidden>
                     <h3 class="skuffe__afsnit">Min side</h3>
                     <div id="medlemAdgangListe"></div>
@@ -144,7 +161,7 @@
     </div>
 
     <script src="js/utils.js?v=4"></script>
-    <script src="js/api.js?v=93"></script>
+    <script src="js/api.js?v=94"></script>
     <!-- Siden findes kun for klubber (js/auth-guard.js sender til login) -->
     <script src="js/kun-login.js?v=1"></script>
     <script src="js/ikoner.js?v=6"></script>
@@ -157,7 +174,9 @@
     <script src="js/auth-guard.js?v=4"></script>
     <script src="js/medlem-fil.js?v=2"></script>
     <script src="js/medlem-mail.js?v=3"></script>
+    <script src="js/fritagelse.js?v=1"></script>
+    <script src="js/medlem-adgang.js?v=1"></script>
     <script src="js/kom-i-gang.js?v=1"></script>
-    <script src="medlemmer.js?v=12"></script>
+    <script src="medlemmer.js?v=13"></script>
 </body>
 </html>

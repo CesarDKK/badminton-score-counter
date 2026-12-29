@@ -324,6 +324,13 @@ body.am-side [hidden] { display: none !important; }
 .th-traenere { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 8px; }
 .th-traener { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 .th-traener input { width: 18px; height: 18px; }
+/* Fritaget for kontingent (js/fritagelse.js) og adgang fra medlemmet (js/medlem-adgang.js) */
+.fri-form { margin-top: 12px; }
+.fri-valg, .fri-hold { display: grid; gap: 10px; margin: 0 0 14px; }
+.fri-hold { padding-left: 26px; }
+.fri-hold[hidden], .fri-til[hidden] { display: none; }
+#medlemLoginIndhold .bruger-sider { margin: 10px 0 14px; }
+.th-andre { flex-basis: 100%; }
 /* Skuffen "Send mail" (js/medlem-mail.js) */
 .mm-valg { margin: 14px 0; }
 .mm-hold { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 16px; margin-bottom: 12px; }

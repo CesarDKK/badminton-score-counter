@@ -1,8 +1,9 @@
 // Medlemmer (klubstyring): regler og tolkning uden database, så de kan testes
 // for sig. Ruterne står i routes/medlemmer.js.
 
-const TYPER = ['ungdom', 'senior', 'motionist', 'passiv'];
-const TYPE_NAVN = { ungdom: 'Ungdom', senior: 'Senior', motionist: 'Motionist', passiv: 'Passiv' };
+// udefra: personen er ikke medlem, men gør noget i klubben (fx en træner udefra)
+const TYPER = ['ungdom', 'senior', 'motionist', 'passiv', 'udefra'];
+const TYPE_NAVN = { ungdom: 'Ungdom', senior: 'Senior', motionist: 'Motionist', passiv: 'Passiv', udefra: 'Ikke medlem' };
 const MAKS_IMPORT = 2000;
 
 const tekst = (v, maks) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, maks);
@@ -82,8 +83,13 @@ function tolkType(v) {
     if (/^motion/.test(s)) return 'motionist';
     if (/^passiv|^støtte/.test(s)) return 'passiv';
     if (/^senior|^voksen/.test(s)) return 'senior';
+    if (/^ikke[- ]?medlem|^ekstern/.test(s)) return 'udefra';
     return '';
 }
+
+// "Træner, Holdleder" i en fil → ['traener', 'holdleder']. Andet ses bort fra
+const rollerFraTekst = (v) => [['traener', /træner|traener|coach/i], ['holdleder', /holdleder/i], ['bestyrelse', /bestyrelse|formand|kasserer/i], ['frivillig', /frivillig/i]]
+    .filter(([, re]) => re.test(tekst(v, 200))).map(([r]) => r);
 
 function tolkKoen(v) {
     const s = tekst(v, 20).toLowerCase();
@@ -168,6 +174,7 @@ const KOLONNER = [
     ['udmeldt', /^((dato for )?(udmeldt|udmeldelse|udmelding)( ?(den|d\.|dato|pr\.?))?|udmeld(else|ing)s-?(dato|dag)|udmeldtdato)$/],
     ['bp_spiller_id', /^(spiller-? ?id|badmintonplayer( id)?|badmintonplayer-id|bp-? ?id)$/],
     ['note', /^(note|noter|bem(æ|ae)rkning|kommentar)$/],
+    ['roller', /^(roller?|funktion(er)?|opgaver?)$/],
     ['familie', /^(familie|familienavn|husstand)$/],
     ['f1navn', /^(for(æ|ae)lder( ?1)?( navn)?|v(æ|ae)rge( ?1)?( navn)?|mor|far|kontaktperson( navn)?)$/],
     ['f1mail', /^(for(æ|ae)lder( ?1)? (e-?mail|mail)|v(æ|ae)rge( ?1)? (e-?mail|mail)|kontaktperson (e-?mail|mail))$/],
@@ -182,7 +189,7 @@ const MAASKE_INDMELDT = /^(oprettet( ?(den|dato|d\.))?|oprettelsesdato|dato opre
 const FELT_NAVN = {
     fornavn: 'Fornavn', efternavn: 'Efternavn', navn: 'Navn', foedselsdato: 'Fødselsdato', koen: 'Køn', type: 'Type',
     mail: 'Mail', telefon: 'Telefon', adresse: 'Adresse', postnr: 'Postnr.', bynavn: 'By', indmeldt: 'Indmeldt', udmeldt: 'Udmeldt',
-    bp_spiller_id: 'Spiller-id', note: 'Note',
+    bp_spiller_id: 'Spiller-id', note: 'Note', roller: 'Rolle',
     familie: 'Familie', f1navn: 'Forælder 1', f1mail: 'Forælder 1 mail', f1telefon: 'Forælder 1 telefon',
     f2navn: 'Forælder 2', f2mail: 'Forælder 2 mail', f2telefon: 'Forælder 2 telefon'
 };
@@ -301,7 +308,7 @@ function tolkImport({ kolonner, raekker, indmeldtNr }, idag, findes = new Set())
         } else {
             indmeldt.uden.push({ linje: i + 2, navn: `${m.value.fornavn} ${m.value.efternavn}`.trim(), tekst: ind2 === undefined ? `"${raa}" passer ikke som dato` : '' });
         }
-        klar.push({ medlem: m.value, familie: familieAf(tekst(ind.familie, 120), k.value, m.value.efternavn), kontakter: k.value });
+        klar.push({ medlem: m.value, familie: familieAf(tekst(ind.familie, 120), k.value, m.value.efternavn), kontakter: k.value, roller: rollerFraTekst(ind.roller) });
     });
     // En række med familienavn, men uden forældre (fx kun skrevet ved det første
     // barn): hører til familien med det navn, hvis filen kun har én

@@ -20,6 +20,7 @@ const aflysning = require('../config/aflysning');
 const betaling = require('../config/betaling');
 const billeder = require('../config/billeder');
 const betalingRuter = require('./betaling');
+const fritagelse = require('../config/fritagelse');
 const arr = require('../config/arrangementer');
 const arrangementer = require('./arrangementer');
 const { koebenhavnNu } = require('./tournaments');
@@ -265,6 +266,7 @@ router.get('/', async (req, res, next) => {
         // Kontingent: hvad hvert medlem skal betale, og hvad et nyt hold vil koste netop det medlem
         const medBetaling = harBetaling(req);
         const krav = medBetaling ? await betalingRuter.kravForMedlemmer(query, liste.map(m => m.id)) : [];
+        const fri = medBetaling ? await fritagelse.hent(query, liste.map(m => m.id)) : [];
         // Klubbens adresse til svar på mails ("Skriv til holdet"), så familien kan spørge klubben
         const kontakt = (await queryOne("SELECT setting_value FROM settings WHERE setting_key = 'klub_svarmail'") || {}).setting_value || '';
         const nummer = medBetaling ? await betalingRuter.mobilepayNummer() : '';
@@ -281,10 +283,11 @@ router.get('/', async (req, res, next) => {
             const mine = krav.filter(k => k.medlem_id === m.id);
             const paa = new Set(hold.paa.filter(p => p.medlem_id === m.id).map(p => p.id));
             return {
-                krav: mine.filter(k => k.rest > 0 || k.betalt > 0).map(k => ({ id: k.id, holdId: k.hold_id, arrangementId: k.arrangement_id, tilbage: k.tilbage, hold: k.hold_navn, saeson: k.saeson, fuld: k.fuld_pris, rabat: k.rabat, pris: k.pris, rest: k.rest,
+                krav: mine.filter(k => k.rest > 0 || k.betalt > 0 || k.fritaget).map(k => ({ id: k.id, fritaget: k.fritagetKr > 0, holdId: k.hold_id, arrangementId: k.arrangement_id, tilbage: k.tilbage, hold: k.hold_navn, saeson: k.saeson, fuld: k.fuld_pris, rabat: k.rabat, pris: k.pris, rest: k.rest,
                     tekst: k.tekst, link: betaling.mobilepayLink(nummer, k.rest, k.tekst) })),
                 tilbud: Object.fromEntries(hold.aabne.filter(h => h.pris > 0 && !paa.has(h.id)).map(h => [h.id,
-                    betaling.tilbud(mine.filter(k => k.saeson === h.saeson && !k.arrangement_id).map(k => ({ id: k.id, fuld_pris: k.fuld_pris, rabat: k.kanRabat, betalt: k.betalt })), { pris: h.pris, rabat: h.kanRabat })]))
+                    betaling.tilbud(mine.filter(k => k.saeson === h.saeson && !k.arrangement_id).map(k => ({ id: k.id, fuld_pris: k.fuld_pris, rabat: k.kanRabat, betalt: k.betalt, fritaget: !!k.fritaget })),
+                        { pris: h.pris, rabat: h.kanRabat, fritaget: !!fritagelse.gaelder(fri, { medlem_id: m.id, hold_id: h.id, saeson: h.saeson }) })]))
             };
         };
         res.json({
