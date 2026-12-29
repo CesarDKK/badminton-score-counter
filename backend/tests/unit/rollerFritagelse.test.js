@@ -64,6 +64,13 @@ test('"Ikke medlem" og roller læses fra en fil', () => {
     assert.deepEqual(klar.map(k => [k.medlem.type, k.roller]), [['udefra', ['traener', 'holdleder']], ['senior', ['bestyrelse', 'frivillig']], ['senior', []]]);
 });
 
+test('frivillige i en fil: fast opgave, en gang imellem og løn, også fra vores egen "Gem som fil"', () => {
+    const roller = (t) => m.tolkImport({ kolonner: ['Fornavn', 'Efternavn', 'Rolle'], raekker: [['Ida', 'Prøve', t]] }, IDAG).klar[0].roller;
+    assert.deepEqual(roller('Frivillig, Hjælper, Får løn'), ['frivillig', 'hjaelper', 'loennet']);
+    assert.deepEqual(roller('Festudvalg'), ['bestyrelse']);
+    assert.deepEqual([roller('Lønnet træner'), roller('Ulønnet hjælpetræner')], [['traener', 'loennet'], ['traener']]);
+});
+
 test('"Ikke medlem" tælles ikke med i medlemstallene', () => {
     const t = require('../../config/medlemstal');
     const en = (id, type) => ({ id, fornavn: `M${id}`, efternavn: 'Test', foedselsdato: '1990-05-05', koen: 'k', type, indmeldt: '2020-01-01', udmeldt: null,

@@ -80,3 +80,23 @@ test('indmeldelsesdato mangler: tælles, når de har stået her længe nok, elle
     assert.equal(t.beregn(alle, 2026, { medtagUdenDato: true }).ialt.ialt, 3);
     assert.equal(t.beregn(alle.slice(0, 2), 2027).ialt.ialt, 2, 'året efter tælles de af sig selv');
 });
+
+test('frivillige: fire grupper, flere opgaver tæller i hver, og løn tæller ikke', () => {
+    const f = (roller, o = {}) => medlem({ roller, ...o });
+    const r = t.beregnFrivillige([
+        f(['bestyrelse', 'traener', 'holdleder']),                       // begge grupper, men kun én gang som træner
+        f(['traener'], { foedselsdato: '2002-12-31' }), f(['traener'], { foedselsdato: '2001-01-01' }),   // 24 og 25 år
+        f(['frivillig'], { type: 'passiv' }), f(['hjaelper'], { type: 'udefra', indmeldt: '2027-01-10' }),
+        f(['traener', 'loennet']), f(['loennet']), f([]),
+        f(['hjaelper'], { foedselsdato: null }),
+        f(['frivillig'], { udmeldt: '2025-12-31' }), f(['frivillig'], { udmeldt: '2026-01-01' }), f(['frivillig'], { indmeldt: '2027-01-01' })
+    ], 2026);
+    assert.deepEqual(r.grupper.map(g => [g.ung, g.voksen, g.ukendt, g.ialt]), [[0, 1, 0, 1], [1, 2, 0, 3], [0, 2, 0, 2], [0, 1, 1, 2]]);
+    assert.deepEqual([r.antal, r.loen.length, r.mangler.length], [7, 1, 1]);
+});
+
+test('frivillige: den samme to gange på listen tælles én gang i hver gruppe', () => {
+    const to = (roller) => medlem({ fornavn: 'Alma', roller });
+    const r = t.beregnFrivillige([to(['traener']), to(['traener', 'bestyrelse'])], 2026);
+    assert.deepEqual([r.antal, ...r.grupper.map(g => g.ialt)], [1, 1, 1, 0, 0]);
+});

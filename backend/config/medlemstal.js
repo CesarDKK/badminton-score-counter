@@ -14,11 +14,20 @@
 //   - Køn: mænd/drenge, kvinder/piger eller anden kønsidentitet. Systemet gemmer
 //     ikke den sidste; de medlemmer står som "ikke angivet".
 // Indberetningen er åben fra 1. december til 31. januar.
+//
+// Frivillige indberettes for sig (samme vejledning, læst igen 2026-12-29): fire grupper, hver
+// delt i 0-24 år og 25 år og derover, uden køn. Holdledere og hjælpetrænere hører til
+// trænerne. Har man flere opgaver, tælles man med i hver gruppe. Får man løn, der betales
+// skat af, tælles man ikke med. Vejledningen siger intet om medlemskab eller 3 måneder for
+// frivillige, så passive og folk udefra er med. Systemet husker ikke gamle opgaver: et
+// tidligere år tælles med dem, der står nu.
 
 const { noegle } = require('./medlemmer');
 
 const GRUPPER = [['0-6 år', 0, 6], ['7-12 år', 7, 12], ['13-18 år', 13, 18], ['19-24 år', 19, 24],
     ['25-39 år', 25, 39], ['40-59 år', 40, 59], ['60-69 år', 60, 69], ['70 år og derover', 70, 999]];
+const FRIVILLIGE = [['Bestyrelse og udvalg', ['bestyrelse']], ['Trænere og holdledere', ['traener', 'holdleder']],
+    ['Andre med en fast opgave', ['frivillig']], ['Andre, der hjælper en gang imellem', ['hjaelper']]];
 const MAANEDER = 3;
 const HOLDSTART_DAGE = 14;
 // Uden indmeldelsesdato er medlemmet mindst medlem fra den dag, det blev oprettet her.
@@ -113,4 +122,35 @@ function beregn(medlemmer, aar, { medtagUdenDato = false } = {}) {
     };
 }
 
-module.exports = { GRUPPER, FRA_FIL, aarValg, tidIAaret, plusMaaneder, beregn };
+/**
+ * medlemmer som i beregn, men med roller: ['traener', …] (config/roller.js).
+ * antal er personer; summen af grupperne er større, når nogen har flere opgaver.
+ */
+function beregnFrivillige(medlemmer, aar) {
+    const grupper = FRIVILLIGE.map(([navn]) => ({ navn, ung: 0, voksen: 0, ukendt: 0, ialt: 0 }));
+    const loen = [], mangler = [], set = new Set(), personer = new Set();
+    let antal = 0;
+    for (const m of medlemmer) {
+        const i = FRIVILLIGE.map(([, r], n) => (r.some(x => (m.roller || []).includes(x)) ? n : -1)).filter(n => n >= 0);
+        if (!i.length || (m.udmeldt && m.udmeldt < `${aar}-01-01`)) continue;
+        // En udefra har ingen rigtig indmeldelse: datoen er bare den dag, klubben skrev personen ind
+        if (m.type !== 'udefra' && m.indmeldt && m.indmeldt > `${aar}-12-31`) continue;
+        const hvem = { id: m.id, navn: `${m.fornavn} ${m.efternavn}`.trim() };
+        if (m.roller.includes('loennet')) { loen.push(hvem); continue; }
+        // Den samme to gange på listen: hver gruppe én gang
+        const nye = m.foedselsdato ? i.filter(n => !set.has(`${n}|${noegle(m)}`)) : i;
+        if (!nye.length) continue;
+        if (!m.foedselsdato) mangler.push(hvem);
+        if (!m.foedselsdato || !personer.has(noegle(m))) antal++;
+        personer.add(noegle(m));
+        const felt = !m.foedselsdato ? 'ukendt' : aar - Number(m.foedselsdato.slice(0, 4)) <= 24 ? 'ung' : 'voksen';
+        for (const n of nye) {
+            if (m.foedselsdato) set.add(`${n}|${noegle(m)}`);
+            grupper[n][felt]++;
+            grupper[n].ialt++;
+        }
+    }
+    return { grupper, antal, loen, mangler };
+}
+
+module.exports = { beregnFrivillige, GRUPPER, FRA_FIL, aarValg, tidIAaret, plusMaaneder, beregn };
