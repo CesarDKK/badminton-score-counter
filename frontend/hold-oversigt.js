@@ -1,7 +1,8 @@
 // Klubbens åbne træningshold og ugeplan (hold-oversigt.html): til medlemmer og til
 // klubbens egen hjemmeside. Åben for alle, uden login. Viser kun hold, tider, pris
-// og om der er plads — ingen personer. "Meld til" åbner Min side i et nyt vindue
-// (et login hører ikke hjemme i en ramme) og husker, hvilket hold der blev valgt.
+// og om der er plads — ingen personer. Er man logget ind på Min side, spørger "Meld til"
+// her på siden, hvem i familien det er (js/tilmeld-hold.js). Ellers, og i en ramme (et login
+// hører ikke hjemme dér), åbner den Min side i et nyt vindue og husker holdet.
 // #ugeplan i adressen åbner ugeplanen direkte. Serveren: backend/routes/klubHold.js.
 
 const { escapeHtml } = window.BadmintonUtils;
@@ -15,13 +16,13 @@ let data = null;
 let gruppe = '';   // '' = alle
 
 const iso = (d) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Copenhagen', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
-const dagMaaned = (s) => new Intl.DateTimeFormat('da-DK', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(s + 'T00:00:00Z'));
 const valgt = (liste) => liste.filter(h => !gruppe || h.gruppe === gruppe);
+// Holdets egen side (hold.html)
+const side = (navn, fra) => `hold.html?hold=${encodeURIComponent(navn)}${fra ? `&fra=${fra}` : ''}`;
 const fane = () => (location.hash === '#ugeplan' ? 'ugeplan' : 'hold');
 
 document.addEventListener('DOMContentLoaded', async () => {
-    const ramme = window.self !== window.top;
-    if (ramme) document.body.classList.add('ho-side--ramme');
+    if (window.self !== window.top) document.body.classList.add('ho-side--ramme');
     try {
         const svar = await fetch('/api/klub-hold', { cache: 'no-store' });
         if (!svar.ok) throw new Error();
@@ -55,8 +56,35 @@ document.addEventListener('DOMContentLoaded', async () => {
         tegn();
     });
     window.addEventListener('hashchange', tegn);
+    el('hoListe').addEventListener('click', (e) => {
+        const k = e.target.closest('[data-meldtil]');
+        // Uden login, og når linket åbnes i en ny fane med vilje, virker det som et almindeligt link
+        if (!k || !window.TilmeldHold.loggetInd() || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        e.preventDefault();
+        meldTil(k);
+    });
     tegn();
 });
+
+function status(tekst, fejl) {
+    const s = el('hoStatus');
+    s.hidden = !tekst;
+    s.classList.toggle('ms-status--fejl', !!fejl);
+    s.textContent = tekst ? tekst + ' ' : '';
+    if (tekst && !fejl) s.append(Object.assign(document.createElement('a'), { href: 'minside.html', className: 'ho-tilminside', textContent: 'Gå til Min side' }));
+}
+
+async function meldTil(k) {
+    status('');
+    try {
+        const tekst = await window.TilmeldHold.herfra(k.dataset.meldtil, k.href);
+        if (!tekst) return;
+        status(tekst);
+        // Holdet kan være blevet fuldt
+        const ny = await fetch('/api/klub-hold', { cache: 'no-store' }).catch(() => null);
+        if (ny && ny.ok) { data = await ny.json(); tegn(); }
+    } catch (e) { status(e.message, true); }
+}
 
 function tegn() {
     const f = fane();
@@ -74,7 +102,7 @@ function holdListe() {
     return GRUPPER.map(([g, titel]) => {
         const mine = hold.filter(h => h.gruppe === g);
         return mine.length ? `${gruppe ? '' : `<h2 class="ms-h2">${titel}</h2>`}<div class="ho-gitter">${mine.map(holdKort).join('')}</div>` : '';
-    }).join('') + (data.minside ? '<p class="ho-fod">Når du trykker "Meld til", kommer du til Min side. Er du ny, opretter du dig dér med din mail.</p>' : '');
+    }).join('') + (data.minside && !window.TilmeldHold.loggetInd() ? '<p class="ho-fod">Når du trykker "Meld til", kommer du til Min side. Er du ny, opretter du dig dér med din mail.</p>' : '');
 }
 
 function holdKort(h) {
@@ -82,17 +110,12 @@ function holdKort(h) {
         : h.faa ? '<span class="maerke maerke--afventer">Få pladser</span>' : '<span class="maerke maerke--vundet">Ledige pladser</span>';
     return `
         <section class="am-kort ho-hold">
-            <div class="ms-hold__top"><h3 class="ms-h3">${escapeHtml(h.navn)}</h3>${plads}</div>
+            <div class="ms-hold__top"><h3 class="ms-h3"><a class="ho-navn" href="${side(h.navn)}">${escapeHtml(h.navn)}</a></h3>${plads}</div>
             <ul class="ms-tider">${h.tidLinjer.length ? h.tidLinjer.map(t => `<li>${escapeHtml(t.dage)} <b>${escapeHtml(t.kl)}</b>${t.hal ? `, ${escapeHtml(t.hal)}` : ''}</li>`).join('') : '<li>Tiden er ikke lagt endnu</li>'}</ul>
             <p class="ms-pris">${h.pris ? `<strong>${kr(h.pris)}</strong> for hele sæsonen ${escapeHtml(h.saeson || '')}` : ''}</p>
-            ${data.minside ? `<a class="${h.fuldt ? 'btn-secondary' : 'btn-primary'}" href="minside.html?hold=${encodeURIComponent(h.navn)}" target="_blank" rel="noopener">${h.fuldt ? 'Skriv på venteliste' : 'Meld til'}</a>` : ''}
+            <p class="ho-mere"><a class="ms-link" href="${side(h.navn)}" aria-label="Læs mere om ${escapeHtml(h.navn)}">Læs mere om holdet</a></p>
+            ${data.minside ? `<a class="${h.fuldt ? 'btn-secondary' : 'btn-primary'}" href="minside.html?hold=${encodeURIComponent(h.navn)}" data-meldtil="${escapeHtml(h.navn)}" target="_blank" rel="noopener">${h.fuldt ? 'Skriv på venteliste' : 'Meld til'}</a>` : ''}
         </section>`;
-}
-
-function ferier(idag) {
-    const om60 = iso(new Date(Date.now() + 60 * 86400000));
-    const f = (data.fridage || []).filter(x => x.til >= idag && x.fra <= om60);
-    return f.length ? `<div class="ho-ferie">${f.map(x => `<p><strong>Ingen træning ${dagMaaned(x.fra)}${x.til !== x.fra ? ` til ${dagMaaned(x.til)}` : ''}</strong>${x.navn ? ` (${escapeHtml(x.navn)})` : ''}</p>`).join('')}</div>` : '';
 }
 
 function ugeplan() {
@@ -100,12 +123,12 @@ function ugeplan() {
     const nu = (new Date(idag + 'T00:00:00Z').getUTCDay() + 6) % 7 + 1;
     const fri = (data.fridage || []).some(x => x.fra <= idag && idag <= x.til);
     const b = window.Ugeplan.blokke(valgt(data.plan));
-    if (!b.length) return `${ferier(idag)}<p class="ms-tekst">Der er ingen træningstider ${gruppe ? 'for disse hold ' : ''}endnu.</p>`;
-    return `${ferier(idag)}<div class="ho-dage">${UGEDAGE.map((navn, i) => {
+    if (!b.length) return `${window.Ugeplan.ferier(data.fridage, idag)}<p class="ms-tekst">Der er ingen træningstider ${gruppe ? 'for disse hold ' : ''}endnu.</p>`;
+    return `${window.Ugeplan.ferier(data.fridage, idag)}<div class="ho-dage">${UGEDAGE.map((navn, i) => {
         const dag = b.filter(x => x.ugedag === i + 1);
         return dag.length ? `<section class="ho-dag"><h3>${navn}${i + 1 === nu && !fri ? ' <span class="maerke maerke--neutral">I dag</span>' : ''}</h3><ul>${dag.map(x => `
-            <li class="er-${escapeHtml(x.gruppe)}"><span class="ho-kl">${kl(x.fra)}–${kl(x.til)}</span><strong>${escapeHtml(x.hold)}</strong>
+            <li><a class="er-${escapeHtml(x.gruppe)}" href="${side(x.hold, 'ugeplan')}"><span class="ho-kl">${kl(x.fra)}–${kl(x.til)}</span><strong>${escapeHtml(x.hold)}</strong>
                 ${x.hal || x.baner ? `<span class="ms-lille">${escapeHtml([x.hal, x.baner && window.Ugeplan.baneTekst(x.baner)].filter(Boolean).join(', '))}</span>` : ''}
-                ${x.aflyst.length ? `<span class="ho-aflyst">${window.Ugeplan.aflystTekst(x.aflyst, idag)}</span>` : ''}</li>`).join('')}</ul></section>` : '';
+                ${x.aflyst.length ? `<span class="ho-aflyst">${window.Ugeplan.aflystTekst(x.aflyst, idag)}</span>` : ''}</a></li>`).join('')}</ul></section>` : '';
     }).join('')}</div>`;
 }

@@ -19,6 +19,8 @@ const betaling = require('../config/betaling');
 const { synkHvisBetaling, modtagere } = require('./betaling');
 const mail = require('../config/mail');
 const billeder = require('../config/billeder');
+const holdside = require('../config/holdside');
+const { klubMappe } = require('../config/sponsorFiler');
 const { aldersgruppe } = require('../config/medlemmer');
 const { koebenhavnNu } = require('./tournaments');
 
@@ -216,16 +218,19 @@ router.put('/hold/:id(\\d+)', styr, async (req, res, next) => {
     }
 });
 
-// DELETE /api/traening/hold/:id — holdet, dets tider, spillere og fremmøde
+// DELETE /api/traening/hold/:id — holdet, dets tider, spillere, fremmøde og billeder
 router.delete('/hold/:id(\\d+)', styr, async (req, res, next) => {
     try {
-        await transaktion(async ({ query: q, queryOne: qOne }) => {
+        const filer = await transaktion(async ({ query: q, queryOne: qOne }) => {
             await findHold(req.params.id, qOne);
-            for (const t of ['traeningshold_tider', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traeningshold_medlemstraenere', 'traening_fremmoede', 'traening_aflysninger']) {
+            const filer = await holdside.billederFor(q, req.params.id);
+            for (const t of ['traeningshold_tider', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traeningshold_medlemstraenere', 'traening_fremmoede', 'traening_aflysninger', 'traeningshold_billeder']) {
                 await q(`DELETE FROM ${t} WHERE hold_id = ?`, [req.params.id]);
             }
             await q('DELETE FROM traeningshold WHERE id = ?', [req.params.id]);
+            return filer.map(b => b.fil);
         });
+        for (const f of filer) holdside.sletFil(klubMappe(req), f);
         res.json({ success: true });
     } catch (error) {
         svarFejl(res, next)(error);

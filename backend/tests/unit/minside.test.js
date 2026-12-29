@@ -140,7 +140,8 @@ test('siden venter: et spørgsmål stilles, før siden spærrer sine knapper', (
     const js = fs.readFileSync(path.join(__dirname, '../../../frontend/minside.js'), 'utf8');
     const css = fs.readFileSync(path.join(__dirname, '../../../frontend/medlem.css'), 'utf8');
     assert.match(css, /\.ms-venter button \{ pointer-events: none/);
-    assert.equal((js.match(/await spoerg\(/g) || []).length, 6);
+    assert.equal((js.match(/await spoerg\(/g) || []).length, 4);
+    assert.match(js, /\n    const svar = await window\.TilmeldHold\.spoerg\(/);
     for (const del of js.split(/goer\(async \(\) => \{/).slice(1)) assert.doesNotMatch(del.split(/\n {4,8}\}\);/)[0], /spoerg\(/);
 });
 

@@ -44,7 +44,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         const k = e.target.closest('[data-goer]');
         if (!k) return;
         const id = Number(k.closest('[data-hold]').dataset.hold);
-        if (k.dataset.goer === 'ret') aabnHold(id); else if (k.dataset.goer === 'mail') aabnMail(id); else if (k.dataset.goer === 'aflys') window.Aflys.aabn(id, { efter: hent }); else aabnSpillere(id);
+        if (k.dataset.goer === 'ret') aabnHold(id); else if (k.dataset.goer === 'side') window.HoldsideAdmin.aabn(id); else if (k.dataset.goer === 'mail') aabnMail(id); else if (k.dataset.goer === 'aflys') window.Aflys.aabn(id, { efter: hent }); else aabnSpillere(id);
+    });
+    el('holdPlan').addEventListener('click', (e) => {
+        const k = e.target.closest('[data-hold]');
+        if (k) aabnHold(Number(k.dataset.hold));
     });
     el('holdTraenere').addEventListener('change', traenerNavne);
     el('holdForm').addEventListener('submit', (e) => { e.preventDefault(); gemHold(); });
@@ -98,7 +102,7 @@ function tegn() {
     for (const k of document.querySelectorAll('.am-indhold [data-vis]')) k.setAttribute('aria-pressed', String(k.dataset.vis === visning));
     el('holdPlan').hidden = visning !== 'plan';
     el('holdChips').hidden = el('holdListe').hidden = visning === 'plan';
-    if (visning === 'plan') el('holdPlan').innerHTML = window.Ugeplan.html(nu, { idag: data.idag });
+    if (visning === 'plan') el('holdPlan').innerHTML = window.Ugeplan.html(nu, { idag: data.idag, knap: true });
 
     const liste = el('holdListe');
     if (!data.hold.length) {
@@ -124,6 +128,7 @@ function tegn() {
                 <a class="btn-secondary btn-sm" href="fremmoede.html#${h.id}">Fremmøde</a>
                 <details class="am-mere"><summary class="btn-secondary btn-sm">Mere</summary><div class="am-mere__liste">
                     <button type="button" data-goer="ret">Ret holdet<small>Navn, tider, pladser${data.medBetaling ? ', pris' : ''} og træner</small></button>
+                    ${h.slut ? '' : '<button type="button" data-goer="side">Holdets side<small>Beskrivelse og billeder, som alle kan se</small></button>'}
                     <button type="button" data-goer="mail">Send mail til holdet<small>Til spillerne og deres forældre</small></button>
                     ${data.medAflysning ? '<button type="button" data-goer="aflys">Aflys en træning<small>Holdet får besked på mail</small></button>' : ''}
                 </div></details>

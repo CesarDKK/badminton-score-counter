@@ -326,6 +326,7 @@ async function hent(besked) {
     data = await kald('/');
     tegn();
     status(besked || '');
+    spoergOenske();
 }
 
 function aabnNy(erMig) {
@@ -429,28 +430,29 @@ function oensket() {
     return hit.length === 1 ? hit[0] : null;
 }
 
+// Kommer man fra "Meld til" på holdoversigten, spørges der med det samme, hvem det er
+function spoergOenske() {
+    const h = oensket();
+    if (h && !el('msInde').hidden && !el('msDialog').open && window.TilmeldHold.kan(data.medlemmer, h).length) tilmeld(data.medlemmer, h);
+}
+
+// Er der ingen at vælge, står holdet øverst, til der er tilføjet en
 function oenskeKort() {
     const h = oensket();
-    if (!h) return '';
-    const kan = data.medlemmer.filter(m => !m.hold.some(x => x.id === h.id));
+    if (!h || window.TilmeldHold.kan(data.medlemmer, h).length) return '';
     return `
         <section class="am-kort">
             <h2 class="ms-h2">Hvem skal på ${escapeHtml(h.navn)}?</h2>
             ${tiderListe(h)}
-            ${kan.length ? '' : `<p class="ms-tekst">${data.medlemmer.length ? 'Alle i familien står på holdet. Skal en anden med, så tilføj personen længere nede.' : 'Tilføj først den, der skal spille, herunder.'}</p>`}
-            <div class="am-knaprad">
-                ${kan.map(m => `<button type="button" class="btn-primary" data-oenske="${m.id}">${escapeHtml(m.fornavn)}</button>`).join('')}
-                <button type="button" class="btn-secondary" data-oenske="nej">Ikke nu</button></div>
+            <p class="ms-tekst">${data.medlemmer.length ? 'Alle i familien står på holdet. Skal en anden med, så tilføj personen længere nede.' : 'Tilføj først den, der skal spille, herunder.'}</p>
+            <div class="am-knaprad"><button type="button" class="btn-secondary" data-oenske="nej">Ikke nu</button></div>
         </section>`;
 }
 
 function oenskeKlik(e) {
-    const k = e.target.closest('[data-oenske]');
-    if (!k) return;
-    if (k.dataset.oenske === 'nej') { saetOenske(''); return tegn(); }
-    const m = data.medlemmer.find(x => x.id === Number(k.dataset.oenske));
-    const h = oensket();
-    if (m && h) tilmeld(m, h);
+    if (!e.target.closest('[data-oenske]')) return;
+    saetOenske('');
+    tegn();
 }
 
 // ── Skal betales: alt, familien mangler, samlet øverst ──
@@ -561,9 +563,19 @@ function naesteKort() {
 
 // ── Arrangementer: sommerlejr, klubmesterskab … Reglerne står i backend/config/arrangementer.js ──
 
+// De tre første i tid; resten bag en knap. Et, familien er tilmeldt eller mangler at
+// betale, gemmes aldrig væk, og heller ikke et, hvor skemaet er åbent
+const ARR_VIST = 3;
+let arrAlle = false;
+
 function arrangementerKort() {
     const liste = (data.arrangementer || []).filter(a => !arrInfo || a.id !== oensketArr);   // det valgte står øverst
-    return liste.length ? `<h2 class="ms-h2">Arrangementer</h2>${liste.map(arrKort).join('')}` : '';
+    if (!liste.length) return '';
+    const skylder = new Set(data.medlemmer.flatMap(m => (m.betaling ? m.betaling.krav : []).filter(k => k.rest > 0).map(k => k.arrangementId)));
+    const vist = liste.filter((a, i) => i < ARR_VIST || a.mine.length || skylder.has(a.id) || (aabentArr && aabentArr.arr === a.id));
+    const flere = liste.length - vist.length;
+    return `<h2 class="ms-h2">Arrangementer</h2>${(arrAlle ? liste : vist).map(arrKort).join('')}
+        ${flere ? `<button type="button" class="btn-secondary ms-bred" data-arrflere aria-expanded="${arrAlle}">${arrAlle ? 'Vis færre arrangementer' : `Flere arrangementer (${flere})`}</button>` : ''}`;
 }
 
 // Arrangementet fra linket, øverst på siden, til man er færdig med det
@@ -596,9 +608,23 @@ function arrKort(a) {
             <p class="ms-tekst">${[a.pris ? `<strong>${kr(a.pris)}</strong>${a.mine.length + kan.length > 1 ? ' pr. deltager' : ''}` : '', a.alderTekst, a.kan ? `Tilmeld senest ${kortDato(a.frist)}` : 'Tilmeldingen er lukket'].filter(Boolean).join('. ').replace('kr.</strong>. ', 'kr.</strong> ')} ${plads}</p>`}
             ${a.mine.map(t => arrMin(a, t, medlem(t.medlem_id))).join('')}
             ${uden.map(m => `<p class="ms-lille">${escapeHtml(m.fornavn)} kan ikke tilmeldes, før klubben har fødselsdatoen. Skriv til klubben.</p>`).join('')}
-            ${kan.some(m => !erAabent(a, m)) ? `<div class="am-knaprad">${kan.filter(m => !erAabent(a, m)).map(m => `<button type="button" class="${a.fuldt ? 'btn-secondary' : 'btn-primary'}" data-arrgoer="til" data-medlem-id="${m.id}">${a.fuldt ? `Skriv ${escapeHtml(m.fornavn)} på venteliste` : `Tilmeld ${escapeHtml(m.fornavn)}`}</button>`).join('')}</div>` : ''}
+            ${arrTil(a, kan.filter(m => !erAabent(a, m)))}
             ${kan.filter(m => erAabent(a, m)).map(m => arrValg(a, m, null)).join('')}
         </section>`;
+}
+
+// Alene i familien? Så er der ingen tvivl om, hvem knappen gælder
+const tilTekst = (m, fuldt) => {
+    const hvem = data.medlemmer.length > 1 ? ` ${escapeHtml(m.fornavn)}` : '';
+    return fuldt ? `Skriv${hvem} på venteliste` : `Tilmeld${hvem}`;
+};
+
+// Én knap til tilmelding. Er der flere, der kan tilmeldes, vælges personen i en liste ved siden af
+function arrTil(a, kan) {
+    if (!kan.length) return '';
+    const flere = kan.length > 1;
+    return `<div class="am-knaprad ms-arr__til">${flere ? `<label class="am-felt"><select aria-label="Hvem skal med til ${escapeHtml(a.navn)}?" data-arrhvem><option value="">Vælg hvem</option>${kan.map(m => `<option value="${m.id}">${escapeHtml(data.familier.length > 1 ? navn(m) : m.fornavn)}</option>`).join('')}</select></label>` : ''}
+                <button type="button" class="${a.fuldt ? 'btn-secondary' : 'btn-primary'}" data-arrgoer="til"${flere ? '' : ` data-medlem-id="${kan[0].id}"`}>${flere ? (a.fuldt ? 'Skriv på venteliste' : 'Tilmeld') : tilTekst(kan[0], a.fuldt)}</button></div>`;
 }
 
 // En fra familien, der er tilmeldt
@@ -642,10 +668,22 @@ function arrSend(a, m, valg, ret) {
 
 async function arrKlik(e) {
     if (e.target.closest('[data-arrluk]')) { saetArr(0); aabentArr = null; status(''); return tegn(); }
+    if (e.target.closest('[data-arrflere]')) {
+        arrAlle = !arrAlle;
+        tegn();
+        // Ved "Vis færre" bliver siden kortere: bliv ved knappen
+        if (!arrAlle) document.querySelector('[data-arrflere]').scrollIntoView({ block: 'center' });
+        return;
+    }
     const k = e.target.closest('[data-arrgoer]');
     if (!k) return;
     const a = data.arrangementer.find(x => x.id === Number(k.closest('[data-arr]').dataset.arr));
-    const m = data.medlemmer.find(x => x.id === Number(k.dataset.medlemId));
+    const liste = k.dataset.medlemId ? null : k.parentElement.querySelector('[data-arrhvem]');
+    if (liste && !liste.value) {
+        status('Vælg først, hvem der skal med.', true);
+        return liste.focus();
+    }
+    const m = data.medlemmer.find(x => x.id === Number(liste ? liste.value : k.dataset.medlemId));
     if (!a || !m) return;
     const hvad = k.dataset.arrgoer;
     if (hvad === 'fortryd' || hvad === 'ret' || (hvad === 'til' && harValg(a))) {
@@ -752,15 +790,18 @@ function delHold(m, ledige) {
         : { titel: 'Vælg et hold', passer: ledige, andre: [] };
 }
 
+// Holdets navn åbner holdets side (hold.html): beskrivelse, billeder og træner
+const holdLink = (navn) => `<a class="ho-navn" href="hold.html?hold=${encodeURIComponent(navn)}&fra=minside">${escapeHtml(navn)}</a>`;
+
 function tilbudKort(m, h) {
     const plads = h.fuldt ? '<span class="maerke maerke--afventer">Fuldt</span>'
         : h.ledige != null && h.ledige <= 3 ? `<span class="maerke maerke--afventer">${h.ledige} ${h.ledige === 1 ? 'plads' : 'pladser'} tilbage</span>`
             : '<span class="maerke maerke--vundet">Ledige pladser</span>';
-    return `<div class="ms-tilbud"><div class="ms-hold__top"><strong>${escapeHtml(h.navn)}</strong>${plads}</div>
+    return `<div class="ms-tilbud"><div class="ms-hold__top"><strong>${holdLink(h.navn)}</strong>${plads}</div>
         ${tiderListe(h)}
         ${h.traener ? `<p class="ms-lille">Træner: ${escapeHtml(h.traener)}</p>` : ''}
         ${prisTekst(m, h)}
-        <button type="button" class="${h.fuldt ? 'btn-secondary' : 'btn-primary'}" data-goer="til" data-hold="${h.id}">${h.fuldt ? `Skriv ${escapeHtml(m.fornavn)} på venteliste` : `Tilmeld ${escapeHtml(m.fornavn)}`}</button></div>`;
+        <button type="button" class="${h.fuldt ? 'btn-secondary' : 'btn-primary'}" data-goer="til" data-hold="${h.id}">${tilTekst(m, h.fuldt)}</button></div>`;
 }
 
 function vaelgHold(m, ledige) {
@@ -786,7 +827,7 @@ function medlemKort(m) {
         <section class="am-kort ms-medlem" data-medlem="${m.id}">
             <div class="ms-medlem__top"><h3 class="ms-h3">${escapeHtml(navn(m))}</h3>${m.aldersgruppe ? `<span class="maerke maerke--neutral">${escapeHtml(m.aldersgruppe)}</span>` : ''}</div>
             ${m.hold.map(h => `
-            <div class="ms-hold"><div class="ms-hold__top"><strong>${escapeHtml(h.navn)}</strong>${h.status === 'venteliste' ? '<span class="maerke maerke--afventer">På venteliste</span>' : kravMaerke(krav.find(k => k.holdId === h.id))}</div>
+            <div class="ms-hold"><div class="ms-hold__top"><strong>${holdLink(h.navn)}</strong>${h.status === 'venteliste' ? '<span class="maerke maerke--afventer">På venteliste</span>' : kravMaerke(krav.find(k => k.holdId === h.id))}</div>
                 ${tiderListe(h)}
                 <div class="ms-hold__bund"><span class="ms-lille">${h.traener ? `Træner: ${escapeHtml(h.traener)}` : ''}</span>
                 <button type="button" class="ms-link ms-lille" data-goer="fra" data-hold="${h.id}">Meld fra</button></div></div>`).join('')}
@@ -839,7 +880,7 @@ function medlemKlik(e) {
     const holdId = Number(k.dataset.hold);
     if (hvad === 'til') {
         const h = data.hold.find(x => x.id === holdId);
-        if (h) tilmeld(m, h);
+        if (h) tilmeld([m], h);
     }
     if (hvad === 'fra') {
         const h = m.hold.find(x => x.id === holdId);
@@ -847,23 +888,14 @@ function medlemKlik(e) {
     }
 }
 
-// Spørger først: en tilmelding giver pladsen med det samme og kontingent for hele sæsonen
-async function tilmeld(m, h) {
-    const t = m.betaling && m.betaling.tilbud[h.id];
-    const tid = (h.tidLinjer || []).map(l => `${l.dage} ${l.kl}`).join(', ');
-    const ja = h.fuldt
-        ? await spoerg(`Skriv ${m.fornavn} på venteliste til ${h.navn}?`, [tid, 'Holdet er fuldt lige nu. Klubben giver besked, når der er en plads.',
-            t && t.betal ? `Det koster først noget, når ${m.fornavn} får pladsen: ${kr(t.betal)} for hele sæsonen.` : ''], 'Skriv på venteliste')
-        : await spoerg(`Tilmeld ${m.fornavn} til ${h.navn}?`, [tid,
-            !t ? '' : t.betal === 0 ? `${m.fornavn} er fritaget for kontingent, så det er gratis.` : `Det koster ${kr(t.betal)} for hele sæsonen. Du kan betale bagefter her på siden.`], `Tilmeld ${m.fornavn}`);
-    if (!ja) return;
-    goer(async () => {
-        const svar = await kald(`/hold/${h.id}/tilmeld`, 'POST', { medlem_id: m.id });
-        aabentMedlem = null;
-        if (h.navn === oensketHold) saetOenske('');
-        await hent(svar.status === 'plads' ? `${m.fornavn} er tilmeldt ${h.navn}.${t && t.betal ? ' Kontingentet står under "Skal betales".' : ''}`
-            : `${m.fornavn} står på ventelisten til ${h.navn}. Klubben giver besked, når der er en plads.`);
-    });
+// Vælg hvem (når der er flere at vælge imellem), se prisen, og sig ja: js/tilmeld-hold.js.
+// En tilmelding giver pladsen med det samme og kontingent for hele sæsonen
+async function tilmeld(medlemmer, h) {
+    const svar = await window.TilmeldHold.spoerg(h, medlemmer, (m) => kald(`/hold/${h.id}/tilmeld`, 'POST', { medlem_id: m.id }));
+    if (h.navn === oensketHold && tokenNu) saetOenske('');   // også ved Fortryd: der spørges kun én gang. Logget ud imens: holdet huskes
+    if (!svar) return;
+    aabentMedlem = null;
+    goer(() => hent(window.TilmeldHold.kvittering(svar.medlem, h, svar.status)));
 }
 
 async function meldFra(m, h) {
