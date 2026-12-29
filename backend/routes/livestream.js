@@ -770,8 +770,14 @@ router.post('/logo', uploadLimiter, livestreamAdmin, bevarKlub(upload.single('lo
     try {
         if (!fil) return res.status(400).json({ error: 'Vælg et billede' });
         const navn = `livestream-logo-${crypto.randomBytes(8).toString('hex')}.png`;
-        await sharp(fil.path).rotate().resize(600, 240, { fit: 'inside', withoutEnlargement: true })
-            .png().toFile(logoSti(req, navn));
+        try {
+            await sharp(fil.path).rotate().resize(600, 240, { fit: 'inside', withoutEnlargement: true })
+                .png().toFile(logoSti(req, navn));
+        } finally {
+            // Den uploadede fil er væk, før der svares — også når billedet ikke kan læses
+            const midlertidig = path.resolve(fil.path);
+            if (midlertidig.startsWith(path.resolve(UPLOAD_DIR) + path.sep)) await fs.unlink(midlertidig).catch(() => {});
+        }
         const foer = await hentIndstillinger();
         await gemIndstillinger({ ...foer, logo: navn });
         const gammel = logoSti(req, foer.logo);
@@ -780,8 +786,6 @@ router.post('/logo', uploadLimiter, livestreamAdmin, bevarKlub(upload.single('lo
         res.json({ success: true, logo: logoUrl(req, navn) });
     } catch (error) {
         next(error);
-    } finally {
-        if (fil) await fs.unlink(fil.path).catch(() => {});
     }
 });
 

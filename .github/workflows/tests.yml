@@ -161,20 +161,21 @@ jobs:
     name: Integrationstest (backend + MySQL 8.4)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    services:
-      mysql:
-        # Docker Officials egne images hos Amazon: GitHubs maskiner kunne ikke hente fra
-        # Docker Hub (2026-12-16, tre kørsler i træk)
-        image: public.ecr.aws/docker/library/mysql:8.4
-        env:
-          MYSQL_ROOT_PASSWORD: rod-opdigtet   # kun til testen — ingen rigtig hemmelighed
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -prod-opdigtet"
-          --health-interval 2s --health-timeout 3s --health-retries 60
     steps:
       - uses: actions/checkout@v5
+
+      # Uden login har hvert sted en grænse, som delte CI-maskiner tit rammer: prøv det næste
+      # (samme rækkefølge som "Hent base-images" ovenfor). Derfor ikke "services:", som kun kan
+      # hente fra ét sted. koer.js venter selv på, at databasen svarer
+      - name: MySQL — hent og start
+        run: |
+          hentet=
+          for sted in public.ecr.aws/docker/library mirror.gcr.io/library docker.io/library; do
+            if docker pull -q "$sted/mysql:8.4" && docker tag "$sted/mysql:8.4" mysql:8.4; then hentet=ja; break; fi
+          done
+          [ -n "$hentet" ] || { echo "::error::mysql:8.4 kunne ikke hentes"; exit 1; }
+          # Adgangskoden er kun til testen — ingen rigtig hemmelighed
+          docker run -d --name mysql -e MYSQL_ROOT_PASSWORD=rod-opdigtet -p 3306:3306 mysql:8.4
 
       - uses: actions/setup-node@v5
         with:
@@ -192,3 +193,7 @@ jobs:
           DB_HOST: 127.0.0.1
           MYSQL_ROOT_PASSWORD: rod-opdigtet
         run: node tests/integration/koer.js
+
+      - name: MySQL — log ved fejl
+        if: failure()
+        run: docker logs --tail 50 mysql
