@@ -168,7 +168,7 @@ async function klik(e) {
     }
     if (hvad === 'tilbage' && k.fritaget && !await confirmDialog(`Er ${kr(k.betalt - (k.tilbagebetalt || 0))} betalt tilbage til ${k.navn}?`, `Betal først pengene tilbage. Det skrives også i filen til regnskabet.`, { okText: 'Ja, betalt tilbage' })) return;
     if (hvad === 'fortryd' && !await confirmDialog(`Fortryd betalingen fra ${k.navn}?`, `${k.tilbage ? `Der er ikke noget at betale tilbage for ${k.hold_navn}` : `${k.hold_navn} står igen som ikke betalt`}. Er betalingen allerede læst ind i regnskabet, skal den også rettes der.`, { okText: 'Fortryd betalingen' })) return;
-    if (hvad === 'slet' && !await confirmDialog(`Fjern kravet til ${k.navn}?`, `${k.hold_navn} (${kr(k.rest)}) fjernes fra listen. Brug det, når medlemmet blev sat på holdet ved en fejl.`, { okText: 'Fjern' })) return;
+    if (hvad === 'slet' && !await confirmDialog(`Fjern kravet til ${k.navn}?`, `${k.hold_navn} (${kr(k.rest)}) fjernes fra listen. Brug det, når medlemmet ikke skal betale, fx efter aftale eller en fejl.`, { okText: 'Fjern' })) return;
     const maade = el('betalingMaade').value;
     const dagen = el('betalingDato').value || data.idag;
     gemmer = true;

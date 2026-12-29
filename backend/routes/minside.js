@@ -268,6 +268,7 @@ router.get('/', async (req, res, next) => {
         const medBetaling = harBetaling(req);
         const krav = medBetaling ? await betalingRuter.kravForMedlemmer(query, liste.map(m => m.id)) : [];
         const fri = medBetaling ? await fritagelse.hent(query, liste.map(m => m.id)) : [];
+        const bortfalder = medBetaling ? await betalingRuter.kanBortfalde(query, liste.map(m => m.id), idag) : new Set();
         // Klubbens adresse til svar på mails ("Skriv til holdet"), så familien kan spørge klubben
         const kontakt = (await queryOne("SELECT setting_value FROM settings WHERE setting_key = 'klub_svarmail'") || {}).setting_value || '';
         const nummer = medBetaling ? await betalingRuter.mobilepayNummer() : '';
@@ -283,11 +284,15 @@ router.get('/', async (req, res, next) => {
         const betalingFor = (m) => {
             const mine = krav.filter(k => k.medlem_id === m.id);
             const paa = new Set(hold.paa.filter(p => p.medlem_id === m.id).map(p => p.id));
+            const iSaeson = (s) => mine.filter(k => k.saeson === s && !k.arrangement_id)
+                .map(k => ({ id: k.id, fuld_pris: k.fuld_pris, rabat: k.kanRabat, betalt: k.betalt, tilbagebetalt: k.tilbagebetalt, fritaget: !!k.fritaget }));
             return {
                 krav: mine.filter(k => k.rest > 0 || k.betalt > 0 || k.fritaget).map(k => ({ id: k.id, fritaget: k.fritagetKr > 0, holdId: k.hold_id, arrangementId: k.arrangement_id, tilbage: k.tilbage, hold: k.hold_navn, saeson: k.saeson, fuld: k.fuld_pris, rabat: k.rabat, pris: k.pris, rest: k.rest,
+                    // Melder man fra: forsvinder kravet, og hvad kommer de andre hold så til at koste mere?
+                    bortfalder: bortfalder.has(k.id), mere: bortfalder.has(k.id) ? betaling.merePaaAndre(iSaeson(k.saeson), k.id) : 0,
                     tekst: k.tekst, link: betaling.mobilepayLink(nummer, k.rest, k.tekst) })),
                 tilbud: Object.fromEntries(hold.aabne.filter(h => h.pris > 0 && !paa.has(h.id)).map(h => [h.id,
-                    betaling.tilbud(mine.filter(k => k.saeson === h.saeson && !k.arrangement_id).map(k => ({ id: k.id, fuld_pris: k.fuld_pris, rabat: k.kanRabat, betalt: k.betalt, fritaget: !!k.fritaget })),
+                    betaling.tilbud(iSaeson(h.saeson),
                         { pris: h.pris, rabat: h.kanRabat, fritaget: !!fritagelse.gaelder(fri, { medlem_id: m.id, hold_id: h.id, saeson: h.saeson }) })]))
             };
         };
@@ -652,12 +657,15 @@ router.get('/krav/:id(\\d+)/qr', kraevDel('betaling'), async (req, res, next) =>
 });
 
 // DELETE /api/minside/hold/:id/tilmeld/:medlemId — meld fra igen (plads eller venteliste).
-// Kontingentet for sæsonen bliver stående: der betales for hele sæsonen.
+// Er der ikke betalt noget på kontingentet, forsvinder det inden for de første 2 måneder; ellers gælder det hele sæsonen.
 router.delete('/hold/:id(\\d+)/tilmeld/:medlemId(\\d+)', kraevDel('traening'), async (req, res, next) => {
     try {
         const m = await mitMedlem(queryOne, req, req.params.medlemId);
-        const r = await query('DELETE FROM traeningshold_medlemmer WHERE hold_id = ? AND medlem_id = ?', [req.params.id, m.id]);
-        if (!r.affectedRows) return res.status(404).json({ error: `${m.fornavn} står ikke på holdet` });
+        await transaktion(async ({ query: q }) => {
+            const r = await q('DELETE FROM traeningshold_medlemmer WHERE hold_id = ? AND medlem_id = ?', [req.params.id, m.id]);
+            if (!r.affectedRows) throw fejl(404, `${m.fornavn} står ikke på holdet`);
+            await betalingRuter.fjernVedFramelding(q, req.params.id, m.id, koebenhavnNu().dato);
+        });
         res.json({ success: true });
     } catch (error) {
         svarFejl(res, next)(error);

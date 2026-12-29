@@ -20,6 +20,7 @@ const mail = require('../config/mail');
 const { tolkDato } = require('../config/medlemmer');
 const { koebenhavnNu } = require('./tournaments');
 const fritagelse = require('../config/fritagelse');
+const traening = require('../config/traening');
 
 const D = (felt) => `DATE_FORMAT(${felt}, '%Y-%m-%d')`;
 const fejl = (status, tekst, ekstra) => Object.assign(new Error(tekst), { status }, ekstra);
@@ -48,6 +49,32 @@ async function synkKrav(q) {
     await q(`UPDATE betalingskrav k JOIN medlemmer m ON m.id = k.medlem_id SET k.medlem_navn = TRIM(CONCAT(m.fornavn, ' ', m.efternavn))
              WHERE k.medlem_navn <> TRIM(CONCAT(m.fornavn, ' ', m.efternavn))`);
     await synkArrangementer(q);
+}
+
+// Hvilke af medlemmernes krav forsvinder, hvis de melder sig fra holdet i dag? → Set af id
+// (reglen: betaling.bortfalder). Tiden på holdet regnes fra kravet, som opstår, når man får
+// pladsen, og tidligst fra holdets første træning: en tidlig tilmelding eller tid på
+// ventelisten tæller ikke. Kravets dato og ikke tilmeldingens: ellers kunne man starte
+// forfra ved at melde sig fra og til igen.
+async function kanBortfalde(q, medlemIder, idag) {
+    if (!medlemIder.length) return new Set();
+    const krav = await q(`SELECT k.id, k.hold_id, k.arrangement_id, k.betalt, ${D('k.oprettet')} AS oprettet, ${D('h.saeson_start')} AS saeson_start, ${D('h.saeson_slut')} AS saeson_slut
+        FROM betalingskrav k JOIN traeningshold h ON h.id = k.hold_id AND h.saeson_start = k.saeson_start
+        WHERE k.arrangement_id = 0 AND k.betalt = 0 AND k.medlem_id IN (${medlemIder.map(() => '?').join(',')})`, medlemIder);
+    if (!krav.length) return new Set();
+    const tider = await q('SELECT hold_id, ugedag FROM traeningshold_tider');
+    const fridage = await q(`SELECT ${D('fra')} AS fra, ${D('til')} AS til FROM traening_fridage`);
+    return new Set(krav.filter(k => {
+        const fra = k.oprettet > k.saeson_start ? k.oprettet : k.saeson_start;
+        const dage = traening.traeningsdage(k, tider.filter(t => t.hold_id === k.hold_id), fridage, fra, betaling.plusMaaneder(fra, 4));
+        return betaling.bortfalder(k, dage[0] || fra, idag);
+    }).map(k => k.id));
+}
+
+// Medlemmet melder sig fra et hold
+async function fjernVedFramelding(q, holdId, medlemId, idag) {
+    const ider = [...await kanBortfalde(q, [medlemId], idag)];
+    if (ider.length) await q(`DELETE FROM betalingskrav WHERE hold_id = ? AND betalt = 0 AND id IN (${ider.map(() => '?').join(',')})`, [holdId, ...ider]);
 }
 
 // Kravene til arrangementer følger tilmeldingerne (reglen står i config/arrangementer.js):
@@ -104,6 +131,8 @@ const gemteKonti = async () => {
 module.exports = router;
 module.exports.skrivPost = skrivPost;
 module.exports.synkKrav = synkKrav;
+module.exports.kanBortfalde = kanBortfalde;
+module.exports.fjernVedFramelding = fjernVedFramelding;
 module.exports.synkHvisBetaling = synkHvisBetaling;
 module.exports.hentKrav = hentKrav;
 module.exports.kravForMedlemmer = kravForMedlemmer;
