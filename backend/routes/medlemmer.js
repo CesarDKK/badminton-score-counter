@@ -120,7 +120,7 @@ router.get('/', async (req, res, next) => {
 
 // GET /api/medlemmer/medlemstal?aar=2026&medtag=1 — tallene til den årlige indberetning på
 // medlemstal.dk (DIF og DGI). Reglerne: config/medlemstal.js. Intet sendes nogen steder.
-// medtag=1: tæl også dem, der er hentet fra en fil uden indmeldelsesdato.
+// medtag=1: tæl også dem, der mangler en indmeldelsesdato.
 router.get('/medlemstal', async (req, res, next) => {
     try {
         const idag = koebenhavnNu().dato;
@@ -145,7 +145,7 @@ router.get('/medlemstal', async (req, res, next) => {
             ...medlemstal.beregn(liste.map(m => ({
                 ...m, selvoprettet: !!m.selvoprettet, uroert: m.aendret_af === 'Min side', paaHold: !!Number(m.paa_hold),
                 holdstarter: starter.get(m.id) || []
-            })), aar, { medtagFil: req.query.medtag === '1' })
+            })), aar, { medtagUdenDato: req.query.medtag === '1' })
         });
     } catch (error) {
         next(error);
@@ -191,6 +191,7 @@ router.post('/', async (req, res, next) => {
         const m = medlemmer.normaliserMedlem(req.body, koebenhavnNu().dato);
         const f = tolkFamilie(req.body);
         if (m.error || f.error) return res.status(400).json({ error: m.error || f.error });
+        m.value.indmeldt = m.value.indmeldt || koebenhavnNu().dato;   // oprettet i hånden: meldt ind nu
         const id = await transaktion(async ({ query: q, queryOne: qOne }) =>
             indsaet(q, m.value, await gemFamilie(q, qOne, f.value), hvem(req)));
         res.status(201).json({ success: true, id });
@@ -421,20 +422,33 @@ router.put('/:id(\\d+)/bp', async (req, res, next) => {
     } catch (e) { next(e); }
 });
 
-// POST /api/medlemmer/import  { kolonner: [...], raekker: [[...]], gem: false|true }
+// POST /api/medlemmer/import  { kolonner: [...], raekker: [[...]], indmeldtNr, gem: false|true }
+// indmeldtNr: kolonnen med indmeldelsesdatoen, når klubben selv vælger (-1 = ingen).
 // gem: false → kun et overblik (hvad genkendes, hvor mange er nye, hvad fejler).
 // gem: true → de nye oprettes; dem, der allerede findes (samme navn og fødselsdato), springes over.
 router.post('/import', storJson, async (req, res, next) => {
     try {
         const idag = koebenhavnNu().dato;
-        const findes = new Set((await query(`SELECT fornavn, efternavn, ${D('foedselsdato')} AS foedselsdato FROM medlemmer`))
-            .map(medlemmer.noegle));
-        const t = medlemmer.tolkImport(req.body || {}, idag, findes);
+        const iForvejen = await query(`SELECT id, fornavn, efternavn, ${D('foedselsdato')} AS foedselsdato, ${D('indmeldt')} AS indmeldt,
+            ${D('udmeldt')} AS udmeldt, (indmeldt IS NULL OR ABS(DATEDIFF(indmeldt, oprettet)) <= 1) AS ukendt FROM medlemmer`);
+        const t = medlemmer.tolkImport(req.body || {}, idag, new Set(iForvejen.map(medlemmer.noegle)));
         if (t.error) return res.status(400).json({ error: t.error });
+        // Dem, der er her i forvejen, får kun indmeldelsesdatoen fra filen: når den mangler, eller når
+        // den bare er dagen, de blev oprettet, og filens er ældre. Kun når navn og fødselsdato passer på præcis én.
+        const saetDato = [];
+        const naaet = new Set();
+        for (const d of t.datoer) {
+            const ens = iForvejen.filter(m => medlemmer.noegle(m) === d.noegle);
+            const m = ens[0];
+            if (ens.length !== 1 || naaet.has(m.id) || !Number(m.ukendt) || (m.indmeldt && m.indmeldt <= d.indmeldt) || (m.udmeldt && d.indmeldt > m.udmeldt)) continue;
+            naaet.add(m.id);
+            saetDato.push({ id: m.id, indmeldt: d.indmeldt });
+        }
 
         const overblik = {
             kolonner: t.felter.filter(Boolean).map(f => medlemmer.FELT_NAVN[f]),
             ukendte: t.ukendte, nye: t.klar.length, dubletter: t.dubletter, fejl: t.fejl.slice(0, 50), fejlIalt: t.fejl.length,
+            indmeldt: { ...t.indmeldt, uden: t.indmeldt.uden.slice(0, 100), udenIalt: t.indmeldt.uden.length }, nyeDatoer: saetDato.length,
             familier: new Set(t.klar.map(r => r.familie && r.familie.noegle).filter(Boolean)).size,
             eksempler: t.klar.slice(0, 5).map(r => ({
                 navn: `${r.medlem.fornavn} ${r.medlem.efternavn}`.trim(), foedselsdato: r.medlem.foedselsdato,
@@ -465,6 +479,7 @@ router.post('/import', storJson, async (req, res, next) => {
                 }
                 await indsaet(q, r.medlem, familieId, hvem(req), r.medlem.udmeldt);
             }
+            for (const d of saetDato) await q('UPDATE medlemmer SET indmeldt = ?, aendret_af = ? WHERE id = ?', [d.indmeldt, hvem(req), d.id]);
         });
         res.json({ success: true, gemt: true, ...overblik });
     } catch (error) {

@@ -1817,8 +1817,8 @@ class BadmintonAPI {
     }
 
     // gem: false → kun et overblik over, hvad filen giver
-    async importerMedlemmer(kolonner, raekker, gem) {
-        return this.request('/medlemmer/import', { method: 'POST', body: JSON.stringify({ kolonner, raekker, gem }) }, 0);
+    async importerMedlemmer(kolonner, raekker, gem, indmeldtNr) {
+        return this.request('/medlemmer/import', { method: 'POST', body: JSON.stringify({ kolonner, raekker, gem, indmeldtNr }) }, 0);
     }
 
     // ==================== Mode ====================

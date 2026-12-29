@@ -73,7 +73,7 @@ test('aldersgruppen følger sæsonen (1. juli) og fødselsåret', () => {
 test('et medlem: kun fornavn kræves, og typen gættes fra alderen', () => {
     const barn = m.normaliserMedlem({ fornavn: ' Alma ', efternavn: 'Holm', foedselsdato: '03-05-2016', koen: 'Pige', mail: 'ALMA@Example.dk' }, IDAG).value;
     assert.deepEqual([barn.fornavn, barn.foedselsdato, barn.koen, barn.type, barn.mail, barn.indmeldt],
-        ['Alma', '2016-05-03', 'k', 'ungdom', 'alma@example.dk', IDAG]);
+        ['Alma', '2016-05-03', 'k', 'ungdom', 'alma@example.dk', null]);
     assert.equal(m.normaliserMedlem({ fornavn: 'Henrik', type: 'Motionist' }, IDAG).value.type, 'motionist');
     assert.equal(m.normaliserMedlem({ fornavn: 'Sofie', foedselsdato: '1990-01-01' }, IDAG).value.type, 'senior');
     // Ét navnefelt: sidste ord er efternavnet
@@ -160,6 +160,49 @@ test('Gem som fil og ind igen: telefon med +45, udmeldte og spiller-id kommer ri
     // En fil gemt før rettelsen har apostroffen foran nummeret
     assert.equal(m.tolkImport({ kolonner: ['Fornavn', 'Telefon'], raekker: [['Bo', "'+45 87 65 43 21"]] }, IDAG).klar[0].medlem.telefon, '+45 87 65 43 21');
     assert.ok(m.tolkImport({ kolonner: ['Fornavn', 'Udmeldt'], raekker: [['Bo', 'i fjor']] }, IDAG).fejl.length);
+});
+
+test('indmeldelsen læses, som systemer og regneark skriver den', () => {
+    const l = (v) => { const d = m.tolkIndmeldt(v, IDAG); return d ? [d.dato, d.slags] : d; };
+    for (const v of ['03-08-2015', '3/8/2015', '2015-08-03', '2015-08-03 00:00:00', '2015-08-03T10:30:00Z', '03-08-2015 10.30', '3. august 2015', '3. aug. 2015', '42219']) {
+        assert.deepEqual(l(v), ['2015-08-03', 'dato'], v);
+    }
+    assert.deepEqual(l('2015'), ['2015-01-01', 'aar']);
+    assert.deepEqual(l('08-2015'), ['2015-08-01', 'maaned']);
+    assert.deepEqual(l('August 2015'), ['2015-08-01', 'maaned']);
+    assert.deepEqual(l('12'), ['2014-12-27', 'antal']);
+    assert.deepEqual(l('12 år'), ['2014-12-27', 'antal']);
+    for (const v of ['', null, '0', '00-00-0000', '0000-00-00 00:00:00', '-']) assert.equal(l(v), null, String(v));
+    for (const v of ['i fjor', '32-01-2015', '1900', '01-01-2040', '3. hest 2015']) assert.equal(l(v), undefined, v);
+    assert.equal(m.tolkDato('2015-08-03 00:00:00'), '2015-08-03');
+});
+
+test('import: kolonnen med indmeldelsen findes, gættes eller vælges, og ingen får dagen i dag', () => {
+    for (const k of ['Indmeldt', 'Indmeldelsesdato', 'Indmeldt dato', 'Dato for indmeldelse', 'Indmeldingsdato', 'Medlem siden', 'Medlem fra', 'Indmeldelsesår', 'Antal år som medlem', 'Anciennitet']) {
+        assert.deepEqual([m.genkendKolonner(['Navn', k]).felter[1], m.genkendKolonner(['Navn', k]).gaet], ['indmeldt', false], k);
+    }
+    assert.equal(m.genkendKolonner(['Udmeldelsesdato']).felter[0], 'udmeldt');
+    // "Oprettet" bruges kun, når der ikke er noget bedre
+    assert.deepEqual(m.genkendKolonner(['Navn', 'Oprettet', 'Indmeldelsesdato']), { felter: ['navn', null, 'indmeldt'], ukendte: ['Oprettet'], gaet: false });
+    assert.deepEqual(m.genkendKolonner(['Navn', 'Oprettet']), { felter: ['navn', 'indmeldt'], ukendte: [], gaet: true });
+
+    const data = { kolonner: ['Navn', 'Født', 'Kom til', 'Sko'], raekker: [
+        ['Anna Berg', '01-01-1980', '01-08-2015', '38'], ['Bo Dahl', '01-01-2016', '2014', '30'], ['Eva Friis', '', '', ''], ['Ib Gram', '', 'husker ikke', '43'], ['Kaj Lund', '', '2019', '']] };
+    let t = m.tolkImport(data, IDAG);
+    assert.deepEqual([t.indmeldt.nr, t.indmeldt.med, t.indmeldt.uden.length, t.indmeldt.valg], [-1, 0, 5, [{ nr: 2, navn: 'Kom til' }]]);
+    assert.ok(t.klar.every(r => r.medlem.indmeldt === null));
+    t = m.tolkImport({ ...data, indmeldtNr: 2 }, IDAG);
+    assert.equal(t.fejl.length, 0, 'en dato, der ikke kan læses, koster ikke medlemmet');
+    assert.deepEqual(t.klar.map(r => r.medlem.indmeldt), ['2015-08-01', null, null, null, '2019-01-01']);
+    assert.deepEqual([t.indmeldt.med, t.indmeldt.fra, t.indmeldt.til, t.indmeldt.aar], [2, '2015-08-01', '2019-01-01', 1]);
+    assert.deepEqual(t.indmeldt.uden.map(u => [u.linje, u.tekst]), [[3, '"2014" passer ikke som dato'], [4, ''], [5, '"husker ikke" passer ikke som dato']]);
+    assert.deepEqual(t.ukendte, ['Sko']);
+    // Klubben kan også vælge ingen; en kolonne, der bruges til andet, kan ikke vælges
+    assert.equal(m.genkendKolonner(['Navn', 'Oprettet'], -1).felter[1], null);
+    assert.deepEqual(m.genkendKolonner(['Navn', 'Oprettet'], 0).felter, ['navn', null]);
+    // Dem, der er medlemmer i forvejen, giver kun en dato videre
+    t = m.tolkImport({ ...data, indmeldtNr: 2 }, IDAG, new Set(['anna berg|1980-01-01', 'eva friis|']));
+    assert.deepEqual([t.dubletter, t.datoer], [2, [{ noegle: 'anna berg|1980-01-01', indmeldt: '2015-08-01' }]]);
 });
 
 test('import: uden navnekolonne eller med for mange rækker afvises hele filen', () => {

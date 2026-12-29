@@ -16,6 +16,7 @@ const FILTRE = [
     ['motionist', 'Motionist', (m) => !m.udmeldt && m.type === 'motionist'],
     ['passiv', 'Passiv', (m) => !m.udmeldt && m.type === 'passiv'],
     ['nejbilleder', 'Nej til billeder', (m) => !m.udmeldt && !!m.nejTilBilleder],
+    ['udendato', 'Uden indmeldelsesdato', (m) => !m.udmeldt && !m.indmeldt],
     ['udmeldt', 'Udmeldte', (m) => !!m.udmeldt]
 ];
 const MAKS_FORAELDRE = 2;   // felter i skuffen (serveren tager op til fire fra en fil)
@@ -115,6 +116,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     el('importLaes').addEventListener('click', () => visOverblik(MedlemFil.laesTabel(el('importTekst').value)));
     el('importOverblik').addEventListener('click', (e) => { if (e.target.closest('#importGem')) gemImport(); });
+    // En anden kolonne som indmeldelsesdato: overblikket regnes ud igen
+    el('importOverblik').addEventListener('change', (e) => {
+        if (e.target.id === 'importIndmeldt' && importData) visOverblik({ ...importData, indmeldtNr: Number(e.target.value) });
+    });
 
     el('komIGang').addEventListener('click', async (e) => {
         const k = e.target.closest('[data-kig]');
@@ -236,7 +241,7 @@ async function aabn(id) {
     form.reset();
     el('medlemTitel').textContent = m ? navn(m) : 'Nyt medlem';
     el('medlemUnder').textContent = !m ? 'Kun fornavn skal udfyldes. Resten kan komme til senere.'
-        : [m.aldersgruppe && `Aldersgruppe i denne sæson: ${m.aldersgruppe}`, m.udmeldt && `Udmeldt ${dato(m.udmeldt)}`].filter(Boolean).join(' · ');
+        : [m.aldersgruppe && `Aldersgruppe i denne sæson: ${m.aldersgruppe}`, m.indmeldt ? `Indmeldt ${dato(m.indmeldt)}` : 'Indmeldelsesdato mangler', m.udmeldt && `Udmeldt ${dato(m.udmeldt)}`].filter(Boolean).join(' · ');
     for (const f of ['fornavn', 'efternavn', 'foedselsdato', 'koen', 'type', 'mail', 'telefon', 'adresse', 'postnr', 'bynavn', 'indmeldt', 'note', 'bp_spiller_id']) {
         form.elements[f].value = m ? (m[f] || '') : '';
     }
@@ -255,7 +260,8 @@ async function aabn(id) {
     visSlettes(m);
     visBilleder(m);
     if (m) el('medlemUdmeld').textContent = m.udmeldt ? 'Meld ind igen' : 'Meld ud';
-    el('medlemFlere').open = false;
+    el('medlemFlere').open = !!m && !m.indmeldt;   // dér står feltet, der mangler
+    el('medlemIndmeldtMangler').hidden = !m || !!m.indmeldt;
     AdminUI.aabnSkuffe(el('medlemSkuffe'), { form, vedLuk: () => { aaben = null; } });
     if (!m) form.elements.fornavn.focus();
 }
@@ -543,9 +549,10 @@ function tegnTal() {
         <div class="bp-top"><h3>Medlemstal til DIF og DGI</h3><button type="button" class="btn-secondary btn-sm" data-tal-luk>Luk</button></div>
         <p class="am-filtre">${s.valg.map(a => `<button type="button" class="am-chip" data-tal-aar="${a}" aria-pressed="${a === s.aar}">${a}</button>`).join('')}</p>
         <p>Tast tallene ind under badminton på <a href="https://medlemstal.dk" target="_blank" rel="noopener">medlemstal.dk</a> mellem 1. december ${s.aar} og 31. januar ${s.aar + 1}. Det gælder for både DIF og DGI.${s.foreloebig ? ' <strong>Tallene er foreløbige, til året er slut.</strong>' : ''}</p>
-        ${s.fil.antal ? `<div class="bp-tvivl"><p><strong>${antalMedlemmer(s.fil.antal)} har den dag, I oprettede dem her, som indmeldelsesdato</strong> (${s.fil.datoer.map(dato).join(', ')}).
-            ${s.fil.medtaget ? 'De er talt med.' : `De er ikke talt med, for så har de været medlem i under 3 måneder i ${s.aar}.`} Var de medlemmer i mindst 3 måneder i ${s.aar}, skal de tælles med.</p>
-            <p><button type="button" class="btn-secondary btn-sm" data-tal-medtag>${s.fil.medtaget ? 'Tæl dem ikke med' : 'Tæl dem med'}</button></p></div>` : ''}
+        ${s.udenDato.antal ? `<div class="bp-tvivl"><p><strong>${antalMedlemmer(s.udenDato.antal)} mangler en indmeldelsesdato${s.udenDato.medtaget ? ' og er talt med' : ' og er ikke talt med'}.</strong>
+            Har I datoerne i en fil, så hent filen igen under "Hent fra fil". Så bliver de sat ind. Ellers kan I tælle dem med, hvis de var medlemmer i mindst 3 måneder i ${s.aar}.</p>
+            <p><button type="button" class="btn-secondary btn-sm" data-tal-medtag>${s.udenDato.medtaget ? 'Tæl dem ikke med' : 'Tæl dem med'}</button></p>
+            <details><summary>Se hvem</summary>${navne(s.udenDato.medlemmer, m => (m.indmeldt ? `står som indmeldt ${dato(m.indmeldt)}, da listen blev hentet` : ''))}</details></div>` : ''}
         <table class="am-tabel am-tabel--taet">
             <thead><tr><th>Alder 31.12.${s.aar}</th>${kol.map(([, , t]) => `<th>${t}</th>`).join('')}</tr></thead>
             <tbody>${s.grupper.map(g => raekke(g.navn, g)).join('')}${raekke('I alt', s.ialt, true)}</tbody>
@@ -589,6 +596,30 @@ async function aabnImport() {
     AdminUI.aabnSkuffe(el('importSkuffe'));
 }
 
+const antalDatoer = (n) => `${n} ${n === 1 ? 'indmeldelsesdato' : 'indmeldelsesdatoer'}`;
+
+// Hvor længe de har været medlemmer: hvilken kolonne det læses fra, og hvem der mangler en dato
+function indmeldtIFilen(o) {
+    const i = o.indmeldt;
+    if (!o.nye && !o.nyeDatoer && !i.valg.length) return '';
+    const vaelg = i.valg.length ? `<label class="am-felt">Kolonnen med datoen<select id="importIndmeldt">
+        ${i.valg.map(k => `<option value="${k.nr}"${k.nr === i.nr ? ' selected' : ''}>${escapeHtml(k.navn)}</option>`).join('')}
+        <option value="-1"${i.nr < 0 ? ' selected' : ''}>Ingen af dem</option></select></label>` : '';
+    return `
+        <h3 class="skuffe__afsnit">Indmeldelsesdato</h3>
+        <p class="am-lille">Bruges til medlemstallene til DIF og DGI. ${i.nr < 0 ? `<span class="tekst-fare">Vi fandt ingen indmeldelsesdato i filen.</span> ${i.valg.length ? 'Vælg kolonnen, hvis den er der.' : 'Kan jeres system tage den med, så lav filen igen.'}` : ''}
+            ${i.gaet ? `Kolonnen "${escapeHtml(i.navn)}" kan også betyde noget andet. Tjek, at det er den dag, de blev medlem.` : ''}</p>
+        ${vaelg}
+        <ul class="medlem-overblik">
+            ${i.med ? `<li><strong>${i.med}</strong> har en dato${i.med > 1 ? `, fra ${dato(i.fra)} til ${dato(i.til)}` : ` (${dato(i.fra)})`}</li>` : ''}
+            ${i.aar ? `<li>${i.aar} har kun et årstal og får 1. januar det år</li>` : ''}
+            ${i.antalAar ? `<li>${i.antalAar} har et antal år som medlem, og datoen er regnet ud fra i dag</li>` : ''}
+            ${i.udenIalt ? `<li>${i.udenIalt} mangler en dato. De bliver oprettet uden</li>` : ''}
+        </ul>
+        ${i.udenIalt && i.nr >= 0 ? `<details class="am-lille"><summary>Se, hvem der mangler</summary>${i.uden.map(u =>
+            escapeHtml(`Linje ${u.linje}: ${u.navn}${u.tekst ? `, ${u.tekst}` : ''}`)).join('<br>')}${i.udenIalt > i.uden.length ? '<br>…' : ''}</details>` : ''}`;
+}
+
 async function visOverblik(data) {
     const ud = el('importOverblik');
     importData = null;
@@ -598,22 +629,23 @@ async function visOverblik(data) {
     }
     ud.innerHTML = '<p class="am-lille">Læser …</p>';
     try {
-        const o = await api.importerMedlemmer(data.kolonner, data.raekker, false);
+        const o = await api.importerMedlemmer(data.kolonner, data.raekker, false, data.indmeldtNr);
         importData = data;
         const linje = (tekst) => `<li>${tekst}</li>`;
         ud.innerHTML = `
             <h3 class="skuffe__afsnit">Det giver filen</h3>
             <ul class="medlem-overblik">
                 ${linje(`<strong>${o.nye}</strong> ${o.nye === 1 ? 'nyt medlem' : 'nye medlemmer'}${o.familier ? ` i ${o.familier} ${o.familier === 1 ? 'familie' : 'familier'}` : ''}`)}
-                ${o.dubletter ? linje(`${o.dubletter} findes allerede (samme navn og fødselsdato) og springes over`) : ''}
+                ${o.dubletter ? linje(`${o.dubletter} findes allerede (samme navn og fødselsdato) og springes over${o.nyeDatoer ? `. <strong>${o.nyeDatoer}</strong> af dem får indmeldelsesdatoen fra filen` : ''}`) : ''}
                 ${o.fejlIalt ? linje(`<span class="tekst-fare">${o.fejlIalt} ${o.fejlIalt === 1 ? 'række' : 'rækker'} kan ikke læses og springes over</span>`) : ''}
             </ul>
+            ${indmeldtIFilen(o)}
             <p class="am-lille">Genkendte kolonner: ${escapeHtml(o.kolonner.join(', '))}.
                 ${o.ukendte.length ? `Bruges ikke: ${escapeHtml(o.ukendte.join(', '))}.` : ''}</p>
             ${o.eksempler.length ? `<p class="am-lille">De første: ${o.eksempler.map(x =>
                 escapeHtml(`${x.navn}${x.aldersgruppe && x.aldersgruppe !== 'Senior' ? ` (${x.aldersgruppe})` : ''}`)).join(', ')}${o.nye > o.eksempler.length ? ' …' : ''}</p>` : ''}
             ${o.fejl.length ? `<p class="am-lille">${o.fejl.slice(0, 8).map(f => escapeHtml(`Linje ${f.linje}: ${f.tekst}`)).join('<br>')}${o.fejlIalt > 8 ? '<br>…' : ''}</p>` : ''}
-            <div class="am-knaprad"><button type="button" class="btn-primary" id="importGem" ${o.nye ? '' : 'disabled'}>Opret ${o.nye} ${o.nye === 1 ? 'medlem' : 'medlemmer'}</button></div>`;
+            <div class="am-knaprad"><button type="button" class="btn-primary" id="importGem" ${o.nye || o.nyeDatoer ? '' : 'disabled'}>${o.nye || !o.nyeDatoer ? `Opret ${antalMedlemmer(o.nye)}` : `Sæt ${antalDatoer(o.nyeDatoer)} ind`}</button></div>`;
     } catch (e) {
         ud.innerHTML = `<p class="tekst-fare">${escapeHtml(e.message)}</p>`;
     }
@@ -624,9 +656,9 @@ async function gemImport() {
     gemmer = true;
     el('importGem').disabled = true;
     try {
-        const o = await api.importerMedlemmer(importData.kolonner, importData.raekker, true);
+        const o = await api.importerMedlemmer(importData.kolonner, importData.raekker, true, importData.indmeldtNr);
         AdminUI.lukSkuffe(el('importSkuffe'));
-        AdminUI.kvittering(`${o.nye} ${o.nye === 1 ? 'medlem' : 'medlemmer'} oprettet`);
+        AdminUI.kvittering([o.nye && `${antalMedlemmer(o.nye)} oprettet`, o.nyeDatoer && `${antalDatoer(o.nyeDatoer)} sat ind`].filter(Boolean).join(', '));
         await hent();
     } catch (e) {
         el('importGem').disabled = false;
