@@ -1803,7 +1803,7 @@ function fjernDeployVisning(f, harNoegle) {
     if (f.tilstand === 'ikke-sat-op') return { niveau: '', titel: 'Serveren lytter ikke endnu', tekst: 'Kør scripts/fjern-deploy-opsaet.sh på serveren én gang.' };
     if (f.tilstand === 'stille') return { niveau: 'advarsel', titel: 'Deploy: serveren lytter ikke', tekst: `Sidst set ${formatDate(f.set)}. Der kan ikke deployes fra telefonen.` };
     if (f.snart) return { niveau: 'advarsel', titel: `Deploy: nøglen udløber ${f.dage < 1 ? 'i dag' : f.dage === 1 ? 'i morgen' : `om ${f.dage} dage`}`, tekst: 'Lav en ny på GitHub, og sæt den ind under Login og mail.' };
-    const udloeb = f.udloeber ? `Nøglen udløber ${formatDate(f.udloeber)}.` : 'Nøglen udløber ikke.';
+    const udloeb = f.udloeber ? `Nøglen udløber ${formatDate(f.udloeber)}.` : f.ukendt ? 'Udløbsdatoen kendes ikke endnu.' : 'Nøglen udløber ikke.';
     if (f.tilstand === 'net') return { niveau: '', titel: 'GitHub svarer ikke lige nu', tekst: udloeb };
     if (f.tilstand === 'mangler') return { niveau: '', titel: 'Serveren henter nøglen', tekst: udloeb };
     return { niveau: '', titel: 'Serveren lytter', tekst: udloeb };

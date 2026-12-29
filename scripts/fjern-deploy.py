@@ -41,7 +41,7 @@ PAUSE = 15
 MAKS_ALDER = 15 * 60
 MAKS_TID = 40 * 60
 OPGAVER = ("server-deploy", "server-tilbage", "server-tjek")
-udloeber = None  # nøglens udløb, som GitHub oplyser i hvert svar
+udloeber = None  # nøglens udløb, som GitHub oplyser i hvert svar. "" = et godt svar uden dato
 
 
 def sti(navn):
@@ -69,7 +69,7 @@ def github(metode, vej, data=None):
     req.add_header("Accept", "application/vnd.github+json")
     req.add_header("User-Agent", "fjern-deploy")
     with urllib.request.urlopen(req, timeout=20) as svar:
-        udloeber = svar.headers.get("github-authentication-token-expiration") or udloeber
+        udloeber = svar.headers.get("github-authentication-token-expiration") or ""
         return json.loads(svar.read() or b"null")
 
 
@@ -83,7 +83,7 @@ def til_admin(tilstand):
     try:
         os.makedirs(os.path.dirname(fil), exist_ok=True)
         with open(fil + ".ny", "w", encoding="utf-8") as f:
-            json.dump({"set": nu_iso(), "tilstand": tilstand}, f)
+            json.dump({"set": nu_iso(), "tilstand": tilstand, "udloeber": udloeber}, f)
         os.replace(fil + ".ny", fil)
     except OSError as fejl:
         print(f"kunne ikke skrive til super-admin: {fejl}", flush=True)
