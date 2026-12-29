@@ -8,8 +8,11 @@
 //   - Login til Min side (medlem_logins) åbner kun klubbens sider, når medlemmet er koblet til
 //     en bruger med loginnets mail (config/etLogin.js).
 const holdside = require('./holdside');
-const ROLLER = ['traener', 'holdleder', 'bestyrelse', 'frivillig'];
-const ROLLE_NAVN = { traener: 'Træner', holdleder: 'Holdleder', bestyrelse: 'Bestyrelse', frivillig: 'Frivillig' };
+// 'bestyrelse' er også udvalg, 'frivillig' har en fast opgave, og 'hjaelper' hjælper en gang
+// imellem: grupperne på medlemstal.dk (config/medlemstal.js). 'loennet' er ingen opgave, men
+// siger, at personen får løn, der betales skat af, og derfor ikke tælles som frivillig.
+const ROLLER = ['traener', 'holdleder', 'bestyrelse', 'frivillig', 'hjaelper', 'loennet'];
+const ROLLE_NAVN = { traener: 'Træner', holdleder: 'Holdleder', bestyrelse: 'Bestyrelse eller udvalg', frivillig: 'Frivillig med fast opgave', hjaelper: 'Hjælper en gang imellem', loennet: 'Får løn' };
 
 // undefined → null (rør dem ikke)
 const tolkRoller = (v) => (Array.isArray(v) ? ROLLER.filter(r => v.includes(r)) : null);

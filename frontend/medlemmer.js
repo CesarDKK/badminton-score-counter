@@ -9,7 +9,9 @@ const { escapeHtml, showMessage, confirmDialog } = window.BadmintonUtils;
 const el = (id) => document.getElementById(id);
 
 const TYPER = { ungdom: 'Ungdom', senior: 'Senior', motionist: 'Motionist', passiv: 'Passiv', udefra: 'Ikke medlem' };
-const ROLLER = { traener: 'Træner', holdleder: 'Holdleder', bestyrelse: 'Bestyrelse', frivillig: 'Frivillig' };
+const ROLLER = { traener: 'Træner', holdleder: 'Holdleder', bestyrelse: 'Bestyrelse', frivillig: 'Frivillig', hjaelper: 'Hjælper' };
+// I filen: med de ord, importen skiller dem ad på (backend/config/medlemmer.js)
+const ROLLER_FIL = { ...ROLLER, loennet: 'Får løn' };
 const FILTRE = [
     ['alle', 'Alle', (m) => !m.udmeldt],
     ['ungdom', 'Ungdom', (m) => !m.udmeldt && m.type === 'ungdom'],
@@ -19,7 +21,7 @@ const FILTRE = [
     ['traener', 'Trænere', (m) => !m.udmeldt && m.roller.includes('traener')],
     ['holdleder', 'Holdledere', (m) => !m.udmeldt && m.roller.includes('holdleder')],
     ['bestyrelse', 'Bestyrelse', (m) => !m.udmeldt && m.roller.includes('bestyrelse')],
-    ['frivillig', 'Frivillige', (m) => !m.udmeldt && m.roller.includes('frivillig')],
+    ['frivillig', 'Frivillige', (m) => !m.udmeldt && (m.roller.includes('frivillig') || m.roller.includes('hjaelper'))],
     ['login', 'Kan logge ind', (m) => !!m.bruger],
     ['fritaget', 'Fritaget', (m) => !m.udmeldt && !!m.fritaget],
     ['udefra', 'Ikke medlem', (m) => !m.udmeldt && m.type === 'udefra'],
@@ -223,7 +225,7 @@ function tegn() {
             <tr data-medlem="${m.id}">
                 <td><button type="button" class="am-tabel__navn">${escapeHtml(navn(m))}</button>
                     <span class="maerke maerke--kategori">${escapeHtml(gruppe)}</span>
-                    ${m.udmeldt ? '' : m.roller.map(r => `<span class="maerke maerke--neutral">${ROLLER[r]}</span>`).join(' ')}
+                    ${m.udmeldt ? '' : m.roller.filter(r => ROLLER[r]).map(r => `<span class="maerke maerke--neutral">${ROLLER[r]}</span>`).join(' ')}
                     ${m.udmeldt ? `<span class="maerke maerke--neutral">Udmeldt ${dato(m.udmeldt)}</span>` : ''}
                     ${m.udmeldt && m.bruger ? '<span class="maerke maerke--afventer">Kan stadig logge ind</span>' : ''}
                     ${m.fritaget && !m.udmeldt ? `<span class="maerke maerke--neutral">${m.fritaget === 'alt' ? 'Fritaget' : 'Fritaget for et hold'}</span>` : ''}
@@ -535,7 +537,7 @@ function eksporter() {
         const k = (i, felt) => (f && f.kontakter[i] ? f.kontakter[i][felt] : '');
         return [m.fornavn, m.efternavn, dato(m.foedselsdato).replace(/\./g, '-'), { k: 'Kvinde', m: 'Mand' }[m.koen] || '', TYPER[m.type], m.mail, m.telefon,
             m.adresse, m.postnr, m.bynavn, dato(m.indmeldt).replace(/\./g, '-'), dato(m.udmeldt).replace(/\./g, '-'), m.bp_spiller_id || '', f ? f.navn : '',
-            k(0, 'navn'), k(0, 'mail'), k(0, 'telefon'), k(1, 'navn'), k(1, 'mail'), k(1, 'telefon'), m.note, m.roller.map(r => ROLLER[r]).join(', ')];
+            k(0, 'navn'), k(0, 'mail'), k(0, 'telefon'), k(1, 'navn'), k(1, 'mail'), k(1, 'telefon'), m.note, m.roller.map(r => ROLLER_FIL[r]).join(', ')];
     });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([MedlemFil.skrivTabel([hoved, ...raekker])], { type: 'text/csv;charset=utf-8' }));
@@ -605,7 +607,27 @@ function tegnTal() {
             ${gruppe('Passive medlemmer', i.passiv, () => '')}
             ${gruppe('Oprettet på Min side, men aldrig på et hold', i.selv, tid)}
             ${gruppe('Står på listen to gange (samme navn og fødselsdato)', i.dublet, tid)}` : ''}
-        <p class="am-lille">Alle, der har været aktive medlemmer i mindst 3 måneder i ${s.aar}, er talt med, også dem, der siden er meldt ud. Frivillige skal også indberettes; dem tæller I selv.</p>`;
+        <p class="am-lille">Alle, der har været aktive medlemmer i mindst 3 måneder i ${s.aar}, er talt med, også dem, der siden er meldt ud.</p>
+        ${tegnFrivillige(s, navne)}`;
+}
+
+const FRIVILLIG_KOL = [['ung', '0-24 år'], ['voksen', '25 år og derover', '25 år +'], ['ukendt', 'Uden alder']];
+const frivilligKolonner = (f) => FRIVILLIG_KOL.filter(([k]) => k !== 'ukendt' || f.mangler.length);
+
+// Frivillige indberettes for sig, i fire grupper. Opgaverne sættes på medlemmet
+function tegnFrivillige(s, navne) {
+    const f = s.frivillige, kol = frivilligKolonner(f);
+    const uden = f.kunBruger ? `<p class="am-lille">${f.kunBruger === 1 ? '1 træner på jeres hold er' : `${f.kunBruger} trænere på jeres hold er`} kun oprettet som bruger og tælles ikke med. Kobl brugeren til et medlem under Medlemmer.</p>` : '';
+    const loen = f.loen.length ? `<details class="bp-tvivl"><summary>Får løn og er ikke talt med: ${f.loen.length}</summary>${navne(f.loen, () => '')}</details>` : '';
+    return `<h3 class="skuffe__afsnit">Frivillige</h3>
+        ${f.antal ? `<p>${f.antal === 1 ? '1 person' : `${f.antal} personer`}. Har man flere opgaver, tælles man med i hver gruppe.</p>
+        <table class="am-tabel am-tabel--taet" id="medlemTalFrivillige">
+            <thead><tr><th>Alder 31.12.${s.aar}</th>${kol.map(([, t, k]) => `<th>${k || t}</th>`).join('')}</tr></thead>
+            <tbody>${f.grupper.map(g => `<tr><td>${g.navn}</td>${kol.map(([k]) => `<td class="am-tal">${g[k]}</td>`).join('')}</tr>`).join('')}</tbody>
+        </table>` : '<p>Ingen er markeret som frivillige endnu. Åbn et medlem, og sæt flueben under "Opgaver i klubben". Er personen ikke medlem, så opret den med typen "Ikke medlem".</p>'}
+        ${f.mangler.length ? `<details class="bp-tvivl"><summary>Frivillige uden fødselsdato: ${f.mangler.length}</summary>${navne(f.mangler, () => '')}</details>` : ''}
+        ${loen}${uden}
+        <p class="am-lille">Der tælles ud fra de opgaver, der står på medlemmerne nu${s.aar < Number(s.idag.slice(0, 4)) ? `, også for ${s.aar}` : ''}. medlemstal.dk spørger også, om I har ansatte.</p>`;
 }
 
 // Kun antal, ingen navne: filen kan sendes til formand eller kasserer
@@ -616,7 +638,9 @@ function gemTal() {
     const raekker = [
         [`Medlemstal ${s.aar}`, `opgjort ${dato(s.idag)}${s.foreloebig ? ' (foreløbig)' : ''}`], [],
         [`Alder 31.12.${s.aar}`, ...kol.map(k => k[1])],
-        ...[...s.grupper, { navn: 'I alt', ...s.ialt }].map(g => [g.navn, ...kol.map(([f]) => g[f])])
+        ...[...s.grupper, { navn: 'I alt', ...s.ialt }].map(g => [g.navn, ...kol.map(([f]) => g[f])]),
+        ...(s.frivillige.antal ? [[], ['Frivillige', ...frivilligKolonner(s.frivillige).map(k => k[1])],
+            ...s.frivillige.grupper.map(g => [g.navn, ...frivilligKolonner(s.frivillige).map(([f]) => g[f])])] : [])
     ];
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([MedlemFil.skrivTabel(raekker)], { type: 'text/csv;charset=utf-8' }));
