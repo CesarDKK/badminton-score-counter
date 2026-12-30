@@ -9,7 +9,7 @@ updates:
     ignore:
       # Kun LTS-linjer for Node: lige major-numre (22, 24 …)
       - dependency-name: node
-        versions: [">=23.0.0 <24.0.0", ">=25.0.0 <26.0.0"]
+        versions: [">=23.0.0, <24.0.0", ">=25.0.0, <26.0.0"]
   - package-ecosystem: docker-compose
     directory: "/"
     schedule: { interval: weekly, day: monday }
@@ -17,7 +17,7 @@ updates:
       # MySQL opgraderes med vilje (backup af volumes først) — ikke ved en automatisk PR
       - dependency-name: mysql
   - package-ecosystem: npm
-    directories: ["/backend", "/stats/backend", "/football-app/backend", "/planner"]
+    directories: ["/backend", "/stats/backend", "/football-app/backend", "/planner", "/frontend-pakker"]
     schedule: { interval: weekly, day: monday }
     groups:
       npm-mindre: { update-types: [minor, patch] }

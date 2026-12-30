@@ -1,3 +1,16 @@
+# PDF-viseren og HEIC-billeder i Dokumenter (frontend/js/fil-visning.js), hentet i den udgave, frontend-pakker/ låser
+FROM node:26-alpine AS pakker
+WORKDIR /p
+COPY frontend-pakker/package*.json ./
+RUN npm ci --omit=optional --ignore-scripts --no-audit --no-fund
+# .mjs bliver til .js, så nginx altid sender dem som JavaScript
+RUN cd node_modules && mkdir -p /vendor/pdfjs/wasm /vendor/libheif \
+    && cp pdfjs-dist/legacy/build/pdf.min.mjs /vendor/pdfjs/pdf.js \
+    && cp pdfjs-dist/legacy/build/pdf.worker.min.mjs /vendor/pdfjs/pdf.worker.js \
+    && cp -r pdfjs-dist/LICENSE pdfjs-dist/standard_fonts /vendor/pdfjs/ \
+    && cp pdfjs-dist/wasm/*_nowasm_fallback.js pdfjs-dist/wasm/LICENSE_* /vendor/pdfjs/wasm/ \
+    && cp libheif-js/libheif/libheif.js libheif-js/libheif/LICENSE /vendor/libheif/
+
 FROM nginx:alpine
 
 # Live-strømmen (SSE) holder hver skærm forbundet hele tiden, og hver forbindelse
@@ -22,6 +35,7 @@ COPY nginx-statiske-sider-csp.conf /etc/nginx/snippets/statiske-sider-csp.conf
 
 # Copy app frontend files
 COPY frontend/ /usr/share/nginx/html/
+COPY --from=pakker /vendor/ /usr/share/nginx/html/vendor/
 
 # Copy marketing site files
 COPY marketing/ /usr/share/nginx/marketing/

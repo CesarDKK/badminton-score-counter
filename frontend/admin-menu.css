@@ -692,6 +692,28 @@ button.up-blok:hover { background: rgba(255, 255, 255, 0.1); }
 .dok-slip--over { border-color: #fff; background: rgba(255, 255, 255, 0.06); }
 #dokTyper { margin-bottom: 14px; }
 .dok-slip p { margin: 0 0 12px; overflow-wrap: anywhere; }
+/* Filen vist oven på siden (js/fil-visning.js) */
+.fv { box-sizing: border-box; width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--color-bg-dark, #0f1f2b); color: var(--text-primary); }
+.fv[open] { display: flex; flex-direction: column; }
+.fv-top { display: flex; align-items: center; gap: 10px 12px; padding: 10px 16px; background: var(--color-bg-container); border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
+.fv-titel { flex: 1; min-width: 0; }
+.fv-titel strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-titel small { color: var(--text-muted); }
+.fv-knapper, .fv-zoom { display: flex; align-items: center; gap: 8px; }
+.fv-zoom[hidden] { display: none; }
+.fv-flade { flex: 1; min-height: 0; overflow: auto; padding: 16px; outline: none; }
+.fv-billede { display: block; height: auto; max-width: none; margin: 0 auto; }
+.fv-side { margin: 0 auto 12px; background: #fff; overflow: hidden; }
+.fv-side canvas { display: block; width: 100%; height: 100%; }
+.fv-side .fv-besked { color: #333; }
+.fv-besked { margin: 0; padding: 48px 16px; text-align: center; }
+.fv-tekst { max-width: 1000px; margin: 0 auto; padding: 16px; border-radius: 8px; background: var(--color-bg-container); font: 0.95rem/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+@media (max-width: 700px) {
+    .fv-top { flex-wrap: wrap; padding: 8px 12px; }
+    .fv-knapper { order: 3; width: 100%; }
+    .fv-zoom { margin-right: auto; }
+    .fv-flade { padding: 8px; }
+}
 .dok-raekke { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid rgba(255, 255, 255, 0.09); overflow-wrap: anywhere; }
 .dok-raekke:first-child { border-top: 0; }
 .dok-raekke small { display: block; color: var(--text-muted); }
