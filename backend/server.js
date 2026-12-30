@@ -3,7 +3,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 const compression = require('compression');
 const path = require('path');
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 const { startMidnightReset, startExpirationCheck, startInactivityCheck, startTournamentAutoSync, startHoldkampWatch, startHoldkampAutoAfslut, startPlannerVindueLuk, startUgentligBackup, startSkaermLogOprydning, startMedlemSletning, startBoerneattestPaamindelse, startSlettetOprydning, startUrPauser, startYoutubeVagt, startYoutubeSynlighed, startHoldKampdata } = require('./scheduler');

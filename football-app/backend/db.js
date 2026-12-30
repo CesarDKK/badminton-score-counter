@@ -7,6 +7,9 @@ const mysql = require('mysql2/promise');
 // tidszone (CET i prod), mens driveren læste svaret som UTC — så played_at og
 // created_at kom 1–2 timer for sent ud. Intet gemt flyttes af det her (nr. 90e).
 const pool = mysql.createPool({
+  // Databasen nås kun på Dockers eget net; uden denne kan ingen logge ind, når MySQL lige
+  // er genstartet (se DB_LOGIN i backend/config/tenantPools.js)
+  allowPublicKeyRetrieval: true,
   host: process.env.DB_HOST || 'mysql',
   port: parseInt(process.env.DB_PORT || '3306', 10),
   user: process.env.DB_USER || 'football_user',

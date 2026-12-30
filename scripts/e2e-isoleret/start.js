@@ -11,7 +11,7 @@ const vent = (ms) => new Promise(r => setTimeout(r, ms));
     let c;
     for (let i = 0; ; i++) {
         try {
-            c = await mysql.createConnection({ host: 'mysql', user: 'root', password: process.env.MYSQL_ROOT_PASSWORD, multipleStatements: true });
+            c = await mysql.createConnection({ allowPublicKeyRetrieval: true, host: 'mysql', user: 'root', password: process.env.MYSQL_ROOT_PASSWORD, multipleStatements: true });
             break;
         } catch (e) { if (i > 120) throw e; await vent(1000); }
     }

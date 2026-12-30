@@ -10,6 +10,10 @@ updates:
       # Kun LTS-linjer for Node: lige major-numre (22, 24 …)
       - dependency-name: node
         versions: [">=23.0.0, <24.0.0", ">=25.0.0, <26.0.0"]
+      # Planner-løserens OR-Tools findes kun til bestemte Python-udgaver. Python skiftes med vilje
+      # sammen med ortools i planner/solver/requirements.txt (3.12 får sikkerhedsrettelser til okt. 2028)
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
   - package-ecosystem: docker-compose
     directory: "/"
     schedule: { interval: weekly, day: monday }

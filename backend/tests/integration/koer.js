@@ -79,7 +79,7 @@ for (const d of ['UPLOAD_DIR', 'CLUB_BACKUP_DIR', 'FULD_BACKUP_DIR']) fs.mkdirSy
 
 const vent = (ms) => new Promise(r => setTimeout(r, ms));
 const rootForbindelse = () => mysql.createConnection({
-    host: DB_HOST, port: DB_PORT, user: 'root', password: ROOT_PW, multipleStatements: true
+    allowPublicKeyRetrieval: true, host: DB_HOST, port: DB_PORT, user: 'root', password: ROOT_PW, multipleStatements: true
 });
 
 async function ventPaaMysql() {

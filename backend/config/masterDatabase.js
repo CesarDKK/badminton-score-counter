@@ -1,10 +1,12 @@
 const mysql = require('mysql2/promise');
 const bcrypt = require('bcrypt');
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 
 // Pool til normale forespørgsler mod master databasen (badminton_user).
 // Forbindelserne kører i UTC som klub-databasernes (se utcSession i tenantPools).
-const pool = require('./tenantPools').utcSession(mysql.createPool({
+const { utcSession, DB_LOGIN } = require('./tenantPools');
+const pool = utcSession(mysql.createPool({
+    ...DB_LOGIN,
     host: process.env.DB_HOST || 'localhost',
     port: process.env.DB_PORT || 3306,
     user: process.env.DB_USER || 'badminton_user',
@@ -23,6 +25,7 @@ const pool = require('./tenantPools').utcSession(mysql.createPool({
 // klubber, der fandtes i forvejen (scripts/klargoer.sh) — ikke til resten af MySQL.
 async function createAdminConnection() {
     return mysql.createConnection({
+        ...DB_LOGIN,
         host: process.env.DB_HOST || 'localhost',
         port: process.env.DB_PORT || 3306,
         user: process.env.DB_USER || 'badminton_user',

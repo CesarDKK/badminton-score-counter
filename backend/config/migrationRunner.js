@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const mysql = require('mysql2/promise');
+const { DB_LOGIN } = require('./tenantPools');
 
 const MIGRATIONS_DIR = path.join(__dirname, '..', 'migrations');
 
@@ -17,6 +18,7 @@ const ALREADY_EXISTS_ERRORS = new Set([
 // bruger NOW() eller datoer skriver samme tider som appen
 async function getConnection(dbName) {
     const conn = await mysql.createConnection({
+        ...DB_LOGIN,
         host: process.env.DB_HOST || 'localhost',
         port: process.env.DB_PORT || 3306,
         user: process.env.DB_USER || 'badminton_user',

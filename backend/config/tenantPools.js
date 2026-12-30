@@ -18,6 +18,12 @@ function utcSession(pool) {
     return pool;
 }
 
+// mysql2 fra 3.26 henter ikke længere selv databasens offentlige nøgle uden TLS, og uden
+// den kan ingen logge ind, når MySQL lige er genstartet (caching_sha2_password). Vores
+// database nås kun på Dockers eget net på samme server, så der er ingen fremmed på vejen,
+// der kan bytte nøglen ud. SKAL med på alle forbindelser — ellers starter appen ikke.
+const DB_LOGIN = { allowPublicKeyRetrieval: true };
+
 function createPool(dbName) {
     return utcSession(mysql.createPool(poolIndstillinger(dbName)));
 }
@@ -35,6 +41,7 @@ function createPool(dbName) {
 function poolIndstillinger(dbName) {
     const connectionLimit = Number(process.env.DB_POOL_SIZE) || 15;
     return {
+        ...DB_LOGIN,
         host: process.env.DB_HOST || 'localhost',
         port: process.env.DB_PORT || 3306,
         user: process.env.DB_USER || 'badminton_user',
@@ -125,4 +132,4 @@ function antalPuljer() {
     return pools.size;
 }
 
-module.exports = { getPool, runWithTenant, bevarKlub, maerkUploadFejl, closeAll, currentTenant, utcSession, poolIndstillinger, antalPuljer };
+module.exports = { getPool, runWithTenant, bevarKlub, maerkUploadFejl, closeAll, currentTenant, utcSession, DB_LOGIN, poolIndstillinger, antalPuljer };
