@@ -15,12 +15,17 @@ test('alt, siden henter fra /vendor/, lægges ind i imaget', () => {
     assert.match(docker, /COPY --from=pakker \/vendor\/ \/usr\/share\/nginx\/html\/vendor\//);
 });
 
-test('kun filtyper, Dokumenter tager imod, kan vises, og Office kan ikke', () => {
+test('alle filtyper, Dokumenter tager imod, kan vises, og kun dem', () => {
     const vindue = { addEventListener() {} };
     new Function('window', laes('frontend/js/fil-visning.js'))(vindue);
     const d = require('../../config/dokumenter');
     for (const e of ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'heic', 'txt', 'csv']) { assert.ok(vindue.FilVisning.kan(e), e); assert.notEqual(d.typeNavn(e), 'Fil', e); }
-    for (const e of ['docx', 'xlsx', 'pptx', 'html', 'svg', '', undefined]) assert.ok(!vindue.FilVisning.kan(e), String(e));
+    const office = ['doc', 'docx', 'odt', 'xls', 'xlsx', 'ods', 'ppt', 'pptx', 'odp'];
+    for (const e of office) assert.ok(vindue.FilVisning.kan(e) && d.somPdf(e), e);
+    for (const e of ['pdf', 'jpg', 'txt', 'html', undefined]) assert.ok(!d.somPdf(e), String(e));
+    // De samme i tjenesten, der laver dem om
+    assert.deepEqual([...laes('office/server.py').split('FILTER = {')[1].split('}')[0].matchAll(/"(\w+)": "/g)].map(m => m[1]).sort(), office.sort());
+    for (const e of ['docm', 'html', 'svg', '', undefined]) assert.ok(!vindue.FilVisning.kan(e), String(e));
 });
 
 test('PDF-filers egne scripts bliver aldrig kørt', () => {

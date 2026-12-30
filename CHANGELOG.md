@@ -15,7 +15,8 @@ Det, klubberne selv kan se og bruge, står også i appen på siden
 
 ## På vej
 
-- Klubstyring: billeder (også iPhones HEIC), PDF og tekst i Dokumenter vises direkte på siden.
+- Klubstyring: billeder (også iPhones HEIC), PDF, tekst og Word, Excel og PowerPoint i Dokumenter vises direkte på siden.
+  Office-filer laves om til PDF af en ny, lukket tjeneste på serveren (`office-visning`).
 - Klubstyring: Dokumenter, fælles filer for bestyrelse og udvalg med mapper i mapper, ældre udgaver og papirkurv. Kun udvalgets
   egne medlemmer kan åbne filerne. Slås til pr. klub i super-admin.
 - Drift: deploy, tilbagerulning og tjek af serveren fra telefonen (nøglen i super-admin), uden login på

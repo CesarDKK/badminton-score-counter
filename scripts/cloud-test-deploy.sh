@@ -70,7 +70,7 @@ EOF
     # Byg med værtens netværk (proxyen lytter på 127.0.0.1) og proxy-variabler
     {
         echo "services:"
-        for s in backend frontend football-backend football-frontend stats-backend planner-solver; do
+        for s in backend frontend football-backend football-frontend stats-backend planner-solver office-visning; do
             cat <<EOF
   $s:
     build:
@@ -88,7 +88,7 @@ fi
 
 # --- 4. Byg hvert image for sig, så ét blokeret ikke stopper resten --------
 MANGLER=()
-for s in backend stats-backend planner-solver frontend football-frontend football-backend; do
+for s in backend stats-backend planner-solver office-visning frontend football-frontend football-backend; do
     echo "Bygger $s ..."
     if ! docker compose "${OVERRIDE[@]}" build "$s" > "$ARBEJD/build-$s.log" 2>&1; then
         echo "  ! $s kunne ikke bygges — se $ARBEJD/build-$s.log"

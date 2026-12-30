@@ -1820,8 +1820,9 @@ class BadmintonAPI {
         fd.append('fil', fil, 'fil');
         return this.sendFormular('POST', `/dokumenter/filer/${id}/udgaver`, fd);
     }
-    async hentDokumentUdgave(id, udgave) {
-        const svar = await fetch(`${API_BASE_URL}/dokumenter/filer/${id}/udgaver/${udgave}`, { headers: { Authorization: `Bearer ${this.token}` } });
+    // somPdf: Word, Excel og PowerPoint lavet om til PDF
+    async hentDokumentUdgave(id, udgave, somPdf = false) {
+        const svar = await fetch(`${API_BASE_URL}/dokumenter/filer/${id}/udgaver/${udgave}${somPdf ? '/pdf' : ''}`, { headers: { Authorization: `Bearer ${this.token}` } });
         if (!svar.ok) throw new Error((await svar.json().catch(() => ({}))).error || `Fejl ${svar.status}`);
         return svar.blob();
     }

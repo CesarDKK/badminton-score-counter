@@ -88,7 +88,7 @@ test('en fil lægges op, hentes igen og får en ny udgave', async () => {
 test('ingen andre kan se eller hente filen', async () => {
     const f = (await iListen()).filer[0];
     const { udgaver: [u] } = ok(await som(anne)(`/api/dokumenter/filer/${f.id}`));
-    const stier = [[`i/${U.best}`, 'GET'], [`filer/${f.id}`, 'GET'], [`filer/${f.id}/udgaver/${u.id}`, 'GET'], [`filer/${f.id}`, 'PUT', { navn: 'x' }], [`filer/${f.id}`, 'DELETE'],
+    const stier = [[`i/${U.best}`, 'GET'], [`filer/${f.id}`, 'GET'], [`filer/${f.id}/udgaver/${u.id}`, 'GET'], [`filer/${f.id}/udgaver/${u.id}/pdf`, 'GET'], [`filer/${f.id}`, 'PUT', { navn: 'x' }], [`filer/${f.id}`, 'DELETE'],
         [`filer/${f.id}/hent-tilbage`, 'POST'], [`i/${U.best}/papirkurv`, 'DELETE'], [`i/${U.best}/mapper`, 'POST', { navn: 'x' }], [`mapper/${P.ref}`, 'PUT', { navn: 'x' }], [`mapper/${P.ref}`, 'DELETE'], [`mapper/${P.ref}/hent-tilbage`, 'POST'], [`i/${U.best}/besked`, 'POST', {}], [`i/${U.best}/links`, 'POST', { navn: 'x', link: 'https://x.dk' }]];
     const uden = await nyBruger('dan', ['holdkamp']);
     const { kode } = ok(await kald(`/api/super-admin/clubs/${K.id}/aabn`, { method: 'POST', host: ADMIN_HOST, token: await superToken() }));
@@ -111,6 +111,60 @@ test('ingen andre kan se eller hente filen', async () => {
     assert.ok(!JSON.stringify(ok(await som()('/api/dokumenter/udvalg'))).includes('Referat'));
     const N = await opretKlub('dokumenter-nabo', 'Naboklubben');
     assert.ok([401, 403, 404].includes((await kald(`/api/dokumenter/filer/${f.id}`, { host: N.host, token: anne })).status));
+});
+
+test('Office-filer vises som PDF: laves én gang, gemmes ved filen og forsvinder med den', async () => {
+    const DOCX = (s) => Buffer.from(`PK\x03\x04${s}`, 'latin1');
+    const kaldt = [];
+    let status = 200;
+    const office = require('node:http').createServer((req, res) => {
+        const b = [];
+        req.on('data', x => b.push(x)).on('end', () => { kaldt.push([req.headers['x-endelse'], Buffer.concat(b).toString('latin1'), JSON.stringify(req.headers)]); setTimeout(() => { res.statusCode = status; res.end(status === 200 ? '%PDF-lavet' : ''); }, 100); });
+    }).listen(PORT - 5, '127.0.0.1');
+    const antalFoer = paaDisk().length;
+    const vis = async (id) => { const { udgaver: [u] } = ok(await som(anne)(`/api/dokumenter/filer/${id}`)); return som(anne)(`/api/dokumenter/filer/${id}/udgaver/${u.id}/pdf`); };
+    const op = async (n, s) => ok(await send(`/api/dokumenter/i/${U.best}/filer`, n, DOCX(s))).id;
+    try {
+        const id = await op('Hemmelig dagsorden.docx', 'a');
+        const svar = await Promise.all([vis(id), vis(id)]);
+        for (const r of [...svar, await vis(id)]) assert.deepEqual([r.status, r.body, r.headers['content-type'], /^attachment/.test(r.headers['content-disposition']), /no-store/.test(r.headers['cache-control'])], [200, '%PDF-lavet', 'application/pdf', true, true]);
+        assert.equal(kaldt.length, 1, 'kun lavet én gang');
+        assert.deepEqual(kaldt[0].slice(0, 2), ['docx', DOCX('a').toString('latin1')]);
+        assert.ok(!/Hemmelig|Bearer/i.test(kaldt[0][2]), 'hverken navn eller login sendes med');
+        assert.equal(paaDisk().length, antalFoer + 2);
+
+        // Optaget: prøv igen. Kan ikke laves om: tjenesten spørges ikke igen
+        const nr2 = await op('b.docx', 'b');
+        status = 503;
+        assert.equal((await vis(nr2)).status, 503);
+        status = 422;
+        assert.equal((await vis(nr2)).status, 422);
+        assert.match((await vis(nr2)).body.error, /Hent den/);
+        assert.equal(kaldt.length, 3);
+        const pdf = ok(await send(`/api/dokumenter/i/${U.best}/filer`, 'c.pdf', PDF)).id;
+        assert.equal((await vis(pdf)).status, 400);
+
+        // Natjobbet: en kopi, ingen har set i 30 dage, ryddes, og filen bliver
+        const { rydFiler } = require('../../config/dokumenter');
+        const q = (sql) => db(sql), kopi = paaDisk().find(n => n.endsWith('.pdf'));
+        const alder = (dage) => { const t = Date.now() / 1000 - dage * 86400; fs.utimesSync(path.join(mappe(), kopi), t, t); };
+        alder(29); await rydFiler(q, K.db);
+        assert.ok(paaDisk().includes(kopi));
+        alder(31); await rydFiler(q, K.db);
+        assert.ok(!paaDisk().includes(kopi) && paaDisk().includes(kopi.slice(0, -4)));
+
+        // Slettet for altid: kopien også
+        status = 200;
+        ok(await vis(id));
+        for (const x of [id, nr2, pdf]) ok(await som(anne)(`/api/dokumenter/filer/${x}`, 'DELETE'));
+        assert.equal((await vis(id)).status, 409, 'i papirkurven');
+        ok(await som(anne)(`/api/dokumenter/i/${U.best}/papirkurv`, 'DELETE'));
+        assert.equal(paaDisk().length, antalFoer);
+    } finally { office.closeAllConnections(); await new Promise(r => office.close(r)); }
+    const uden = await op('d.docx', 'd');
+    assert.equal((await vis(uden)).status, 503, 'tjenesten er nede');
+    ok(await som(anne)(`/api/dokumenter/filer/${uden}`, 'DELETE'));
+    ok(await som(anne)(`/api/dokumenter/i/${U.best}/papirkurv`, 'DELETE'));
 });
 
 test('forkerte filer afvises og ligger ikke tilbage', async () => {

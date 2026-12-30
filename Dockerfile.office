@@ -1,0 +1,22 @@
+# office-visning: LibreOffice, der laver Word, Excel og PowerPoint om til PDF, så de kan vises i
+# Dokumenter. Får én fil ad gangen, gemmer intet og kan ikke nå internettet eller databasen
+# (docker-compose.yml).
+FROM python:3.12-slim
+
+# Kun de dele, der bruges, uden skærm. Carlito og Caladea har samme mål som Words Calibri og Cambria
+RUN sed -i 's#http://#https://#g' /etc/apt/sources.list.d/*.sources \
+    && apt-get update -qq \
+    && apt-get install -y -qq --no-install-recommends libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui \
+        fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY office/server.py ./
+
+# Kør som almindelig bruger
+RUN useradd --system --no-create-home office
+USER office
+
+ENV PORT=8000
+EXPOSE 8000
+CMD ["python", "server.py"]

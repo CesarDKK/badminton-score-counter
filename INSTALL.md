@@ -34,7 +34,7 @@ For Windows: se afsnittet [Installation på Windows](#installation-på-windows) 
 | Netværk | Lokalt netværk | Lokalt netværk |
 
 Tjenesterne bruger tilsammen knap 1 GB RAM i tomgang. Planner-løseren kan bruge op til
-2 GB, mens den regner.
+2 GB, mens den regner, og visningen af Office-filer op til 512 MB, mens den laver en fil om.
 
 Tjek din Ubuntu-version:
 ```bash
@@ -184,7 +184,7 @@ Du bør se disse med status `Up` eller `healthy` (`football-db-init` kører kun
 ved opstart og stopper bagefter):
 ```
 badminton-mysql, badminton-backend, badminton-frontend, football-backend,
-football-frontend, badminton-stats, planner-solver, badminton-backup
+football-frontend, badminton-stats, planner-solver, badminton-office, badminton-backup
 ```
 
 Helbred: `curl -s http://127.0.0.1:3000/health` (backenden direkte) og
