@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 26   # samme major som containerne (node:26-alpine)
 
@@ -177,7 +177,7 @@ jobs:
           # Adgangskoden er kun til testen — ingen rigtig hemmelighed
           docker run -d --name mysql -e MYSQL_ROOT_PASSWORD=rod-opdigtet -p 3306:3306 mysql:8.4
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
 
