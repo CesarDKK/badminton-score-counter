@@ -52,9 +52,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     form.elements.link.addEventListener('input', tegnNy);
     el('dokOpretMappe').addEventListener('click', visNyMappe);
     window.addEventListener('hashchange', async () => {
-        const [u, m] = adresse();
+        const [u, m, f] = adresse();
         if (!udvalg || !data.udvalg.some(x => x.id === u)) return;
         if (u !== udvalg.id) return aabnUdvalg(u, m);
+        if (f && !FilVisning.erAaben()) return visIndhold(f);   // browserens frem-knap
         if (m === mappe) return;
         if (AdminUI.aabenSkuffe() && !await AdminUI.skift()) return;
         gaaTil(m);
@@ -73,7 +74,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (m) return gaaTil(Number(m.dataset.mappe), true);
         if (e.target.closest('[data-hvem]')) return visHvem();
         const r = e.target.closest('tr[data-fil]');
-        if (r) visFil(Number(r.dataset.fil));
+        if (r) visIndhold(Number(r.dataset.fil));
     });
     el('dokIndhold').addEventListener('input', (e) => { if (e.target.id === 'dokSoeg') { soeg = e.target.value.trim().toLowerCase(); tegnFiler(); } });
     hent();
@@ -91,17 +92,22 @@ async function hent() {
     el('dokNy').hidden = el('dokOpretMappe').hidden = !data.udvalg.length;
     let sidst = 0;
     try { sidst = Number(localStorage.getItem(HUSK)); } catch { /* privat vindue */ }
-    const [fraAdresse, m] = adresse();
+    const [fraAdresse, m, fil] = adresse();
     const find = (id) => data.udvalg.find(x => x.id === id);
     const u = udvalg ? find(udvalg.id) : find(fraAdresse) || find(sidst);
-    if (u || data.udvalg.length) return aabnUdvalg((u || data.udvalg[0]).id, u && u.id === fraAdresse ? m : 0);
+    if (u || data.udvalg.length) {
+        const herfra = u && u.id === fraAdresse;
+        await aabnUdvalg((u || data.udvalg[0]).id, herfra ? m : 0);
+        if (herfra && filer.some(f => f.id === fil)) visIndhold(fil);
+        return;
+    }
     udvalg = null;
     tegnMere();
     el('dokIndhold').innerHTML = `<div class="am-kort"><p>${data.styrer ? 'Du er ikke med i et udvalg.' : 'Du er ikke sat på et udvalg endnu.'}</p>
         <p class="am-lille">${data.styrer ? 'Bestyrelsen og udvalgene kan have fælles filer her, og kun dem, der er med, kan åbne dem. Vælg opgaven "Bestyrelse eller udvalg" på medlemmets fane Adgang under <a href="medlemmer.html">Medlemmer</a>.' : 'Bed den, der styrer klubbens brugere, om at sætte dig på.'}</p></div>`;
 }
 
-const adresse = () => location.hash.slice(1).split('/').map(x => Number(x) || 0).concat(0).slice(0, 2);
+const adresse = () => location.hash.slice(1).split('/').map(x => Number(x) || 0).concat(0, 0).slice(0, 3);
 
 async function aabnUdvalg(id, start = 0) {
     const nyt = !udvalg || udvalg.id !== id;
@@ -276,15 +282,16 @@ async function skuffe(titel, html, { form = null } = {}) {
     return ud;
 }
 
-function gemSom(blob, navn) {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = navn;
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+// Billeder, PDF og tekst vises på siden; andre filer åbner skuffen, hvor de kan hentes
+async function visIndhold(id) {
+    if (!await AdminUI.skift()) return;
+    let f;
+    try { f = await api.getDokument(id); } catch (e) { fejl('Filen kunne ikke åbnes', e); return igen(); }
+    const u = f.udgaver[0];
+    if (!u || !FilVisning.kan(u.endelse)) return visFil(id);
+    visUdgave(f, u, { adresse: `#${udvalg.id}/${mappe}/${id}`, knap: { tekst: 'Mere', klik: () => visFil(id) } });
 }
+const visUdgave = (f, u, mere = {}) => FilVisning.aaben({ navn: f.navn, endelse: u.endelse, hent: () => api.hentDokumentUdgave(f.id, u.id), ...mere });
 
 async function visFil(id, foerst = true) {
     if (foerst && !await AdminUI.skift()) return;
@@ -294,9 +301,9 @@ async function visFil(id, foerst = true) {
     const linje = (u) => `${escapeHtml(u.af)}, ${dag(u.tid)} kl. ${klokken(new Date(u.tid))}`;
     const ud = await skuffe(f.navn, `
         ${f.link ? `<div class="am-knaprad"><a class="btn-primary" href="${escapeHtml(f.link)}" target="_blank" rel="noopener noreferrer">Åbn linket</a></div>`
-        : `<p class="am-lille">${linje(nyeste)}</p><div class="am-knaprad"><button type="button" class="btn-primary" data-hent="${nyeste.id}">Hent</button>
+        : `<p class="am-lille">${linje(nyeste)}</p><div class="am-knaprad">${FilVisning.kan(nyeste.endelse) ? `<button type="button" class="btn-primary" data-vis="${nyeste.id}">Vis</button>` : ''}<button type="button" class="${FilVisning.kan(nyeste.endelse) ? 'btn-secondary' : 'btn-primary'}" data-hent="${nyeste.id}">Hent</button>
             <label class="btn-secondary hs-vaelg">Læg ny udgave op<input type="file" id="dokUdgave" accept="${ENDELSER.map(e => `.${e}`).join(',')}"></label></div>`}
-        ${gamle.length ? `<h3 class="skuffe__afsnit">Ældre udgaver</h3><div>${gamle.map(u => `<div class="dok-raekke"><span>${linje(u)}</span><button type="button" class="btn-secondary btn-sm" data-hent="${u.id}">Hent</button></div>`).join('')}</div>` : ''}
+        ${gamle.length ? `<h3 class="skuffe__afsnit">Ældre udgaver</h3><div>${gamle.map(u => `<div class="dok-raekke"><span>${linje(u)}</span><span class="am-knapper">${FilVisning.kan(u.endelse) ? `<button type="button" class="btn-secondary btn-sm" data-vis="${u.id}">Vis</button>` : ''}<button type="button" class="btn-secondary btn-sm" data-hent="${u.id}">Hent</button></span></div>`).join('')}</div>` : ''}
         <h3 class="skuffe__afsnit">Navn og mappe</h3>
         <form id="dokRet" autocomplete="off">
             <label class="am-felt">Navn<input type="text" name="navn" maxlength="150" required value="${escapeHtml(f.navn)}"></label>
@@ -323,10 +330,12 @@ async function visFil(id, foerst = true) {
     ud.onclick = async (e) => {
         const k = e.target.closest('button');
         if (!k) return;
-        if (k.dataset.hent) {
+        if (k.dataset.vis) {
+            visUdgave(f, f.udgaver.find(x => x.id === Number(k.dataset.vis)));
+        } else if (k.dataset.hent) {
             const u = f.udgaver.find(x => x.id === Number(k.dataset.hent));
             k.disabled = true;
-            try { gemSom(await api.hentDokumentUdgave(f.id, u.id), `${f.navn}.${u.endelse}`); } catch (x) { fejl('Filen kunne ikke hentes', x); }
+            try { FilVisning.gemSom(await api.hentDokumentUdgave(f.id, u.id), `${f.navn}.${u.endelse}`); } catch (x) { fejl('Filen kunne ikke hentes', x); }
             k.disabled = false;
         } else if ('slet' in k.dataset) {
             if (!await confirmDialog(`Slet ${f.navn}?`, 'Den forsvinder for alle i udvalget. Den kan hentes tilbage fra papirkurven i 30 dage.', { okText: 'Slet', danger: true })) return;

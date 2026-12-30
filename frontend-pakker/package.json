@@ -1,0 +1,10 @@
+{
+  "name": "badminton-frontend-pakker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Færdige programmer, browseren henter fra /vendor/ (Dockerfile.frontend): PDF-viseren og HEIC-billeder i Dokumenter",
+  "dependencies": {
+    "libheif-js": "1.23.7",
+    "pdfjs-dist": "6.5.438"
+  }
+}

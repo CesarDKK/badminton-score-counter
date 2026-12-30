@@ -15,6 +15,7 @@ Det, klubberne selv kan se og bruge, står også i appen på siden
 
 ## På vej
 
+- Klubstyring: billeder (også iPhones HEIC), PDF og tekst i Dokumenter vises direkte på siden.
 - Klubstyring: Dokumenter, fælles filer for bestyrelse og udvalg med mapper i mapper, ældre udgaver og papirkurv. Kun udvalgets
   egne medlemmer kan åbne filerne. Slås til pr. klub i super-admin.
 - Drift: deploy, tilbagerulning og tjek af serveren fra telefonen (nøglen i super-admin), uden login på

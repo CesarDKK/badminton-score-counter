@@ -17,7 +17,7 @@ updates:
       # MySQL opgraderes med vilje (backup af volumes først) — ikke ved en automatisk PR
       - dependency-name: mysql
   - package-ecosystem: npm
-    directories: ["/backend", "/stats/backend", "/football-app/backend", "/planner"]
+    directories: ["/backend", "/stats/backend", "/football-app/backend", "/planner", "/frontend-pakker"]
     schedule: { interval: weekly, day: monday }
     groups:
       npm-mindre: { update-types: [minor, patch] }
