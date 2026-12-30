@@ -217,6 +217,24 @@ const boerneattestLimiter = rateLimit({
     message: { error: 'For mange kald lige nu. Vent et minut, og prøv igen.' },
     skip: erLokaltNet,
 });
+// Dokumenter (klubstyring): filer for bestyrelse og udvalg
+const dokumentLimiter = rateLimit({
+    ...FAELLES,
+    windowMs: 60 * 1000,
+    max: 240,
+    keyGenerator: (req) => 'dokumenter:' + graenseIp(req),
+    message: { error: 'For mange kald lige nu. Vent et minut, og prøv igen.' },
+    skip: erLokaltNet,
+});
+// Hver besked går til hele udvalget
+const dokumentMailLimiter = rateLimit({
+    ...FAELLES,
+    windowMs: 10 * 60 * 1000,
+    max: 10,
+    keyGenerator: (req) => 'dokumentmail:' + graenseIp(req),
+    message: { error: 'Der er sendt mange beskeder lige nu. Vent 10 minutter, og prøv igen.' },
+    skip: erLokaltNet,
+});
 // Sider til klubbens egen hjemmeside (uden login): holdene, der er åbne for tilmelding
 const offentligLimiter = rateLimit({
     ...FAELLES,
@@ -313,6 +331,8 @@ module.exports = {
     traeningLimiter,
     betalingLimiter,
     boerneattestLimiter,
+    dokumentLimiter,
+    dokumentMailLimiter,
     offentligLimiter,
     klubstyringLimiter,
     dommerLimiter,

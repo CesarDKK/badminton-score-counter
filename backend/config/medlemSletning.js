@@ -24,6 +24,7 @@
 //   Koder og invitationer    dagen efter udløb
 //   Oversigt over mails      2 år
 //   Børneattester (kun datoen)   1 år uden et hold, eller når brugeren slettes
+//   Dokumenter           30 dage i papirkurven; ellers til udvalget selv sletter dem
 //   Afmeldt nyhedsbrev       når adressen ikke længere hører til nogen i klubben
 //   Klubstyring slået fra    alt 90 dage efter
 //   Klubbens brugere         3 år uden login (config/klubBrugere.js, alle klubber)
@@ -38,7 +39,8 @@ const FRISTER = {
 const TABELLER = ['traening_fremmoede', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traeningshold_medlemstraenere', 'traeningshold_tider', 'traeningshold_billeder', 'traener_profiler', 'traeningshold',
     'traening_fridage', 'arrangement_tilmeldinger', 'arrangementer', 'traening_aflysninger', 'betalingskrav_poster', 'betalingskrav', 'medlem_mails',
     'medlem_nyhedsbrev_fra', 'medlem_invitationer', 'medlem_login_koder', 'medlem_login_familier', 'medlem_logins', 'medlem_billedvalg', 'medlem_roller', 'medlem_brugere', 'medlem_fritagelser', 'medlemmer',
-    'medlem_kontakter', 'medlem_familier', 'boerneattester', 'boerneattest_adgang'];
+    'medlem_kontakter', 'medlem_familier', 'boerneattester', 'boerneattest_adgang',
+    'udvalg_udgaver', 'udvalg_filer', 'udvalg_mapper', 'udvalg_medlemmer', 'udvalg'];
 
 // Datoerne, et udmeldt medlem slettes på: { kontakt, helt } som ÅÅÅÅ-MM-DD, eller null
 function slettesDatoer(udmeldt) {
@@ -105,7 +107,7 @@ async function ryd(q, idag) {
     await slet('billedvalg', `DELETE s FROM medlem_billedvalg s LEFT JOIN medlemmer m ON m.id = s.medlem_id
         WHERE m.id IS NULL OR m.udmeldt <= DATE_SUB(?, INTERVAL ${FRISTER.kontaktAar} YEAR)`, [idag]);
 
-    for (const t of ['medlem_roller', 'medlem_brugere', 'traeningshold_medlemstraenere']) {
+    for (const t of ['medlem_roller', 'medlem_brugere', 'traeningshold_medlemstraenere', 'udvalg_medlemmer']) {
         await slet(t, `DELETE t FROM ${t} t LEFT JOIN medlemmer m ON m.id = t.medlem_id WHERE m.id IS NULL OR m.udmeldt <= DATE_SUB(?, INTERVAL ${FRISTER.kontaktAar} YEAR)`, [idag]);
     }
     await slet('traenerprofiler', `DELETE t FROM traener_profiler t LEFT JOIN medlemmer m ON m.id = t.medlem_id
@@ -128,6 +130,7 @@ async function ryd(q, idag) {
     await q('DELETE FROM medlem_login_koder WHERE udloeber < UTC_TIMESTAMP() - INTERVAL 1 DAY');
     await q('DELETE FROM medlem_invitationer WHERE udloeber < UTC_TIMESTAMP() - INTERVAL 1 DAY');
     await slet('mails', `DELETE FROM medlem_mails WHERE ${foer('sendt', FRISTER.mailAar)}`, [idag]);
+    antal.dokumenter = await require('./dokumenter').ryd(q);
     antal.boerneattester = await require('./boerneattester').ryd(q, idag);
     await slet('nyhedsbrev', `DELETE FROM medlem_nyhedsbrev_fra WHERE mail NOT IN (SELECT mail FROM medlemmer)
         AND mail NOT IN (SELECT mail FROM medlem_kontakter) AND mail NOT IN (SELECT mail FROM medlem_logins)`);
@@ -150,7 +153,7 @@ async function koerAlle({ log = console, kun = null } = {}) {
     const { runWithTenant } = require('./tenantPools');
     const { rydInaktive } = require('./klubBrugere');
     const { koebenhavnNu } = require('../routes/tournaments');
-    const { rydFiler } = require('./holdside');
+    const rydFiler = async (q, db) => { await require('./holdside').rydFiler(q, db); await require('./dokumenter').rydFiler(q, db); };
     const idag = koebenhavnNu().dato;
     // Slået fra, før datoen blev gemt: fristen regnes fra nu
     await masterDb.query("UPDATE clubs SET klubstyring_fra = NOW(), updated_at = updated_at WHERE klubstyring = 0 AND klubstyring_dele <> '' AND klubstyring_fra IS NULL");

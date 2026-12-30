@@ -33,7 +33,8 @@ const almJson = express.json();
 app.use((req, res, next) => (STOR_JSON.test(req.path) ? next() : almJson(req, res, next)));
 app.use(express.urlencoded({ extended: true }));
 
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+// dotfiles: undermappen .dokumenter (config/dokumenter.js) må aldrig kunne hentes herfra
+app.use('/uploads', express.static(path.join(__dirname, 'uploads'), { dotfiles: 'ignore' }));
 app.use(express.static(path.join(__dirname, '..', 'frontend')));
 
 // Offentlig helbredsadresse til overvågning udefra (nr. 53): 200/503 uden
@@ -179,6 +180,7 @@ app.use('/api/medlem-mail', require('./routes/medlemMail'));
 app.use('/api/klub-mail', require('./routes/klubMail'));
 app.use('/api/betaling', require('./routes/betaling'));
 app.use('/api/boerneattester', require('./routes/boerneattester'));
+app.use('/api/dokumenter', require('./routes/dokumenter'));
 app.use('/api/arrangementer', require('./routes/arrangementer'));
 app.use('/api/klub-hold', require('./routes/klubHold'));
 app.use('/api/klub-arrangement', require('./routes/klubArrangement'));

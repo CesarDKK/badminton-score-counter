@@ -32,6 +32,8 @@ const SIDER = [
     // Betaling: kassererens side med kontingent
     { key: 'betaling', navn: 'Betaling', klubstyring: 'betaling' },
     { key: 'arrangementer', navn: 'Arrangementer', klubstyring: 'arrangementer' },
+    // Dokumenter: siden alene viser intet; man skal også være med i et udvalg (config/dokumenter.js)
+    { key: 'dokumenter', navn: 'Dokumenter', klubstyring: 'dokumenter' },
     // Brugere: opret, slet og ret andres adgang. Den, der har den, kan give
     // andre (også nye brugere) adgang til alle sider.
     { key: 'users', navn: 'Brugere' }

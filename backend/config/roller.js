@@ -16,9 +16,10 @@ const holdside = require('./holdside');
 const ROLLER = ['traener', 'holdleder', 'bestyrelse', 'frivillig', 'hjaelper', 'loennet'];
 const ROLLE_NAVN = { traener: 'Træner', holdleder: 'Holdleder', bestyrelse: 'Bestyrelse eller udvalg', frivillig: 'Frivillig med fast opgave', hjaelper: 'Hjælper en gang imellem', loennet: 'Får løn' };
 
-// Siderne, der følger med. Bestyrelse og frivillig åbner intet af sig selv: de dækker over
-// for forskellige opgaver til, at Medlemmer, Betaling eller Brugere må følge med.
-const ROLLE_SIDER = { traener: ['fremmoede'], holdleder: ['holdkamp', 'holdleder'], bestyrelse: [], frivillig: [], hjaelper: [], loennet: [] };
+// Siderne, der følger med. Bestyrelse åbner kun Dokumenter (og dér kun de udvalg, man er med i),
+// og frivillig intet: de dækker over for forskellige opgaver til, at Medlemmer, Betaling eller
+// Brugere må følge med.
+const ROLLE_SIDER = { traener: ['fremmoede'], holdleder: ['holdkamp', 'holdleder'], bestyrelse: ['dokumenter'], frivillig: [], hjaelper: [], loennet: [] };
 const siderTil = (roller) => [...new Set(roller.flatMap(r => ROLLE_SIDER[r] || []))];
 
 // undefined → null (rør dem ikke)
@@ -28,6 +29,8 @@ async function gemRoller(q, medlemId, roller) {
     if (!roller) return;
     await q('DELETE FROM medlem_roller WHERE medlem_id = ?', [medlemId]);
     for (const r of roller) await q('INSERT INTO medlem_roller (medlem_id, rolle) VALUES (?, ?)', [medlemId, r]);
+    // Uden opgaven er man heller ikke med i et udvalg. Får man den igen, vælges udvalgene på ny
+    if (!roller.includes('bestyrelse')) await q('DELETE FROM udvalg_medlemmer WHERE medlem_id = ?', [medlemId]);
 }
 
 const fejl = (status, tekst) => Object.assign(new Error(tekst), { status });
@@ -60,7 +63,7 @@ async function brugerSlettet(q, brugerId) {
 
 // Medlemmet slettes, eller kontaktoplysningerne gør: roller og kobling med
 async function medlemSlettet(q, medlemId) {
-    for (const t of ['medlem_roller', 'medlem_brugere', 'traeningshold_medlemstraenere', 'medlem_fritagelser', 'traener_profiler']) await q(`DELETE FROM ${t} WHERE medlem_id = ?`, [medlemId]);
+    for (const t of ['medlem_roller', 'medlem_brugere', 'traeningshold_medlemstraenere', 'medlem_fritagelser', 'traener_profiler', 'udvalg_medlemmer']) await q(`DELETE FROM ${t} WHERE medlem_id = ?`, [medlemId]);
 }
 
 // To medlemmer bliver til ét (Min side): det, klubbens medlem ikke har i forvejen, følger med
@@ -70,6 +73,8 @@ async function slaaSammen(q, fraId, tilId) {
     await q('UPDATE IGNORE medlem_brugere SET medlem_id = ? WHERE medlem_id = ?', [tilId, fraId]);
     await q('UPDATE medlem_fritagelser SET medlem_id = ? WHERE medlem_id = ?', [tilId, fraId]);
     await q('UPDATE IGNORE traener_profiler SET medlem_id = ? WHERE medlem_id = ?', [tilId, fraId]);
+    await q('UPDATE IGNORE udvalg_medlemmer SET medlem_id = ? WHERE medlem_id = ?', [tilId, fraId]);
+    for (const t of ['udvalg_filer', 'udvalg_udgaver']) await q(`UPDATE ${t} SET af_medlem = ? WHERE af_medlem = ?`, [tilId, fraId]);
     // Har klubbens medlem en bruger, er holdene brugerens
     const [b] = await q('SELECT bruger_id FROM medlem_brugere WHERE medlem_id = ?', [tilId]);
     if (b) await kobl(q, tilId, b.bruger_id);

@@ -672,3 +672,38 @@ button.up-blok:hover { background: rgba(255, 255, 255, 0.1); }
 @media (max-width: 700px) { #medlemListe a { text-decoration: underline; text-underline-offset: 3px; } }
 #spillerUnder { margin: 0 0 14px; }
 .th-tider + .am-lille { margin: 0; }
+
+/* Dokumenter (dokumenter.html) og udvalgene på medlemmets fane Adgang */
+.dok-hvem { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 16px; color: var(--text-secondary); }
+.dok-link { padding: 6px 0; border: 0; background: none; color: var(--text-primary); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.dok-navn { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.dok-navn .am-tabel__navn { min-width: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.dok-type { flex: none; box-sizing: border-box; min-width: 58px; padding: 3px 6px; border-radius: 4px; background: rgba(255, 255, 255, 0.14); color: #fff; font-size: 0.7rem; font-weight: 700; line-height: 1.35; text-align: center; }
+.dok-type--PDF { background: #8f3038; }
+.dok-type--Word { background: #2b5797; }
+.dok-type--Excel { background: #1f6b45; }
+.dok-type--PowerPoint { background: #a3431f; }
+.dok-type--mappe { background: none; padding: 0; line-height: 1; }
+.dok-type--mappe svg { width: 22px; height: 22px; vertical-align: middle; }
+.dok-sti { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 0 0 12px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.dok-sti [aria-current] { color: #fff; font-weight: 600; outline: none; }
+.dok-under { display: none; }
+.dok-slip { margin: 0 0 12px; padding: 20px 16px; border: 1px dashed rgba(255, 255, 255, 0.3); border-radius: 10px; text-align: center; }
+.dok-slip--over { border-color: #fff; background: rgba(255, 255, 255, 0.06); }
+#dokTyper { margin-bottom: 14px; }
+.dok-slip p { margin: 0 0 12px; overflow-wrap: anywhere; }
+.dok-raekke { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid rgba(255, 255, 255, 0.09); overflow-wrap: anywhere; }
+.dok-raekke:first-child { border-top: 0; }
+.dok-raekke small { display: block; color: var(--text-muted); }
+.dok-raekke > :last-child:not(:first-child) { flex: none; }
+#dokNyForm > .th-traener { display: flex; margin: 0 0 16px; }
+#dokNyForm > .th-traener[hidden] { display: none; }
+#dokLinkFelter { margin-top: 16px; }
+.ma-udvalg { display: grid; gap: 6px; margin: 0 0 8px 32px; }
+.ma-udvalg p { margin: 4px 0; }
+.ma-udvalg .medlem-svar { margin: 4px 0; }
+.ma-udvalg form { margin-top: 10px; }
+@media (max-width: 700px) {
+    #dokTabel thead, #dokTabel td:not(:first-child) { display: none; }
+    #dokTabel .dok-under { display: block; margin-top: 2px; font-weight: 400; }
+}
