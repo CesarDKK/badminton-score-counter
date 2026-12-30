@@ -189,7 +189,7 @@ jobs:
           sparse-checkout: kiosk/live/config/includes.chroot_after_packages/usr/share/badminton-tv
           path: kilde
 
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           path: ud
           merge-multiple: true
