@@ -19,7 +19,7 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
-    "@microsoft/signalr": "^8.0.17",
+    "@microsoft/signalr": "^11.0.0",
     "adm-zip": "^0.6.1",
     "bcrypt": "^6.0.0",
     "compression": "^1.7.4",
