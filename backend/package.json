@@ -31,8 +31,8 @@
     "helmet": "^7.1.0",
     "jsonwebtoken": "^9.0.2",
     "multer": "^2.5.0",
-    "mysql2": "^3.6.5",
-    "node-cron": "^4.2.0",
+    "mysql2": "^3.27.0",
+    "node-cron": "^4.6.2",
     "nodemailer": "^11.4.1",
     "qrcode": "^1.5.4",
     "sharp": "^0.35.4"
