@@ -18,10 +18,11 @@
     const opremsning = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} og ${l[l.length - 1]}` : l[0] || '');
     let nr = 0;
 
-    const opgaveListe = (m, under, laast = false) => `<div class="ma-liste">${[...OPGAVER, LOEN].map(([k, t]) => {
+    // efter(k): det, der står lige under opgaven, når den er valgt (udvalgene)
+    const opgaveListe = (m, under, laast = false, efter = () => '') => `<div class="ma-liste">${[...OPGAVER, LOEN].map(([k, t]) => {
         const paa = m.roller.includes(k);
         return `<label class="ma-valg"><input type="checkbox" data-rolle="${k}"${paa ? ' checked' : ''}${laast || (m.udmeldt && !paa) ? ' disabled' : ''}>
-            <span>${t}${under ? `<small>${k === LOEN[0] ? 'Tælles ikke med som frivillig til DIF og DGI' : under(k)}</small>` : ''}</span></label>`;
+            <span>${t}${under ? `<small>${k === LOEN[0] ? 'Tælles ikke med som frivillig til DIF og DGI' : under(k)}</small>` : ''}</span></label>${paa ? efter(k) : ''}`;
     }).join('')}</div>`;
 
     async function vis(ud, m, { efter = null, mail = '', besked = '' } = {}) {
@@ -58,8 +59,11 @@
         }
 
         if (!samme) ud.innerHTML = '<p class="am-lille">Henter …</p>';
-        let svar;
-        try { svar = await api.getKlubBrugere(); } catch (e) {
+        let svar, udvalg = null;
+        try {
+            [svar, udvalg] = await Promise.all([api.getKlubBrugere(),
+                m.roller.includes('bestyrelse') && window.AdminMenu.dele().includes('dokumenter') ? api.getUdvalg() : null]);
+        } catch (e) {
             if (ud.dataset.nr === min) ud.innerHTML = `<p class="tekst-fare">Kunne ikke hentes: ${escapeHtml(e.message)}</p>`;
             return;
         }
@@ -97,10 +101,18 @@
         else if (!b.email) top = `<p class="am-lille">Logger ind som <strong>${escapeHtml(b.username)}</strong>. Skriv brugerens mail under <a href="admin.html#brugere">Brugere</a>, så kan ${F} også komme ind fra Min side.</p>`;
         else top = `<p class="am-lille">${b.minside === 'mangler' ? `${F} skal først oprette sig på Min side med <strong>${escapeHtml(b.email)}</strong>. Derefter åbner knappen "Klubbens sider" det, der er valgt her.` : `${F} logger ind på Min side med <strong>${escapeHtml(b.email)}</strong> og trykker "Klubbens sider".`}</p>`;
 
+        // Under "Bestyrelse eller udvalg": hvilke. Det styrer, hvis filer personen kan åbne på Dokumenter
+        const udvalgListe = (k) => (k !== 'bestyrelse' || !udvalg ? '' : `<div class="ma-udvalg">
+            <p class="am-lille">${udvalg.length ? `Hvilke? ${F} kan se deres filer.` : 'Klubben har ingen udvalg endnu. Opret det første her.'}</p>
+            ${udvalg.map(x => `<label class="ma-valg"><input type="checkbox" data-udvalg="${x.id}"${x.medlemmer.some(y => y.id === m.id) ? ' checked' : ''}${m.udmeldt ? ' disabled' : ''}><span>${escapeHtml(x.navn)}</span></label>`).join('')}
+            ${m.udmeldt ? '' : `<details class="medlem-svar"${udvalg.length ? '' : ' open'}><summary>Nyt udvalg</summary><form data-nytudvalg autocomplete="off">
+                <label class="am-felt">Navn<input type="text" name="navn" maxlength="60" required${udvalg.length ? ' placeholder="fx Ungdomsudvalget"' : ' value="Bestyrelsen"'}></label>
+                <button type="submit" class="btn-secondary btn-sm">Opret, og sæt ${F} på</button></form></details>`}</div>`);
+
         ud.innerHTML = `
             ${top}
             <h3 class="skuffe__afsnit">Opgaver</h3>
-            ${opgaveListe(m, (r) => (foelger(r).length ? `Åbner ${escapeHtml(opremsning(navne(foelger(r))))}` : 'Åbner ingen sider af sig selv'))}
+            ${opgaveListe(m, (r) => (foelger(r).length ? `Åbner ${escapeHtml(opremsning(navne(foelger(r))))}` : 'Åbner ingen sider af sig selv'), false, udvalgListe)}
             ${!kanGive && !manglerMail ? '' : `<h3 class="skuffe__afsnit">${F} kan åbne</h3>
             ${laast ? `<p>${b.page_permissions === null ? 'Alle sider' : escapeHtml(opremsning(navne(har)))}</p><p class="am-lille">${b.er_mig ? 'Det er dig selv. En anden med siden Brugere kan ændre din adgang.' : `${F} kan give andre adgang, så det ændres på siden <a href="admin.html#brugere">Brugere</a>.`}</p>`
         : `<div class="ma-liste ma-liste--sider">${sider.map(s => `<label class="ma-valg"><input type="checkbox" data-side="${escapeHtml(s.key)}"${har.includes(s.key) ? ' checked' : ''}${manglerMail || (m.udmeldt && !har.includes(s.key)) ? ' disabled' : ''}><span>${escapeHtml(s.navn)}</span></label>`).join('')}</div>`}`}
@@ -129,8 +141,9 @@
             return r.mangler && !['mail', 'bruger'].includes(r.mangler.slags) ? r.mangler.tekst : '';
         };
         ud.onchange = (e) => {
-            const { rolle, side } = e.target.dataset;
-            if (rolle) goer(() => saet({ rolle, til: e.target.checked }), `[data-rolle="${rolle}"]`);
+            const { rolle, side, udvalg: valgt } = e.target.dataset;
+            if (valgt) goer(async () => { await api.saetUdvalgMedlem(Number(valgt), m.id, e.target.checked); window.AdminUI.kvittering('Gemt'); }, `[data-udvalg="${valgt}"]`);
+            else if (rolle) goer(() => saet({ rolle, til: e.target.checked }), `[data-rolle="${rolle}"]`);
             else if (side) goer(() => saet({ side, til: e.target.checked }), `[data-side="${side}"]`);
         };
         ud.onclick = async (e) => {
@@ -145,6 +158,16 @@
                 goer(async () => { await api.koblMedlemBruger(m.id, null); window.AdminUI.kvittering('Gemt'); });
             }
         };
+        const nytUdvalg = ud.querySelector('[data-nytudvalg]');
+        if (nytUdvalg) nytUdvalg.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const navn = nytUdvalg.elements.navn.value.trim();
+            goer(async () => {
+                const { id } = await api.gemUdvalg(null, navn);
+                await api.saetUdvalgMedlem(id, m.id, true);
+                window.AdminUI.kvittering(`${navn} er oprettet`);
+            });
+        });
         const mailForm = ud.querySelector('[data-mail]');
         if (mailForm) mailForm.addEventListener('submit', (e) => {
             e.preventDefault();

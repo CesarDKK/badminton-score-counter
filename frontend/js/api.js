@@ -1667,7 +1667,7 @@ class BadmintonAPI {
     async sendFormular(method, sti, fd) {
         const svar = await fetch(API_BASE_URL + sti, { method, body: fd, headers: this.token ? { Authorization: `Bearer ${this.token}` } : {} });
         const data = await svar.json().catch(() => ({}));
-        if (!svar.ok) throw new Error(data.error || (svar.status === 413 ? 'Billedet fylder for meget' : `Fejl ${svar.status}`));
+        if (!svar.ok) throw new Error(data.error || (svar.status === 413 ? 'Filen fylder for meget' : `Fejl ${svar.status}`));
         return data;
     }
 
@@ -1790,6 +1790,44 @@ class BadmintonAPI {
     async saetBoerneattestUdpegede(brugere) {
         return this.request('/club-admin/users/boerneattester', { method: 'PUT', body: JSON.stringify({ brugere }) });
     }
+
+    // ==================== Dokumenter (klubstyring) ====================
+
+    async getDokumenter() { return this.request('/dokumenter'); }
+    async getDokumentFiler(udvalg) { return this.request(`/dokumenter/i/${udvalg}`); }
+    async getDokument(id) { return this.request(`/dokumenter/filer/${id}`); }
+    async gemDokument(id, fil) { return this.request(`/dokumenter/filer/${id}`, { method: 'PUT', body: JSON.stringify(fil) }); }
+    async sletDokument(id) { return this.request(`/dokumenter/filer/${id}`, { method: 'DELETE' }); }
+    async hentDokumentTilbage(id) { return this.request(`/dokumenter/filer/${id}/hent-tilbage`, { method: 'POST' }); }
+    async toemDokumentPapirkurv(udvalg) { return this.request(`/dokumenter/i/${udvalg}/papirkurv`, { method: 'DELETE' }); }
+    async omdoebDokumentMappe(udvalg, fra, til) { return this.request(`/dokumenter/i/${udvalg}/mappe`, { method: 'PUT', body: JSON.stringify({ fra, til }) }); }
+    async tilfoejDokumentLink(udvalg, link) { return this.request(`/dokumenter/i/${udvalg}/links`, { method: 'POST', body: JSON.stringify(link) }); }
+    async sendDokumentBesked(udvalg, antal) { return this.request(`/dokumenter/i/${udvalg}/besked`, { method: 'POST', body: JSON.stringify({ antal }), timeout: 60000 }); }
+    // Navnet i sit eget felt, før filen: i filens eget navn går æ, ø og å tabt
+    async sendDokument(udvalg, fil, mappe) {
+        const fd = new FormData();
+        fd.append('filnavn', fil.name);
+        fd.append('mappe', mappe);
+        fd.append('fil', fil, 'fil');
+        return this.sendFormular('POST', `/dokumenter/i/${udvalg}/filer`, fd);
+    }
+    async sendDokumentUdgave(id, fil) {
+        const fd = new FormData();
+        fd.append('filnavn', fil.name);
+        fd.append('fil', fil, 'fil');
+        return this.sendFormular('POST', `/dokumenter/filer/${id}/udgaver`, fd);
+    }
+    async hentDokumentUdgave(id, udgave) {
+        const svar = await fetch(`${API_BASE_URL}/dokumenter/filer/${id}/udgaver/${udgave}`, { headers: { Authorization: `Bearer ${this.token}` } });
+        if (!svar.ok) throw new Error((await svar.json().catch(() => ({}))).error || `Fejl ${svar.status}`);
+        return svar.blob();
+    }
+
+    // Udvalgene, og hvem der er med: for den, der styrer brugerne
+    async getUdvalg() { return this.request('/dokumenter/udvalg'); }
+    async gemUdvalg(id, navn) { return this.request(`/dokumenter/udvalg${id ? `/${id}` : ''}`, { method: id ? 'PUT' : 'POST', body: JSON.stringify({ navn }) }); }
+    async sletUdvalg(id) { return this.request(`/dokumenter/udvalg/${id}`, { method: 'DELETE' }); }
+    async saetUdvalgMedlem(id, medlemId, til) { return this.request(`/dokumenter/udvalg/${id}/medlem/${medlemId}`, { method: 'PUT', body: JSON.stringify({ til }) }); }
 
     async markerTilbagebetalt(kravId) {
         return this.request(`/betaling/krav/${kravId}/tilbage`, { method: 'POST' });

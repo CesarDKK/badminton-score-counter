@@ -25,7 +25,9 @@ const DELE = [
     // Børneattester: kun for de brugere, klubben udpeger (routes/boerneattester.js)
     { key: 'boerneattester', navn: 'Børneattester', tekst: 'Hvem mangler en attest, og hvornår den er indhentet. Kun for dem, klubben udpeger' },
     // Arrangementer: tilmelding sker på Min side. Med Betaling kan de have en pris (routes/arrangementer.js)
-    { key: 'arrangementer', navn: 'Arrangementer', tekst: 'Sommerlejr, klubmesterskab og andet med tilmelding på Min side', kraever: 'minside' }
+    { key: 'arrangementer', navn: 'Arrangementer', tekst: 'Sommerlejr, klubmesterskab og andet med tilmelding på Min side', kraever: 'minside' },
+    // Dokumenter: kun udvalgets egne medlemmer kan åbne filerne (routes/dokumenter.js)
+    { key: 'dokumenter', navn: 'Dokumenter', tekst: 'Fælles filer for bestyrelse og udvalg. Kun dem, der er med, kan åbne filerne', kraever: 'minside' }
 ];
 const NOEGLER = DELE.map(d => d.key);
 

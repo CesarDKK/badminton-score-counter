@@ -1,0 +1,192 @@
+/**
+ * Dokumenter til bestyrelse og udvalg gennem databasen og disken. Det vigtigste er, hvem der
+ * IKKE kan åbne filerne: andre brugere, "Alle sider", super-admin, naboklubben og alle uden
+ * login, også på filens egen adresse. Navnene er opdigtede.
+ */
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { kald, rodQuery, opretKlub, superToken, ADMIN_HOST } = require('./faelles');
+const { closeAll } = require('../../config/tenantPools');
+
+const PORT = Number(process.env.TEST_PORT || 3999);
+const PDF = Buffer.from('%PDF-1.7\nHemmeligt referat');
+let K, anne, bo, anneId;
+const M = {}, U = {};
+after(async () => { await closeAll(); await require('../../config/masterDatabase').pool.end().catch(() => {}); });
+const som = (token = K.adminToken) => (sti, method = 'GET', body) => kald(sti, { method, host: K.host, token, body });
+const ok = (r) => { assert.ok(r.status < 300, `${r.status} ${JSON.stringify(r.body)}`); return r.body; };
+const db = (sql, v) => rodQuery(K.db, sql, v);
+const mappe = () => path.join(process.env.UPLOAD_DIR, K.db, '.dokumenter');
+const paaDisk = () => (fs.existsSync(mappe()) ? fs.readdirSync(mappe()) : []);
+
+function send(sti, filnavn, indhold, { token = anne, mappe: m = '' } = {}) {
+    const g = '----dok';
+    const krop = Buffer.concat([...Object.entries({ filnavn, mappe: m }).map(([n, v]) => Buffer.from(`--${g}\r\nContent-Disposition: form-data; name="${n}"\r\n\r\n${v}\r\n`)),
+        Buffer.from(`--${g}\r\nContent-Disposition: form-data; name="fil"; filename="fil"\r\nContent-Type: application/octet-stream\r\n\r\n`), indhold, Buffer.from(`\r\n--${g}--\r\n`)]);
+    return new Promise((resolve, reject) => {
+        const r = require('node:http').request({ host: '127.0.0.1', port: PORT, path: sti, method: 'POST',
+            headers: { Host: K.host, 'Content-Type': `multipart/form-data; boundary=${g}`, 'Content-Length': krop.length, Authorization: `Bearer ${token}` } }, (res) => {
+            let s = '';
+            res.on('data', x => { s += x; });
+            res.on('end', () => { let body = s; try { body = JSON.parse(s); } catch { /* ikke JSON */ } resolve({ status: res.statusCode, body }); });
+        });
+        r.on('error', reject);
+        r.end(krop);
+    });
+}
+async function nyBruger(username, pagePermissions, medlemId) {
+    const ny = ok(await som()('/api/club-admin/users', 'POST', { username, pagePermissions, email: `${username}@example.dk`, medlemId }));
+    const login = async (password) => ok(await kald('/api/club-admin/login', { method: 'POST', host: K.host, body: { username, password } })).token;
+    const kode = `egen-kode-${username}`;
+    ok(await som(await login(ny.midlertidigKode))('/api/club-admin/password', 'PUT', { currentPassword: ny.midlertidigKode, newPassword: kode }));
+    return { id: ny.bruger.id, token: await login(kode) };
+}
+const iListen = async (token = anne, u = U.best) => ok(await som(token)(`/api/dokumenter/i/${u}`));
+
+before(async () => {
+    K = await opretKlub('dokumenter', 'Dokumentklubben');
+    ok(await kald(`/api/super-admin/clubs/${K.id}/klubstyring`, { method: 'PUT', host: ADMIN_HOST, token: await superToken(), body: { aktiv: true, dele: ['dokumenter'] } }));
+    for (const n of ['Anne', 'Bo', 'Carl']) M[n] = ok(await som()('/api/medlemmer', 'POST', { fornavn: n, efternavn: 'Prøve', foedselsdato: '1980-05-05', roller: n === 'Carl' ? [] : ['bestyrelse'] })).id;
+    ({ token: anne, id: anneId } = await nyBruger('anne', ['dokumenter'], M.Anne));
+    ({ token: bo } = await nyBruger('bo', ['dokumenter'], M.Bo));
+    U.best = ok(await som()('/api/dokumenter/udvalg', 'POST', { navn: 'Bestyrelsen' })).id;
+    U.ung = ok(await som()('/api/dokumenter/udvalg', 'POST', { navn: 'Ungdomsudvalget' })).id;
+    ok(await som()(`/api/dokumenter/udvalg/${U.best}/medlem/${M.Anne}`, 'PUT', { til: true }));
+    ok(await som()(`/api/dokumenter/udvalg/${U.ung}/medlem/${M.Bo}`, 'PUT', { til: true }));
+});
+
+test('udvalg: ét af hvert navn, og kun den med opgaven kan komme med', async () => {
+    assert.equal((await som()('/api/dokumenter/udvalg', 'POST', { navn: ' bestyrelsen ' })).status, 409);
+    assert.equal((await som()('/api/dokumenter/udvalg', 'POST', { navn: ' ' })).status, 400);
+    assert.equal((await som()(`/api/dokumenter/udvalg/${U.best}/medlem/${M.Carl}`, 'PUT', { til: true })).status, 409);
+    assert.equal((await som(anne)('/api/dokumenter/udvalg')).status, 403, 'kun den, der styrer brugerne');
+    assert.equal((await som(anne)(`/api/dokumenter/udvalg/${U.ung}/medlem/${M.Anne}`, 'PUT', { til: true })).status, 403);
+    assert.deepEqual((await db("SELECT bruger, detaljer FROM club_admin_log WHERE handling = 'udvalg_til' ORDER BY id")).map(r => [r.bruger, r.detaljer]), [['anne', 'Bestyrelsen'], ['bo', 'Ungdomsudvalget']]);
+    assert.deepEqual(ok(await som(anne)('/api/dokumenter')).udvalg, [{ id: U.best, navn: 'Bestyrelsen', medlemmer: [{ navn: 'Anne Prøve', mig: true, login: true }] }]);
+});
+
+test('en fil lægges op, hentes igen og får en ny udgave', async () => {
+    const { id } = ok(await send(`/api/dokumenter/i/${U.best}/filer`, 'Referat påske.pdf', PDF, { mappe: 'Referater' }));
+    const [f] = (await iListen()).filer;
+    assert.deepEqual([f.id, f.navn, f.mappe, f.type, f.af], [id, 'Referat påske', 'Referater', 'PDF', 'Anne Prøve']);
+    ok(await send(`/api/dokumenter/filer/${id}/udgaver`, 'nyt.docx', Buffer.from('PK\x03\x04nyt', 'latin1')));
+    const { udgaver } = ok(await som(anne)(`/api/dokumenter/filer/${id}`));
+    assert.deepEqual(udgaver.map(u => u.endelse), ['docx', 'pdf']);
+    const r = await som(anne)(`/api/dokumenter/filer/${id}/udgaver/${udgaver[1].id}`);
+    assert.equal(r.body, PDF.toString());
+    assert.match(r.headers['content-disposition'], /^attachment; filename="Referat påske\.pdf"/);
+    assert.match(r.headers['cache-control'], /no-store/);
+    assert.equal(r.headers['x-content-type-options'], 'nosniff');
+});
+
+test('ingen andre kan se eller hente filen', async () => {
+    const f = (await iListen()).filer[0];
+    const { udgaver: [u] } = ok(await som(anne)(`/api/dokumenter/filer/${f.id}`));
+    const stier = [[`i/${U.best}`, 'GET'], [`filer/${f.id}`, 'GET'], [`filer/${f.id}/udgaver/${u.id}`, 'GET'], [`filer/${f.id}`, 'PUT', { navn: 'x' }], [`filer/${f.id}`, 'DELETE'],
+        [`filer/${f.id}/hent-tilbage`, 'POST'], [`i/${U.best}/papirkurv`, 'DELETE'], [`i/${U.best}/mappe`, 'PUT', { fra: 'Referater', til: 'x' }], [`i/${U.best}/besked`, 'POST', {}], [`i/${U.best}/links`, 'POST', { navn: 'x', link: 'https://x.dk' }]];
+    const uden = await nyBruger('dan', ['holdkamp']);
+    const { kode } = ok(await kald(`/api/super-admin/clubs/${K.id}/aabn`, { method: 'POST', host: ADMIN_HOST, token: await superToken() }));
+    const superKlub = ok(await kald('/api/club-admin/super-adgang', { method: 'POST', host: K.host, body: { kode } })).token;
+    for (const [sti, method, body] of stier) {
+        assert.equal((await som(bo)(`/api/dokumenter/${sti}`, method, body)).status, 404, `andet udvalg: ${method} ${sti}`);
+        assert.equal((await som()(`/api/dokumenter/${sti}`, method, body)).status, 404, `alle sider: ${method} ${sti}`);
+        assert.equal((await som(superKlub)(`/api/dokumenter/${sti}`, method, body)).status, 404, `super-admin: ${method} ${sti}`);
+        assert.equal((await som(uden.token)(`/api/dokumenter/${sti}`, method, body)).status, 403, `uden siden: ${method} ${sti}`);
+        assert.equal((await kald(`/api/dokumenter/${sti}`, { method, host: K.host, body })).status, 401, `uden login: ${method} ${sti}`);
+    }
+    const foer = paaDisk().length;
+    for (const token of [bo, K.adminToken]) assert.equal((await send(`/api/dokumenter/i/${U.best}/filer`, 'a.pdf', PDF, { token })).status, 404);
+    assert.equal((await send(`/api/dokumenter/filer/${f.id}/udgaver`, 'a.pdf', PDF, { token: bo })).status, 404);
+    assert.equal(paaDisk().length, foer, 'afviste filer ligger ikke på disken');
+    // Filens egen adresse under /uploads, som ellers er åben for alle
+    assert.ok(paaDisk().length > 0);
+    for (const p of ['.dokumenter', '%2edokumenter', 'hold/../.dokumenter', './.dokumenter', '%2E%64okumenter']) assert.equal((await kald(`/uploads/${K.db}/${p}/${paaDisk()[0]}`, { host: K.host })).status, 404, p);
+    // Listen til den, der styrer brugerne, viser antal, men aldrig navne på filer
+    assert.ok(!JSON.stringify(ok(await som()('/api/dokumenter/udvalg'))).includes('Referat'));
+    const N = await opretKlub('dokumenter-nabo', 'Naboklubben');
+    assert.ok([401, 403, 404].includes((await kald(`/api/dokumenter/filer/${f.id}`, { host: N.host, token: anne })).status));
+});
+
+test('forkerte filer afvises og ligger ikke tilbage', async () => {
+    const foer = paaDisk().length;
+    for (const [navn, indhold, m] of [['a.html', PDF], ['a.pdf', Buffer.from('<script>')], ['a.docm', Buffer.from('PK\x03\x04')], ['a.pdf', Buffer.alloc(0)], ['a.pdf', PDF, 'x'.repeat(61)]]) {
+        assert.equal((await send(`/api/dokumenter/i/${U.best}/filer`, navn, indhold, { mappe: m })).status, 400, navn);
+    }
+    const stor = await send(`/api/dokumenter/i/${U.best}/filer`, 'a.pdf', Buffer.concat([PDF, Buffer.alloc(25 * 1024 * 1024)]));
+    assert.deepEqual([stor.status, /25 MB/.test(stor.body.error)], [400, true]);
+    assert.equal(paaDisk().length, foer);
+    // Klubbens plads
+    const [{ id }] = await db('SELECT MAX(id) AS id FROM udvalg_udgaver');
+    await db('UPDATE udvalg_udgaver SET bytes = ? WHERE id = ?', [500 * 1024 * 1024, id]);
+    assert.match((await send(`/api/dokumenter/i/${U.best}/filer`, 'a.pdf', PDF)).body.error, /plads/);
+    await db('UPDATE udvalg_udgaver SET bytes = 10 WHERE id = ?', [id]);
+    assert.equal(paaDisk().length, foer);
+});
+
+test('links, omdøbning og mapper', async () => {
+    const { id } = ok(await som(anne)(`/api/dokumenter/i/${U.best}/links`, 'POST', { navn: 'Årshjul', link: 'https://docs.example.dk/1', mappe: 'Planer' }));
+    assert.equal((await som(anne)(`/api/dokumenter/i/${U.best}/links`, 'POST', { navn: 'x', link: 'javascript:alert(1)' })).status, 400);
+    ok(await som(anne)(`/api/dokumenter/i/${U.best}/mappe`, 'PUT', { fra: 'Planer', til: 'Referater' }));
+    ok(await som(anne)(`/api/dokumenter/filer/${id}`, 'PUT', { navn: 'Årshjul 2027', mappe: 'Referater', link: 'https://docs.example.dk/2' }));
+    const l = (await iListen()).filer.find(f => f.id === id);
+    assert.deepEqual([l.navn, l.mappe, l.link, l.type], ['Årshjul 2027', 'Referater', 'https://docs.example.dk/2', 'Link']);
+    assert.equal((await iListen()).filer.filter(f => f.mappe === 'Referater').length, 2);
+});
+
+test('papirkurven: hent tilbage, tøm, og natjobbet efter 30 dage', async () => {
+    const f = (await iListen()).filer.find(x => !x.link);
+    ok(await som(anne)(`/api/dokumenter/filer/${f.id}`, 'DELETE'));
+    let l = await iListen();
+    assert.deepEqual([l.filer.some(x => x.id === f.id), l.papirkurv.map(x => [x.id, x.dage])], [false, [[f.id, 30]]]);
+    assert.equal((await send(`/api/dokumenter/filer/${f.id}/udgaver`, 'a.pdf', PDF)).status, 409);
+    ok(await som(anne)(`/api/dokumenter/filer/${f.id}/hent-tilbage`, 'POST'));
+    assert.ok((await iListen()).filer.some(x => x.id === f.id));
+
+    const ny = ok(await send(`/api/dokumenter/i/${U.best}/filer`, 'væk.pdf', PDF)).id;
+    const foer = paaDisk().length;
+    ok(await som(anne)(`/api/dokumenter/filer/${ny}`, 'DELETE'));
+    ok(await som(anne)(`/api/dokumenter/i/${U.best}/papirkurv`, 'DELETE'));
+    assert.equal(paaDisk().length, foer - 1);
+
+    const gl = ok(await send(`/api/dokumenter/i/${U.best}/filer`, 'gammel.pdf', PDF)).id;
+    await db('UPDATE udvalg_filer SET slettet = UTC_TIMESTAMP() - INTERVAL 31 DAY WHERE id = ?', [gl]);
+    const tid = Date.now() / 1000 - 7200;
+    for (const x of paaDisk()) fs.utimesSync(path.join(mappe(), x), tid, tid);
+    await require('../../config/medlemSletning').koerAlle({ kun: [K.id], log: { log() {}, error: (...x) => assert.fail(x.join(' ')) } });
+    assert.equal(paaDisk().length, foer - 1, 'den gamle er væk, resten står');
+    assert.equal((await db('SELECT id FROM udvalg_filer WHERE id = ?', [gl])).length, 0);
+});
+
+test('et udvalg med filer kan ikke slettes af den, der styrer brugerne', async () => {
+    assert.equal((await som()(`/api/dokumenter/udvalg/${U.best}`, 'DELETE')).status, 409);
+    const tomt = ok(await som()('/api/dokumenter/udvalg', 'POST', { navn: 'Festudvalget' })).id;
+    ok(await som()(`/api/dokumenter/udvalg/${tomt}`, 'DELETE'));
+});
+
+test('adgangen er væk med det samme: opgaven fjernet, udmeldt eller loginnet koblet fra', async () => {
+    const ser = async () => (await som(anne)(`/api/dokumenter/i/${U.best}`)).status;
+    assert.equal(await ser(), 200);
+    await db('UPDATE medlemmer SET udmeldt = CURDATE() WHERE id = ?', [M.Anne]);
+    assert.equal(await ser(), 404, 'udmeldt');
+    await db('UPDATE medlemmer SET udmeldt = NULL WHERE id = ?', [M.Anne]);
+    ok(await som()(`/api/club-admin/users/medlem/${M.Anne}`, 'PUT', { brugerId: null }));
+    assert.equal(await ser(), 404, 'koblet fra');
+    ok(await som()(`/api/club-admin/users/medlem/${M.Anne}`, 'PUT', { brugerId: anneId }));
+    assert.equal(await ser(), 200);
+    ok(await som()(`/api/medlemmer/${M.Anne}/roller`, 'PUT', { roller: [] }));
+    assert.equal(await ser(), 404, 'opgaven fjernet');
+    ok(await som()(`/api/medlemmer/${M.Anne}/roller`, 'PUT', { roller: ['bestyrelse'] }));
+    assert.equal(await ser(), 404, 'udvalget skal vælges igen');
+});
+
+test('opgaven giver siden Dokumenter, og medlemmets navn bliver ikke stående efter sletning', async () => {
+    ok(await som()(`/api/dokumenter/udvalg/${U.best}/medlem/${M.Bo}`, 'PUT', { til: true }));
+    ok(await som()(`/api/medlemmer/${M.Carl}`, 'PUT', { fornavn: 'Carl', efternavn: 'Prøve', foedselsdato: '1980-05-05', mail: 'carl@example.dk' }));
+    assert.equal(ok(await som()(`/api/club-admin/users/medlem/${M.Carl}/adgang`, 'PUT', { rolle: 'bestyrelse', til: true })).mangler, null);
+    assert.deepEqual(JSON.parse((await db("SELECT page_permissions FROM club_admins WHERE email = 'carl@example.dk'"))[0].page_permissions), ['dokumenter']);
+    ok(await som()(`/api/medlemmer/${M.Anne}`, 'DELETE'));
+    assert.ok((await iListen(bo)).filer.every(f => f.af === 'Tidligere medlem'));
+    assert.equal((await db('SELECT * FROM udvalg_medlemmer WHERE medlem_id = ?', [M.Anne])).length, 0);
+});

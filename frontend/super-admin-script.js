@@ -22,6 +22,7 @@ const ALLE_SIDER = [
     { key: 'fremmoede',  label: 'Fremmøde', klubstyring: 'traening' },
     { key: 'betaling',   label: 'Betaling', klubstyring: 'betaling' },
     { key: 'arrangementer', label: 'Arrangementer', klubstyring: 'arrangementer' },
+    { key: 'dokumenter', label: 'Dokumenter', klubstyring: 'dokumenter' },
     // Klubbens egen brugeradministration: opret/slet brugere og ret deres adgang
     { key: 'users',      label: 'Brugere' }
 ];
@@ -36,7 +37,8 @@ const KLUBSTYRING_DELE = [
     { key: 'billeder', navn: 'Nej til billeder', tekst: 'Familier kan på Min side sige nej til, at klubben viser billeder', kraever: 'minside', kunValgt: true },
     { key: 'aflysning', navn: 'Aflys træning', tekst: 'Træneren eller klubben aflyser en træning, og holdet får mail', kraever: 'traening', kunValgt: true },
     { key: 'boerneattester', navn: 'Børneattester', tekst: 'Hvem mangler en attest, og hvornår den er indhentet. Kun for dem, klubben udpeger', kunValgt: true },
-    { key: 'arrangementer', navn: 'Arrangementer', tekst: 'Sommerlejr, klubmesterskab og andet med tilmelding på Min side', kraever: 'minside', kunValgt: true }
+    { key: 'arrangementer', navn: 'Arrangementer', tekst: 'Sommerlejr, klubmesterskab og andet med tilmelding på Min side', kraever: 'minside', kunValgt: true },
+    { key: 'dokumenter', navn: 'Dokumenter', tekst: 'Fælles filer for bestyrelse og udvalg. Kun dem, der er med, kan åbne filerne', kraever: 'minside', kunValgt: true }
 ];
 const klubDele = (club) => (club && club.klubstyring ? club.klubstyring_dele || [] : []);
 
@@ -960,7 +962,8 @@ async function loadAdmins() {
 const ADMIN_LOG_TEKST = {
     oprettet: 'oprettede', slettet: 'slettede', rettigheder: 'ændrede adgang for',
     mail: 'ændrede mail for', kode_nulstillet: 'nulstillede koden for', kode_sat: 'satte en ny kode for',
-    boerneattest_til: 'gav adgang til Børneattester til', boerneattest_fra: 'fjernede adgang til Børneattester for'
+    boerneattest_til: 'gav adgang til Børneattester til', boerneattest_fra: 'fjernede adgang til Børneattester for',
+    udvalg_til: 'satte i et udvalg:', udvalg_fra: 'tog ud af et udvalg:'
 };
 
 async function loadAdminLog() {

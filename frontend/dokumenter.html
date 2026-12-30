@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dokumenter - Badminton Admin</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=5">
+    <link rel="icon" type="image/png" href="/favicon.png?v=5">
+    <link rel="stylesheet" href="fonts.css?v=2">
+    <link rel="stylesheet" href="fundament.css?v=4">
+    <link rel="stylesheet" href="styles.css?v=14">
+    <link rel="stylesheet" href="admin-menu.css?v=99">
+    <link rel="stylesheet" href="admin-styles.css?v=52">
+    <script src="js/theme-loader.js?v=16"></script>
+</head>
+<body class="am-side">
+    <div class="bg-glow"></div>
+    <div class="container">
+        <div class="am">
+            <nav class="am-menu" id="adminMenu" data-side="dokumenter" data-logud aria-label="Admin"></nav>
+            <main class="am-indhold">
+                <!-- Klubstyring: fælles filer for bestyrelse og udvalg (dokumenter.js, backend/routes/dokumenter.js) -->
+                <div class="am-top">
+                    <h1 class="am-titel">Dokumenter</h1>
+                    <div class="am-top__knapper" id="dokKnapper" hidden>
+                        <button type="button" class="btn-primary" id="dokNy" hidden>Læg fil op</button>
+                        <details class="am-mere" id="dokMere"><summary class="btn-secondary">Mere</summary><div class="am-mere__liste" id="dokMereListe"></div></details>
+                    </div>
+                </div>
+                <nav class="am-faner" id="dokFaner" aria-label="Udvalg" hidden></nav>
+                <div id="dokIndhold"><p class="am-lille">Henter …</p></div>
+            </main>
+
+            <!-- Skuffen: læg op -->
+            <aside class="skuffe" id="dokNySkuffe" role="dialog" aria-labelledby="dokNyTitel" aria-hidden="true">
+                <div class="skuffe__top">
+                    <h2 id="dokNyTitel">Læg fil op</h2>
+                    <button type="button" class="btn-secondary btn-sm" data-luk aria-label="Luk">&times;</button>
+                </div>
+                <form id="dokNyForm" autocomplete="off">
+                    <div class="dok-slip" id="dokSlip">
+                        <p id="dokValgte"></p>
+                        <label class="btn-secondary hs-vaelg">Vælg filer<input type="file" id="dokFil" multiple></label>
+                    </div>
+                    <p class="am-lille" id="dokTyper"></p>
+                    <div id="dokLinkFelter">
+                        <label class="am-felt">Eller indsæt et link<input type="url" name="link" maxlength="1000" placeholder="https://"><small>Fx et Google-dokument, I skriver i sammen.</small></label>
+                        <label class="am-felt" id="dokLinkNavn" hidden>Hvad skal linket hedde?<input type="text" name="navn" maxlength="150"></label>
+                    </div>
+                    <label class="am-felt">Mappe<select name="mappe"></select></label>
+                    <label class="am-felt" id="dokNyMappe" hidden>Den nye mappes navn<input type="text" name="nyMappe" maxlength="60" placeholder="fx Referater"></label>
+                    <label class="th-traener" id="dokBesked"><input type="checkbox" name="besked"> <span></span></label>
+                    <div class="am-knaprad am-gem"><button type="submit" class="btn-primary" id="dokSend">Læg op</button></div>
+                </form>
+            </aside>
+
+            <!-- Skuffen: én fil, papirkurven, hvem der er med, eller udvalgene (dokumenter.js fylder den) -->
+            <aside class="skuffe" id="dokSkuffe" role="dialog" aria-labelledby="dokTitel" aria-hidden="true">
+                <div class="skuffe__top">
+                    <h2 id="dokTitel"></h2>
+                    <button type="button" class="btn-secondary btn-sm" data-luk aria-label="Luk">&times;</button>
+                </div>
+                <div id="dokSkuffeIndhold"></div>
+            </aside>
+        </div>
+    </div>
+
+    <!-- Message Overlay -->
+    <div id="messageOverlay" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.9); z-index: 10000; justify-content: center; align-items: center;">
+        <div style="text-align: center; color: white; max-width: 600px; padding: 40px;">
+            <h1 id="messageTitle" style="font-size: 2.5em; margin-bottom: 30px; color: var(--color-accent);"></h1>
+            <p id="messageText" style="font-size: 1.5em; margin-bottom: 40px; line-height: 1.5;"></p>
+            <div id="messageButtons" style="display: flex; flex-wrap: wrap; gap: 20px; justify-content: center;"></div>
+        </div>
+    </div>
+
+    <script src="js/utils.js?v=4"></script>
+    <script src="js/api.js?v=98"></script>
+    <!-- Siden findes kun for klubber (js/auth-guard.js sender til login) -->
+    <script src="js/kun-login.js?v=1"></script>
+    <script src="js/ikoner.js?v=7"></script>
+    <script src="js/logo-match.js?v=2"></script>
+    <script src="js/admin-menu.js?v=89"></script>
+    <script src="js/admin-ui.js?v=4"></script>
+    <script src="js/nyheder-data.js?v=19"></script>
+    <script src="js/nyheder.js?v=5"></script>
+    <script src="js/session-vagt.js?v=2"></script>
+    <script src="js/auth-guard.js?v=5"></script>
+    <script src="dokumenter.js?v=1"></script>
+</body>
+</html>

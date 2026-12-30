@@ -32,6 +32,7 @@
         { gruppe: 'Klub' },
         { id: 'holdleder', navn: 'Holdleder', ikon: 'kalender', href: 'hold/' },
         { id: 'sponsors', navn: 'Sponsorer', ikon: 'maerke', href: 'sponsor.html' },
+        { id: 'dokumenter', navn: 'Dokumenter', ikon: 'dokument', href: 'dokumenter.html', kunKlub: true, klubstyring: 'dokumenter' },
         { gruppe: 'Medlemmer' },
         { id: 'medlemmer', navn: 'Medlemmer', ikon: 'person', href: 'medlemmer.html', kunKlub: true, klubstyring: 'medlemmer' },
         { id: 'traeningshold', navn: 'Træningshold', ikon: 'bold', href: 'traeningshold.html', kunKlub: true, klubstyring: 'traening' },
@@ -57,7 +58,7 @@
         if (punkt.klubstyring && !(dele || []).includes(punkt.klubstyring)) return false;
         // Kun holdleder eller kun træner (Fremmøde): har intet at bruge baneoversigten til,
         // og lander derfor på deres egen side efter login
-        if (punkt.id === 'oversigt') return !(rettigheder && rettigheder.length === 1 && ['holdleder', 'fremmoede', 'betaling'].includes(rettigheder[0]));
+        if (punkt.id === 'oversigt') return !(rettigheder && rettigheder.length === 1 && ['holdleder', 'fremmoede', 'betaling', 'dokumenter'].includes(rettigheder[0]));
         if (punkt.alle) return true;
         if (punkt.kunKlub && !klubAdmin) return false;
         if (punkt.udpeget) return (udpeget || []).includes(punkt.id);
