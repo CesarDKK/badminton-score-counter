@@ -28,7 +28,7 @@ jobs:
     name: Test af scripts
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Læsning af kiosk.conf
         run: bash kiosk/test/test-conf.sh
@@ -86,7 +86,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # live-build fylder 8-10 GB undervejs. Runnerens forudinstallerede SDK'er
       # fylder det dobbelte og skal ikke bruges her.
@@ -115,7 +115,7 @@ jobs:
 
       # Også ved tags: release-jobbet henter filerne herfra.
       - name: Gem som artefakt
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: tv-pc
           path: |
@@ -133,7 +133,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Version
         run: |
@@ -162,7 +162,7 @@ jobs:
             debian:trixie bash /src/pi/test-billede.sh "/ud/badminton-tv-pi-$VERSION.img.xz"
 
       - name: Gem som artefakt
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: tv-pi
           path: |
@@ -184,12 +184,12 @@ jobs:
       contents: write
     steps:
       # Kun den offentlige nøgle, så signaturen kan tjekkes, før den udgives
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: kiosk/live/config/includes.chroot_after_packages/usr/share/badminton-tv
           path: kilde
 
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           path: ud
           merge-multiple: true

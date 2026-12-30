@@ -20,7 +20,7 @@ const fs = require('fs');
 const sharp = require('sharp');
 const AdmZip = require('adm-zip');
 const logoUpload = require('../config/logoUpload');
-const { bevarKlub } = require('../config/tenantPools');
+const { bevarKlub, DB_LOGIN } = require('../config/tenantPools');
 const migrationRunner = require('../config/migrationRunner');
 const klubNavn = require('../config/klubNavn');
 const { cspRapport } = require('../config/cspRapport');
@@ -314,6 +314,7 @@ router.put('/clubs/:id/klubstyring', klubstyringLimiter, superAdminAuth, async (
 // backup/gendannelse alle tidsstempler 1–2 timer på en server der kører CET.
 async function clubConn(dbName) {
     const conn = await mysql.createConnection({
+        ...DB_LOGIN,
         host: process.env.DB_HOST || 'localhost',
         port: process.env.DB_PORT || 3306,
         user: process.env.DB_USER || 'badminton_user',

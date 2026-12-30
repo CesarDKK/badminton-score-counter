@@ -1,5 +1,5 @@
 const { getPool, closeAll } = require('./tenantPools');
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 
 // Helper function to execute queries — bruger automatisk den rigtige tenant-pool
 async function query(sql, params) {

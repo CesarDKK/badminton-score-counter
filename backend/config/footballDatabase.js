@@ -5,12 +5,14 @@
 
 const mysql = require('mysql2/promise');
 const bcrypt = require('bcrypt');
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 
 // UTC-session som de øvrige puljer (utcSession): football-tidspunkterne er
 // TIMESTAMP, og uden SET time_zone kom fx klubbernes created_at i super-admin
 // 1–2 timer forskudt ud på en server, hvor MySQL kører CET (nr. 90e)
-const pool = require('./tenantPools').utcSession(mysql.createPool({
+const { utcSession, DB_LOGIN } = require('./tenantPools');
+const pool = utcSession(mysql.createPool({
+    ...DB_LOGIN,
     host: process.env.DB_HOST || 'localhost',
     port: process.env.DB_PORT || 3306,
     user: process.env.FOOTBALL_DB_USER || 'football_user',

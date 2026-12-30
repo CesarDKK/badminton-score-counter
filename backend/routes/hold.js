@@ -16,7 +16,7 @@ const { query, queryOne } = require('../config/database');
 const { authMiddleware } = require('../middleware/auth');
 const { requirePage } = require('../middleware/pagePermission');
 
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const { klientIp } = require('../middleware/rateLimiter');
 const H = require('../config/holdOpstilling');
 const kalenderfil = require('../config/kalenderfil');

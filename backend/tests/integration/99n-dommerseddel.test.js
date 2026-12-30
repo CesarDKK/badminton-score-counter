@@ -170,7 +170,7 @@ test('uret: hvert tryk regnes på serveren, og sedlen er hel, også efter fortry
 test('backup og gendannelse tager sedlerne med, og "slet alt" fjerner dem', async () => {
     const { lavBackup, gendanBackup } = require('../../config/klubBackup');
     const mysql = require('mysql2/promise');
-    const conn = await mysql.createConnection({ host: process.env.DB_HOST, port: process.env.DB_PORT, user: 'root', password: process.env.MYSQL_ROOT_PASSWORD, database: K.db });
+    const conn = await mysql.createConnection({ allowPublicKeyRetrieval: true, host: process.env.DB_HOST, port: process.env.DB_PORT, user: 'root', password: process.env.MYSQL_ROOT_PASSWORD, database: K.db });
     try {
         const antal = async () => (await rodQuery(K.db, 'SELECT COUNT(*) AS n FROM dommersedler'))[0].n;
         const foer = await antal();

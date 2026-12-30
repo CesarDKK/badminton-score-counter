@@ -59,7 +59,7 @@ function kald(sti, { method = 'GET', body, host = '127.0.0.1', token, ekstra = {
 
 function rod(database) {
     return mysql.createConnection({
-        host: process.env.DB_HOST, port: Number(process.env.DB_PORT || 3306),
+        allowPublicKeyRetrieval: true, host: process.env.DB_HOST, port: Number(process.env.DB_PORT || 3306),
         user: 'root', password: process.env.MYSQL_ROOT_PASSWORD, database: database || undefined, timezone: '+00:00'
     });
 }
