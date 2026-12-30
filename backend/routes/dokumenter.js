@@ -130,11 +130,14 @@ router.get('/i/:id(\\d+)', iUdvalg, svar(async (req, res) => {
     res.json({ filer: await d.filer(query, req.udvalg.id), papirkurv: await d.filer(query, req.udvalg.id, { papirkurv: true }) });
 }));
 
-// Adgangen er tjekket, før filen modtages. Den skrives direkte til disken under et tilfældigt navn
+// Adgangen er tjekket, før filen modtages. Den skrives direkte til disken under et tilfældigt navn,
+// som serveren selv laver her: stien bygges aldrig af noget, der kommer med filen
+const nytLager = (req, res, next) => { req.lager = crypto.randomBytes(16).toString('hex'); next(); };
+const modtagetSti = (req) => path.join(d.mappe(klubMappe(req)), req.lager);
 const modtag = bevarKlub(multer({
     storage: multer.diskStorage({
         destination: (req, file, cb) => fs.mkdir(d.mappe(klubMappe(req)), { recursive: true }, (e) => cb(e, d.mappe(klubMappe(req)))),
-        filename: (req, file, cb) => cb(null, crypto.randomBytes(16).toString('hex'))
+        filename: (req, file, cb) => cb(null, req.lager)
     }),
     limits: { fileSize: d.MAKS_FIL, files: 1 }
 }).single('fil'));
@@ -147,17 +150,17 @@ const plads = svar(async (req, res, next) => {
 async function laesFil(req) {
     if (!req.file) throw d.fejl(400, 'Vælg en fil');
     const { navn, endelse } = d.delNavn(req.body.filnavn);
-    const f = await fsp.open(req.file.path);
+    const f = await fsp.open(modtagetSti(req));
     let hoved;
     try { const { buffer, bytesRead } = await f.read(Buffer.alloc(1024), 0, 1024, 0); hoved = buffer.subarray(0, bytesRead); } finally { await f.close(); }
     if (!hoved.length) throw d.fejl(400, 'Filen er tom');
     if (!d.passer(endelse, hoved)) throw d.fejl(400, `Filen kan ikke læses som ${d.typeNavn(endelse)}`);
-    return { navn, endelse, lager: req.file.filename, bytes: req.file.size };
+    return { navn, endelse, lager: req.lager, bytes: req.file.size };
 }
 // Afvises filen, må den ikke blive liggende
 const medFil = (fn) => svar(async (req, res) => {
     try { await fn(req, res, await laesFil(req)); } catch (e) {
-        if (req.file) await fsp.rm(req.file.path, { force: true }).catch(() => {});
+        if (req.file) await fsp.rm(modtagetSti(req), { force: true }).catch(() => {});
         throw e;
     }
 });
@@ -167,7 +170,7 @@ const nyUdgave = async (q, filId, fil, medlem) => {
 };
 
 // POST /api/dokumenter/i/:id/filer  (multipart: filnavn, mappe og derefter "fil")
-router.post('/i/:id(\\d+)/filer', iUdvalg, plads, modtag, medFil(async (req, res, fil) => {
+router.post('/i/:id(\\d+)/filer', iUdvalg, plads, nytLager, modtag, medFil(async (req, res, fil) => {
     const mappe = d.tolkMappe(req.body.mappe);
     const id = await transaktion(async ({ query: q }) => {
         const r = await q('INSERT INTO udvalg_filer (udvalg_id, navn, mappe, af_medlem) VALUES (?, ?, ?, ?)', [req.udvalg.id, fil.navn, mappe, req.udvalg.medlem]);
@@ -221,7 +224,7 @@ router.put('/filer/:id(\\d+)', iFil, ikkeSlettet, svar(async (req, res) => {
     res.json({ success: true });
 }));
 
-router.post('/filer/:id(\\d+)/udgaver', iFil, ikkeSlettet, plads, modtag, medFil(async (req, res, fil) => {
+router.post('/filer/:id(\\d+)/udgaver', iFil, ikkeSlettet, plads, nytLager, modtag, medFil(async (req, res, fil) => {
     if (req.fil.link) throw d.fejl(400, 'Et link har ingen udgaver');
     await transaktion(async ({ query: q }) => {
         const [f] = await q('SELECT slettet FROM udvalg_filer WHERE id = ? FOR UPDATE', [req.fil.id]);
