@@ -21,7 +21,7 @@ const db = (sql, v) => rodQuery(K.db, sql, v);
 const mappe = () => path.join(process.env.UPLOAD_DIR, K.db, '.dokumenter');
 const paaDisk = () => (fs.existsSync(mappe()) ? fs.readdirSync(mappe()) : []);
 
-function send(sti, filnavn, indhold, { token = anne, mappe: m = '' } = {}) {
+function send(sti, filnavn, indhold, { token = anne, mappe: m = 0 } = {}) {
     const g = '----dok';
     const krop = Buffer.concat([...Object.entries({ filnavn, mappe: m }).map(([n, v]) => Buffer.from(`--${g}\r\nContent-Disposition: form-data; name="${n}"\r\n\r\n${v}\r\n`)),
         Buffer.from(`--${g}\r\nContent-Disposition: form-data; name="fil"; filename="fil"\r\nContent-Type: application/octet-stream\r\n\r\n`), indhold, Buffer.from(`\r\n--${g}--\r\n`)]);
@@ -44,6 +44,9 @@ async function nyBruger(username, pagePermissions, medlemId) {
     return { id: ny.bruger.id, token: await login(kode) };
 }
 const iListen = async (token = anne, u = U.best) => ok(await som(token)(`/api/dokumenter/i/${u}`));
+
+const nyMappe = async (navn, over = 0, token = anne) => ok(await som(token)(`/api/dokumenter/i/${U.best}/mapper`, 'POST', { navn, over })).id;
+const P = {};   // mapperne
 
 before(async () => {
     K = await opretKlub('dokumenter', 'Dokumentklubben');
@@ -68,9 +71,10 @@ test('udvalg: ét af hvert navn, og kun den med opgaven kan komme med', async ()
 });
 
 test('en fil lægges op, hentes igen og får en ny udgave', async () => {
-    const { id } = ok(await send(`/api/dokumenter/i/${U.best}/filer`, 'Referat påske.pdf', PDF, { mappe: 'Referater' }));
+    P.ref = await nyMappe('Referater');
+    const { id } = ok(await send(`/api/dokumenter/i/${U.best}/filer`, 'Referat påske.pdf', PDF, { mappe: P.ref }));
     const [f] = (await iListen()).filer;
-    assert.deepEqual([f.id, f.navn, f.mappe, f.type, f.af], [id, 'Referat påske', 'Referater', 'PDF', 'Anne Prøve']);
+    assert.deepEqual([f.id, f.navn, f.mappe, f.type, f.af], [id, 'Referat påske', P.ref, 'PDF', 'Anne Prøve']);
     ok(await send(`/api/dokumenter/filer/${id}/udgaver`, 'nyt.docx', Buffer.from('PK\x03\x04nyt', 'latin1')));
     const { udgaver } = ok(await som(anne)(`/api/dokumenter/filer/${id}`));
     assert.deepEqual(udgaver.map(u => u.endelse), ['docx', 'pdf']);
@@ -85,7 +89,7 @@ test('ingen andre kan se eller hente filen', async () => {
     const f = (await iListen()).filer[0];
     const { udgaver: [u] } = ok(await som(anne)(`/api/dokumenter/filer/${f.id}`));
     const stier = [[`i/${U.best}`, 'GET'], [`filer/${f.id}`, 'GET'], [`filer/${f.id}/udgaver/${u.id}`, 'GET'], [`filer/${f.id}`, 'PUT', { navn: 'x' }], [`filer/${f.id}`, 'DELETE'],
-        [`filer/${f.id}/hent-tilbage`, 'POST'], [`i/${U.best}/papirkurv`, 'DELETE'], [`i/${U.best}/mappe`, 'PUT', { fra: 'Referater', til: 'x' }], [`i/${U.best}/besked`, 'POST', {}], [`i/${U.best}/links`, 'POST', { navn: 'x', link: 'https://x.dk' }]];
+        [`filer/${f.id}/hent-tilbage`, 'POST'], [`i/${U.best}/papirkurv`, 'DELETE'], [`i/${U.best}/mapper`, 'POST', { navn: 'x' }], [`mapper/${P.ref}`, 'PUT', { navn: 'x' }], [`mapper/${P.ref}`, 'DELETE'], [`mapper/${P.ref}/hent-tilbage`, 'POST'], [`i/${U.best}/besked`, 'POST', {}], [`i/${U.best}/links`, 'POST', { navn: 'x', link: 'https://x.dk' }]];
     const uden = await nyBruger('dan', ['holdkamp']);
     const { kode } = ok(await kald(`/api/super-admin/clubs/${K.id}/aabn`, { method: 'POST', host: ADMIN_HOST, token: await superToken() }));
     const superKlub = ok(await kald('/api/club-admin/super-adgang', { method: 'POST', host: K.host, body: { kode } })).token;
@@ -111,9 +115,10 @@ test('ingen andre kan se eller hente filen', async () => {
 
 test('forkerte filer afvises og ligger ikke tilbage', async () => {
     const foer = paaDisk().length;
-    for (const [navn, indhold, m] of [['a.html', PDF], ['a.pdf', Buffer.from('<script>')], ['a.docm', Buffer.from('PK\x03\x04')], ['a.pdf', Buffer.alloc(0)], ['a.pdf', PDF, 'x'.repeat(61)]]) {
+    for (const [navn, indhold, m] of [['a.html', PDF], ['a.pdf', Buffer.from('<script>')], ['a.docm', Buffer.from('PK\x03\x04')], ['a.pdf', Buffer.alloc(0)], ['a.pdf', PDF, 'x']]) {
         assert.equal((await send(`/api/dokumenter/i/${U.best}/filer`, navn, indhold, { mappe: m })).status, 400, navn);
     }
+    assert.equal((await send(`/api/dokumenter/i/${U.best}/filer`, 'a.pdf', PDF, { mappe: 99999 })).status, 409, 'mappen findes ikke');
     const stor = await send(`/api/dokumenter/i/${U.best}/filer`, 'a.pdf', Buffer.concat([PDF, Buffer.alloc(25 * 1024 * 1024)]));
     assert.deepEqual([stor.status, /25 MB/.test(stor.body.error)], [400, true]);
     assert.equal(paaDisk().length, foer);
@@ -125,14 +130,68 @@ test('forkerte filer afvises og ligger ikke tilbage', async () => {
     assert.equal(paaDisk().length, foer);
 });
 
-test('links, omdøbning og mapper', async () => {
-    const { id } = ok(await som(anne)(`/api/dokumenter/i/${U.best}/links`, 'POST', { navn: 'Årshjul', link: 'https://docs.example.dk/1', mappe: 'Planer' }));
+test('links, og mapper i mapper', async () => {
+    const m = (id, body, method = 'PUT') => som(anne)(`/api/dokumenter/mapper/${id}`, method, body);
+    P.aar = await nyMappe('2026', P.ref);
+    P.plan = await nyMappe('Planer');
+    const { id } = ok(await som(anne)(`/api/dokumenter/i/${U.best}/links`, 'POST', { navn: 'Årshjul', link: 'https://docs.example.dk/1', mappe: P.plan }));
     assert.equal((await som(anne)(`/api/dokumenter/i/${U.best}/links`, 'POST', { navn: 'x', link: 'javascript:alert(1)' })).status, 400);
-    ok(await som(anne)(`/api/dokumenter/i/${U.best}/mappe`, 'PUT', { fra: 'Planer', til: 'Referater' }));
-    ok(await som(anne)(`/api/dokumenter/filer/${id}`, 'PUT', { navn: 'Årshjul 2027', mappe: 'Referater', link: 'https://docs.example.dk/2' }));
+    ok(await som(anne)(`/api/dokumenter/filer/${id}`, 'PUT', { navn: 'Årshjul 2027', mappe: P.aar, link: 'https://docs.example.dk/2' }));
     const l = (await iListen()).filer.find(f => f.id === id);
-    assert.deepEqual([l.navn, l.mappe, l.link, l.type], ['Årshjul 2027', 'Referater', 'https://docs.example.dk/2', 'Link']);
-    assert.equal((await iListen()).filer.filter(f => f.mappe === 'Referater').length, 2);
+    assert.deepEqual([l.navn, l.mappe, l.link, l.type], ['Årshjul 2027', P.aar, 'https://docs.example.dk/2', 'Link']);
+
+    // Samme navn to steder er i orden, men ikke det samme sted
+    P.plan26 = await nyMappe('2026', P.plan);
+    assert.equal((await som(anne)(`/api/dokumenter/i/${U.best}/mapper`, 'POST', { navn: 'referater' })).status, 409);
+    assert.equal((await m(P.plan26, { navn: '2026', over: P.ref })).status, 409);
+    ok(await m(P.plan26, { navn: '2027', over: P.ref }));
+    assert.equal((await m(P.ref, { navn: 'Referater', over: P.plan26 })).status, 400, 'ikke ind i sig selv');
+    assert.equal((await m(P.ref, { navn: 'Referater', over: P.ref })).status, 400);
+    // Højst 6 inden i hinanden, også når en gren flyttes
+    let over = P.plan;
+    for (let i = 2; i <= 6; i++) over = await nyMappe(`n${i}`, over);
+    assert.equal((await som(anne)(`/api/dokumenter/i/${U.best}/mapper`, 'POST', { navn: 'n7', over })).status, 400);
+    assert.equal((await m(P.plan, { navn: 'Planer', over: P.ref })).status, 400);
+    // En mappe i et andet udvalg kan hverken bruges eller ses
+    const fremmed = ok(await som(bo)(`/api/dokumenter/i/${U.ung}/mapper`, 'POST', { navn: 'Lejr' })).id;
+    assert.equal((await m(P.plan, { navn: 'Planer', over: fremmed })).status, 409);
+    assert.equal((await send(`/api/dokumenter/i/${U.best}/filer`, 'a.pdf', PDF, { mappe: fremmed })).status, 409);
+    assert.equal((await som(anne)(`/api/dokumenter/filer/${id}`, 'PUT', { navn: 'x', mappe: fremmed, link: 'https://x.dk' })).status, 409);
+    assert.equal((await m(fremmed, undefined, 'DELETE')).status, 404);
+});
+
+test('en slettet mappe tager alt med og kan hentes tilbage, som den var', async () => {
+    const foer = await iListen();
+    const [fil] = foer.filer.filter(f => f.mappe === P.ref);
+    ok(await som(anne)(`/api/dokumenter/mapper/${P.ref}`, 'DELETE'));
+    let l = await iListen();
+    assert.equal(l.filer.length, 0);
+    assert.ok(![P.ref, P.aar, P.plan26].some(x => l.mapper.some(m => m.id === x)));
+    assert.deepEqual(l.papirkurv, [{ slags: 'mappe', id: P.ref, navn: 'Referater', filer: 2, dage: 30 }]);
+    // Filen i den er også slettet, og kan ikke hentes
+    const { udgaver: [u] } = ok(await som(anne)(`/api/dokumenter/filer/${fil.id}`));
+    assert.equal((await som(anne)(`/api/dokumenter/filer/${fil.id}/udgaver/${u.id}`)).status, 409);
+    assert.equal(ok(await som()('/api/dokumenter/udvalg')).find(x => x.id === U.best).filer, 0);
+    // Navnet er taget imens
+    const ny = await nyMappe('Referater');
+    ok(await som(anne)(`/api/dokumenter/mapper/${P.ref}/hent-tilbage`, 'POST'));
+    l = await iListen();
+    assert.equal(l.mapper.find(m => m.id === P.ref).navn, 'Referater 2');
+    assert.deepEqual([l.filer, l.papirkurv], [foer.filer, []]);
+    // En fil fra en mappe, der er væk, kommer øverst
+    const x = ok(await send(`/api/dokumenter/i/${U.best}/filer`, 'x.pdf', PDF, { mappe: ny })).id;
+    ok(await som(anne)(`/api/dokumenter/filer/${x}`, 'DELETE'));
+    ok(await som(anne)(`/api/dokumenter/mapper/${ny}`, 'DELETE'));
+    ok(await som(anne)(`/api/dokumenter/filer/${x}/hent-tilbage`, 'POST'));
+    assert.equal((await iListen()).filer.find(f => f.id === x).mappe, 0);
+    // Tøm: mappen og filerne i den er væk, også fra disken
+    ok(await send(`/api/dokumenter/i/${U.best}/filer`, 'y.pdf', PDF, { mappe: P.plan }));
+    const antal = paaDisk().length;
+    ok(await som(anne)(`/api/dokumenter/filer/${x}`, 'DELETE'));
+    ok(await som(anne)(`/api/dokumenter/mapper/${P.plan}`, 'DELETE'));
+    ok(await som(anne)(`/api/dokumenter/i/${U.best}/papirkurv`, 'DELETE'));
+    assert.equal(paaDisk().length, antal - 2);
+    assert.deepEqual((await db('SELECT id FROM udvalg_mapper WHERE udvalg_id = ? ORDER BY id', [U.best])).map(r => r.id), [P.ref, P.aar, P.plan26]);
 });
 
 test('papirkurven: hent tilbage, tøm, og natjobbet efter 30 dage', async () => {
@@ -152,11 +211,15 @@ test('papirkurven: hent tilbage, tøm, og natjobbet efter 30 dage', async () => 
 
     const gl = ok(await send(`/api/dokumenter/i/${U.best}/filer`, 'gammel.pdf', PDF)).id;
     await db('UPDATE udvalg_filer SET slettet = UTC_TIMESTAMP() - INTERVAL 31 DAY WHERE id = ?', [gl]);
+    const glMappe = await nyMappe('Gammel');
+    const iGl = ok(await send(`/api/dokumenter/i/${U.best}/filer`, 'i gammel.pdf', PDF, { mappe: await nyMappe('Under', glMappe) })).id;
+    await db('UPDATE udvalg_mapper SET slettet = UTC_TIMESTAMP() - INTERVAL 31 DAY WHERE id = ?', [glMappe]);
     const tid = Date.now() / 1000 - 7200;
     for (const x of paaDisk()) fs.utimesSync(path.join(mappe(), x), tid, tid);
     await require('../../config/medlemSletning').koerAlle({ kun: [K.id], log: { log() {}, error: (...x) => assert.fail(x.join(' ')) } });
     assert.equal(paaDisk().length, foer - 1, 'den gamle er væk, resten står');
-    assert.equal((await db('SELECT id FROM udvalg_filer WHERE id = ?', [gl])).length, 0);
+    assert.equal((await db('SELECT id FROM udvalg_filer WHERE id IN (?, ?)', [gl, iGl])).length, 0);
+    assert.equal((await db("SELECT id FROM udvalg_mapper WHERE navn IN ('Gammel', 'Under')")).length, 0);
 });
 
 test('et udvalg med filer kan ikke slettes af den, der styrer brugerne', async () => {

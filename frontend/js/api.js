@@ -1800,7 +1800,10 @@ class BadmintonAPI {
     async sletDokument(id) { return this.request(`/dokumenter/filer/${id}`, { method: 'DELETE' }); }
     async hentDokumentTilbage(id) { return this.request(`/dokumenter/filer/${id}/hent-tilbage`, { method: 'POST' }); }
     async toemDokumentPapirkurv(udvalg) { return this.request(`/dokumenter/i/${udvalg}/papirkurv`, { method: 'DELETE' }); }
-    async omdoebDokumentMappe(udvalg, fra, til) { return this.request(`/dokumenter/i/${udvalg}/mappe`, { method: 'PUT', body: JSON.stringify({ fra, til }) }); }
+    async opretDokumentMappe(udvalg, mappe) { return this.request(`/dokumenter/i/${udvalg}/mapper`, { method: 'POST', body: JSON.stringify(mappe) }); }
+    async gemDokumentMappe(id, mappe) { return this.request(`/dokumenter/mapper/${id}`, { method: 'PUT', body: JSON.stringify(mappe) }); }
+    async sletDokumentMappe(id) { return this.request(`/dokumenter/mapper/${id}`, { method: 'DELETE' }); }
+    async hentDokumentMappeTilbage(id) { return this.request(`/dokumenter/mapper/${id}/hent-tilbage`, { method: 'POST' }); }
     async tilfoejDokumentLink(udvalg, link) { return this.request(`/dokumenter/i/${udvalg}/links`, { method: 'POST', body: JSON.stringify(link) }); }
     async sendDokumentBesked(udvalg, antal) { return this.request(`/dokumenter/i/${udvalg}/besked`, { method: 'POST', body: JSON.stringify({ antal }), timeout: 60000 }); }
     // Navnet i sit eget felt, før filen: i filens eget navn går æ, ø og å tabt

@@ -20,6 +20,8 @@ const { UPLOAD_DIR, rydUbrugteFiler } = require('./sponsorFiler');
 const MAKS_FIL = 25 * 1024 * 1024;
 const MAKS_KLUB = 500 * 1024 * 1024;
 const MAKS_UDVALG = 30;
+const MAKS_MAPPER = 500;   // pr. udvalg
+const MAKS_DYBDE = 6;      // mapper inden i hinanden
 const PAPIRKURV_DAGE = 30;
 const LAGER = /^[a-f0-9]{32}$/;
 const UNDERMAPPE = '.dokumenter';
@@ -68,7 +70,7 @@ function tolkNavn(v, maks, hvad) {
     if (navn.length > maks) throw fejl(400, `Navnet er for langt (højst ${maks} tegn)`);
     return navn;
 }
-const tolkMappe = (v) => (rens(v) ? tolkNavn(v, 60, 'mappens navn') : '');
+const tolkMappe = (v) => tolkNavn(v, 60, 'mappens navn');
 function tolkLink(v) {
     let u;
     try { u = new URL(String(v || '').trim()); } catch { u = null; }
@@ -91,15 +93,119 @@ const medlemmer = (q) => q(`SELECT um.udvalg_id, m.id, TRIM(CONCAT(m.fornavn, ' 
 const NAVN = (felt) => `(SELECT TRIM(CONCAT(x.fornavn, ' ', x.efternavn)) FROM medlemmer x WHERE x.id = ${felt})`;
 const TID = (felt) => `DATE_FORMAT(${felt}, '%Y-%m-%dT%H:%i:%sZ')`;
 
-/** Filerne i et udvalg, nyeste ændring først. papirkurv: de slettede */
-async function filer(q, udvalgId, { papirkurv = false } = {}) {
-    const r = await q(`SELECT f.id, f.navn, f.mappe, f.link, u.endelse, ${TID('COALESCE(u.tid, f.oprettet)')} AS tid, ${NAVN('COALESCE(u.af_medlem, f.af_medlem)')} AS af,
-            DATEDIFF(DATE_ADD(f.slettet, INTERVAL ${PAPIRKURV_DAGE} DAY), UTC_TIMESTAMP()) AS dage
-        FROM udvalg_filer f LEFT JOIN udvalg_udgaver u ON u.id = (SELECT MAX(id) FROM udvalg_udgaver WHERE fil_id = f.id)
-        WHERE f.udvalg_id = ? AND f.slettet IS ${papirkurv ? 'NOT NULL' : 'NULL'} ORDER BY COALESCE(u.tid, f.oprettet) DESC, f.id DESC`, [udvalgId]);
-    return r.map(f => ({ id: f.id, navn: f.navn, mappe: f.mappe, link: f.link, type: f.link ? 'Link' : typeNavn(f.endelse), endelse: f.endelse, tid: f.tid, af: f.af || 'Tidligere medlem',
-        ...(papirkurv ? { dage: Math.max(0, Number(f.dage)) } : {}) }));
+// ── Mapperne: et træ pr. udvalg, 0 er øverst ──
+
+const DAGE = (felt) => `DATEDIFF(DATE_ADD(${felt}, INTERVAL ${PAPIRKURV_DAGE} DAY), UTC_TIMESTAMP())`;
+const mapper = (q, udvalgId) => q(`SELECT id, ligger_i AS \`over\`, navn, slettet, ${DAGE('slettet')} AS dage FROM udvalg_mapper WHERE udvalg_id = ? ORDER BY id`, [udvalgId]);
+
+/** Vejen gennem mapperne. En ring (som ikke bør findes) stopper alle opslag */
+function trae(alle) {
+    const paaId = new Map(alle.map(m => [m.id, m]));
+    const vej = (id) => {
+        const ud = [];
+        for (let m = paaId.get(id); m && !ud.includes(m); m = paaId.get(m.over)) ud.unshift(m);
+        return ud;
+    };
+    /** Findes mappen, og er hverken den eller en mappe over den slettet? */
+    const findes = (id) => id === 0 || (paaId.has(id) && vej(id).every(m => !m.slettet) && vej(id)[0].over === 0);
+    /** Mappen selv og alt under den */
+    const gren = (id) => alle.filter(m => vej(m.id).some(x => x.id === id)).map(m => m.id);
+    return { paaId, vej, findes, gren, dybde: (id) => vej(id).length };
 }
+
+/** Udvalgets indhold: { mapper, filer, papirkurv }. Filerne har den nyeste ændring først */
+async function indhold(q, udvalgId) {
+    const alle = await mapper(q, udvalgId);
+    const t = trae(alle);
+    const r = (await q(`SELECT f.id, f.navn, f.mappe, f.link, f.slettet, u.endelse, ${TID('COALESCE(u.tid, f.oprettet)')} AS tid, ${NAVN('COALESCE(u.af_medlem, f.af_medlem)')} AS af, ${DAGE('f.slettet')} AS dage
+        FROM udvalg_filer f LEFT JOIN udvalg_udgaver u ON u.id = (SELECT MAX(id) FROM udvalg_udgaver WHERE fil_id = f.id)
+        WHERE f.udvalg_id = ? ORDER BY COALESCE(u.tid, f.oprettet) DESC, f.id DESC`, [udvalgId]));
+    const dage = (x) => Math.max(0, Number(x.dage));
+    return {
+        mapper: alle.filter(m => t.findes(m.id)).map(({ id, over, navn }) => ({ id, over, navn })),
+        filer: r.filter(f => !f.slettet && t.findes(f.mappe)).map(f => ({ id: f.id, navn: f.navn, mappe: f.mappe, link: f.link, type: f.link ? 'Link' : typeNavn(f.endelse), endelse: f.endelse, tid: f.tid, af: f.af || 'Tidligere medlem' })),
+        papirkurv: [
+            ...alle.filter(m => m.slettet).map(m => {
+                const g = t.gren(m.id);
+                return { slags: 'mappe', id: m.id, navn: m.navn, filer: r.filter(f => !f.slettet && g.includes(f.mappe)).length, dage: dage(m) };
+            }),
+            ...r.filter(f => f.slettet).map(f => ({ slags: 'fil', id: f.id, navn: f.navn, dage: dage(f) }))
+        ].sort((a, b) => b.dage - a.dage)
+    };
+}
+
+/** Antal filer uden for papirkurven: Map(udvalg → antal) */
+async function antalFiler(q) {
+    const t = trae(await q('SELECT id, ligger_i AS `over`, slettet FROM udvalg_mapper'));
+    const antal = new Map();
+    for (const f of await q('SELECT udvalg_id, mappe FROM udvalg_filer WHERE slettet IS NULL')) if (t.findes(f.mappe)) antal.set(f.udvalg_id, (antal.get(f.udvalg_id) || 0) + 1);
+    return antal;
+}
+
+const tolkMappeId = (v) => {
+    const id = Number(v || 0);
+    if (!Number.isSafeInteger(id) || id < 0) throw fejl(400, 'Vælg en mappe');
+    return id;
+};
+/** Mappen, noget skal ligge i, skal findes i udvalget → id */
+async function kraevMappe(q, udvalgId, v) {
+    const id = tolkMappeId(v);
+    if (id && !trae(await mapper(q, udvalgId)).findes(id)) throw fejl(409, 'Mappen findes ikke længere');
+    return id;
+}
+const ens = (a, b) => a.localeCompare(b, 'da', { sensitivity: 'accent' }) === 0;
+
+// De næste skal kaldes i en transaktion. Udvalget låses, så to ikke laver om på mapperne samtidig
+const laas = (q, udvalgId) => q('SELECT id FROM udvalg WHERE id = ? FOR UPDATE', [udvalgId]);
+
+async function opretMappe(q, udvalgId, { navn, over }) {
+    await laas(q, udvalgId);
+    const alle = await mapper(q, udvalgId), t = trae(alle);
+    if (alle.length >= MAKS_MAPPER) throw fejl(400, `Der kan højst være ${MAKS_MAPPER} mapper. Tøm papirkurven, eller slet nogle`);
+    if (!t.findes(over)) throw fejl(409, 'Mappen findes ikke længere');
+    if (t.dybde(over) >= MAKS_DYBDE) throw fejl(400, `Der kan højst være ${MAKS_DYBDE} mapper inden i hinanden`);
+    if (alle.some(m => m.over === over && !m.slettet && ens(m.navn, navn))) throw fejl(409, `Der er allerede en mappe her, der hedder ${navn}`);
+    return (await q('INSERT INTO udvalg_mapper (udvalg_id, ligger_i, navn) VALUES (?, ?, ?)', [udvalgId, over, navn])).insertId;
+}
+
+/** Omdøb og flyt */
+async function gemMappe(q, udvalgId, id, { navn, over }) {
+    await laas(q, udvalgId);
+    const alle = await mapper(q, udvalgId), t = trae(alle);
+    if (!t.findes(id) || !t.findes(over)) throw fejl(409, 'Mappen findes ikke længere');
+    const gren = t.gren(id);
+    if (gren.includes(over)) throw fejl(400, 'En mappe kan ikke ligge inde i sig selv');
+    const hoejde = Math.max(...gren.map(t.dybde)) - t.dybde(id) + 1;
+    if (t.dybde(over) + hoejde > MAKS_DYBDE) throw fejl(400, `Der kan højst være ${MAKS_DYBDE} mapper inden i hinanden`);
+    if (alle.some(m => m.id !== id && m.over === over && !m.slettet && ens(m.navn, navn))) throw fejl(409, `Der er allerede en mappe der, der hedder ${navn}`);
+    await q('UPDATE udvalg_mapper SET navn = ?, ligger_i = ? WHERE id = ?', [navn, over, id]);
+}
+
+/** Tilbage, hvor den lå; er mappen over væk, så øverst. Er navnet taget, får den et tal på */
+async function hentMappeTilbage(q, udvalgId, id) {
+    await laas(q, udvalgId);
+    const alle = await mapper(q, udvalgId), t = trae(alle), m = t.paaId.get(id);
+    if (!m) throw fejl(404, 'Mappen findes ikke længere');
+    if (!m.slettet) return;
+    const over = t.findes(m.over) ? m.over : 0;
+    const taget = (n) => alle.some(x => x.id !== id && x.over === over && !x.slettet && ens(x.navn, n));
+    let navn = m.navn;
+    for (let i = 2; taget(navn); i++) navn = `${m.navn.slice(0, 55)} ${i}`;
+    await q('UPDATE udvalg_mapper SET slettet = NULL, ligger_i = ?, navn = ? WHERE id = ?', [over, navn, id]);
+}
+
+/** Sletter mapperne og alt i dem for altid. → { filer, lagre } */
+async function sletMapper(q, alle, ider) {
+    const t = trae(alle);
+    const gren = [...new Set(ider.flatMap(t.gren))];
+    if (!gren.length) return { filer: 0, lagre: [] };
+    const spm = gren.map(() => '?').join(',');
+    const filer = (await q(`SELECT id FROM udvalg_filer WHERE mappe IN (${spm})`, gren)).map(f => f.id);
+    const lagre = await sletFiler(q, filer);
+    await q(`DELETE FROM udvalg_mapper WHERE id IN (${spm})`, gren);
+    return { filer: filer.length, lagre };
+}
+
 const udgaver = async (q, filId) => (await q(`SELECT id, endelse, bytes, ${TID('tid')} AS tid, ${NAVN('udvalg_udgaver.af_medlem')} AS af FROM udvalg_udgaver WHERE fil_id = ? ORDER BY id DESC`, [filId]))
     .map(u => ({ ...u, af: u.af || 'Tidligere medlem' }));
 
@@ -124,7 +230,9 @@ async function sletFiler(q, ider) {
 
 /** Nattens oprydning i databasen (config/medlemSletning.js). Filerne på disken: rydFiler. → antal */
 async function ryd(q) {
-    const antal = (await q(`DELETE FROM udvalg_filer WHERE slettet < UTC_TIMESTAMP() - INTERVAL ${PAPIRKURV_DAGE} DAY`)).affectedRows;
+    const gamle = (await q(`SELECT id FROM udvalg_mapper WHERE slettet < UTC_TIMESTAMP() - INTERVAL ${PAPIRKURV_DAGE} DAY`)).map(m => m.id);
+    const iMapper = gamle.length ? (await sletMapper(q, await q('SELECT id, ligger_i AS `over`, slettet FROM udvalg_mapper'), gamle)).filer : 0;
+    const antal = iMapper + (await q(`DELETE FROM udvalg_filer WHERE slettet < UTC_TIMESTAMP() - INTERVAL ${PAPIRKURV_DAGE} DAY`)).affectedRows;
     await q('DELETE FROM udvalg_udgaver WHERE fil_id NOT IN (SELECT id FROM udvalg_filer)');
     await q('DELETE FROM udvalg_medlemmer WHERE medlem_id NOT IN (SELECT id FROM medlemmer) OR udvalg_id NOT IN (SELECT id FROM udvalg)');
     return antal;
@@ -139,5 +247,5 @@ async function rydFiler(q, klub) {
 
 module.exports = {
     MAKS_FIL, MAKS_KLUB, MAKS_UDVALG, LAGER, mappe, fejl, passer, delNavn, tolkNavn, tolkMappe, tolkLink, typeNavn,
-    mine, medlemmer, filer, udgaver, brugt, sletLager, sletFiler, ryd, rydFiler
+    mine, medlemmer, mapper, trae, indhold, antalFiler, tolkMappeId, kraevMappe, opretMappe, gemMappe, hentMappeTilbage, sletMapper, udgaver, brugt, sletLager, sletFiler, ryd, rydFiler
 };

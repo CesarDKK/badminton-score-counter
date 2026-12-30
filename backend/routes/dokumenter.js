@@ -34,7 +34,7 @@ const styr = (req, res, next) => (maaStyre(req) ? next() : res.status(403).json(
 
 router.get('/udvalg', styr, svar(async (req, res) => {
     const med = await d.medlemmer(query);
-    const antal = new Map((await query('SELECT udvalg_id, COUNT(*) AS n FROM udvalg_filer WHERE slettet IS NULL GROUP BY udvalg_id')).map(r => [r.udvalg_id, Number(r.n)]));
+    const antal = await d.antalFiler(query);
     res.json((await query('SELECT id, navn FROM udvalg ORDER BY id')).map(u => ({
         ...u, filer: antal.get(u.id) || 0, medlemmer: med.filter(m => m.udvalg_id === u.id).map(m => ({ id: m.id, navn: m.navn }))
     })));
@@ -66,10 +66,10 @@ router.delete('/udvalg/:id(\\d+)', styr, svar(async (req, res) => {
     const lagre = await transaktion(async ({ query: q }) => {
         const [u] = await q('SELECT id FROM udvalg WHERE id = ? FOR UPDATE', [req.params.id]);
         if (!u) throw d.fejl(404, 'Udvalget findes ikke længere');
-        const filer = await q('SELECT id, slettet FROM udvalg_filer WHERE udvalg_id = ?', [u.id]);
-        if (filer.some(f => !f.slettet)) throw d.fejl(409, 'Udvalget har stadig filer. En fra udvalget skal slette dem først');
+        if ((await d.antalFiler(q)).get(u.id)) throw d.fejl(409, 'Udvalget har stadig filer. En fra udvalget skal slette dem først');
         await q('DELETE FROM udvalg WHERE id = ?', [u.id]);
-        await q('DELETE FROM udvalg_medlemmer WHERE udvalg_id = ?', [u.id]);
+        for (const t of ['udvalg_medlemmer', 'udvalg_mapper']) await q(`DELETE FROM ${t} WHERE udvalg_id = ?`, [u.id]);
+        const filer = await q('SELECT id FROM udvalg_filer WHERE udvalg_id = ?', [u.id]);
         return d.sletFiler(q, filer.map(f => f.id));
     });
     d.sletLager(klubMappe(req), lagre);
@@ -122,12 +122,20 @@ const iFil = svar(async (req, res, next) => {
     req.fil = await queryOne('SELECT id, udvalg_id, navn, mappe, link, slettet FROM udvalg_filer WHERE id = ?', [req.params.id]);
     req.udvalg = req.fil && (await mine(req)).find(u => u.id === req.fil.udvalg_id);
     if (!req.udvalg) throw d.fejl(404, 'Filen findes ikke længere');
+    req.mappeFindes = d.trae(await d.mapper(query, req.udvalg.id)).findes(req.fil.mappe);
     next();
 });
-const ikkeSlettet = (req, res, next) => (req.fil.slettet ? res.status(409).json({ error: 'Filen ligger i papirkurven' }) : next());
+const iMappe = svar(async (req, res, next) => {
+    req.mappe = await queryOne('SELECT id, udvalg_id, slettet FROM udvalg_mapper WHERE id = ?', [req.params.id]);
+    req.udvalg = req.mappe && (await mine(req)).find(u => u.id === req.mappe.udvalg_id);
+    if (!req.udvalg) throw d.fejl(404, 'Mappen findes ikke længere');
+    next();
+});
+// En fil i en slettet mappe er også slettet
+const ikkeSlettet = (req, res, next) => (req.fil.slettet || !req.mappeFindes ? res.status(409).json({ error: 'Filen ligger i papirkurven' }) : next());
 
 router.get('/i/:id(\\d+)', iUdvalg, svar(async (req, res) => {
-    res.json({ filer: await d.filer(query, req.udvalg.id), papirkurv: await d.filer(query, req.udvalg.id, { papirkurv: true }) });
+    res.json(await d.indhold(query, req.udvalg.id));
 }));
 
 // Adgangen er tjekket, før filen modtages. Den skrives direkte til disken under et tilfældigt navn,
@@ -171,8 +179,8 @@ const nyUdgave = async (q, filId, fil, medlem) => {
 
 // POST /api/dokumenter/i/:id/filer  (multipart: filnavn, mappe og derefter "fil")
 router.post('/i/:id(\\d+)/filer', iUdvalg, plads, nytLager, modtag, medFil(async (req, res, fil) => {
-    const mappe = d.tolkMappe(req.body.mappe);
     const id = await transaktion(async ({ query: q }) => {
+        const mappe = await d.kraevMappe(q, req.udvalg.id, req.body.mappe);
         const r = await q('INSERT INTO udvalg_filer (udvalg_id, navn, mappe, af_medlem) VALUES (?, ?, ?, ?)', [req.udvalg.id, fil.navn, mappe, req.udvalg.medlem]);
         await nyUdgave(q, r.insertId, fil, req.udvalg.medlem);
         return r.insertId;
@@ -183,16 +191,30 @@ router.post('/i/:id(\\d+)/filer', iUdvalg, plads, nytLager, modtag, medFil(async
 // POST /api/dokumenter/i/:id/links  { navn, link, mappe }
 router.post('/i/:id(\\d+)/links', iUdvalg, svar(async (req, res) => {
     const b = req.body || {};
-    const v = [d.tolkNavn(b.navn, 150, 'et navn til linket'), d.tolkMappe(b.mappe), d.tolkLink(b.link)];
+    const v = [d.tolkNavn(b.navn, 150, 'et navn til linket'), await d.kraevMappe(query, req.udvalg.id, b.mappe), d.tolkLink(b.link)];
     const r = await query('INSERT INTO udvalg_filer (udvalg_id, navn, mappe, link, af_medlem) VALUES (?, ?, ?, ?, ?)', [req.udvalg.id, ...v, req.udvalg.medlem]);
     res.status(201).json({ id: r.insertId });
 }));
 
-// PUT /api/dokumenter/i/:id/mappe  { fra, til } — omdøb en mappe; findes den nye, lægges de sammen
-router.put('/i/:id(\\d+)/mappe', iUdvalg, svar(async (req, res) => {
-    const fra = d.tolkNavn(req.body && req.body.fra, 60, 'mappens navn'), til = d.tolkNavn(req.body && req.body.til, 60, 'mappens navn');
-    await query('UPDATE udvalg_filer SET mappe = ? WHERE udvalg_id = ? AND mappe = ?', [til, req.udvalg.id, fra]);
-    res.json({ success: true, mappe: til });
+// Mapper: { navn, over }. over er mappen, den skal ligge i (0 = øverst)
+const laesMappe = (b) => ({ navn: d.tolkMappe(b && b.navn), over: d.tolkMappeId(b && b.over) });
+router.post('/i/:id(\\d+)/mapper', iUdvalg, svar(async (req, res) => {
+    const m = laesMappe(req.body);
+    res.status(201).json({ id: await transaktion(({ query: q }) => d.opretMappe(q, req.udvalg.id, m)) });
+}));
+router.put('/mapper/:id(\\d+)', iMappe, svar(async (req, res) => {
+    const m = laesMappe(req.body);
+    await transaktion(({ query: q }) => d.gemMappe(q, req.udvalg.id, req.mappe.id, m));
+    res.json({ success: true });
+}));
+// Mappen og alt i den kommer i papirkurven som én ting
+router.delete('/mapper/:id(\\d+)', iMappe, svar(async (req, res) => {
+    await query('UPDATE udvalg_mapper SET slettet = UTC_TIMESTAMP() WHERE id = ? AND slettet IS NULL', [req.mappe.id]);
+    res.json({ success: true });
+}));
+router.post('/mapper/:id(\\d+)/hent-tilbage', iMappe, svar(async (req, res) => {
+    await transaktion(({ query: q }) => d.hentMappeTilbage(q, req.udvalg.id, req.mappe.id));
+    res.json({ success: true });
 }));
 
 // POST /api/dokumenter/i/:id/besked  { antal } — mail til de andre. Filernes navne står ikke i mailen
@@ -220,7 +242,7 @@ router.get('/filer/:id(\\d+)', iFil, svar(async (req, res) => {
 router.put('/filer/:id(\\d+)', iFil, ikkeSlettet, svar(async (req, res) => {
     const b = req.body || {};
     await query('UPDATE udvalg_filer SET navn = ?, mappe = ?, link = ? WHERE id = ?',
-        [d.tolkNavn(b.navn, 150, 'et navn'), d.tolkMappe(b.mappe), req.fil.link ? d.tolkLink(b.link) : null, req.fil.id]);
+        [d.tolkNavn(b.navn, 150, 'et navn'), await d.kraevMappe(query, req.udvalg.id, b.mappe), req.fil.link ? d.tolkLink(b.link) : null, req.fil.id]);
     res.json({ success: true });
 }));
 
@@ -251,12 +273,17 @@ router.delete('/filer/:id(\\d+)', iFil, svar(async (req, res) => {
     res.json({ success: true });
 }));
 router.post('/filer/:id(\\d+)/hent-tilbage', iFil, svar(async (req, res) => {
-    await query('UPDATE udvalg_filer SET slettet = NULL WHERE id = ?', [req.fil.id]);
+    await query('UPDATE udvalg_filer SET slettet = NULL, mappe = ? WHERE id = ?', [req.mappeFindes ? req.fil.mappe : 0, req.fil.id]);
     res.json({ success: true });
 }));
 // DELETE /api/dokumenter/i/:id/papirkurv — slet det slettede for altid
 router.delete('/i/:id(\\d+)/papirkurv', iUdvalg, svar(async (req, res) => {
-    const lagre = await transaktion(async ({ query: q }) => d.sletFiler(q, (await q('SELECT id FROM udvalg_filer WHERE udvalg_id = ? AND slettet IS NOT NULL FOR UPDATE', [req.udvalg.id])).map(f => f.id)));
+    const lagre = await transaktion(async ({ query: q }) => {
+        await q('SELECT id FROM udvalg WHERE id = ? FOR UPDATE', [req.udvalg.id]);
+        const alle = await d.mapper(q, req.udvalg.id);
+        const { lagre: iMapper } = await d.sletMapper(q, alle, alle.filter(m => m.slettet).map(m => m.id));
+        return [...iMapper, ...await d.sletFiler(q, (await q('SELECT id FROM udvalg_filer WHERE udvalg_id = ? AND slettet IS NOT NULL FOR UPDATE', [req.udvalg.id])).map(f => f.id))];
+    });
     d.sletLager(klubMappe(req), lagre);
     res.json({ success: true });
 }));

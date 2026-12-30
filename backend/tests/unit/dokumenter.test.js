@@ -29,7 +29,18 @@ test('links: kun http og https', () => {
 
 test('mapper og navne renses', () => {
     assert.equal(d.tolkMappe('  Øko/nomi '), 'Øko nomi');
-    assert.equal(d.tolkMappe(null), '');
+    assert.throws(() => d.tolkMappe(null), { status: 400 });
     assert.throws(() => d.tolkMappe('x'.repeat(61)), { status: 400 });
     assert.throws(() => d.tolkNavn('  ', 60, 'et navn'), { status: 400 });
+});
+
+test('mapper i mapper: vejen, grenen, og hvad der er slettet', () => {
+    // Referater(1) > 2026(2) > Bilag(3); Gammelt(4, slettet) > 2019(5); 6 og 7 peger på hinanden
+    const t = d.trae([[1, 0], [2, 1], [3, 2], [4, 0, 'x'], [5, 4], [6, 7], [7, 6]].map(([id, over, slettet = null]) => ({ id, over, slettet })));
+    assert.deepEqual(t.vej(3).map(m => m.id), [1, 2, 3]);
+    assert.deepEqual(t.gren(1), [1, 2, 3]);
+    assert.deepEqual([0, 1, 3, 4, 5, 6, 99].map(t.findes), [true, true, true, false, false, false, false]);
+    assert.equal(t.dybde(0), 0);
+    for (const v of [-1, 1.5, 'x', {}]) assert.throws(() => d.tolkMappeId(v), { status: 400 });
+    assert.equal(d.tolkMappeId(''), 0);
 });

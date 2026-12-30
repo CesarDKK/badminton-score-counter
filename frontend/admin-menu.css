@@ -683,6 +683,10 @@ button.up-blok:hover { background: rgba(255, 255, 255, 0.1); }
 .dok-type--Word { background: #2b5797; }
 .dok-type--Excel { background: #1f6b45; }
 .dok-type--PowerPoint { background: #a3431f; }
+.dok-type--mappe { background: none; padding: 0; line-height: 1; }
+.dok-type--mappe svg { width: 22px; height: 22px; vertical-align: middle; }
+.dok-sti { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 0 0 12px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.dok-sti [aria-current] { color: #fff; font-weight: 600; outline: none; }
 .dok-under { display: none; }
 .dok-slip { margin: 0 0 12px; padding: 20px 16px; border: 1px dashed rgba(255, 255, 255, 0.3); border-radius: 10px; text-align: center; }
 .dok-slip--over { border-color: #fff; background: rgba(255, 255, 255, 0.06); }

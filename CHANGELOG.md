@@ -15,7 +15,7 @@ Det, klubberne selv kan se og bruge, står også i appen på siden
 
 ## På vej
 
-- Klubstyring: Dokumenter, fælles filer for bestyrelse og udvalg med mapper, ældre udgaver og papirkurv. Kun udvalgets
+- Klubstyring: Dokumenter, fælles filer for bestyrelse og udvalg med mapper i mapper, ældre udgaver og papirkurv. Kun udvalgets
   egne medlemmer kan åbne filerne. Slås til pr. klub i super-admin.
 - Drift: deploy, tilbagerulning og tjek af serveren fra telefonen (nøglen i super-admin), uden login på
   serveren (`docs/fjern-deploy.md`). To deploys kan ikke længere køre samtidig.

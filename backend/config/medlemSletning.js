@@ -40,7 +40,7 @@ const TABELLER = ['traening_fremmoede', 'traeningshold_medlemmer', 'traeningshol
     'traening_fridage', 'arrangement_tilmeldinger', 'arrangementer', 'traening_aflysninger', 'betalingskrav_poster', 'betalingskrav', 'medlem_mails',
     'medlem_nyhedsbrev_fra', 'medlem_invitationer', 'medlem_login_koder', 'medlem_login_familier', 'medlem_logins', 'medlem_billedvalg', 'medlem_roller', 'medlem_brugere', 'medlem_fritagelser', 'medlemmer',
     'medlem_kontakter', 'medlem_familier', 'boerneattester', 'boerneattest_adgang',
-    'udvalg_udgaver', 'udvalg_filer', 'udvalg_medlemmer', 'udvalg'];
+    'udvalg_udgaver', 'udvalg_filer', 'udvalg_mapper', 'udvalg_medlemmer', 'udvalg'];
 
 // Datoerne, et udmeldt medlem slettes på: { kontakt, helt } som ÅÅÅÅ-MM-DD, eller null
 function slettesDatoer(udmeldt) {

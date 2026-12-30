@@ -1,5 +1,6 @@
 // Dokumenter (dokumenter.html): fælles filer for bestyrelsen og klubbens udvalg, en fane pr.
-// udvalg og filerne i mapper. Man ser kun de udvalg, man er med i; hvem der er med, vælges på
+// udvalg og filerne i mapper, som kan ligge inden i hinanden. Adressen (#udvalg/mappe) følger
+// med, så browserens tilbageknap går en mappe op. Man ser kun de udvalg, man er med i; hvem der er med, vælges på
 // medlemmets fane Adgang (js/medlem-adgang.js). Serveren: backend/routes/dokumenter.js.
 
 const api = window.BadmintonAPI;
@@ -7,20 +8,25 @@ const { escapeHtml, showMessage, confirmDialog } = window.BadmintonUtils;
 const el = (id) => document.getElementById(id);
 const fejl = (titel, e) => showMessage(titel, e && e.message ? e.message : String(e));
 const HUSK = 'dokumenterUdvalg';
-const NY = ' ny';          // valget "Ny mappe …": en mappe kan ikke begynde med mellemrum
-const UDEN = 'Uden mappe';
 const ENDELSER = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'txt', 'csv', 'jpg', 'jpeg', 'png', 'webp', 'heic'];
 
 let data = { udvalg: [] };
 let udvalg = null;         // det åbne
-let filer = [], papirkurv = [];
-let mappe = null;          // null = alle
+let filer = [], papirkurv = [], mapper = [];
+let mappe = 0;             // den åbne; 0 = øverst
 let soeg = '';
 let valgte = [];           // filer, der skal lægges op
 let optaget = false;
 
 const erImens = (id) => !udvalg || udvalg.id !== id;
-const mapper = () => [...new Set(filer.map(f => f.mappe).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'da'));
+const efterNavn = (a, b) => a.navn.localeCompare(b.navn, 'da', { numeric: true });
+const findMappe = (id) => mapper.find(m => m.id === id);
+const vej = (id) => { const ud = []; for (let m = findMappe(id); m && !ud.includes(m); m = findMappe(m.over)) ud.unshift(m); return ud; };
+const sti = (id) => vej(id).map(m => m.navn).join(' / ');
+const iGren = (id, i) => i === 0 || vej(id).some(m => m.id === i);
+const antalI = (id) => filer.filter(f => iGren(f.mappe, id)).length;
+const iAlt = (id) => (antalI(id) ? filTal(antalI(id)) : 'Tom');
+const filTal = (n) => `${n} ${n === 1 ? 'fil' : 'filer'}`;
 const klokken = (d) => d.toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' });
 function dag(iso) {
     const d = new Date(iso), nu = new Date();
@@ -44,7 +50,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     slip.addEventListener('drop', (e) => vaelgFiler([...e.dataTransfer.files]));
     const form = el('dokNyForm');
     form.elements.link.addEventListener('input', tegnNy);
-    form.elements.mappe.addEventListener('change', () => { el('dokNyMappe').hidden = form.elements.mappe.value !== NY; });
+    el('dokOpretMappe').addEventListener('click', visNyMappe);
+    window.addEventListener('hashchange', async () => {
+        const [u, m] = adresse();
+        if (!udvalg || !data.udvalg.some(x => x.id === u)) return;
+        if (u !== udvalg.id) return aabnUdvalg(u, m);
+        if (m === mappe) return;
+        if (AdminUI.aabenSkuffe() && !await AdminUI.skift()) return;
+        gaaTil(m);
+    });
     form.addEventListener('submit', (e) => { e.preventDefault(); laegOp(); });
     el('dokFaner').addEventListener('click', async (e) => {
         const k = e.target.closest('[data-fane]');
@@ -52,11 +66,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     el('dokMereListe').addEventListener('click', (e) => {
         const k = e.target.closest('[data-goer]');
-        if (k) ({ papirkurv: visPapirkurv, omdoeb: visOmdoeb, udvalg: visUdvalg })[k.dataset.goer]();
+        if (k) ({ papirkurv: visPapirkurv, mappe: visRetMappe, udvalg: visUdvalg })[k.dataset.goer]();
     });
     el('dokIndhold').addEventListener('click', (e) => {
-        const chip = e.target.closest('[data-mappe]');
-        if (chip) { mappe = chip.dataset.mappe === 'alle' ? null : chip.dataset.mappe.slice(1); return tegnFiler(); }
+        const m = e.target.closest('[data-mappe]');
+        if (m) return gaaTil(Number(m.dataset.mappe), true);
         if (e.target.closest('[data-hvem]')) return visHvem();
         const r = e.target.closest('tr[data-fil]');
         if (r) visFil(Number(r.dataset.fil));
@@ -74,38 +88,56 @@ async function hent() {
     const faner = el('dokFaner');
     faner.innerHTML = data.udvalg.map(u => `<button type="button" data-fane="${u.id}">${escapeHtml(u.navn)}</button>`).join('');
     faner.hidden = !data.udvalg.length;
-    el('dokNy').hidden = !data.udvalg.length;
+    el('dokNy').hidden = el('dokOpretMappe').hidden = !data.udvalg.length;
     let sidst = 0;
     try { sidst = Number(localStorage.getItem(HUSK)); } catch { /* privat vindue */ }
-    const u = data.udvalg.find(x => x.id === (udvalg ? udvalg.id : sidst)) || data.udvalg[0];
-    if (u) return aabnUdvalg(u.id);
+    const [fraAdresse, m] = adresse();
+    const find = (id) => data.udvalg.find(x => x.id === id);
+    const u = udvalg ? find(udvalg.id) : find(fraAdresse) || find(sidst);
+    if (u || data.udvalg.length) return aabnUdvalg((u || data.udvalg[0]).id, u && u.id === fraAdresse ? m : 0);
     udvalg = null;
     tegnMere();
     el('dokIndhold').innerHTML = `<div class="am-kort"><p>${data.styrer ? 'Du er ikke med i et udvalg.' : 'Du er ikke sat på et udvalg endnu.'}</p>
         <p class="am-lille">${data.styrer ? 'Bestyrelsen og udvalgene kan have fælles filer her, og kun dem, der er med, kan åbne dem. Vælg opgaven "Bestyrelse eller udvalg" på medlemmets fane Adgang under <a href="medlemmer.html">Medlemmer</a>.' : 'Bed den, der styrer klubbens brugere, om at sætte dig på.'}</p></div>`;
 }
 
-async function aabnUdvalg(id) {
+const adresse = () => location.hash.slice(1).split('/').map(x => Number(x) || 0).concat(0).slice(0, 2);
+
+async function aabnUdvalg(id, start = 0) {
     const nyt = !udvalg || udvalg.id !== id;
     udvalg = data.udvalg.find(u => u.id === id);
     AdminUI.vaelgFane(el('dokFaner'), String(id));
     try { localStorage.setItem(HUSK, String(id)); } catch { /* privat vindue */ }
-    if (nyt) { mappe = null; soeg = ''; el('dokIndhold').innerHTML = '<p class="am-lille">Henter …</p>'; }
+    if (nyt) { mappe = start; soeg = ''; el('dokIndhold').innerHTML = '<p class="am-lille">Henter …</p>'; }
     let svar;
     try { svar = await api.getDokumentFiler(id); } catch (e) {
         if (!erImens(id)) el('dokIndhold').innerHTML = `<p class="tekst-fare">Filerne kunne ikke hentes: ${escapeHtml(e.message)}</p>`;
         return;
     }
     if (erImens(id)) return;   // en anden fane er åbnet imens
-    ({ filer, papirkurv } = svar);
+    ({ filer, papirkurv, mapper } = svar);
+    if (mappe && !findMappe(mappe)) mappe = 0;   // slettet imens
+    skrivAdresse(!nyt || !location.hash);
     tegn();
+}
+// Et nyt trin i browserens historik, når man går til en anden mappe eller et andet udvalg
+function skrivAdresse(erstat) {
+    const ny = `#${udvalg.id}${mappe ? `/${mappe}` : ''}`;
+    if (location.hash !== ny) history[erstat ? 'replaceState' : 'pushState'](null, '', ny);
+}
+function gaaTil(id, fokus = false) {
+    mappe = findMappe(id) ? id : 0;
+    soeg = '';
+    skrivAdresse(false);
+    tegn();
+    if (fokus) el('dokSti').querySelector('[aria-current]').focus({ preventScroll: true });
 }
 const igen = () => (udvalg ? aabnUdvalg(udvalg.id) : null);
 
 function tegnMere() {
     const punkter = [
-        udvalg && mapper().length && ['omdoeb', 'Omdøb en mappe', 'Filerne følger med'],
-        udvalg && ['papirkurv', 'Papirkurv', papirkurv.length ? `${papirkurv.length} ${papirkurv.length === 1 ? 'slettet fil' : 'slettede filer'}` : 'Slettede filer ligger her i 30 dage'],
+        udvalg && mappe && ['mappe', 'Ret mappen', `Omdøb, flyt eller slet ${escapeHtml(findMappe(mappe).navn)}`],
+        udvalg && ['papirkurv', 'Papirkurv', papirkurv.length ? `${papirkurv.length} ting kan hentes tilbage` : 'Det slettede ligger her i 30 dage'],
         data.styrer && ['udvalg', 'Klubbens udvalg', 'Navne, og hvem der er med']
     ].filter(Boolean);
     el('dokMereListe').innerHTML = punkter.map(([goer, t, s]) => `<button type="button" data-goer="${goer}">${t}<small>${s}</small></button>`).join('');
@@ -118,33 +150,43 @@ function tegn() {
     const n = udvalg.medlemmer.length;
     el('dokIndhold').innerHTML = `
         <div class="dok-hvem"><span>${n === 1 ? `Kun du er med i ${escapeHtml(udvalg.navn)}.` : `Kun de ${n} i ${escapeHtml(udvalg.navn)} kan åbne filerne.`}</span><button type="button" class="dok-link" data-hvem>Se hvem</button></div>
-        ${filer.length ? `<div class="am-filtre"><input type="search" class="am-soeg" id="dokSoeg" placeholder="Søg i filernes navne" aria-label="Søg i filernes navne" value="${escapeHtml(soeg)}"><div class="am-filtre" id="dokMapper"></div></div>
-        <section class="am-kort"><table class="am-tabel am-tabel--klik" id="dokTabel"><thead><tr><th>Navn</th><th>Mappe</th><th>Senest ændret</th></tr></thead><tbody id="dokRaekker"></tbody></table><p class="am-lille" id="dokIngen" hidden>Ingen filer passer.</p></section>`
-        : '<div class="am-kort"><p>Her er ingen filer endnu.</p><p class="am-lille">Tryk på <strong>Læg fil op</strong> for at dele det første referat, en dagsorden eller et arbejdsdokument.</p></div>'}`;
-    if (filer.length) tegnFiler();
+        ${!filer.length && !mapper.length
+        ? '<div class="am-kort"><p>Her er ingen filer endnu.</p><p class="am-lille">Tryk på <strong>Læg fil op</strong> for at dele det første dokument, eller begynd med <strong>Ny mappe</strong>, fx Referater, Dagsordner og Økonomi.</p></div>'
+        : `<div class="am-filtre"><input type="search" class="am-soeg" id="dokSoeg" placeholder="Søg i alle mapper" aria-label="Søg i alle mapper" value="${escapeHtml(soeg)}"></div>
+        <nav class="dok-sti" id="dokSti" aria-label="Mappe"></nav>
+        <section class="am-kort"><table class="am-tabel am-tabel--klik" id="dokTabel"><thead><tr><th>Navn</th><th id="dokKolonne"></th><th>Senest ændret</th></tr></thead><tbody id="dokRaekker"></tbody></table><p class="am-lille" id="dokIngen" hidden></p></section>`}`;
+    if (filer.length || mapper.length) tegnFiler();
 }
 
 function tegnFiler() {
-    const liste = mapper(), uden = filer.filter(f => !f.mappe).length;
-    if (mappe !== null && !(mappe ? liste.includes(mappe) : uden)) mappe = null;
-    const chip = (v, navn, n, valgt) => `<button type="button" class="am-chip" data-mappe="${escapeHtml(v)}" aria-pressed="${valgt}">${escapeHtml(navn)} <span>${n}</span></button>`;
-    // Første tegn skiller "alle" fra en mappe med samme navn
-    el('dokMapper').innerHTML = !liste.length ? '' : chip('alle', 'Alle', filer.length, mappe === null)
-        + liste.map(m => chip('/' + m, m, filer.filter(f => f.mappe === m).length, mappe === m)).join('')
-        + (uden ? chip('/', UDEN, uden, mappe === '') : '');
-    const vis = filer.filter(f => (mappe === null || f.mappe === mappe) && f.navn.toLowerCase().includes(soeg));
-    el('dokRaekker').innerHTML = vis.map(f => `
+    const trin = [{ id: 0, navn: udvalg.navn }, ...vej(mappe)];
+    el('dokSti').innerHTML = trin.map((m, i) => (i === trin.length - 1 ? `<span aria-current="page" tabindex="-1">${escapeHtml(m.navn)}</span>` : `<button type="button" class="dok-link" data-mappe="${m.id}">${escapeHtml(m.navn)}</button><span aria-hidden="true">/</span>`)).join('');
+    el('dokSti').hidden = !!soeg || !mappe;
+    // Søgning går på tværs af alle mapper, og så vises det, hvor filen ligger
+    const passer = (x) => x.navn.toLowerCase().includes(soeg);
+    const visMapper = mapper.filter(m => (soeg ? passer(m) : m.over === mappe)).sort(efterNavn);
+    const vis = filer.filter(f => (soeg ? passer(f) : f.mappe === mappe));
+    el('dokKolonne').textContent = soeg ? 'Mappe' : '';
+    const hvor = (id) => (soeg ? sti(id) || 'Øverst' : '');
+    const under = (dele) => `<div class="am-lille dok-under">${dele.filter(Boolean).map(escapeHtml).join(' · ')}</div>`;
+    el('dokRaekker').innerHTML = visMapper.map(m => `
+        <tr data-mappe="${m.id}"><td><div class="dok-navn"><span class="dok-type dok-type--mappe">${Ikon('mappe')}</span><div><button type="button" class="am-tabel__navn">${escapeHtml(m.navn)}</button>
+            ${under([hvor(m.over), iAlt(m.id)])}</div></div></td><td>${escapeHtml(hvor(m.over))}</td><td class="am-lille">${iAlt(m.id)}</td></tr>`).join('')
+        + vis.map(f => `
         <tr data-fil="${f.id}"><td><div class="dok-navn">${type(f.type)}<div><button type="button" class="am-tabel__navn">${escapeHtml(f.navn)}</button>
-            <div class="am-lille dok-under">${f.mappe ? `${escapeHtml(f.mappe)} · ` : ''}${escapeHtml(f.af)}, ${dag(f.tid)}</div></div></div></td>
-            <td>${escapeHtml(f.mappe)}</td><td class="am-lille">${escapeHtml(f.af)}, ${dag(f.tid)}</td></tr>`).join('');
-    el('dokTabel').hidden = !vis.length;
-    el('dokIngen').hidden = !!vis.length;
+            ${under([hvor(f.mappe), `${f.af}, ${dag(f.tid)}`])}</div></div></td>
+            <td>${escapeHtml(hvor(f.mappe))}</td><td class="am-lille">${escapeHtml(f.af)}, ${dag(f.tid)}</td></tr>`).join('');
+    const tom = !vis.length && !visMapper.length;
+    el('dokTabel').hidden = tom;
+    el('dokIngen').hidden = !tom;
+    el('dokIngen').textContent = soeg ? 'Ingen filer eller mapper passer.' : 'Mappen er tom. Det, du lægger op nu, kommer herind.';
 }
 
 // ── Læg op ──
 
-const mappeValg = (valgt) => `<option value="">${UDEN}</option>${mapper().map(m => `<option value="${escapeHtml(m)}"${m === valgt ? ' selected' : ''}>${escapeHtml(m)}</option>`).join('')}<option value="${NY}">Ny mappe …</option>`;
-const valgtMappe = (f) => (f.elements.mappe.value === NY ? f.elements.nyMappe.value.trim() : f.elements.mappe.value);
+// Alle mapper med hele vejen; uden: mappen selv og alt i den, når en mappe skal flyttes
+const mappeValg = (valgt, uden = null) => `<option value="0">Øverst, uden for mapperne</option>${mapper.filter(m => uden === null || !iGren(m.id, uden)).map(m => ({ id: m.id, navn: sti(m.id) })).sort(efterNavn)
+    .map(m => `<option value="${m.id}"${m.id === valgt ? ' selected' : ''}>${escapeHtml(m.navn)}</option>`).join('')}`;
 
 async function aabnNy() {
     if (optaget || !await AdminUI.skift()) return;
@@ -152,7 +194,6 @@ async function aabnNy() {
     f.reset();
     valgte = [];
     f.elements.mappe.innerHTML = mappeValg(mappe);
-    el('dokNyMappe').hidden = true;
     const andre = udvalg.medlemmer.filter(m => !m.mig).length;
     el('dokBesked').hidden = !data.mail || !andre;
     el('dokBesked').querySelector('span').textContent = `Send en mail til de andre i ${udvalg.navn}`;
@@ -182,9 +223,8 @@ function tegnNy() {
 
 async function laegOp() {
     if (optaget) return;
-    const f = el('dokNyForm'), u = udvalg, m = valgtMappe(f), link = f.elements.link.value.trim();
+    const f = el('dokNyForm'), u = udvalg, m = Number(f.elements.mappe.value), link = f.elements.link.value.trim();
     if (!valgte.length && !link) return showMessage('Vælg en fil', 'Vælg en eller flere filer, eller indsæt et link.');
-    if (f.elements.mappe.value === NY && !m) return showMessage('Mappen mangler et navn', 'Skriv, hvad den nye mappe skal hedde.');
     const besked = !el('dokBesked').hidden && f.elements.besked.checked;
     // Ligger filen der allerede, er det som regel en ny udgave af den
     const plan = [];
@@ -262,12 +302,10 @@ async function visFil(id, foerst = true) {
             <label class="am-felt">Navn<input type="text" name="navn" maxlength="150" required value="${escapeHtml(f.navn)}"></label>
             ${f.link ? `<label class="am-felt">Link<input type="url" name="link" maxlength="1000" required value="${escapeHtml(f.link)}"></label>` : ''}
             <label class="am-felt">Mappe<select name="mappe">${mappeValg(f.mappe)}</select></label>
-            <label class="am-felt" data-ny hidden>Den nye mappes navn<input type="text" name="nyMappe" maxlength="60"></label>
             <div class="am-knaprad am-gem"><button type="submit" class="btn-primary">Gem</button><button type="button" class="btn-danger btn-sm" data-slet>Slet …</button></div>
         </form>`, { form: '#dokRet' });
     const form = ud.querySelector('#dokRet');
     ud.onchange = async (e) => {
-        if (e.target.name === 'mappe') { ud.querySelector('[data-ny]').hidden = e.target.value !== NY; return; }
         if (e.target.id !== 'dokUdgave' || !e.target.files[0] || optaget) return;
         const fil = e.target.files[0];
         e.target.value = '';
@@ -302,10 +340,8 @@ async function visFil(id, foerst = true) {
     };
     ud.onsubmit = async (e) => {
         e.preventDefault();
-        const m = valgtMappe(form);
-        if (form.elements.mappe.value === NY && !m) return showMessage('Mappen mangler et navn', 'Skriv, hvad den nye mappe skal hedde.');
         try {
-            await api.gemDokument(f.id, { navn: form.elements.navn.value, mappe: m, ...(f.link ? { link: form.elements.link.value } : {}) });
+            await api.gemDokument(f.id, { navn: form.elements.navn.value, mappe: Number(form.elements.mappe.value), ...(f.link ? { link: form.elements.link.value } : {}) });
             AdminUI.lukSkuffe(el('dokSkuffe'));
             AdminUI.kvittering('Gemt');
             await igen();
@@ -321,18 +357,19 @@ async function visHvem() {
 
 async function visPapirkurv() {
     if (!await AdminUI.skift()) return;
-    const ud = await skuffe('Papirkurv', papirkurv.length ? `<p class="am-lille">Filerne slettes for altid efter 30 dage.</p>
-        <div>${papirkurv.map(f => `<div class="dok-raekke"><span>${escapeHtml(f.navn)}<small>${f.dage < 1 ? 'Slettes i nat' : `${f.dage} ${f.dage === 1 ? 'dag' : 'dage'} tilbage`}</small></span><button type="button" class="btn-secondary btn-sm" data-tilbage="${f.id}">Hent tilbage</button></div>`).join('')}</div>
+    const ud = await skuffe('Papirkurv', papirkurv.length ? `<p class="am-lille">Det slettede forsvinder for altid efter 30 dage.</p>
+        <div>${papirkurv.map(f => `<div class="dok-raekke"><span>${escapeHtml(f.navn)}<small>${f.slags === 'mappe' ? `Mappe med ${filTal(f.filer)}. ` : ''}${f.dage < 1 ? 'Slettes i nat' : `${f.dage} ${f.dage === 1 ? 'dag' : 'dage'} tilbage`}</small></span><button type="button" class="btn-secondary btn-sm" data-tilbage="${f.id}" data-slags="${f.slags}">Hent tilbage</button></div>`).join('')}</div>
         <div class="am-knaprad"><button type="button" class="btn-danger btn-sm" data-toem>Tøm papirkurven …</button></div>` : '<p class="am-lille">Papirkurven er tom.</p>');
     ud.onclick = async (e) => {
         const k = e.target.closest('button');
         if (!k) return;
         try {
             if (k.dataset.tilbage) {
-                await api.hentDokumentTilbage(Number(k.dataset.tilbage));
-                AdminUI.kvittering('Filen er hentet tilbage');
+                const erMappe = k.dataset.slags === 'mappe';
+                await (erMappe ? api.hentDokumentMappeTilbage : api.hentDokumentTilbage).call(api, Number(k.dataset.tilbage));
+                AdminUI.kvittering(erMappe ? 'Mappen er hentet tilbage' : 'Filen er hentet tilbage');
             } else {
-                if (!await confirmDialog('Tøm papirkurven?', 'Filerne og deres ældre udgaver slettes for altid.', { okText: 'Slet for altid', danger: true })) return;
+                if (!await confirmDialog('Tøm papirkurven?', 'Mapper, filer og ældre udgaver i papirkurven slettes for altid.', { okText: 'Slet for altid', danger: true })) return;
                 await api.toemDokumentPapirkurv(udvalg.id);
                 AdminUI.kvittering('Papirkurven er tømt');
             }
@@ -342,22 +379,57 @@ async function visPapirkurv() {
     };
 }
 
-async function visOmdoeb() {
+// ── Mapper ──
+
+async function visNyMappe() {
     if (!await AdminUI.skift()) return;
-    const ud = await skuffe('Omdøb en mappe', `<form id="dokOmdoeb" autocomplete="off">
-        <label class="am-felt">Mappe<select name="fra">${mapper().map(m => `<option${m === mappe ? ' selected' : ''}>${escapeHtml(m)}</option>`).join('')}</select></label>
-        <label class="am-felt">Nyt navn<input type="text" name="til" maxlength="60" required><small>Findes mappen allerede, bliver de to til én.</small></label>
-        <div class="am-knaprad"><button type="submit" class="btn-primary">Gem</button></div></form>`);
+    const ud = await skuffe('Ny mappe', `<form id="dokMappe" autocomplete="off">
+        <label class="am-felt">Navn<input type="text" name="navn" maxlength="60" required placeholder="${mappe ? 'fx 2027' : 'fx Referater'}"></label>
+        <label class="am-felt">Ligger i<select name="over">${mappeValg(mappe)}</select></label>
+        <div class="am-knaprad am-gem"><button type="submit" class="btn-primary">Opret</button></div></form>`, { form: '#dokMappe' });
     ud.onsubmit = async (e) => {
         e.preventDefault();
-        const { fra, til } = e.target.elements;
+        const { navn, over } = e.target.elements;
+        const knap = e.target.querySelector('[type=submit]');
+        knap.disabled = true;
         try {
-            const r = await api.omdoebDokumentMappe(udvalg.id, fra.value, til.value);
-            if (mappe === fra.value) mappe = r.mappe;
+            const { id } = await api.opretDokumentMappe(udvalg.id, { navn: navn.value, over: Number(over.value) });
+            AdminUI.lukSkuffe(el('dokSkuffe'));
+            AdminUI.kvittering('Mappen er oprettet');
+            await igen();
+            gaaTil(id);
+        } catch (x) { knap.disabled = false; fejl('Mappen blev ikke oprettet', x); }
+    };
+}
+
+async function visRetMappe() {
+    const m = findMappe(mappe);
+    if (!m || !await AdminUI.skift()) return;
+    const n = antalI(m.id);
+    const ud = await skuffe(m.navn, `<form id="dokMappe" autocomplete="off">
+        <label class="am-felt">Navn<input type="text" name="navn" maxlength="60" required value="${escapeHtml(m.navn)}"></label>
+        <label class="am-felt">Ligger i<select name="over">${mappeValg(m.over, m.id)}</select><small>Alt i mappen følger med.</small></label>
+        <div class="am-knaprad am-gem"><button type="submit" class="btn-primary">Gem</button><button type="button" class="btn-danger btn-sm" data-slet>Slet …</button></div></form>`, { form: '#dokMappe' });
+    ud.onsubmit = async (e) => {
+        e.preventDefault();
+        const { navn, over } = e.target.elements;
+        try {
+            await api.gemDokumentMappe(m.id, { navn: navn.value, over: Number(over.value) });
             AdminUI.lukSkuffe(el('dokSkuffe'));
             AdminUI.kvittering('Gemt');
             await igen();
-        } catch (x) { fejl('Mappen blev ikke omdøbt', x); }
+        } catch (x) { fejl('Mappen blev ikke gemt', x); }
+    };
+    ud.onclick = async (e) => {
+        if (!e.target.closest('[data-slet]')) return;
+        if (!await confirmDialog(`Slet mappen ${m.navn}?`, `${n ? `Den og ${n === 1 ? 'filen' : `de ${n} filer`} i den` : 'Den'} forsvinder for alle i udvalget. Den kan hentes tilbage fra papirkurven i 30 dage.`, { okText: 'Slet mappe', danger: true })) return;
+        try {
+            await api.sletDokumentMappe(m.id);
+            AdminUI.lukSkuffe(el('dokSkuffe'));
+            AdminUI.kvittering(`${m.navn} er slettet`, { fortryd: async () => { try { await api.hentDokumentMappeTilbage(m.id); } catch (x) { fejl('Mappen kunne ikke hentes tilbage', x); } igen(); } });
+            mappe = m.over;
+            await igen();
+        } catch (x) { fejl('Mappen blev ikke slettet', x); }
     };
 }
 
