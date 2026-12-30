@@ -17,7 +17,7 @@ jobs:
     name: Unit-tests (backend + statistik + football + planner)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v5
         with:
@@ -127,7 +127,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Scripts til drift (sh -n, shellcheck)
         run: |
@@ -162,7 +162,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # Uden login har hvert sted en grænse, som delte CI-maskiner tit rammer: prøv det næste
       # (samme rækkefølge som "Hent base-images" ovenfor). Derfor ikke "services:", som kun kan
