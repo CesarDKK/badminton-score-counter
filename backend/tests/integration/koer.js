@@ -62,6 +62,8 @@ const MILJOE = {
     KLUB_MAIL_TEST: '1', NODE_EXTRA_CA_CERTS: path.join(__dirname, 'mail-tls', 'cert.pem'),
     // Aldrig rigtige SMS'er: 99v-ekstern-login.test.js starter en efterligning af Brevo på porten
     SMS_API_URL: `http://127.0.0.1:${PORT - 4}/sms`,
+    // 99z-dokumenter.test.js starter en efterligning af office-visning på porten
+    OFFICE_URL: `http://127.0.0.1:${PORT - 5}`,
     // Aldrig det rigtige Google: 99l-livestream-youtube.test.js starter en efterligning på porten
     YOUTUBE_API_URL: `http://127.0.0.1:${PORT - 2}/v3`, YOUTUBE_TOKEN_URL: `http://127.0.0.1:${PORT - 2}/token`,
     YOUTUBE_REVOKE_URL: `http://127.0.0.1:${PORT - 2}/revoke`,

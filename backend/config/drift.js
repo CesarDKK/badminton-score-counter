@@ -16,7 +16,8 @@ const DISK_MINDST = 0.10;
 const TJENESTER = [
     { navn: 'Statistik', url: () => `${process.env.STATS_URL || 'http://stats-backend:3002'}/health` },
     { navn: 'Football', url: () => `${process.env.FOOTBALL_URL || 'http://football-backend:3001'}/health` },
-    { navn: 'Planner', url: () => `${process.env.PLANNER_URL || 'http://planner-solver:8000'}/health` }
+    { navn: 'Planner', url: () => `${process.env.PLANNER_URL || 'http://planner-solver:8000'}/health` },
+    { navn: 'Office-visning', url: () => `${process.env.OFFICE_URL || 'http://office-visning:8000'}/health` }
 ];
 
 const vent = (ms) => new Promise(r => setTimeout(r, ms));

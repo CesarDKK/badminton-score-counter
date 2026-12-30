@@ -16,6 +16,7 @@
 const fs = require('fs');
 const path = require('path');
 const { UPLOAD_DIR, rydUbrugteFiler } = require('./sponsorFiler');
+const { KOPI_DAGE } = require('./officeVisning');
 
 const MAKS_FIL = 25 * 1024 * 1024;
 const MAKS_KLUB = 500 * 1024 * 1024;
@@ -38,6 +39,8 @@ const TYPER = {
     txt: ['Tekst', TEKST], csv: ['Regneark', TEKST],
     jpg: ['Billede', 'jpg'], jpeg: ['Billede', 'jpg'], png: ['Billede', 'png'], webp: ['Billede', 'webp'], heic: ['Billede', 'heic']
 };
+/** Kan browseren ikke selv vise filen, men office-visning lave den om til PDF? */
+const somPdf = (endelse) => [ZIP, OLE].includes((TYPER[endelse] || [])[1]);
 const typeNavn = (endelse) => (TYPER[endelse] || ['Fil'])[0];
 
 const begynder = (b, hex) => b.subarray(0, hex.length / 2).toString('hex') === hex;
@@ -214,7 +217,8 @@ const brugt = async (q) => Number((await q('SELECT COALESCE(SUM(bytes), 0) AS n 
 function sletLager(klub, lagre) {
     for (const l of lagre) {
         if (!LAGER.test(l || '')) continue;
-        try { fs.unlinkSync(path.join(mappe(klub), l)); } catch { /* væk i forvejen */ }
+        // .pdf: kopien til visning (config/officeVisning.js)
+        for (const navn of [l, `${l}.pdf`]) try { fs.unlinkSync(path.join(mappe(klub), navn)); } catch { /* væk i forvejen */ }
     }
 }
 
@@ -238,14 +242,17 @@ async function ryd(q) {
     return antal;
 }
 
-/** Filer i lageret, ingen udgave peger på */
+/** Filer i lageret, ingen udgave peger på, og kopier til visning, der ikke er set længe */
 async function rydFiler(q, klub) {
     if (!fs.existsSync(mappe(klub))) return 0;
     const r = await q('SELECT lager FROM udvalg_udgaver');
-    return rydUbrugteFiler(path.join(klub, UNDERMAPPE), new Set(r.map(x => x.lager)), { minAlderMs: 60 * 60 * 1000 });
+    const graense = Date.now() - KOPI_DAGE * 86400000;
+    const setFor = (navn) => { try { return fs.statSync(path.join(mappe(klub), navn)).mtimeMs; } catch { return 0; } };
+    const kopier = r.map(x => `${x.lager}.pdf`).filter(n => setFor(n) > graense);
+    return rydUbrugteFiler(path.join(klub, UNDERMAPPE), new Set([...r.map(x => x.lager), ...kopier]), { minAlderMs: 60 * 60 * 1000 });
 }
 
 module.exports = {
-    MAKS_FIL, MAKS_KLUB, MAKS_UDVALG, LAGER, mappe, fejl, passer, delNavn, tolkNavn, tolkMappe, tolkLink, typeNavn,
+    MAKS_FIL, MAKS_KLUB, MAKS_UDVALG, LAGER, mappe, fejl, passer, delNavn, tolkNavn, tolkMappe, tolkLink, typeNavn, somPdf,
     mine, medlemmer, mapper, trae, indhold, antalFiler, tolkMappeId, kraevMappe, opretMappe, gemMappe, hentMappeTilbage, sletMapper, udgaver, brugt, sletLager, sletFiler, ryd, rydFiler
 };

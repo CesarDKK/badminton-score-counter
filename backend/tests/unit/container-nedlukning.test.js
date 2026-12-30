@@ -21,6 +21,7 @@ const PROCESSER = [
     { service: 'football-backend', fil: 'football-app/backend/server.js', moenster: /process\.on\('SIGTERM'/ },
     { service: 'stats-backend', fil: 'stats/backend/server.js', moenster: /process\.on\('SIGTERM'/ },
     { service: 'planner-solver', fil: 'planner/solver/solver.py', moenster: /signal\.signal\(signal\.SIGTERM/ },
+    { service: 'office-visning', fil: 'office/server.py', moenster: /signal\.signal\(signal\.SIGTERM/ },
     { service: 'backup', fil: 'scripts/backup-loop.sh', moenster: /^trap \S+ TERM/m },
 ];
 
@@ -43,7 +44,7 @@ test('alle tjenester i docker-compose.yml er gennemgået her', () => {
 test('Dockerfilerne starter processen direkte (exec-form), ikke via sh eller npm', () => {
     // "CMD node server.js" (uden []) eller "npm start" lægger en skal/npm som
     // proces 1 foran, og så når SIGTERM aldrig frem til programmet.
-    for (const f of ['Dockerfile.backend', 'Dockerfile.stats', 'Dockerfile.solver', 'football-app/Dockerfile.backend']) {
+    for (const f of ['Dockerfile.backend', 'Dockerfile.stats', 'Dockerfile.solver', 'Dockerfile.office', 'football-app/Dockerfile.backend']) {
         const cmd = laes(f).split('\n').filter(l => /^(CMD|ENTRYPOINT)\b/.test(l));
         assert.ok(cmd.length > 0, `${f}: ingen CMD`);
         for (const l of cmd) {

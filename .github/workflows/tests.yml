@@ -56,6 +56,10 @@ jobs:
         working-directory: planner
         run: npm run test:unit
 
+      - name: Office-visning — unit-tests
+        working-directory: office
+        run: python3 -m unittest test_server
+
       # CP-SAT-løseren (Python + OR-Tools) bag planner.badmintonapp.dk/api/solve
       - uses: actions/setup-python@v6
         with:
@@ -156,6 +160,8 @@ jobs:
           docker compose run --rm --no-deps -T --entrypoint sh backend -c 'for f in server.js routes/*.js config/*.js; do node --check $f || exit 1; done'
           docker compose run --rm --no-deps -T --entrypoint sh football-backend -c 'for f in *.js; do node --check $f || exit 1; done'
           docker compose run --rm --no-deps -T --entrypoint python planner-solver -c "import ortools; print('ortools', ortools.__version__)"
+          # Office-visning: LibreOffice i imaget skal kunne lave rigtige filer om
+          docker compose run --rm --no-deps -T -v "$PWD/office:/t:ro" -w /t -e PYTHONDONTWRITEBYTECODE=1 --entrypoint python office-visning proev.py
 
   integration:
     name: Integrationstest (backend + MySQL 8.4)

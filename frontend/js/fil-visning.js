@@ -1,18 +1,20 @@
-// Viser en fil oven på siden: billeder, PDF og tekst. Alt tegnes i browseren, så filen ikke
-// sendes nogen steder hen. PDF tegnes som billeder (vendor/pdfjs): telefoner kan ikke vise en
+// Viser en fil oven på siden: billeder, PDF, tekst og Office-filer. Alt tegnes i browseren.
+// Word, Excel og PowerPoint laver vores egen server først om til PDF. Filen sendes ingen andre
+// steder hen. PDF tegnes som billeder (vendor/pdfjs): telefoner kan ikke vise en
 // PDF inde på en side, og indhold som scripts og links i filen bliver aldrig kørt.
 //
 //   FilVisning.kan(endelse)      kan filtypen vises?
-//   FilVisning.aaben({ navn, endelse, hent, adresse, knap: { tekst, klik } })
-//       hent: () => Promise<Blob>; adresse: siden får den, mens filen er åben; knap: en ekstra
+//   FilVisning.aaben({ navn, endelse, hent, somPdf, adresse, knap: { tekst, klik } })
+//       hent: () => Promise<Blob>; somPdf: det samme for en Office-fil, lavet om til PDF; adresse: siden får den, mens filen er åben; knap: en ekstra
 //       knap, som lukker visningen først. Telefonens tilbageknap lukker visningen.
 (function () {
     'use strict';
     const BILLEDER = ['jpg', 'jpeg', 'png', 'webp', 'heic'], TEKST = ['txt', 'csv'];
+    const OFFICE = ['doc', 'docx', 'odt', 'xls', 'xlsx', 'ods', 'ppt', 'pptx', 'odp'];
     const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic' };
     const ZOOM = [1, 1.5, 2, 3];
     const MAKS_TEKST = 1024 * 1024;
-    const kan = (endelse) => endelse === 'pdf' || BILLEDER.includes(endelse) || TEKST.includes(endelse);
+    const kan = (endelse) => endelse === 'pdf' || BILLEDER.includes(endelse) || TEKST.includes(endelse) || OFFICE.includes(endelse);
     let nu = null;   // den åbne
 
     const lav = (navn, klasse, tekst = '') => { const e = document.createElement(navn); if (klasse) e.className = klasse; e.textContent = tekst; return e; };
@@ -170,7 +172,7 @@
     window.addEventListener('popstate', () => { if (nu && !(history.state && history.state.filVisning)) lukStille(); });
     window.addEventListener('resize', () => { if (nu && nu.tegn) nu.tegn(); });
 
-    async function aaben({ navn, endelse, hent, adresse = '', knap: ekstra = null }) {
+    async function aaben({ navn, endelse, hent, somPdf, adresse = '', knap: ekstra = null }) {
         lukStille();
         const v = nu = { navn, zoom: 1, ryd: [], tegn: null, fokus: document.activeElement };
         if (!(history.state && history.state.filVisning)) history.pushState({ filVisning: 1 }, '', adresse || location.href);
@@ -196,8 +198,13 @@
         ud.disabled = true;
         zoom.append(ud, ind);
         zoom.hidden = true;
-        const hentKnap = knap('Hent', 'btn-primary btn-sm', () => gemSom(v.blob, `${navn}.${endelse}`));
-        hentKnap.disabled = true;
+        const hentKnap = knap('Hent', 'btn-primary btn-sm', async () => {
+            hentKnap.disabled = true;
+            try { gemSom(v.blob || await hent(), `${navn}.${endelse}`); } catch (e) { v.info.textContent = `Filen kunne ikke hentes: ${e.message}`; }
+            hentKnap.disabled = false;
+        });
+        const office = OFFICE.includes(endelse);
+        hentKnap.disabled = !office;   // en Office-fil kan hentes, mens den gøres klar
         const lukKnap = knap('×', 'btn-secondary btn-sm', luk);
         lukKnap.setAttribute('aria-label', 'Luk');
         const knapper = lav('div', 'fv-knapper');
@@ -207,7 +214,7 @@
         v.flade = lav('div', 'fv-flade');
         v.flade.tabIndex = 0;
         v.status = (t) => { const p = lav('p', 'fv-besked', t); p.setAttribute('role', 'status'); v.flade.replaceChildren(p); };
-        v.status('Henter …');
+        v.status(office ? 'Gør filen klar … Store filer tager lidt tid første gang.' : 'Henter …');
         d.append(top, v.flade);
         // Escape hører til visningen, ikke til skuffen nedenunder
         d.addEventListener('cancel', (e) => { e.preventDefault(); luk(); });
@@ -216,10 +223,10 @@
         d.showModal();
         lukKnap.focus({ preventScroll: true });
         try {
-            v.blob = await hent();
+            const blob = office ? await somPdf() : v.blob = await hent();
             if (nu !== v) return;
             hentKnap.disabled = false;
-            if (endelse === 'pdf') await visPdf(v, v.blob);
+            if (office || endelse === 'pdf') await visPdf(v, blob);
             else if (TEKST.includes(endelse)) await visTekst(v, v.blob);
             else await visBillede(v, v.blob, endelse);
             if (nu !== v || !v.tegn) return;

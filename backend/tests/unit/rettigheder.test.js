@@ -14,7 +14,7 @@ const tjeneste = (navn) => compose.split(/\n(?= {2}[a-z][a-z0-9-]*:\s*\n)/).find
 const { dbNavn } = require('../../config/klubNavn');
 
 test('kun MySQL, klargøringen og backup-tjenesten får MySQL\'s rod-kode', () => {
-    for (const navn of ['backend', 'football-backend', 'stats-backend', 'planner-solver', 'frontend', 'football-frontend']) {
+    for (const navn of ['backend', 'football-backend', 'stats-backend', 'planner-solver', 'office-visning', 'frontend', 'football-frontend']) {
         assert.ok(tjeneste(navn), navn);
         assert.doesNotMatch(tjeneste(navn), /MYSQL_ROOT_PASSWORD/, navn);
     }
@@ -30,11 +30,20 @@ test('backenden ser status for den fulde backup, ikke backupperne', () => {
 
 test('programmerne kører som almindelig bruger uden særrettigheder', () => {
     assert.match(compose, /x-begraenset: &begraenset\n\s+cap_drop: \[ALL\]\n\s+security_opt: \["no-new-privileges:true"\]/);
-    for (const navn of ['backend', 'football-backend', 'stats-backend', 'planner-solver']) {
+    for (const navn of ['backend', 'football-backend', 'stats-backend', 'planner-solver', 'office-visning']) {
         assert.match(tjeneste(navn), /<<: \*begraenset/, navn);
     }
     for (const f of ['Dockerfile.backend', 'Dockerfile.stats', 'football-app/Dockerfile.backend']) assert.match(laes(f), /^USER node$/m, f);
     assert.match(laes('Dockerfile.solver'), /^USER solver$/m);
+    assert.match(laes('Dockerfile.office'), /^USER office$/m);
+});
+
+test('office-visning åbner fremmede filer: intet internet, ingen database, loft over hukommelsen', () => {
+    const t = tjeneste('office-visning');
+    assert.match(t, /networks:\n\s+- office-net\n(?!\s+- )/);
+    assert.match(compose, /\n {2}office-net:\n\s+driver: bridge\n\s+internal: true/);
+    for (const m of [/read_only: true/, /mem_limit: 512m/, /memswap_limit: 512m/, /oom_score_adj: 800/]) assert.match(t, m);
+    assert.doesNotMatch(t, /volumes:|ports:|environment:|env_file:/);
 });
 
 test('hver mappe, en container skriver i, får rette ejer af klargoer.sh', () => {

@@ -176,6 +176,7 @@ services:
         condition: service_completed_successfully
     networks:
       - badminton-network
+      - office-net
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3000/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"]
       interval: 30s
@@ -374,6 +375,38 @@ services:
       retries: 3
       start_period: 15s
 
+  # Laver Word, Excel og PowerPoint om til PDF, så de kan vises i Dokumenter (klubstyring).
+  # Filerne kan indeholde hvad som helst: containeren kan kun nås af backenden, har intet
+  # internet, ingen database og ingen volumes og kan kun skrive i en midlertidig mappe.
+  office-visning:
+    <<: *begraenset
+    build:
+      context: .
+      dockerfile: Dockerfile.office
+    container_name: badminton-office
+    restart: unless-stopped
+    logging: *default-logging
+    init: true
+    read_only: true
+    # Tæller med i mem_limit
+    tmpfs: ["/tmp:size=200m,mode=1777"]
+    # Må aldrig sulte tælleren: lav andel af CPU'en, fast loft over hukommelsen uden swap, og
+    # løber serveren tør, er det denne, der lukkes først
+    cpus: 1
+    cpu_shares: 128
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 200
+    oom_score_adj: 800
+    networks:
+      - office-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health').status == 200 else 1)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
   # Automatisk backup af ALLE databaser + uploadede billeder.
   # Tager en dump hver ${BACKUP_INTERVAL_HOURS}. time og beholder dem i
   # ${BACKUP_RETENTION_DAYS} dage. Backup'erne ligger i det navngivne volume
@@ -409,6 +442,10 @@ services:
 networks:
   badminton-network:
     driver: bridge
+  # Kun backenden og office-visning. internal: ingen vej til internettet
+  office-net:
+    driver: bridge
+    internal: true
 
 volumes:
   mysql_data:

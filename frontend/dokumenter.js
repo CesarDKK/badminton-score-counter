@@ -282,7 +282,7 @@ async function skuffe(titel, html, { form = null } = {}) {
     return ud;
 }
 
-// Billeder, PDF og tekst vises på siden; andre filer åbner skuffen, hvor de kan hentes
+// Filen vises på siden. Links åbner skuffen
 async function visIndhold(id) {
     if (!await AdminUI.skift()) return;
     let f;
@@ -291,7 +291,7 @@ async function visIndhold(id) {
     if (!u || !FilVisning.kan(u.endelse)) return visFil(id);
     visUdgave(f, u, { adresse: `#${udvalg.id}/${mappe}/${id}`, knap: { tekst: 'Mere', klik: () => visFil(id) } });
 }
-const visUdgave = (f, u, mere = {}) => FilVisning.aaben({ navn: f.navn, endelse: u.endelse, hent: () => api.hentDokumentUdgave(f.id, u.id), ...mere });
+const visUdgave = (f, u, mere = {}) => FilVisning.aaben({ navn: f.navn, endelse: u.endelse, hent: () => api.hentDokumentUdgave(f.id, u.id), somPdf: () => api.hentDokumentUdgave(f.id, u.id, true), ...mere });
 
 async function visFil(id, foerst = true) {
     if (foerst && !await AdminUI.skift()) return;

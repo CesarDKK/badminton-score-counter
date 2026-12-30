@@ -18,6 +18,7 @@ const { klubMappe } = require('../config/sponsorFiler');
 const mail = require('../config/mail');
 const kb = require('../config/klubBrugere');
 const d = require('../config/dokumenter');
+const { pdfAf } = require('../config/officeVisning');
 
 router.use(dokumentLimiter, clubAdminAuth, kraevDel('dokumenter'));
 router.use((req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
@@ -256,16 +257,29 @@ router.post('/filer/:id(\\d+)/udgaver', iFil, ikkeSlettet, plads, nytLager, modt
     res.status(201).json({ success: true });
 }));
 
-router.get('/filer/:id(\\d+)/udgaver/:udgave(\\d+)', iFil, ikkeSlettet, svar(async (req, res, next) => {
+async function findUdgave(req) {
     const u = await queryOne('SELECT lager, endelse FROM udvalg_udgaver WHERE id = ? AND fil_id = ?', [req.params.udgave, req.fil.id]);
     if (!u || !d.LAGER.test(u.lager)) throw d.fejl(404, 'Udgaven findes ikke længere');
-    // Altid en hentning, aldrig en side i browseren. attachment() sætter også Content-Type
-    res.attachment(`${req.fil.navn}.${u.endelse}`);
-    res.sendFile(u.lager, { root: d.mappe(klubMappe(req)), cacheControl: false, lastModified: false, etag: false, headers: { 'Cache-Control': 'private, no-store' } }, (e) => {
+    return u;
+}
+// Altid en hentning, aldrig en side i browseren. attachment() sætter også Content-Type
+function sendLager(req, res, next, lager, endelse) {
+    res.attachment(`${req.fil.navn}.${endelse}`);
+    res.sendFile(lager, { root: d.mappe(klubMappe(req)), cacheControl: false, lastModified: false, etag: false, headers: { 'Cache-Control': 'private, no-store' } }, (e) => {
         if (!e || res.headersSent) return;
         res.removeHeader('Content-Disposition');
         if (e.status === 404) res.status(404).json({ error: 'Filen mangler på serveren' }); else next(e);
     });
+}
+router.get('/filer/:id(\\d+)/udgaver/:udgave(\\d+)', iFil, ikkeSlettet, svar(async (req, res, next) => {
+    const u = await findUdgave(req);
+    sendLager(req, res, next, u.lager, u.endelse);
+}));
+// Word, Excel og PowerPoint som PDF, til visning på siden
+router.get('/filer/:id(\\d+)/udgaver/:udgave(\\d+)/pdf', iFil, ikkeSlettet, svar(async (req, res, next) => {
+    const u = await findUdgave(req);
+    if (!d.somPdf(u.endelse)) throw d.fejl(400, 'Filen kan ikke laves om til PDF');
+    sendLager(req, res, next, await pdfAf(d.mappe(klubMappe(req)), u.lager, u.endelse), 'pdf');
 }));
 
 router.delete('/filer/:id(\\d+)', iFil, svar(async (req, res) => {

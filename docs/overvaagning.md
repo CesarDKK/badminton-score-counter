@@ -25,7 +25,7 @@ tilladt efter deres vilkår — læst 22. december 2026). Andre tjenester kan br
 
 Adressen svarer 503, når mindst ét af disse gælder. Den siger ikke hvilket, for den er åben for alle:
 
-- statistik, football, planner eller badminton-delen svarer ikke
+- statistik, football, planner, Office-visningen eller badminton-delen svarer ikke
 - den fulde backup er fejlet, for gammel eller kunne ikke gendannes ved den ugentlige prøve
 - der er under 10 % ledig disk
 

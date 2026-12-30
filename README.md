@@ -139,6 +139,7 @@ Alle detaljer, også til udviklere: **[kiosk/README.md](kiosk/README.md)**.
 | `football-backend`, `football-frontend` | footballapp.dk, Node 26 + nginx | kun internt |
 | `stats-backend` (badminton-stats) | Klubstatistik, kampdata til Holdleder og placeringsudtræk, Node 26 | kun internt |
 | `planner-solver` | Planner-løseren, Python 3.12 + OR-Tools CP-SAT | kun internt |
+| `office-visning` (badminton-office) | LibreOffice: laver Office-filer i Dokumenter om til PDF til visning. Intet internet, højst 512 MB | kun backenden |
 | `backup` (badminton-backup) | Fuld backup af alle databaser og uploads én gang i døgnet | — |
 
 Udefra går alt gennem nginx. Helbred: `GET /health` på backenden (bruges af Docker
