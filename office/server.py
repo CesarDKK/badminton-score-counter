@@ -103,12 +103,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         self.close_connection = True
-        endelse = self.headers.get("X-Endelse", "")
+        # Vores egen tekst fra FILTER, aldrig den fra kaldet: den indgår i filens sti
+        endelse = next((e for e in FILTER if e == self.headers.get("X-Endelse")), None)
         try:
             laengde = int(self.headers.get("Content-Length", ""))
         except ValueError:
             laengde = 0
-        if self.path != "/pdf" or endelse not in FILTER or not 0 < laengde <= MAKS_FIL:
+        if self.path != "/pdf" or endelse is None or not 0 < laengde <= MAKS_FIL:
             return self.svar(400)
         # Vent på tur, før filen læses ind, så kun én fil ad gangen fylder i hukommelsen
         if not laas.acquire(timeout=VENT):
