@@ -165,6 +165,16 @@ test('et udvalg med filer kan ikke slettes af den, der styrer brugerne', async (
     ok(await som()(`/api/dokumenter/udvalg/${tomt}`, 'DELETE'));
 });
 
+test('mailen går til de andre i udvalget og nævner ingen filer', async () => {
+    assert.equal(ok(await som(anne)(`/api/dokumenter/i/${U.best}/besked`, 'POST', { antal: 1 })).sendt, 0, 'aldrig til en selv');
+    ok(await som()(`/api/medlemmer/${M.Bo}`, 'PUT', { fornavn: 'Bo', efternavn: 'Prøve', foedselsdato: '1980-05-05', mail: 'bo@example.dk' }));
+    ok(await som()(`/api/dokumenter/udvalg/${U.best}/medlem/${M.Bo}`, 'PUT', { til: true }));
+    assert.equal(ok(await som(anne)(`/api/dokumenter/i/${U.best}/besked`, 'POST', { antal: 2 })).sendt, 1);
+    const m = fs.readFileSync(process.env.MAIL_FIL, 'utf8').trim().split('\n').map(l => JSON.parse(l)).pop();
+    assert.deepEqual([m.til, m.emne, /Anne Prøve har lagt 2 filer op/.test(m.tekst), /Referat|Årshjul/.test(m.tekst)], ['bo@example.dk', 'Nyt i Bestyrelsen', true, false]);
+    ok(await som()(`/api/dokumenter/udvalg/${U.best}/medlem/${M.Bo}`, 'PUT', { til: false }));
+});
+
 test('adgangen er væk med det samme: opgaven fjernet, udmeldt eller loginnet koblet fra', async () => {
     const ser = async () => (await som(anne)(`/api/dokumenter/i/${U.best}`)).status;
     assert.equal(await ser(), 200);

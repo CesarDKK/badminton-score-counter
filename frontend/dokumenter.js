@@ -172,7 +172,7 @@ function vaelgFiler(nye) {
 
 function tegnNy() {
     const f = el('dokNyForm');
-    el('dokValgte').textContent = valgte.length ? valgte.map(x => x.name).join(', ') : 'Træk filer herind, eller vælg dem.';
+    el('dokValgte').textContent = valgte.length ? valgte.map(x => x.name).join(', ') : window.matchMedia('(pointer: coarse)').matches ? 'Vælg de filer, der skal lægges op.' : 'Træk filer herind, eller vælg dem.';
     el('dokLinkFelter').hidden = valgte.length > 0;
     const link = !valgte.length && !!f.elements.link.value.trim();
     el('dokLinkNavn').hidden = !link;
