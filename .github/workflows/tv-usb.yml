@@ -115,7 +115,7 @@ jobs:
 
       # Også ved tags: release-jobbet henter filerne herfra.
       - name: Gem som artefakt
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: tv-pc
           path: |
@@ -162,7 +162,7 @@ jobs:
             debian:trixie bash /src/pi/test-billede.sh "/ud/badminton-tv-pi-$VERSION.img.xz"
 
       - name: Gem som artefakt
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: tv-pi
           path: |
