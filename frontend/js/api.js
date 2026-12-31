@@ -1804,6 +1804,10 @@ class BadmintonAPI {
     async gemDokumentMappe(id, mappe) { return this.request(`/dokumenter/mapper/${id}`, { method: 'PUT', body: JSON.stringify(mappe) }); }
     async sletDokumentMappe(id) { return this.request(`/dokumenter/mapper/${id}`, { method: 'DELETE' }); }
     async hentDokumentMappeTilbage(id) { return this.request(`/dokumenter/mapper/${id}/hent-tilbage`, { method: 'POST' }); }
+    // Flere på én gang. valgte: { filer: [id], mapper: [id] }
+    async sletDokumenter(udvalg, valgte) { return this.request(`/dokumenter/i/${udvalg}/slet`, { method: 'POST', body: JSON.stringify(valgte) }); }
+    async flytDokumenter(udvalg, valgte, til) { return this.request(`/dokumenter/i/${udvalg}/flyt`, { method: 'POST', body: JSON.stringify({ ...valgte, til }) }); }
+    async hentDokumenter(udvalg, valgte) { return this.hentBlob(`/dokumenter/i/${udvalg}/hent`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(valgte) }); }
     async tilfoejDokumentLink(udvalg, link) { return this.request(`/dokumenter/i/${udvalg}/links`, { method: 'POST', body: JSON.stringify(link) }); }
     async sendDokumentBesked(udvalg, antal) { return this.request(`/dokumenter/i/${udvalg}/besked`, { method: 'POST', body: JSON.stringify({ antal }), timeout: 60000 }); }
     // Navnet i sit eget felt, før filen: i filens eget navn går æ, ø og å tabt
@@ -1822,7 +1826,10 @@ class BadmintonAPI {
     }
     // somPdf: Word, Excel og PowerPoint lavet om til PDF
     async hentDokumentUdgave(id, udgave, somPdf = false) {
-        const svar = await fetch(`${API_BASE_URL}/dokumenter/filer/${id}/udgaver/${udgave}${somPdf ? '/pdf' : ''}`, { headers: { Authorization: `Bearer ${this.token}` } });
+        return this.hentBlob(`/dokumenter/filer/${id}/udgaver/${udgave}${somPdf ? '/pdf' : ''}`);
+    }
+    async hentBlob(sti, { headers, ...valg } = {}) {
+        const svar = await fetch(`${API_BASE_URL}${sti}`, { ...valg, headers: { ...headers, Authorization: `Bearer ${this.token}` } });
         if (!svar.ok) throw new Error((await svar.json().catch(() => ({}))).error || `Fejl ${svar.status}`);
         return svar.blob();
     }

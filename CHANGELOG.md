@@ -15,6 +15,8 @@ Det, klubberne selv kan se og bruge, står også i appen på siden
 
 ## På vej
 
+- Klubstyring: i Dokumenter kan flere filer og mapper hentes (som zip), flyttes eller slettes på én gang, filer kan trækkes
+  direkte ind, og listen kan sorteres. Nye filer lander altid i den åbne mappe.
 - Klubstyring: billeder (også iPhones HEIC), PDF, tekst og Word, Excel og PowerPoint i Dokumenter vises direkte på siden.
   Office-filer laves om til PDF af en ny, lukket tjeneste på serveren (`office-visning`).
 - Klubstyring: Dokumenter, fælles filer for bestyrelse og udvalg med mapper i mapper, ældre udgaver og papirkurv. Kun udvalgets

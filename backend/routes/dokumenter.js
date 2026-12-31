@@ -5,6 +5,8 @@ const crypto = require('crypto');
 const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
+const { Readable } = require('stream');
+const { pipeline } = require('stream/promises');
 const multer = require('multer');
 const router = express.Router();
 const { query, queryOne, transaktion } = require('../config/database');
@@ -18,6 +20,7 @@ const { klubMappe } = require('../config/sponsorFiler');
 const mail = require('../config/mail');
 const kb = require('../config/klubBrugere');
 const d = require('../config/dokumenter');
+const { zip } = require('../config/zip');
 const { pdfAf } = require('../config/officeVisning');
 
 router.use(dokumentLimiter, clubAdminAuth, kraevDel('dokumenter'));
@@ -216,6 +219,31 @@ router.delete('/mapper/:id(\\d+)', iMappe, svar(async (req, res) => {
 router.post('/mapper/:id(\\d+)/hent-tilbage', iMappe, svar(async (req, res) => {
     await transaktion(({ query: q }) => d.hentMappeTilbage(q, req.udvalg.id, req.mappe.id));
     res.json({ success: true });
+}));
+
+// Flere på én gang: { filer: [id], mapper: [id] }. Alt eller intet
+router.post('/i/:id(\\d+)/slet', iUdvalg, svar(async (req, res) => {
+    // Svaret er det, der kan fortrydes med hent-tilbage
+    res.json(await transaktion(({ query: q }) => d.sletValgte(q, req.udvalg.id, req.body)));
+}));
+router.post('/i/:id(\\d+)/flyt', iUdvalg, svar(async (req, res) => {
+    await transaktion(({ query: q }) => d.flytValgte(q, req.udvalg.id, req.body || {}));
+    res.json({ success: true });
+}));
+router.post('/i/:id(\\d+)/hent', iUdvalg, svar(async (req, res, next) => {
+    const poster = (await d.tilZip(query, req.udvalg.id, req.body)).map(p => {
+        if (p.data) return p;
+        if (!d.LAGER.test(p.lager || '')) throw d.fejl(404, `${p.sti} mangler på serveren`);
+        return { ...p, fil: path.join(d.mappe(klubMappe(req)), p.lager) };
+    });
+    for (const p of poster) {
+        const s = p.fil && await fsp.stat(p.fil).catch(() => null);
+        if (p.fil && (!s || s.size !== p.bytes)) throw d.fejl(404, `${p.sti} mangler på serveren`);
+    }
+    const z = zip(poster);
+    res.set({ 'Content-Type': 'application/zip', 'Content-Length': String(z.bytes) });
+    // Afbrydes det undervejs, er forbindelsen lukket, og browseren ved, at filen ikke er hel
+    try { await pipeline(Readable.from(z.dele(), { objectMode: false }), res); } catch (e) { if (!res.headersSent) next(e); }
 }));
 
 // POST /api/dokumenter/i/:id/besked  { antal } — mail til de andre. Filernes navne står ikke i mailen

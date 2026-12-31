@@ -688,6 +688,15 @@ button.up-blok:hover { background: rgba(255, 255, 255, 0.1); }
 .dok-sti { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 0 0 12px; color: var(--text-secondary); overflow-wrap: anywhere; }
 .dok-sti [aria-current] { color: #fff; font-weight: 600; outline: none; }
 .dok-under { display: none; }
+#dokTabel .dok-vaelg { width: 34px; padding: 0; }
+.dok-vaelg label { display: flex; align-items: center; min-height: 44px; padding-left: 10px; cursor: pointer; }
+.dok-vaelg input { width: 20px; height: 20px; margin: 0; accent-color: var(--color-accent); cursor: pointer; }
+#dokTabel tr.dok-er-valgt { background: rgba(255, 255, 255, 0.07); }
+.dok-valgte { position: sticky; bottom: 12px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; padding: 10px 14px; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 12px; background: var(--color-bg-container); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45); }
+.dok-traek { position: fixed; inset: 0; z-index: 900; display: flex; align-items: center; justify-content: center; padding: 24px; border: 3px dashed rgba(255, 255, 255, 0.6); background: rgba(15, 31, 43, 0.88); color: #fff; font-size: 1.25rem; text-align: center; pointer-events: none; }
+.dok-traek[hidden] { display: none; }
+.dok-valgte[hidden] { display: none; }
+.dok-valgte strong { margin-right: auto; }
 .dok-slip { margin: 0 0 12px; padding: 20px 16px; border: 1px dashed rgba(255, 255, 255, 0.3); border-radius: 10px; text-align: center; }
 .dok-slip--over { border-color: #fff; background: rgba(255, 255, 255, 0.06); }
 #dokTyper { margin-bottom: 14px; }
@@ -726,6 +735,6 @@ button.up-blok:hover { background: rgba(255, 255, 255, 0.1); }
 .ma-udvalg .medlem-svar { margin: 4px 0; }
 .ma-udvalg form { margin-top: 10px; }
 @media (max-width: 700px) {
-    #dokTabel thead, #dokTabel td:not(:first-child) { display: none; }
+    #dokTabel thead, #dokTabel td:nth-child(n+3) { display: none; }
     #dokTabel .dok-under { display: block; margin-top: 2px; font-weight: 400; }
 }

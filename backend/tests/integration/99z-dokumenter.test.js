@@ -89,7 +89,8 @@ test('ingen andre kan se eller hente filen', async () => {
     const f = (await iListen()).filer[0];
     const { udgaver: [u] } = ok(await som(anne)(`/api/dokumenter/filer/${f.id}`));
     const stier = [[`i/${U.best}`, 'GET'], [`filer/${f.id}`, 'GET'], [`filer/${f.id}/udgaver/${u.id}`, 'GET'], [`filer/${f.id}/udgaver/${u.id}/pdf`, 'GET'], [`filer/${f.id}`, 'PUT', { navn: 'x' }], [`filer/${f.id}`, 'DELETE'],
-        [`filer/${f.id}/hent-tilbage`, 'POST'], [`i/${U.best}/papirkurv`, 'DELETE'], [`i/${U.best}/mapper`, 'POST', { navn: 'x' }], [`mapper/${P.ref}`, 'PUT', { navn: 'x' }], [`mapper/${P.ref}`, 'DELETE'], [`mapper/${P.ref}/hent-tilbage`, 'POST'], [`i/${U.best}/besked`, 'POST', {}], [`i/${U.best}/links`, 'POST', { navn: 'x', link: 'https://x.dk' }]];
+        [`filer/${f.id}/hent-tilbage`, 'POST'], [`i/${U.best}/papirkurv`, 'DELETE'], [`i/${U.best}/mapper`, 'POST', { navn: 'x' }], [`mapper/${P.ref}`, 'PUT', { navn: 'x' }], [`mapper/${P.ref}`, 'DELETE'], [`mapper/${P.ref}/hent-tilbage`, 'POST'], [`i/${U.best}/besked`, 'POST', {}], [`i/${U.best}/links`, 'POST', { navn: 'x', link: 'https://x.dk' }],
+        ...['slet', 'flyt', 'hent'].map(x => [`i/${U.best}/${x}`, 'POST', { filer: [f.id], til: 0 }])];
     const uden = await nyBruger('dan', ['holdkamp']);
     const { kode } = ok(await kald(`/api/super-admin/clubs/${K.id}/aabn`, { method: 'POST', host: ADMIN_HOST, token: await superToken() }));
     const superKlub = ok(await kald('/api/club-admin/super-adgang', { method: 'POST', host: K.host, body: { kode } })).token;
@@ -165,6 +166,62 @@ test('Office-filer vises som PDF: laves én gang, gemmes ved filen og forsvinder
     assert.equal((await vis(uden)).status, 503, 'tjenesten er nede');
     ok(await som(anne)(`/api/dokumenter/filer/${uden}`, 'DELETE'));
     ok(await som(anne)(`/api/dokumenter/i/${U.best}/papirkurv`, 'DELETE'));
+});
+
+test('flere på én gang: hent som zip, flyt, slet og fortryd', async () => {
+    const paa = (hvad, body, token = anne, u = U.best) => som(token)(`/api/dokumenter/i/${u}/${hvad}`, 'POST', body);
+    const op = async (n, m, s = n) => ok(await send(`/api/dokumenter/i/${U.best}/filer`, n, Buffer.from(`%PDF-1.7 ${s}`), { mappe: m })).id;
+    const A = await nyMappe('Sæson'), B = await nyMappe('..', A), C = await nyMappe('Andet');
+    const [a, b, c, d1, d2] = [await op('Æble.pdf', A), await op('dyb.pdf', B), await op('løs.pdf', 0), await op('ens.pdf', 0, 'et'), await op('ens.pdf', C, 'to')];
+    const l = ok(await som(anne)(`/api/dokumenter/i/${U.best}/links`, 'POST', { navn: 'Årshjul', link: 'https://docs.example.dk/1', mappe: A })).id;
+    const hent = (body) => new Promise((resolve, reject) => {
+        const r = require('node:http').request({ host: '127.0.0.1', port: PORT, path: `/api/dokumenter/i/${U.best}/hent`, method: 'POST', headers: { Host: K.host, 'Content-Type': 'application/json', Authorization: `Bearer ${anne}` } }, (res) => {
+            const x = [];
+            res.on('data', y => x.push(y)).on('end', () => resolve({ status: res.statusCode, type: res.headers['content-type'], laengde: Number(res.headers['content-length']), body: Buffer.concat(x) }));
+        });
+        r.on('error', reject);
+        r.end(JSON.stringify(body));
+    });
+    // Mappen med alt i sig; filen, der også er valgt for sig selv, kommer kun med én gang; to med samme navn
+    const z = await hent({ filer: [a, c, d1, d2], mapper: [A] });
+    assert.deepEqual([z.status, z.type, z.laengde], [200, 'application/zip', z.body.length]);
+    const ud = new (require('adm-zip'))(z.body);
+    assert.deepEqual(ud.getEntries().map(e => e.entryName).sort(), ['Sæson/_/dyb.pdf', 'Sæson/Æble.pdf', 'Sæson/Årshjul.url', 'ens (2).pdf', 'ens.pdf', 'løs.pdf'].sort());
+    assert.equal(ud.readAsText('ens (2).pdf'), '%PDF-1.7 to');
+    assert.match(ud.readAsText('Sæson/Årshjul.url'), /URL=https:\/\/docs\.example\.dk\/1/);
+    for (const [body, status] of [[{}, 400], [{ filer: [] }, 400], [{ filer: ['1'] }, 400], [{ filer: 'x' }, 400], [{ filer: [999999] }, 409], [{ mapper: [999999] }, 409], [{ mapper: [0] }, 400]]) assert.equal((await hent(body)).status, status, JSON.stringify(body));
+    const { lager } = (await db('SELECT lager FROM udvalg_udgaver WHERE fil_id = ?', [c]))[0];
+    fs.renameSync(path.join(mappe(), lager), path.join(mappe(), 'gemt'));
+    assert.equal((await hent({ filer: [c] })).status, 404, 'mangler på disken');
+    fs.renameSync(path.join(mappe(), 'gemt'), path.join(mappe(), lager));
+
+    // Flyt: alt eller intet
+    const hvor = async () => { const x = await iListen(); return [x.filer.find(f => f.id === c)?.mappe, x.mapper.find(m => m.id === C)?.over]; };
+    assert.equal((await paa('flyt', { filer: [c], mapper: [A], til: B })).status, 400, 'ikke ind i sig selv');
+    assert.deepEqual(await hvor(), [0, 0]);
+    assert.equal((await paa('flyt', { filer: [c], til: 999999 })).status, 409);
+    ok(await paa('flyt', { filer: [c], mapper: [C], til: A }));
+    assert.deepEqual(await hvor(), [A, A]);
+    // Et andet udvalgs filer kan ikke tages med
+    const fremmed = ok(await send(`/api/dokumenter/i/${U.ung}/filer`, 'ung.pdf', PDF, { token: bo })).id;
+    for (const x of ['slet', 'flyt', 'hent']) assert.equal((await paa(x, { filer: [fremmed], til: 0 })).status, 409, x);
+
+    // Slet: det, der ligger i en valgt mappe, følger mappen, og det hele kan fortrydes
+    const foer = await iListen();
+    const slettet = ok(await paa('slet', { filer: [a, d1], mapper: [A, B] }));
+    assert.deepEqual(slettet, { filer: [d1], mapper: [A] });
+    let nu = await iListen();
+    assert.ok(![a, b, c, d1, d2, l].some(x => nu.filer.some(f => f.id === x)));
+    assert.equal((await paa('slet', { filer: [d1] })).status, 409, 'allerede slettet');
+    assert.equal((await hent({ filer: [a] })).status, 409, 'ligger i en slettet mappe');
+    ok(await som(anne)(`/api/dokumenter/mapper/${A}/hent-tilbage`, 'POST'));
+    ok(await som(anne)(`/api/dokumenter/filer/${d1}/hent-tilbage`, 'POST'));
+    nu = await iListen();
+    assert.deepEqual([nu.filer, nu.mapper], [foer.filer, foer.mapper]);
+    ok(await paa('slet', { filer: [d1], mapper: [A] }));
+    ok(await som(anne)(`/api/dokumenter/i/${U.best}/papirkurv`, 'DELETE'));
+    ok(await som(bo)(`/api/dokumenter/filer/${fremmed}`, 'DELETE'));
+    ok(await som(bo)(`/api/dokumenter/i/${U.ung}/papirkurv`, 'DELETE'));
 });
 
 test('forkerte filer afvises og ligger ikke tilbage', async () => {

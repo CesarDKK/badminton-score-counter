@@ -20,6 +20,7 @@ const { KOPI_DAGE } = require('./officeVisning');
 
 const MAKS_FIL = 25 * 1024 * 1024;
 const MAKS_KLUB = 500 * 1024 * 1024;
+const MAKS_ZIP = 250 * 1024 * 1024;   // hentet på én gang: browseren samler den i hukommelsen
 const MAKS_UDVALG = 30;
 const MAKS_MAPPER = 500;   // pr. udvalg
 const MAKS_DYBDE = 6;      // mapper inden i hinanden
@@ -209,6 +210,74 @@ async function sletMapper(q, alle, ider) {
     return { filer: filer.length, lagre };
 }
 
+// ── Flere på én gang: { filer: [id], mapper: [id] } ──
+
+/** Det valgte, når det hele findes og ikke er slettet. Ligger noget inde i en mappe, der også er valgt, følger det mappen */
+async function valgte(q, udvalgId, b) {
+    const ider = (v) => {
+        if (v === undefined) return [];
+        if (!Array.isArray(v) || v.length > 1000 || !v.every(x => Number.isSafeInteger(x) && x > 0)) throw fejl(400, 'Vælg nogle filer eller mapper');
+        return [...new Set(v)];
+    };
+    const f = ider(b && b.filer), m = ider(b && b.mapper);
+    if (!f.length && !m.length) throw fejl(400, 'Vælg nogle filer eller mapper');
+    const alle = await mapper(q, udvalgId), t = trae(alle);
+    const filer = f.length ? await q(`SELECT id, navn, mappe FROM udvalg_filer WHERE udvalg_id = ? AND slettet IS NULL AND id IN (${f.map(() => '?').join(',')})`, [udvalgId, ...f]) : [];
+    if (filer.length !== f.length || !filer.every(x => t.findes(x.mappe)) || !m.every(t.findes)) throw fejl(409, 'Noget af det valgte er flyttet eller slettet imens. Prøv igen');
+    const inde = (id) => t.vej(id).some(x => m.includes(x.id));
+    return { t, filer: filer.filter(x => !inde(x.mappe)), mapper: m.filter(id => !inde(t.paaId.get(id).over)).map(id => t.paaId.get(id)) };
+}
+
+const iListe = (ider) => ider.map(() => '?').join(',');
+async function sletValgte(q, udvalgId, b) {
+    await laas(q, udvalgId);
+    const v = await valgte(q, udvalgId, b);
+    for (const [tabel, r] of [['udvalg_filer', v.filer], ['udvalg_mapper', v.mapper]]) {
+        if (r.length) await q(`UPDATE ${tabel} SET slettet = UTC_TIMESTAMP() WHERE id IN (${iListe(r)})`, r.map(x => x.id));
+    }
+    return { filer: v.filer.map(x => x.id), mapper: v.mapper.map(x => x.id) };
+}
+async function flytValgte(q, udvalgId, b) {
+    await laas(q, udvalgId);
+    const v = await valgte(q, udvalgId, b);
+    const til = await kraevMappe(q, udvalgId, b.til);
+    if (v.filer.length) await q(`UPDATE udvalg_filer SET mappe = ? WHERE id IN (${iListe(v.filer)})`, [til, ...v.filer.map(x => x.id)]);
+    for (const m of v.mapper) await gemMappe(q, udvalgId, m.id, { navn: m.navn, over: til });
+}
+
+/** Det valgte til en zip-fil: [{ sti, lager, bytes, tid } | { sti, data, tid }]. Mapperne følger med, links bliver til .url */
+async function tilZip(q, udvalgId, b) {
+    const v = await valgte(q, udvalgId, b);
+    const rod = new Map();   // mappe → dens sti i zip-filen
+    const brugte = new Set();
+    // Hverken ".." eller noget, der slutter på punktum, må blive en sti på den computer, der pakker ud
+    const rent = (navn) => navn.replace(/[. ]+$/, '') || '_';
+    const ledig = (foran, navn, bagved) => {
+        for (let i = 1; ; i++) {
+            const s = `${foran}${rent(navn)}${i > 1 ? ` (${i})` : ''}${bagved}`;
+            if (!brugte.has(s.toLowerCase())) { brugte.add(s.toLowerCase()); return s; }
+        }
+    };
+    for (const top of v.mapper) {
+        for (const id of v.t.gren(top.id).filter(v.t.findes).sort((x, y) => v.t.dybde(x) - v.t.dybde(y))) {
+            const m = v.t.paaId.get(id);
+            rod.set(id, `${ledig(id === top.id ? '' : `${rod.get(m.over)}/`, m.navn, '')}`);
+        }
+    }
+    const hvor = [v.filer.length && [`f.id IN (${iListe(v.filer)})`, v.filer.map(x => x.id)], rod.size && [`f.mappe IN (${iListe([...rod])})`, [...rod.keys()]]].filter(Boolean);
+    const r = await q(`SELECT f.id, f.navn, f.mappe, f.link, u.lager, u.endelse, u.bytes, ${TID('COALESCE(u.tid, f.oprettet)')} AS tid
+        FROM udvalg_filer f LEFT JOIN udvalg_udgaver u ON u.id = (SELECT MAX(id) FROM udvalg_udgaver WHERE fil_id = f.id)
+        WHERE f.udvalg_id = ? AND f.slettet IS NULL AND (${hvor.map(h => h[0]).join(' OR ')}) ORDER BY f.id`, [udvalgId, ...hvor.flatMap(h => h[1])]);
+    const sum = r.reduce((n, f) => n + Number(f.bytes || 0), 0);
+    if (sum > MAKS_ZIP) throw fejl(400, `Det valgte fylder ${Math.ceil(sum / 1048576)} MB. Hent højst ${MAKS_ZIP / 1048576} MB ad gangen`);
+    if (!r.length) throw fejl(400, 'Der er ingen filer i det valgte');
+    return r.map(f => {
+        const foran = rod.has(f.mappe) ? `${rod.get(f.mappe)}/` : '';
+        return f.link ? { sti: ledig(foran, f.navn, '.url'), data: Buffer.from(`[InternetShortcut]\r\nURL=${f.link}\r\n`), tid: f.tid }
+            : { sti: ledig(foran, f.navn, `.${f.endelse}`), lager: f.lager, bytes: Number(f.bytes), tid: f.tid };
+    });
+}
+
 const udgaver = async (q, filId) => (await q(`SELECT id, endelse, bytes, ${TID('tid')} AS tid, ${NAVN('udvalg_udgaver.af_medlem')} AS af FROM udvalg_udgaver WHERE fil_id = ? ORDER BY id DESC`, [filId]))
     .map(u => ({ ...u, af: u.af || 'Tidligere medlem' }));
 
@@ -254,5 +323,5 @@ async function rydFiler(q, klub) {
 
 module.exports = {
     MAKS_FIL, MAKS_KLUB, MAKS_UDVALG, LAGER, mappe, fejl, passer, delNavn, tolkNavn, tolkMappe, tolkLink, typeNavn, somPdf,
-    mine, medlemmer, mapper, trae, indhold, antalFiler, tolkMappeId, kraevMappe, opretMappe, gemMappe, hentMappeTilbage, sletMapper, udgaver, brugt, sletLager, sletFiler, ryd, rydFiler
+    mine, medlemmer, mapper, trae, indhold, antalFiler, tolkMappeId, kraevMappe, opretMappe, gemMappe, hentMappeTilbage, sletMapper, sletValgte, flytValgte, tilZip, udgaver, brugt, sletLager, sletFiler, ryd, rydFiler
 };
