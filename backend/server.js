@@ -184,6 +184,7 @@ app.use('/api/dokumenter', require('./routes/dokumenter'));
 app.use('/api/arrangementer', require('./routes/arrangementer'));
 app.use('/api/klub-hold', require('./routes/klubHold'));
 app.use('/api/tilbud', require('./routes/tilbud'));
+app.use('/api/fordeling', require('./routes/fordeling'));
 app.use('/api/plads', require('./routes/plads'));
 app.use('/api/klub-arrangement', require('./routes/klubArrangement'));
 

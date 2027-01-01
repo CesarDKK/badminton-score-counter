@@ -107,6 +107,9 @@ test('tavlen: en træner, der står på to hold på samme tid', () => {
 
 test('tavlen: uden valgte trænere bruges navnene i tekstfeltet', () => {
     const h = [hold(1, 'U11', [tid(4, '17:00', '18:00', '')], { traener: 'Bo og Anna' }), hold(2, 'U13', [tid(4, '17:00', '18:00', '')], { traener: 'anna, Erik' }),
+        hold(5, 'Senior', [tid(5, '19:00', '20:00', '')], { traener: 'Anne-Marie Holm' }), hold(6, 'Motion', [tid(5, '19:30', '20:30', '')], { traener: 'anne-marie holm' }),
         hold(3, 'U15', [tid(4, '17:00', '18:00', '')], { traener: '' }), hold(4, 'U17', [tid(4, '17:00', '18:00', '')], { traener: '' })];
-    assert.deepEqual(U.traenerSammenfald(h).map(U.traenerSammenfaldTekst), ['Anna står på både U11 og U13 torsdag 17.00–18.00']);
+    assert.deepEqual(U.traenerSammenfald(h).map(U.traenerSammenfaldTekst), ['Anna står på både U11 og U13 torsdag 17.00–18.00',
+        // Navnet skrives, som klubben har skrevet det på holdet
+        'Anne-Marie Holm står på både Senior og Motion fredag 19.30–20.00']);
 });

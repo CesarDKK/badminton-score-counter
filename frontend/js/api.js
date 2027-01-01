@@ -1927,6 +1927,20 @@ class BadmintonAPI {
         return this.request(`/arrangementer/${id}/mail`, { method: 'POST', body: JSON.stringify(mail) }, 0);
     }
 
+    // Fordeling af spillere til næste sæson (backend/routes/fordeling.js)
+    async getFordeling() {
+        return this.request('/fordeling');
+    }
+
+    // valg: { placeringer: [{ medlem_id, fra_hold_id, hold_id | null, fjern }] } eller { forslag: true }
+    async gemFordeling(valg) {
+        return this.request('/fordeling', { method: 'PUT', body: JSON.stringify(valg) });
+    }
+
+    async sendFordeling(hold, frist) {
+        return this.request('/fordeling/send', { method: 'POST', body: JSON.stringify({ hold, frist }) }, 0);
+    }
+
     // Tilbud om plads og forespørgsler (backend/routes/tilbud.js)
     async getTilbud() {
         return this.request('/tilbud');

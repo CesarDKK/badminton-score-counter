@@ -1,0 +1,63 @@
+// Fordeling af spillere til næste sæson (config/fordeling.js): reglerne uden database.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'opdigtet-til-testen';
+const f = require('../../config/fordeling');
+
+// Næste sæson begynder 1. august 2027: født 2016 er U13, født 2018 er U11
+const N = { saeson_start: '2027-08-01' };
+const u11 = { id: 1, gruppe: 'ungdom' }, u13 = { id: 2, gruppe: 'ungdom' }, motion = { id: 3, gruppe: 'motionist' }, slut = { id: 4, gruppe: 'ungdom' };
+const naeste = [
+    { id: 11, kopi_af: 1, gruppe: 'ungdom', alder_fra: 11, alder_til: 11, pladser: 2, ...N },
+    { id: 12, kopi_af: 2, gruppe: 'ungdom', alder_fra: 13, alder_til: 13, pladser: null, ...N },
+    { id: 13, kopi_af: 3, gruppe: 'motionist', alder_fra: null, alder_til: null, pladser: 20, ...N }
+];
+
+test('samme hold foreslås, når spilleren ikke er blevet for gammel', () => {
+    assert.deepEqual(f.forslag({ foedselsdato: '2018-03-01' }, u11, naeste), { hold_id: 11, grund: 'samme' });
+    // Holdet har ingen aldersgruppe, eller fødselsdatoen mangler: samme hold
+    assert.deepEqual(f.forslag({ foedselsdato: '1980-01-01' }, motion, naeste), { hold_id: 13, grund: 'samme' });
+    assert.deepEqual(f.forslag({ foedselsdato: null }, u11, naeste), { hold_id: 11, grund: 'samme' });
+    // For ung til holdet er klubbens eget valg og ændres ikke af forslaget
+    assert.deepEqual(f.forslag({ foedselsdato: '2018-03-01' }, u13, naeste), { hold_id: 12, grund: 'samme' });
+});
+
+test('ingen foreslås til et hold, de er for gamle til i den nye sæson', () => {
+    // U11 i dag, U13 efter sommerferien: rykker til det ene hold, alderen passer til
+    assert.deepEqual(f.forslag({ foedselsdato: '2016-03-01' }, u11, naeste), { hold_id: 12, grund: 'rykker' });
+    // For gammel til U13, og intet hold passer: klubben placerer i hånden
+    assert.deepEqual(f.forslag({ foedselsdato: '2014-03-01' }, u13, naeste), { hold_id: null, grund: 'ingen' });
+    // To U13-hold passer: klubben vælger
+    const to = [...naeste, { id: 14, kopi_af: null, gruppe: 'ungdom', alder_fra: 13, alder_til: 15, ...N }];
+    assert.deepEqual(f.forslag({ foedselsdato: '2016-03-01' }, u11, to), { hold_id: null, grund: 'flere' });
+    // Et motionisthold foreslås aldrig til en ungdomsspiller
+    assert.deepEqual(f.forslag({ foedselsdato: '2014-03-01' }, u13, [...naeste, { id: 15, kopi_af: null, gruppe: 'senior', alder_fra: 15, alder_til: 15, ...N }]).hold_id, null);
+});
+
+test('et hold, der ikke fortsætter: alderen afgør, ellers i hånden', () => {
+    assert.deepEqual(f.forslag({ foedselsdato: '2018-03-01' }, slut, naeste), { hold_id: 11, grund: 'rykker' });
+    assert.deepEqual(f.forslag({ foedselsdato: null }, slut, naeste), { hold_id: null, grund: 'nyt' });
+    assert.deepEqual(f.forslag({ foedselsdato: '1980-01-01' }, { id: 9, gruppe: 'senior' }, naeste), { hold_id: null, grund: 'nyt' });
+    for (const g of ['samme', 'rykker', 'flere', 'ingen', 'nyt']) assert.ok(f.GRUND_TEKST[g]);
+});
+
+test('tallene pr. hold: hvem bliver, hvem kommer til, og er der plads', () => {
+    const t = f.tal([{ fra_hold_id: 1, hold_id: 11 }, { fra_hold_id: 1, hold_id: 11 }, { fra_hold_id: 4, hold_id: 11 }, { fra_hold_id: 1, hold_id: 12 }, { fra_hold_id: 1, hold_id: 99 }], naeste);
+    assert.deepEqual(t.get(11), { bliver: 2, nye: 1, planlagt: 3, over: true });
+    assert.deepEqual(t.get(12), { bliver: 0, nye: 1, planlagt: 1, over: false }, 'ingen grænse er aldrig for mange');
+    assert.deepEqual(t.get(13), { bliver: 0, nye: 0, planlagt: 0, over: false });
+    assert.equal(t.has(99), false);
+});
+
+test('familien får én mail med alle sine spillere', () => {
+    const t = (hold_navn, pris) => ({ hold_navn, tid_tekst: 'Mandag 17.00–18.00', pris, frist: '2027-05-31' });
+    const m = f.familieMail({ klub: 'Testklubben', frist: '2027-05-31', minside: 'https://x.badmintonapp.dk/minside.html',
+        tilbudListe: [{ spiller: 'Alma Holm', t: t('U11', 900), link: 'https://x/plads.html?t=1.a' }, { spiller: 'Bo Holm', t: t('U13', 0), link: 'https://x/plads.html?t=2.b' }, { spiller: 'Mette Holm', t: t('Motion', 500), link: 'https://x/plads.html?t=3.c' }] });
+    assert.equal(m.emne, 'Testklubben: Plads til næste sæson til Alma, Bo og Mette');
+    for (const s of ['Alma Holm: U11', 'Bo Holm: U13', 'Mette Holm: Motion', 'plads.html?t=1.a', 'plads.html?t=2.b', 'plads.html?t=3.c', 'Pris: 900 kr', 'Svar senest: 31. maj 2027', 'minside.html', 'I skal selv sige ja']) assert.ok(m.tekst.includes(s), s);
+    assert.equal(m.tekst.match(/Pris:/g).length, 2, 'et hold uden pris får ingen prislinje');
+    const en = f.familieMail({ klub: 'Testklubben', frist: '2027-05-31', minside: '', tilbudListe: [{ spiller: 'Dan Dam', t: t('Motion', 0), link: 'l' }] });
+    assert.equal(en.emne, 'Testklubben: Plads til næste sæson til Dan');
+    assert.ok(!en.tekst.includes('Min side') && en.tekst.includes('Her er pladsen'));
+});

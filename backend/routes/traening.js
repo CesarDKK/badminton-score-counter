@@ -232,6 +232,7 @@ router.delete('/hold/:id(\\d+)', styr, async (req, res, next) => {
             for (const t of ['traeningshold_tider', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traeningshold_medlemstraenere', 'traening_fremmoede', 'traening_aflysninger', 'traeningshold_billeder', 'hold_tilbud']) {
                 await q(`DELETE FROM ${t} WHERE hold_id = ?`, [req.params.id]);
             }
+            await q('DELETE FROM hold_fordeling WHERE hold_id = ? OR fra_hold_id = ?', [req.params.id, req.params.id]);
             await q('DELETE FROM traeningshold WHERE id = ?', [req.params.id]);
             return filer.map(b => b.fil);
         });
@@ -295,6 +296,7 @@ router.delete('/naeste-saeson', styr, async (req, res, next) => {
             if (!ider.length) return 0;
             const ind = ider.map(() => '?').join(',');
             for (const t of ['traeningshold_tider', 'traeningshold_traenere', 'traeningshold_medlemstraenere']) await q(`DELETE FROM ${t} WHERE hold_id IN (${ind})`, ider);
+            await q(`DELETE FROM hold_fordeling WHERE hold_id IN (${ind})`, ider);
             await q(`DELETE FROM traeningshold WHERE id IN (${ind}) AND kladde = TRUE`, ider);
             return ider.length;
         });

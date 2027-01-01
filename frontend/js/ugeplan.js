@@ -117,6 +117,9 @@
      */
     function traenerSammenfald(hold, navne) {
         const af = new Map((hold || []).map((h) => [h.id, traenerNoegler(h)]));
+        const holdAf = new Map((hold || []).map((h) => [h.id, h]));
+        // Navnet, som klubben har skrevet det på holdet ("Kladde Træner", ikke "kladde træner")
+        const skrevet = (h, n) => String((h && h.traener) || '').split(/,|\s+og\s+/).map((t) => t.trim()).find((t) => t.toLowerCase() === n) || stort(n);
         const b = blokke(hold);
         const ud = [];
         for (let i = 0; i < b.length; i++) {
@@ -124,7 +127,7 @@
                 const x = b[i], y = b[j], o = overlap(x, y);
                 if (!o) continue;
                 for (const n of (af.get(x.id) || []).filter((k) => (af.get(y.id) || []).includes(k))) {
-                    ud.push({ a: x, b: y, ugedag: x.ugedag, ...o, traener: (navne && navne.get(n)) || (n[0] === 'n' ? stort(n.slice(1)) : 'En træner') });
+                    ud.push({ a: x, b: y, ugedag: x.ugedag, ...o, traener: (navne && navne.get(n)) || (n[0] === 'n' ? skrevet(holdAf.get(x.id), n.slice(1)) : 'En træner') });
                 }
             }
         }

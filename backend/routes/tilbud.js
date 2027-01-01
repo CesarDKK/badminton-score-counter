@@ -97,6 +97,7 @@ async function natligtAlle({ log = console, kun = null } = {}) {
 }
 router.natligtAlle = natligtAlle;
 router.sendTilbud = sendTilbud;
+router.voksneFor = voksneFor;
 
 router.use(traeningLimiter, clubAdminAuth, kraevDel('traening'), requirePage('traeningshold'));
 

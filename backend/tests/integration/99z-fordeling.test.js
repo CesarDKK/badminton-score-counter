@@ -1,0 +1,163 @@
+/**
+ * Fordeling af spillere til næste sæson gennem databasen: forslaget følger alderen
+ * i den nye sæson, klubben bestemmer selv, tallene pr. hold passer, og tilbuddene
+ * sendes med én mail pr. familie. Det vigtigste: ingen får plads eller kontingent
+ * uden et ja, ingen får to tilbud på samme hold, og en kladde kan ikke få tilbud.
+ * Mailene skrives i en fil (MAIL_FIL, se koer.js). Navne og adresser er opdigtede.
+ */
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { kald, rodQuery, opretKlub, superToken, ADMIN_HOST } = require('./faelles');
+
+let K, L, sa, idag, naeste, id = {}, nk = {};
+after(() => require('../../config/tenantPools').closeAll());
+const som = (klub, token = klub.adminToken) => (sti, method = 'GET', body) => kald(sti, { method, host: klub.host, token, body });
+const aaben = (klub) => (sti, method = 'GET', body) => kald(sti, { method, host: klub.host, body });
+const ok = (r) => { assert.ok(r.status < 300, `${r.status} ${JSON.stringify(r.body)}`); return r.body; };
+const dele = (klub, d) => kald(`/api/super-admin/clubs/${klub.id}/klubstyring`, { method: 'PUT', host: ADMIN_HOST, token: sa, body: { aktiv: true, dele: d } });
+const plusDage = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const antal = async (sql, p = []) => Number((await rodQuery(K.db, sql, p))[0].n);
+const mails = () => (fs.existsSync(process.env.MAIL_FIL) ? fs.readFileSync(process.env.MAIL_FIL, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)) : []);
+const fd = async (klub = K) => ok(await som(klub)('/api/fordeling'));
+const spiller = (d, navn, fra) => d.spillere.find(s => s.navn === navn && (!fra || s.fra_hold_id === fra));
+const hold = (d, hid) => d.hold.find(h => h.id === hid);
+
+before(async () => {
+    K = await opretKlub('fordel', 'Fordelingsklubben');
+    L = await opretKlub('fordel2', 'Naboklubben');
+    sa = await superToken();
+    ok(await dele(K, ['traening', 'minside', 'betaling']));
+    ok(await dele(L, ['traening']));
+    idag = ok(await som(K)('/api/medlemmer')).idag;
+    naeste = ok(await som(K)('/api/traening?kladder=1')).naeste;
+    const aar = Number(naeste.start.slice(0, 4));   // næste sæson: født aar-9 er U11, født aar-11 er U13
+    const saeson = { saeson_start: plusDage(idag, -100), saeson_slut: plusDage(idag, 150), tilmelding_form: 'aaben' };
+    const nyt = async (h) => ok(await som(K)('/api/traening/hold', 'POST', { ...saeson, ...h })).id;
+    id.u11 = await nyt({ navn: 'U11', pladser: 12, pris: 900, alder_fra: 11, alder_til: 11, tider: [{ ugedag: 1, fra: '17', til: '18', baner: '', hal: '' }] });
+    id.u13 = await nyt({ navn: 'U13', pladser: 1, pris: 1000, alder_fra: 13, alder_til: 13 });
+    id.motion = await nyt({ navn: 'Motion', gruppe: 'motionist', pladser: 20, pris: 500 });
+    id.lukker = await nyt({ navn: 'Fredagsholdet', gruppe: 'senior' });
+    const medlem = async (m) => ok(await som(K)('/api/medlemmer', 'POST', m)).id;
+    id.alma = await medlem({ fornavn: 'Alma', efternavn: 'Holm', foedselsdato: `${aar - 9}-05-03`, familie: { navn: 'Familien Holm', kontakter: [{ navn: 'Mette Holm', mail: 'mette@example.dk', telefon: '20 11 22 33' }] } });
+    const fam = ok(await som(K)('/api/medlemmer')).medlemmer.find(m => m.id === id.alma).familie_id;
+    const holm = { id: fam, navn: 'Familien Holm', kontakter: [{ navn: 'Mette Holm', mail: 'mette@example.dk', telefon: '20 11 22 33' }] };
+    id.bo = await medlem({ fornavn: 'Bo', efternavn: 'Holm', foedselsdato: `${aar - 11}-02-01`, familie: holm });
+    id.mette = await medlem({ fornavn: 'Mette', efternavn: 'Holm', foedselsdato: '1985-04-04', mail: 'mette@example.dk', familie: holm });
+    id.viggo = await medlem({ fornavn: 'Viggo', efternavn: 'Uden', foedselsdato: `${aar - 11}-09-11` });
+    id.dan = await medlem({ fornavn: 'Dan', efternavn: 'Dam', foedselsdato: '1990-01-01', mail: 'dan@example.dk' });
+    id.ude = await medlem({ fornavn: 'Ulla', efternavn: 'Udmeldt', foedselsdato: '1991-01-01', mail: 'ulla@example.dk' });
+    const paa = async (h, m) => ok(await som(K)(`/api/traening/hold/${h}/spillere`, 'POST', { medlem_id: m }));
+    await paa(id.u11, id.alma); await paa(id.u11, id.bo); await paa(id.u13, id.viggo);
+    await paa(id.motion, id.mette); await paa(id.lukker, id.dan); await paa(id.motion, id.dan); await paa(id.motion, id.ude);
+});
+
+test('uden hold i næste sæson er der ingen forslag, og kun Træningshold har adgang', async () => {
+    const d = await fd();
+    assert.deepEqual([d.hold.length, d.spillere.length, d.start], [0, 7, '']);
+    assert.ok(d.spillere.every(s => !s.placeret && s.forslag === null));
+    assert.equal((await aaben(K)('/api/fordeling')).status, 401);
+    assert.deepEqual((await fd(L)).spillere, [], 'en anden klub ser intet');
+    assert.equal((await som(K)('/api/fordeling', 'PUT', { forslag: true })).body.gemt, 0);
+});
+
+test('forslaget følger alderen i den nye sæson', async () => {
+    ok(await som(K)('/api/traening/naeste-saeson', 'POST', { ...naeste, hold: [id.u11, id.u13, id.motion] }));
+    for (const h of ok(await som(K)('/api/traening?kladder=1')).hold.filter(x => x.kladde)) nk[h.kopi_af] = h.id;
+    const d = await fd();
+    assert.equal(d.start, naeste.start);
+    assert.deepEqual(d.hold.map(h => [h.navn, h.kladde, h.planlagt, h.mangler]), [['U11', true, 0, 0], ['U13', true, 0, 0], ['Motion', true, 0, 0]]);
+    const f = (navn, fra) => { const s = spiller(d, navn, fra); return [s.forslag, s.grund, s.gruppe]; };
+    assert.deepEqual(f('Alma Holm'), [nk[id.u11], 'samme', 'U11']);
+    assert.deepEqual(f('Bo Holm'), [nk[id.u13], 'rykker', 'U13'], 'Bo er for gammel til U11 efter sommerferien');
+    assert.deepEqual(f('Viggo Uden'), [nk[id.u13], 'samme', 'U13']);
+    assert.deepEqual(f('Mette Holm'), [nk[id.motion], 'samme', 'Senior']);
+    assert.deepEqual(f('Dan Dam', id.lukker).slice(0, 2), [null, 'nyt'], 'Fredagsholdet fortsætter ikke');
+    assert.deepEqual(f('Dan Dam', id.motion).slice(0, 2), [nk[id.motion], 'samme']);
+    assert.equal(await antal('SELECT COUNT(*) AS n FROM hold_fordeling'), 0, 'et forslag er ikke gemt, før klubben bruger det');
+});
+
+test('klubben bruger forslagene og bestemmer selv resten', async () => {
+    assert.equal(ok(await som(K)('/api/fordeling', 'PUT', { forslag: true })).gemt, 6);
+    let d = await fd();
+    assert.deepEqual([hold(d, nk[id.u11]).bliver, hold(d, nk[id.u11]).nye], [1, 0]);
+    assert.deepEqual([hold(d, nk[id.u13]).bliver, hold(d, nk[id.u13]).nye, hold(d, nk[id.u13]).over], [1, 1, true], 'to spillere til én plads');
+    assert.deepEqual([hold(d, nk[id.motion]).planlagt, hold(d, nk[id.motion]).mangler], [3, 3]);
+    const p = (navn, fra, ekstra) => ({ medlem_id: spiller(d, navn, fra).medlem_id, fra_hold_id: spiller(d, navn, fra).fra_hold_id, ...ekstra });
+    // Klubben må gerne sætte en spiller på et hold uden for aldersgruppen
+    ok(await som(K)('/api/fordeling', 'PUT', { placeringer: [p('Bo Holm', 0, { hold_id: nk[id.u11] }), p('Dan Dam', id.lukker, { hold_id: null }), p('Ulla Udmeldt', 0, { fjern: true })] }));
+    d = await fd();
+    assert.deepEqual([spiller(d, 'Bo Holm').hold_id, spiller(d, 'Bo Holm').placeret], [nk[id.u11], true]);
+    assert.deepEqual([spiller(d, 'Dan Dam', id.lukker).hold_id, spiller(d, 'Dan Dam', id.lukker).placeret], [null, true], 'intet tilbud er også et valg');
+    assert.equal(spiller(d, 'Ulla Udmeldt').placeret, false);
+    assert.deepEqual([hold(d, nk[id.u11]).bliver, hold(d, nk[id.u11]).nye, hold(d, nk[id.u13]).over], [2, 0, false]);
+    // Kun hold i næste sæson, og kun spillere, der står på holdet
+    assert.equal((await som(K)('/api/fordeling', 'PUT', { placeringer: [p('Bo Holm', 0, { hold_id: id.u13 })] })).status, 400);
+    assert.equal((await som(K)('/api/fordeling', 'PUT', { placeringer: [{ medlem_id: id.alma, fra_hold_id: id.u13, hold_id: nk[id.u13] }] })).status, 400);
+    assert.equal((await som(L)('/api/fordeling', 'PUT', { placeringer: [p('Bo Holm', 0, { hold_id: nk[id.u13] })] })).status, 400, 'en anden klub kan ikke flytte spilleren');
+    assert.equal(spiller(await fd(), 'Bo Holm').hold_id, nk[id.u11]);
+    ok(await som(K)('/api/fordeling', 'PUT', { placeringer: [p('Bo Holm', 0, { hold_id: nk[id.u13] })] }));
+});
+
+test('en udmeldt spiller forsvinder fra planen', async () => {
+    ok(await som(K)('/api/fordeling', 'PUT', { placeringer: [{ medlem_id: id.ude, fra_hold_id: id.motion, hold_id: nk[id.motion] }] }));
+    ok(await som(K)(`/api/medlemmer/${id.ude}/udmeld`, 'POST', {}));
+    const d = await fd();
+    assert.equal(spiller(d, 'Ulla Udmeldt'), undefined);
+    assert.equal(await antal('SELECT COUNT(*) AS n FROM hold_fordeling WHERE medlem_id = ?', [id.ude]), 0);
+    assert.equal(hold(d, nk[id.motion]).planlagt, 2);
+});
+
+test('en kladde kan ikke få tilbud; efter "vis" sendes én mail pr. familie', async () => {
+    const alle = [nk[id.u11], nk[id.u13], nk[id.motion]];
+    assert.equal((await som(K)('/api/fordeling/send', 'POST', { hold: alle })).status, 400, 'holdene er stadig en kladde');
+    ok(await som(K)('/api/traening/naeste-saeson/vis', 'POST', {}));
+    assert.equal((await som(K)('/api/fordeling/send', 'POST', { hold: [] })).status, 400);
+    assert.equal((await som(K)('/api/fordeling/send', 'POST', { hold: [id.u11] })).status, 400, 'denne sæsons hold får ikke tilbud herfra');
+    assert.equal((await som(K)('/api/fordeling/send', 'POST', { hold: alle, frist: plusDage(idag, -1) })).status, 400);
+    assert.equal((await som(L)('/api/fordeling/send', 'POST', { hold: alle })).status, 400);
+    const foer = mails().length;
+    const frist = plusDage(idag, 30);
+    const svar = ok(await som(K)('/api/fordeling/send', 'POST', { hold: alle, frist }));
+    assert.deepEqual([svar.oprettet, svar.mails, svar.udenMail], [5, 2, ['Viggo Uden']]);
+    const nye = mails().slice(foer);
+    assert.deepEqual(nye.map(m => m.til).sort(), ['dan@example.dk', 'mette@example.dk']);
+    const mette = nye.find(m => m.til === 'mette@example.dk');
+    assert.match(mette.emne, /Plads til næste sæson til Alma, Bo og Mette/);
+    assert.equal(mette.tekst.match(/plads\.html\?t=\d+\.[A-Za-z0-9_-]+/g).length, 3, 'ét link pr. spiller i samme mail');
+    for (const s of ['Alma Holm: U11', 'Bo Holm: U13', 'Mette Holm: Motion', 'Pris: 900 kr', 'minside.html']) assert.ok(mette.tekst.includes(s), s);
+    assert.ok(!nye.find(m => m.til === 'dan@example.dk').tekst.includes('Holm'), 'en familie ser ikke en andens tilbud');
+
+    // Tilbuddet holder pladsen, men giver hverken plads eller kontingent
+    assert.equal(await antal("SELECT COUNT(*) AS n FROM hold_tilbud WHERE status = 'aabent' AND frist = ?", [frist]), 5);
+    assert.equal(await antal(`SELECT COUNT(*) AS n FROM traeningshold_medlemmer WHERE hold_id IN (${alle.join(',')})`), 0);
+    const d = await fd();
+    assert.deepEqual(d.hold.map(h => [h.tilbudUde, h.mangler, h.ja]), [[1, 0, 0], [2, 0, 0], [2, 0, 0]]);
+    assert.equal(spiller(d, 'Alma Holm').status, 'aabent');
+    // Samme udsendelse igen giver ingen nye tilbud, og en låst placering kan ikke flyttes
+    assert.equal((await som(K)('/api/fordeling/send', 'POST', { hold: alle })).status, 400);
+    assert.equal((await som(K)('/api/fordeling', 'PUT', { placeringer: [{ medlem_id: id.alma, fra_hold_id: id.u11, hold_id: nk[id.u13] }] })).status, 400);
+    assert.equal(await antal('SELECT COUNT(*) AS n FROM hold_tilbud'), 5);
+
+    // Et ja fra mailen giver pladsen på næste sæsons hold, og tallene følger med
+    const n = mette.tekst.match(/Alma Holm: U11[\s\S]*?plads\.html\?t=(\d+\.[A-Za-z0-9_-]+)/)[1];
+    assert.equal(ok(await aaben(K)('/api/plads/tilbud/svar', 'POST', { n, svar: 'ja' })).status, 'ja');
+    const e = await fd();
+    assert.deepEqual([hold(e, nk[id.u11]).ja, hold(e, nk[id.u11]).tilbudUde, spiller(e, 'Alma Holm').status], [1, 0, 'plads']);
+    assert.equal(await antal("SELECT COUNT(*) AS n FROM traeningshold_medlemmer WHERE hold_id = ? AND medlem_id = ? AND status = 'plads'", [nk[id.u11], id.alma]), 1);
+    assert.equal(await antal("SELECT COUNT(*) AS n FROM traeningshold_medlemmer WHERE hold_id = ? AND medlem_id = ? AND status = 'plads'", [id.u11, id.alma]), 1, 'pladsen på denne sæsons hold er urørt');
+});
+
+test('et trukket tilbud kan sendes igen, og planen ryddes, når holdet slettes', async () => {
+    const t = ok(await som(K)('/api/tilbud')).tilbud.find(x => x.medlem_id === id.viggo);
+    ok(await som(K)(`/api/tilbud/${t.id}/traek`, 'POST', {}));
+    let d = await fd();
+    assert.deepEqual([spiller(d, 'Viggo Uden').status, hold(d, nk[id.u13]).mangler], ['trukket', 1]);
+    ok(await som(K)('/api/fordeling', 'PUT', { placeringer: [{ medlem_id: id.viggo, fra_hold_id: id.u13, hold_id: nk[id.motion] }] }));
+    const svar = ok(await som(K)('/api/fordeling/send', 'POST', { hold: [nk[id.motion]] }));
+    assert.deepEqual([svar.oprettet, svar.mails, svar.udenMail], [1, 0, ['Viggo Uden']]);
+    ok(await som(K)(`/api/traening/hold/${id.lukker}`, 'DELETE'));
+    assert.equal(await antal('SELECT COUNT(*) AS n FROM hold_fordeling WHERE fra_hold_id = ?', [id.lukker]), 0);
+    d = await fd();
+    assert.equal(spiller(d, 'Dan Dam', id.lukker), undefined);
+});

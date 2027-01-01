@@ -14,7 +14,8 @@
     const fejl = (titel, e) => showMessage(titel, e && e.message ? e.message : String(e));
 
     let valg = null;     // { data(), hent(), aabnHold(id), nytHold() }
-    let rod = null;
+    let rod = null, fdRod = null;
+    let fordeler = false;   // siden "Fordel spillerne" vises i stedet for tavlen
     let igang = false;
     let kopierer = false;   // formularen "Kopiér flere hold" er slået ud
 
@@ -105,6 +106,10 @@
 
     function tegn() {
         if (!rod) return;
+        // Fordelingen af spillere (js/fordeling.js) har sin egen side under Næste sæson
+        rod.hidden = fordeler;
+        fdRod.hidden = !fordeler;
+        if (fordeler) return;
         const kl = kladder(), vist = viste();
         const hold = [...kl, ...vist];
         if (!hold.length) {
@@ -129,6 +134,7 @@
                 : `${vist.length} hold · ${dato(d.start)} til ${dato(d.slut)} · Holdene står også under Hold. Nye hold herfra begynder som kladde.`}</p>
             ${kopierer ? kopiForm(false) : `<div class="am-knaprad">
                 ${kl.length ? '<button type="button" class="btn-primary" data-ns="vis">Vis sæsonen for medlemmerne …</button>' : ''}
+                <button type="button" class="${kl.length ? 'btn-secondary' : 'btn-primary'}" data-ns="fordel">Fordel spillerne</button>
                 <button type="button" class="btn-secondary" data-ns="nyt">Nyt hold</button>
                 ${flere.length ? `<button type="button" class="btn-secondary" data-ns="kopier">Kopiér flere hold (${flere.length})</button>` : ''}
                 ${kl.length ? '<button type="button" class="btn-secondary" data-ns="slet">Slet kladden …</button>' : ''}
@@ -221,8 +227,12 @@
 
     function start(v) {
         valg = v;
-        rod = document.getElementById('naesteSaeson');
-        if (!rod) return;
+        const ydre = document.getElementById('naesteSaeson');
+        if (!ydre) return;
+        // To dele i samme felt: tavlen og fordelingen af spillere
+        ydre.innerHTML = '<div id="nsTavle"></div><div id="nsFordeling" hidden></div>';
+        rod = ydre.firstChild; fdRod = ydre.lastChild;
+        window.Fordeling.start(fdRod, { tilbage: () => { fordeler = false; tegn(); window.scrollTo(0, 0); }, efter: () => valg.hent() });
         rod.addEventListener('submit', (e) => { if (e.target.id === 'nsForm') { e.preventDefault(); opret(e.target); } });
         rod.addEventListener('click', (e) => {
             const k = e.target.closest('[data-ns]');
@@ -232,6 +242,7 @@
                 else if (g === 'kopier') { kopierer = true; tegn(); }
                 else if (g === 'fortryd') { kopierer = false; tegn(); }
                 else if (g === 'vis') vis();
+                else if (g === 'fordel') { fordeler = true; tegn(); window.Fordeling.aabn(); window.scrollTo(0, 0); }
                 else if (g === 'slet') slet();
                 else if (g === 'ret') valg.aabnHold(Number(k.closest('[data-hold]').dataset.hold));
                 return;
