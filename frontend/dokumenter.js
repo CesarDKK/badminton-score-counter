@@ -373,7 +373,7 @@ async function brugbare(nye) {
 /** Videoens længde i sekunder, før den sendes. 0, når browseren ikke kan læse den; så siger serveren til */
 function laengde(fil) {
     return new Promise((ok) => {
-        const v = document.createElement('video'), url = URL.createObjectURL(fil);
+        const v = document.createElement('video'), url = URL.createObjectURL(new Blob([fil], { type: 'video/mp4' }));
         const slut = () => { clearTimeout(t); const s = v.duration; URL.revokeObjectURL(url); ok(Number.isFinite(s) ? s : 0); };
         const t = setTimeout(slut, 5000);
         v.preload = 'metadata';

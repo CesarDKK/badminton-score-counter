@@ -231,10 +231,10 @@ const iVideo = svar(async (req, res, next) => {
 });
 // PUT /api/dokumenter/video/:video/:fra → { modtaget }. Kroppen er de næste byte i videoen
 router.put('/video/:video/:fra(\\d+)', iVideo, svar(async (req, res) => {
-    res.json({ modtaget: await video.modtag(req.params.video, req.video, Number(req.params.fra), req) });
+    res.json({ modtaget: await video.modtag(req.video.id, req.video, Number(req.params.fra), req) });
 }));
 router.post('/video/:video/slut', iVideo, svar(async (req, res) => {
-    const { video: job, udvalg, params: { video: lager } } = req;
+    const { video: job, udvalg } = req, lager = job.id;
     if (!d.passer(job.endelse, await video.hel(lager, job))) { video.fjern(lager); throw d.fejl(400, 'Filen kan ikke læses som video'); }
     const id = await transaktion(async ({ query: q }) => {
         // Er mappen slettet imens, lægges videoen øverst: den skal ikke sendes igen

@@ -61,7 +61,7 @@ before(async () => {
     K = await opretKlub('dok-video', 'Videoklubben');
     ok(await kald(`/api/super-admin/clubs/${K.id}/klubstyring`, { method: 'PUT', host: ADMIN_HOST, token: await superToken(), body: { aktiv: true, dele: ['traening', 'minside', 'dokumenter'] } }));
     tjeneste = http.createServer((req, res) => {
-        const id = req.url.split('/').pop();
+        const id = fs.readdirSync(ARBEJDE).find(n => n === req.url.split('/').pop());
         kaldt.push([id, req.headers['x-endelse'], fs.readFileSync(path.join(ARBEJDE, id)).equals(VIDEO)]);
         if (svarer === 200) fs.writeFileSync(path.join(ARBEJDE, `${id}.mp4`), MINDRE);
         res.writeHead(svarer, { 'Content-Type': 'application/json' });

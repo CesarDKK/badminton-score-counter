@@ -62,11 +62,12 @@ async function begynd(job) {
     return id;
 }
 
-/** Den, der er ved at lægge videoen op, og ingen andre */
-async function mitJob(id, klub, bruger) {
-    const job = ID.test(id) ? await laes(id) : null;
+/** Den, der er ved at lægge videoen op, og ingen andre. → jobbet og dets id, som tages fra mappen og ikke fra kaldet */
+async function mitJob(oensket, klub, bruger) {
+    const id = (await fsp.readdir(ARBEJDE).catch(() => [])).find(n => ID.test(n) && n === oensket);
+    const job = id ? await laes(id) : null;
     if (!job || job.fase !== 'op' || job.klub !== klub || job.bruger !== bruger) throw fejl(404, 'Videoen blev afbrudt. Læg den op igen');
-    return job;
+    return { ...job, id };
 }
 
 const skriver = new Set();
