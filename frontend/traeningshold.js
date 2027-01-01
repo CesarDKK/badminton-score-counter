@@ -10,12 +10,14 @@ const kr = (n) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} kr.`;
 
 const GRUPPER = [['ungdom', 'Ungdom'], ['senior', 'Senior'], ['motionist', 'Motionister']];
 const DAGE = ['Mandag', 'Tirsdag', 'Onsdag', 'Torsdag', 'Fredag', 'Lørdag', 'Søndag'];
-let data = { hold: [], fridage: [], haller: [], standard: {}, idag: '' };
+let data = { hold: [], kladder: [], fridage: [], haller: [], standard: {}, idag: '' };
 let medlemmer = null;      // de aktive medlemmer, hentes første gang spillerne åbnes
 let filter = 'alle';
 let aaben = null;          // id på holdet i en skuffe, 'ny' eller null
 let gemmer = false;
-let visning = 'hold';      // 'hold' (kortene) eller 'plan' (ugeplanen)
+let visning = 'hold';      // 'hold' (kortene), 'plan' (ugeplanen) eller 'naeste' (kladden til næste sæson, js/naeste-saeson.js)
+let nyKladde = null;       // datoerne til et nyt hold i kladden, mens skuffen er åben
+const findHold = (id) => [...data.hold, ...data.kladder].find(x => x.id === id);
 
 const fejl = (titel, e) => showMessage(titel, e && e.message ? e.message : String(e));
 const pladsTekst = (h) => (h.pladser ? `${h.spillere.length} af ${h.pladser} pladser` : `${h.spillere.length} ${h.spillere.length === 1 ? 'spiller' : 'spillere'}`);
@@ -27,7 +29,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     await AdminMenu.klar;
     if (!AdminMenu.adgang || !AdminMenu.maaSe('traeningshold')) return;
     el('holdNy').insertAdjacentHTML('afterbegin', Ikon('plus'));
-    el('holdNy').addEventListener('click', () => aabnHold('ny'));
+    el('holdNy').addEventListener('click', () => (visning === 'naeste' ? nytKladdeHold() : aabnHold('ny')));
     el('ferierBtn').addEventListener('click', aabnFerier);
     el('hallerBtn').addEventListener('click', aabnHaller);
     el('halNy').addEventListener('click', () => tilfoejHal());
@@ -55,6 +57,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     el('holdForm').elements.gruppe.addEventListener('change', tilmeldingHjaelp);
     el('spillerSomTilbud').addEventListener('change', tegnForslag);
     window.TilbudAdmin.start({ hold: () => data.hold, aaben: () => aaben, efter: async () => { await hent(); if (aaben && aaben !== 'ny' && el('spillerSkuffe').getAttribute('aria-hidden') === 'false') { tegnSpillere(); tegnForslag(); } } });
+    window.NaesteSaeson.start({ data: () => data, hent: async (v = {}) => { if (v.visning) visning = v.visning; await hent(); }, aabnHold, nytHold: nytKladdeHold });
     el('holdForm').addEventListener('submit', (e) => { e.preventDefault(); gemHold(); });
     el('tidNy').addEventListener('click', () => tilfoejTid());
     el('holdSlet').addEventListener('click', sletHold);
@@ -81,8 +84,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 async function hent() {
     try {
-        data = await api.getTraening();
+        data = await api.getTraening(true);
         data.hold.sort(iRaekkefoelge);
+        // Kladden til næste sæson står for sig: den er ikke med i holdene, ugeplanen eller tallene
+        data.kladder = data.hold.filter(h => h.kladde);
+        data.hold = data.hold.filter(h => !h.kladde);
         tegn();
     } catch (e) {
         el('holdListe').innerHTML = `<p class="tekst-fare">Holdene kunne ikke hentes: ${escapeHtml(e.message)}</p>`;
@@ -105,7 +111,10 @@ function tegn() {
         + (udenfor.length ? `<strong>Baner, hallen ikke har</strong><ul>${udenfor.map(u => `<li>${escapeHtml(window.Ugeplan.udenforTekst(u))}</li>`).join('')}</ul>` : '');
     for (const k of document.querySelectorAll('.am-indhold [data-vis]')) k.setAttribute('aria-pressed', String(k.dataset.vis === visning));
     el('holdPlan').hidden = visning !== 'plan';
-    el('holdChips').hidden = el('holdListe').hidden = visning === 'plan';
+    el('holdChips').hidden = el('holdListe').hidden = visning !== 'hold';
+    el('naesteSaeson').hidden = visning !== 'naeste';
+    el('naesteAntal').textContent = data.kladder.length || '';
+    if (visning === 'naeste') { el('holdSammenfald').hidden = true; window.NaesteSaeson.tegn(); }
     if (visning === 'plan') el('holdPlan').innerHTML = window.Ugeplan.html(nu, { idag: data.idag, knap: true });
 
     const liste = el('holdListe');
@@ -120,7 +129,7 @@ function tegn() {
         const pct = h.pladser ? Math.min(100, Math.round(100 * h.spillere.length / h.pladser)) : 0;
         return `
         <section class="am-kort th-hold" data-hold="${h.id}">
-            <h3>${escapeHtml(h.navn)}</h3>
+            <h3>${escapeHtml(h.navn)}${!h.slut && h.saeson_start > data.idag ? ` <span class="maerke maerke--neutral">Fra ${h.saeson_start.split('-').reverse().map(Number).join('.')}</span>` : ''}</h3>
             <ul class="am-lille th-tider">${h.tider.length ? h.tider.map(t => `<li>${escapeHtml([`${DAGE[t.ugedag - 1]} ${t.fra.replace(':', '.')}–${t.til.replace(':', '.')}`, t.hal, t.baner && window.Ugeplan.baneTekst(t.baner)].filter(Boolean).join(' · '))}</li>`).join('') : '<li>Ingen træningstid endnu</li>'}</ul>
             <p class="am-lille">${h.traener ? `Træner: ${escapeHtml(h.traener)}<br>` : ''}${data.medBetaling ? `${h.pris ? `${kr(h.pris)} for sæsonen${h.rabat ? ' · kan give rabat' : ''}` : 'Ingen pris sat'}<br>` : ''}${h.slut ? '' : ({ aaben: 'Åben for tilmelding', aftale: 'Tilmelding efter aftale' }[h.tilmelding_form] || 'Lukket for tilmelding')}${h.alder ? ` · ${escapeHtml(h.alder)}` : ''}</p>
             ${(h.aflyste || []).length ? `<p class="up-aflyst">${window.Ugeplan.aflystTekst(h.aflyste.map(a => a.dato), data.idag)}</p>` : ''}
@@ -165,17 +174,24 @@ function tilfoejTid(t = {}) {
     el('holdTider').append(r);
 }
 
-async function aabnHold(id) {
+// Et nyt hold i kladden til næste sæson. form: formularen "Planlæg næste sæson", når kladden er tom
+function nytKladdeHold(form) {
+    const d = window.NaesteSaeson.datoer();
+    return aabnHold('ny', { start: (form && form.elements.start && form.elements.start.value) || d.start, slut: (form && form.elements.slut && form.elements.slut.value) || d.slut });
+}
+
+async function aabnHold(id, kladde = null) {
     if (!await AdminUI.skift()) return;
-    const h = id === 'ny' ? null : data.hold.find(x => x.id === id);
+    const h = id === 'ny' ? null : findHold(id);
     if (!h && id !== 'ny') return;
     aaben = id;
+    nyKladde = h ? null : kladde;
     const form = el('holdForm');
     form.reset();
-    el('holdTitel').textContent = h ? h.navn : 'Nyt hold';
+    el('holdTitel').textContent = h ? `${h.navn}${h.kladde ? ' · kladde' : ''}` : (kladde ? 'Nyt hold til næste sæson' : 'Nyt hold');
     for (const f of ['navn', 'gruppe', 'traener', 'pladser', 'note']) form.elements[f].value = h ? (h[f] == null ? '' : h[f]) : (f === 'gruppe' ? 'ungdom' : '');
-    form.elements.saeson_start.value = h ? h.saeson_start : data.standard.start;
-    form.elements.saeson_slut.value = h ? h.saeson_slut : data.standard.slut;
+    form.elements.saeson_start.value = h ? h.saeson_start : (kladde || data.standard).start;
+    form.elements.saeson_slut.value = h ? h.saeson_slut : (kladde || data.standard).slut;
     form.elements.tilmelding_form.value = h ? h.tilmelding_form || 'lukket' : 'lukket';
     const ALDRE = [9, 11, 13, 15, 17, 19];
     for (const f of ['alder_fra', 'alder_til']) {
@@ -192,7 +208,7 @@ async function aabnHold(id) {
     el('holdSlet').hidden = !h;
     el('holdFlere').open = false;
     el('holdFlere').querySelector('summary').textContent = `Sæson (${form.elements.saeson_start.value.split('-').reverse().join('.')} til ${form.elements.saeson_slut.value.split('-').reverse().join('.')}) og note`;
-    AdminUI.aabnSkuffe(el('holdSkuffe'), { form, vedLuk: () => { aaben = null; } });
+    AdminUI.aabnSkuffe(el('holdSkuffe'), { form, vedLuk: () => { aaben = null; nyKladde = null; } });
     if (!h) form.elements.navn.focus();
 }
 
@@ -227,6 +243,7 @@ async function gemHold() {
     hold.rabat = form.elements.rabat.checked;
     hold.traenere = [...document.querySelectorAll('#holdTraenere input[data-bruger]:checked')].map(i => Number(i.dataset.bruger));
     hold.medlemstraenere = [...document.querySelectorAll('#holdTraenere input[data-medlem]:checked')].map(i => Number(i.dataset.medlem));
+    if (aaben === 'ny' && nyKladde) hold.kladde = true;
     gemmer = true;
     try {
         const gemt = await api.gemTraeningshold(aaben === 'ny' ? null : aaben, hold);
@@ -245,7 +262,7 @@ async function gemHold() {
 }
 
 async function sletHold() {
-    const h = data.hold.find(x => x.id === aaben);
+    const h = findHold(aaben);
     if (!h || gemmer) return;
     const paa = h.spillere.length + h.venteliste.length;
     if (!await confirmDialog(`Slet ${h.navn}?`,

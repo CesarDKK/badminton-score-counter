@@ -1,0 +1,270 @@
+// Næste sæson som kladde (traeningshold.html, visningen "Næste sæson"): klubben
+// kopierer denne sæsons hold uden spillere og lægger dem på plads på en tavle med
+// ugens dage og klubbens haller. Medlemmer og trænere ser først holdene, når
+// klubben viser sæsonen. Tavlen advarer om to ting: to hold i samme hal på samme
+// tid, og en træner der står to steder (js/ugeplan.js).
+// Serveren: backend/routes/traening.js (naeste-saeson). Startes af traeningshold.js.
+(function () {
+    const api = window.BadmintonAPI;
+    const { escapeHtml, showMessage, confirmDialog } = window.BadmintonUtils;
+    const U = window.Ugeplan;
+    const kr = (n) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} kr.`;
+    const dato = (iso) => iso.split('-').reverse().map(Number).join('.').replace(/\.(\d{4})$/, '.$1');
+    const saeson = (iso) => { const [aar, md] = iso.split('-').map(Number); const s = md >= 7 ? aar : aar - 1; return `${s}/${String(s + 1).slice(2)}`; };
+    const fejl = (titel, e) => showMessage(titel, e && e.message ? e.message : String(e));
+
+    let valg = null;     // { data(), hent(), aabnHold(id), nytHold() }
+    let rod = null;
+    let igang = false;
+    let kopierer = false;   // formularen "Kopiér flere hold" er slået ud
+
+    const kladder = () => valg.data().kladder || [];
+    // Hold i næste sæson, som klubben allerede har vist for medlemmerne: de står med på tavlen
+    const viste = () => (valg.data().hold || []).filter(h => !h.slut && h.saeson_start > valg.data().idag);
+    // Denne sæsons hold, der ikke har en kopi i næste sæson endnu
+    const kanKopieres = () => {
+        const kopieret = new Set([...kladder(), ...viste()].map(h => h.kopi_af).filter(Boolean));
+        return (valg.data().hold || []).filter(h => !h.slut && h.saeson_start <= valg.data().idag && !kopieret.has(h.id));
+    };
+    // Næste sæsons datoer: dem, holdene har, ellers serverens forslag
+    const datoer = () => {
+        const k = kladder()[0] || viste()[0];
+        return k ? { start: k.saeson_start, slut: k.saeson_slut } : (valg.data().naeste || { start: '', slut: '' });
+    };
+    const tiderTekst = (h) => (h.tider.length ? h.tider.map(t => `${U.UGEDAGE[t.ugedag - 1]} ${U.kl(t.fra)}–${U.kl(t.til)}`).join(', ') : 'Ingen træningstid');
+
+    function navne() {
+        const m = new Map();
+        for (const p of valg.data().personer || []) m.set(p.bruger_id ? `b${p.bruger_id}` : `m${p.medlem_id}`, p.navn);
+        return m;
+    }
+
+    // Formularen: vælg datoer og hvilke hold der kopieres
+    function kopiForm(foerste) {
+        const hold = kanKopieres();
+        const d = datoer();
+        return `
+        <form id="nsForm" autocomplete="off">
+            ${foerste ? `<div class="am-felter">
+                <label class="am-felt">Sæsonen begynder<input type="date" name="start" value="${escapeHtml(d.start)}" required></label>
+                <label class="am-felt">Sæsonen slutter<input type="date" name="slut" value="${escapeHtml(d.slut)}" required></label>
+            </div>` : ''}
+            ${hold.length ? `<h3 class="skuffe__afsnit">Hold, der kopieres fra denne sæson</h3>
+            <div class="ns-vaelg">${hold.map(h => `
+                <label class="ns-vaelg__hold"><input type="checkbox" name="hold" value="${h.id}" checked> <span><strong>${escapeHtml(h.navn)}</strong><small>${escapeHtml(tiderTekst(h))}</small></span></label>`).join('')}</div>
+            <p class="am-lille">Tider, hal, pladser, pris, træner og beskrivelse følger med. Spillerne følger ikke med.</p>` : (foerste ? '<p class="am-lille">Der er ingen hold i denne sæson at kopiere. Opret holdene til næste sæson et ad gangen.</p>' : '')}
+            <div class="am-knaprad">
+                ${hold.length ? `<button type="submit" class="btn-primary">${foerste ? 'Opret kladden' : 'Kopiér holdene'}</button>` : ''}
+                ${foerste ? `<button type="button" class="btn-secondary" data-ns="nyt">${hold.length ? 'Start uden at kopiere' : 'Nyt hold til næste sæson'}</button>` : '<button type="button" class="btn-secondary" data-ns="fortryd">Fortryd</button>'}
+            </div>
+        </form>`;
+    }
+
+    // En blok på tavlen: kan trækkes til en anden dag eller hal, og åbner holdet ved tryk
+    function blok(x, h, ramt) {
+        return `
+        <button type="button"${h && h.kladde ? ' draggable="true"' : ''} data-hold="${x.id}" data-ugedag="${x.ugedag}" data-fra="${x.fra}" class="up-blok up-blok--${escapeHtml(x.gruppe)}${ramt.has(`${x.id}|${x.ugedag}|${x.fra}`) ? ' up-blok--ramt' : ''}">
+            <span class="up-tid">${U.kl(x.fra)}–${U.kl(x.til)}</span>
+            <strong>${escapeHtml(x.hold)}</strong>
+            ${x.baner ? `<span class="up-bane">${escapeHtml(U.baneTekst(x.baner).replace(/^b/, 'B'))}</span>` : ''}
+            ${h && h.traener ? `<span class="up-bane">${escapeHtml(h.traener)}</span>` : ''}
+        </button>`;
+    }
+
+    // Tavlen: én række pr. hal med ugens syv dage
+    function tavle(hold, ramt) {
+        const haller = (valg.data().haller || []).map(h => h.navn);
+        const blokke = U.blokke(hold);
+        const medHold = new Map(hold.map(h => [h.id, h]));
+        // Tider uden hal (eller i en hal, der er slettet) får deres egen række
+        const raekker = [...haller.map(n => ({ hal: n, titel: n })), ...(blokke.some(b => !haller.includes(b.hal)) || !haller.length ? [{ hal: '', titel: haller.length ? 'Uden hal' : '' }] : [])];
+        return raekker.map(r => {
+            const mine = blokke.filter(b => (r.hal ? b.hal === r.hal : !haller.includes(b.hal)));
+            const hal = (valg.data().haller || []).find(h => h.navn === r.hal);
+            return `
+            <section class="ns-hal">
+                ${r.titel ? `<h3>${escapeHtml(r.titel)}${hal ? ` <small>${hal.baner} ${hal.baner === 1 ? 'bane' : 'baner'}</small>` : ''}</h3>` : ''}
+                <div class="ns-uge">${U.UGEDAGE.map((dag, i) => {
+                    const idag = mine.filter(b => b.ugedag === i + 1);
+                    return `<div class="ns-dag${idag.length ? '' : ' ns-dag--tom'}" data-dag="${i + 1}" data-hal="${escapeHtml(r.hal)}"><h4>${dag}</h4>${idag.map(b => blok(b, medHold.get(b.id), ramt)).join('')}</div>`;
+                }).join('')}</div>
+            </section>`;
+        }).join('');
+    }
+
+    function kort(h) {
+        return `
+        <section class="am-kort th-hold" data-hold="${h.id}">
+            <h3>${escapeHtml(h.navn)}</h3>
+            <ul class="am-lille th-tider">${h.tider.length ? h.tider.map(t => `<li>${escapeHtml([`${U.UGEDAGE[t.ugedag - 1]} ${U.kl(t.fra)}–${U.kl(t.til)}`, t.hal, t.baner && U.baneTekst(t.baner)].filter(Boolean).join(' · '))}</li>`).join('') : '<li>Ingen træningstid endnu</li>'}</ul>
+            <p class="am-lille">${[h.traener && `Træner: ${escapeHtml(h.traener)}`, h.alder && escapeHtml(h.alder), h.pladser ? `${h.pladser} pladser` : 'Ingen grænse for pladser',
+                valg.data().medBetaling && (h.pris ? `${kr(h.pris)} for sæsonen` : 'Ingen pris sat')].filter(Boolean).join('<br>')}</p>
+            <div class="am-knaprad"><button type="button" class="btn-secondary btn-sm" data-ns="ret">Ret holdet</button></div>
+        </section>`;
+    }
+
+    function tegn() {
+        if (!rod) return;
+        const kl = kladder(), vist = viste();
+        const hold = [...kl, ...vist];
+        if (!hold.length) {
+            kopierer = false;
+            rod.innerHTML = `
+            <div class="am-kort">
+                <h2 class="ns-titel">Planlæg næste sæson</h2>
+                <p>Her laver I planen for næste sæson, mens denne sæson kører videre. Holdene er en kladde: medlemmer og trænere kan ikke se dem, før I selv viser sæsonen.</p>
+                ${kopiForm(true)}
+            </div>`;
+            return;
+        }
+        const d = datoer();
+        const hal = U.halSammenfald(hold), traener = U.traenerSammenfald(hold, navne());
+        const ramt = new Set([...hal, ...traener].flatMap(s => [s.a, s.b]).map(x => `${x.id}|${x.ugedag}|${x.fra}`));
+        const uden = hold.filter(h => !h.tider.length);
+        const flere = kanKopieres();
+        rod.innerHTML = `
+        <div class="am-kort">
+            <h2 class="ns-titel">Næste sæson ${saeson(d.start)} ${kl.length ? '<span class="maerke maerke--afventer">Kladde</span>' : '<span class="maerke maerke--neutral">Vist for medlemmerne</span>'}</h2>
+            <p class="am-lille">${kl.length ? `${kl.length} hold i kladden · ${dato(d.start)} til ${dato(d.slut)} · Medlemmer og trænere kan ikke se kladden.${vist.length ? ` ${vist.length} hold er allerede vist og står med på tavlen.` : ''}`
+                : `${vist.length} hold · ${dato(d.start)} til ${dato(d.slut)} · Holdene står også under Hold. Nye hold herfra begynder som kladde.`}</p>
+            ${kopierer ? kopiForm(false) : `<div class="am-knaprad">
+                ${kl.length ? '<button type="button" class="btn-primary" data-ns="vis">Vis sæsonen for medlemmerne …</button>' : ''}
+                <button type="button" class="btn-secondary" data-ns="nyt">Nyt hold</button>
+                ${flere.length ? `<button type="button" class="btn-secondary" data-ns="kopier">Kopiér flere hold (${flere.length})</button>` : ''}
+                ${kl.length ? '<button type="button" class="btn-secondary" data-ns="slet">Slet kladden …</button>' : ''}
+            </div>`}
+        </div>
+        ${hal.length || traener.length ? `<div class="up-advarsel" role="status">
+            ${hal.length ? `<strong>${hal.length === 1 ? 'To hold ligger i samme hal på samme tid' : 'Hold i samme hal på samme tid'}</strong><ul>${hal.map(s => `<li>${escapeHtml(U.halSammenfaldTekst(s))}</li>`).join('')}</ul>
+            <p class="am-lille">Deler de hallen? Skriv banerne på begge hold, så forsvinder advarslen.</p>` : ''}
+            ${traener.length ? `<strong>En træner står to steder</strong><ul>${traener.map(s => `<li>${escapeHtml(U.traenerSammenfaldTekst(s))}</li>`).join('')}</ul>` : ''}
+        </div>` : '<p class="ns-ok">Ingen hold ligger oven i hinanden, og ingen træner står to steder.</p>'}
+        <div class="am-kort ns-tavle">
+            ${tavle(hold, ramt)}
+            <p class="am-lille ns-hjaelp">Tryk på et hold for at rette tid, hal og baner.${kl.length ? ` På en computer kan et hold i kladden også trækkes til en anden dag${(valg.data().haller || []).length > 1 ? ' eller hal' : ''}.` : ''}</p>
+            ${uden.length ? `<p class="am-lille">Uden træningstid: ${uden.map(h => `<button type="button" class="am-chip" data-hold="${h.id}">${escapeHtml(h.navn)}</button>`).join(' ')}</p>` : ''}
+        </div>
+        <div class="th-liste">${kl.map(kort).join('')}</div>`;
+    }
+
+    async function opret(form) {
+        if (igang) return;
+        igang = true;
+        try {
+            const body = { hold: [...form.querySelectorAll('input[name="hold"]:checked')].map(i => Number(i.value)) };
+            if (!body.hold.length) { showMessage('Vælg mindst ét hold', 'Sæt flueben ved de hold, der skal kopieres.'); return; }
+            const d = datoer();
+            body.start = form.elements.start ? form.elements.start.value : d.start;
+            body.slut = form.elements.slut ? form.elements.slut.value : d.slut;
+            const svar = await api.opretNaesteSaeson(body);
+            kopierer = false;
+            window.AdminUI.kvittering(svar.oprettet === 1 ? '1 hold er kopieret' : `${svar.oprettet} hold er kopieret`);
+            await valg.hent();
+        } catch (e) {
+            fejl('Kladden blev ikke oprettet', e);
+        } finally {
+            igang = false;
+        }
+    }
+
+    async function vis() {
+        const hold = kladder();
+        const udenTid = hold.filter(h => !h.tider.length).length;
+        const problemer = U.halSammenfald(hold).length + U.traenerSammenfald(hold, navne()).length;
+        const bem = [problemer && `${problemer === 1 ? 'Der er stadig én advarsel' : `Der er stadig ${problemer} advarsler`} på tavlen.`, udenTid && `${udenTid} hold har ingen træningstid.`].filter(Boolean).join(' ');
+        if (!await confirmDialog('Vis næste sæson for medlemmerne?',
+            `De ${hold.length} hold bliver til almindelige hold, som medlemmer og trænere kan se i ugeplanen. Tilmeldingen er lukket, til I selv ændrer den på hvert hold. ${bem} Det kan ikke gøres om til en kladde igen.`.replace(/\s+/g, ' '),
+            { okText: 'Vis sæsonen' })) return;
+        if (igang) return;
+        igang = true;
+        try {
+            await api.visNaesteSaeson();
+            window.AdminUI.kvittering('Næste sæson kan nu ses af medlemmerne');
+            await valg.hent({ visning: 'hold' });
+        } catch (e) {
+            fejl('Sæsonen blev ikke vist', e);
+        } finally {
+            igang = false;
+        }
+    }
+
+    async function slet() {
+        const n = kladder().length;
+        if (!await confirmDialog('Slet kladden til næste sæson?', `De ${n} hold i kladden fjernes og kan ikke hentes tilbage. Denne sæsons hold bliver ikke rørt.`, { okText: 'Slet kladden', danger: true })) return;
+        if (igang) return;
+        igang = true;
+        try {
+            await api.sletNaesteSaeson();
+            window.AdminUI.kvittering('Kladden er slettet');
+            await valg.hent();
+        } catch (e) {
+            fejl('Kladden blev ikke slettet', e);
+        } finally {
+            igang = false;
+        }
+    }
+
+    async function flyt(fra, dag, hal) {
+        const h = kladder().find(x => x.id === fra.id);
+        const t = h && h.tider.find(x => x.ugedag === fra.ugedag && x.fra === fra.fra);
+        if (!t || (t.ugedag === dag && (t.hal || '') === hal) || igang) return;
+        igang = true;
+        try {
+            await api.flytTraeningstid(h.id, { ugedag: t.ugedag, fra: t.fra, ny_ugedag: dag, ny_hal: hal });
+            await valg.hent();
+        } catch (e) {
+            fejl('Holdet blev ikke flyttet', e);
+        } finally {
+            igang = false;
+        }
+    }
+
+    function start(v) {
+        valg = v;
+        rod = document.getElementById('naesteSaeson');
+        if (!rod) return;
+        rod.addEventListener('submit', (e) => { if (e.target.id === 'nsForm') { e.preventDefault(); opret(e.target); } });
+        rod.addEventListener('click', (e) => {
+            const k = e.target.closest('[data-ns]');
+            if (k) {
+                const g = k.dataset.ns;
+                if (g === 'nyt') valg.nytHold(rod.querySelector('#nsForm'));
+                else if (g === 'kopier') { kopierer = true; tegn(); }
+                else if (g === 'fortryd') { kopierer = false; tegn(); }
+                else if (g === 'vis') vis();
+                else if (g === 'slet') slet();
+                else if (g === 'ret') valg.aabnHold(Number(k.closest('[data-hold]').dataset.hold));
+                return;
+            }
+            const b = e.target.closest('[data-hold]');
+            if (b && b.tagName === 'BUTTON') valg.aabnHold(Number(b.dataset.hold));
+        });
+        // Træk et hold til en anden dag eller hal (computer; på telefon rettes holdet ved tryk)
+        let trukket = null;
+        rod.addEventListener('dragstart', (e) => {
+            const b = e.target.closest && e.target.closest('.up-blok[draggable]');
+            if (!b) return;
+            trukket = { id: Number(b.dataset.hold), ugedag: Number(b.dataset.ugedag), fra: b.dataset.fra };
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', b.dataset.hold);
+        });
+        rod.addEventListener('dragover', (e) => {
+            const d = trukket && e.target.closest('.ns-dag');
+            if (!d) return;
+            e.preventDefault();
+            for (const x of rod.querySelectorAll('.ns-dag--over')) if (x !== d) x.classList.remove('ns-dag--over');
+            d.classList.add('ns-dag--over');
+        });
+        rod.addEventListener('dragend', () => { trukket = null; for (const x of rod.querySelectorAll('.ns-dag--over')) x.classList.remove('ns-dag--over'); });
+        rod.addEventListener('drop', (e) => {
+            const d = trukket && e.target.closest('.ns-dag');
+            if (!d) return;
+            e.preventDefault();
+            const fra = trukket;
+            trukket = null;
+            flyt(fra, Number(d.dataset.dag), d.dataset.hal || '');
+        });
+    }
+
+    window.NaesteSaeson = { start, tegn, datoer };
+})();

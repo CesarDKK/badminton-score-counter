@@ -112,3 +112,14 @@ test('trænere på holdet: kun hele, positive id-numre, hver én gang', () => {
     assert.deepEqual(v.value.traenere, [3, 4]);
     assert.deepEqual(t.normaliserHold({ navn: 'U11' }, '2026-12-27').value.traenere, []);
 });
+
+test('næste sæson: forslag til datoer og tjek af dem', () => {
+    const t = require('../../config/traening');
+    assert.deepEqual(t.naesteSaeson('2027-01-01'), { start: '2027-08-01', slut: '2028-06-30' });
+    assert.deepEqual(t.naesteSaeson('2027-07-15'), { start: '2028-08-01', slut: '2029-06-30' });
+    assert.deepEqual(t.normaliserNaeste({}, '2027-04-10').value, { start: '2027-08-01', slut: '2028-06-30' });
+    assert.deepEqual(t.normaliserNaeste({ start: '2027-08-16', slut: '2028-06-15' }, '2027-04-10').value, { start: '2027-08-16', slut: '2028-06-15' });
+    assert.match(t.normaliserNaeste({ start: '2027-08-16', slut: '2027-06-15' }, '2027-04-10').error, /slutter, før/);
+    assert.match(t.normaliserNaeste({ start: '2027-04-10', slut: '2028-06-15' }, '2027-04-10').error, /efter i dag/);
+    assert.match(t.normaliserNaeste({ start: 'i morgen' }, '2027-04-10').error, /kan ikke læses/);
+});

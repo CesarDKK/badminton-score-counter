@@ -65,8 +65,8 @@ async function traenere(q, idag) {
     const paaHold = await q(
         `SELECT b.medlem_id, IF(b.medlem_id IS NULL, t.bruger_id, NULL) AS bruger_id, h.id, h.navn FROM traeningshold_traenere t
            JOIN club_admins c ON c.id = t.bruger_id LEFT JOIN medlem_brugere b ON b.bruger_id = t.bruger_id
-           JOIN traeningshold h ON h.id = t.hold_id AND h.saeson_slut >= ?
-         UNION SELECT t.medlem_id, NULL, h.id, h.navn FROM traeningshold_medlemstraenere t JOIN traeningshold h ON h.id = t.hold_id AND h.saeson_slut >= ?`, [idag, idag]);
+           JOIN traeningshold h ON h.id = t.hold_id AND h.kladde = FALSE AND h.saeson_slut >= ?
+         UNION SELECT t.medlem_id, NULL, h.id, h.navn FROM traeningshold_medlemstraenere t JOIN traeningshold h ON h.id = t.hold_id AND h.kladde = FALSE AND h.saeson_slut >= ?`, [idag, idag]);
     const profiler = await q('SELECT medlem_id, bruger_id, navn, tekst, fil FROM traener_profiler');
     const roller = await q("SELECT medlem_id FROM medlem_roller WHERE rolle = 'traener'");
     const medlemmer = new Map((await q(`SELECT id, TRIM(CONCAT(fornavn, ' ', efternavn)) AS navn FROM medlemmer WHERE udmeldt IS NULL`)).map(m => [m.id, m.navn]));

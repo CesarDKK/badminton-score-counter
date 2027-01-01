@@ -104,7 +104,7 @@ router.use(traeningLimiter, clubAdminAuth, kraevDel('traening'), requirePage('tr
 async function holdTilValg(idag, foedselsdato) {
     const [hold, tider, paa, holdt] = await Promise.all([
         query(`SELECT id, navn, gruppe, pladser, pris, tilmelding_form, alder_fra, alder_til, ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut
-               FROM traeningshold WHERE saeson_slut >= ? ORDER BY FIELD(gruppe, 'ungdom', 'senior', 'motionist'), navn, id`, [idag]),
+               FROM traeningshold WHERE saeson_slut >= ? AND kladde = FALSE ORDER BY FIELD(gruppe, 'ungdom', 'senior', 'motionist'), navn, id`, [idag]),
         query(`SELECT hold_id, ugedag, ${T('fra')} AS fra, ${T('til')} AS til, baner, hal FROM traeningshold_tider ORDER BY ugedag, fra, id`),
         query("SELECT hold_id, COUNT(*) AS n FROM traeningshold_medlemmer WHERE status = 'plads' GROUP BY hold_id"),
         tilbud.holdtePladser(query, idag)
@@ -168,7 +168,7 @@ router.post('/', async (req, res, next) => {
         if (frist.error) return res.status(400).json({ error: frist.error });
         const kode = tilbud.nyKode();
         const t = await transaktion(async ({ query: q, queryOne: qOne }) => {
-            const h = await qOne(`SELECT id, navn, pris, ${D('saeson_slut')} AS saeson_slut FROM traeningshold WHERE id = ? FOR UPDATE`, [Number(b.hold_id) || 0]);
+            const h = await qOne(`SELECT id, navn, pris, ${D('saeson_slut')} AS saeson_slut FROM traeningshold WHERE id = ? AND kladde = FALSE FOR UPDATE`, [Number(b.hold_id) || 0]);
             if (!h || h.saeson_slut < idag) throw fejl(404, 'Holdet findes ikke længere');
             let medlemId = null, forespoergselId = null;
             if (b.forespoergsel_id) {
