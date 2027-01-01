@@ -1,4 +1,4 @@
-// Dokumenter (dokumenter.html): fælles filer for bestyrelsen og klubbens udvalg, en fane pr.
+// Dokumenter (dokumenter.html): fælles filer for bestyrelsen, klubbens udvalg og trænerne, en fane pr.
 // udvalg og filerne i mapper, som kan ligge inden i hinanden. Adressen (#udvalg/mappe) følger
 // med, så browserens tilbageknap går en mappe op. Man ser kun de udvalg, man er med i; hvem der er med, vælges på
 // medlemmets fane Adgang (js/medlem-adgang.js). Serveren: backend/routes/dokumenter.js.
@@ -21,7 +21,17 @@ let valgte = [];           // filer, der skal lægges op
 let maerket = new Set();    // markerede rækker: "f12" (fil) og "m3" (mappe)
 let nyMappe = 0;           // … og mappen, man stod i, da skuffen blev åbnet
 let optaget = false;
+let omLidt = null;          // henter listen igen, mens en video gøres klar
 
+const endelseAf = (fil) => (fil.name.split('.').pop() || '').toLowerCase();
+const erVideo = (fil) => !!data.video && data.video.endelser.includes(endelseAf(fil));
+const erTraenere = () => udvalg.slags === 'traener';
+const hvemMister = () => (erTraenere() ? 'alle trænere' : 'alle i udvalget');
+const VIDEO_STATUS = {
+    venter: ['Gøres klar …', 'Serveren gør videoen klar. Det tager som regel et par minutter, og du kan godt lukke siden imens.'],
+    lang: ['Er for lang', 'Videoen er for lang. Klip den kortere på telefonen, og læg den op igen. Denne kan slettes.'],
+    laes: ['Kunne ikke bruges', 'Videoen kunne ikke læses. Prøv at optage den igen, eller læg den op fra telefonen, den er optaget på. Denne kan slettes.']
+};
 const erImens = (id) => !udvalg || udvalg.id !== id;
 const efterNavn = (a, b) => a.navn.localeCompare(b.navn, 'da', { numeric: true });
 // Mapperne ligger altid først, efter navn. Serveren giver filerne med den nyeste øverst
@@ -54,7 +64,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!AdminMenu.adgang || !AdminMenu.maaSe('dokumenter')) return;
     el('dokNy').insertAdjacentHTML('afterbegin', Ikon('plus'));
     el('dokNy').addEventListener('click', aabnNy);
-    el('dokFil').accept = ENDELSER.map(e => `.${e}`).join(',');
     el('dokFil').addEventListener('change', (e) => { vaelgFiler([...e.target.files]); e.target.value = ''; });
     const slip = el('dokSlip');
     for (const h of ['dragenter', 'dragover']) slip.addEventListener(h, (e) => { e.preventDefault(); slip.classList.add('dok-slip--over'); });
@@ -112,7 +121,8 @@ async function hent() {
         el('dokIndhold').innerHTML = `<p class="tekst-fare">Dokumenterne kunne ikke hentes: ${escapeHtml(e.message)}</p>`;
         return;
     }
-    el('dokTyper').textContent = `Word, Excel, PowerPoint, PDF, tekst og billeder, højst ${data.maksMb} MB pr. fil.`;
+    el('dokFil').accept = [...ENDELSER, ...data.video.endelser].map(e => `.${e}`).join(',') + ',video/*';
+    el('dokTyper').textContent = `Word, Excel, PowerPoint, PDF, tekst og billeder, højst ${data.maksMb} MB pr. fil. Videoer på højst ${data.video.maksMinutter} minutter.`;
     const faner = el('dokFaner');
     faner.innerHTML = data.udvalg.map(u => `<button type="button" data-fane="${u.id}">${escapeHtml(u.navn)}</button>`).join('');
     faner.hidden = !data.udvalg.length;
@@ -131,7 +141,7 @@ async function hent() {
     udvalg = null;
     tegnMere();
     el('dokIndhold').innerHTML = `<div class="am-kort"><p>${data.styrer ? 'Du er ikke med i et udvalg.' : 'Du er ikke sat på et udvalg endnu.'}</p>
-        <p class="am-lille">${data.styrer ? 'Bestyrelsen og udvalgene kan have fælles filer her, og kun dem, der er med, kan åbne dem. Vælg opgaven "Bestyrelse eller udvalg" på medlemmets fane Adgang under <a href="medlemmer.html">Medlemmer</a>.' : 'Bed den, der styrer klubbens brugere, om at sætte dig på.'}</p></div>`;
+        <p class="am-lille">${data.styrer ? 'Bestyrelsen, udvalgene og trænerne kan have fælles filer her, og kun dem, der er med, kan åbne dem. Trænerne har deres egen mappe til øvelser. Vælg opgaven "Træner" eller "Bestyrelse eller udvalg" på medlemmets fane Adgang under <a href="medlemmer.html">Medlemmer</a>.' : 'Bed den, der styrer klubbens brugere, om at sætte dig på.'}</p></div>`;
 }
 
 const adresse = () => location.hash.slice(1).split('/').map(x => Number(x) || 0).concat(0, 0).slice(0, 3);
@@ -152,6 +162,22 @@ async function aabnUdvalg(id, start = 0) {
     if (mappe && !findMappe(mappe)) mappe = 0;   // slettet imens
     skrivAdresse(!nyt || !location.hash);
     tegn();
+    ventPaaVideo();
+}
+// Er en video ved at blive gjort klar, hentes listen igen lidt efter. Kun rækkerne tegnes om
+function ventPaaVideo() {
+    clearTimeout(omLidt);
+    if (!filer.some(f => f.video === 'venter')) return;
+    const id = udvalg.id;
+    omLidt = setTimeout(async () => {
+        const svar = document.hidden || optaget ? null : await api.getDokumentFiler(id).catch(() => null);
+        if (erImens(id)) return;
+        if (svar && mapper.length === svar.mapper.length && filer.length === svar.filer.length) {
+            ({ filer, papirkurv, mapper } = svar);
+            tegnFiler();
+        } else if (svar) return igen();
+        ventPaaVideo();
+    }, 8000);
 }
 // Et nyt trin i browserens historik, når man går til en anden mappe eller et andet udvalg
 function skrivAdresse(erstat) {
@@ -183,9 +209,9 @@ function tegn() {
     tegnMere();
     const n = udvalg.medlemmer.length;
     el('dokIndhold').innerHTML = `
-        <div class="dok-hvem"><span>${n === 1 ? `Kun du er med i ${escapeHtml(udvalg.navn)}.` : `Kun de ${n} i ${escapeHtml(udvalg.navn)} kan åbne filerne.`}</span><button type="button" class="dok-link" data-hvem>Se hvem</button></div>
+        <div class="dok-hvem"><span>${erTraenere() ? (n === 1 ? 'Kun du kan åbne filerne. Alle med opgaven Træner kommer med her.' : `Kun klubbens ${n} trænere kan åbne filerne.`) : n === 1 ? `Kun du er med i ${escapeHtml(udvalg.navn)}.` : `Kun de ${n} i ${escapeHtml(udvalg.navn)} kan åbne filerne.`}</span><button type="button" class="dok-link" data-hvem>Se hvem</button></div>
         ${!filer.length && !mapper.length
-        ? '<div class="am-kort"><p>Her er ingen filer endnu.</p><p class="am-lille">Tryk på <strong>Læg fil op</strong> for at dele det første dokument, eller træk den herind. Begynd gerne med <strong>Ny mappe</strong>, fx Referater, Dagsordner og Økonomi.</p></div>'
+        ? `<div class="am-kort"><p>Her er ingen filer endnu.</p><p class="am-lille">${erTraenere() ? 'Tryk på <strong>Læg fil op</strong> for at dele en øvelse med de andre trænere. Det kan være en beskrivelse, et billede eller en video fra telefonen. Lav gerne mapper, fx Opvarmning, Teknik og Fodarbejde.' : 'Tryk på <strong>Læg fil op</strong> for at dele det første dokument, eller træk den herind. Begynd gerne med <strong>Ny mappe</strong>, fx Referater, Dagsordner og Økonomi.'}</p></div>`
         : `<div class="am-filtre"><input type="search" class="am-soeg" id="dokSoeg" placeholder="Søg i alle mapper" aria-label="Søg i alle mapper" value="${escapeHtml(soeg)}">
             <select id="dokOrden" aria-label="Rækkefølge">${Object.entries(ORDEN).map(([k, [t]]) => `<option value="${k}"${k === orden ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
         <nav class="dok-sti" id="dokSti" aria-label="Mappe"></nav>
@@ -206,6 +232,7 @@ function tegnFiler() {
     const vis = filer.filter(f => (soeg ? passer(f) : f.mappe === mappe)).sort(ORDEN[orden][1]);
     el('dokKolonne').textContent = soeg ? 'Mappe' : '';
     const hvor = (id) => (soeg ? sti(id) || 'Øverst' : '');
+    const nyest = (f) => (VIDEO_STATUS[f.video] ? VIDEO_STATUS[f.video][0] : `${f.af}, ${dag(f.tid)}`);
     const boks = (n, navn) => `<td class="dok-vaelg"><label><input type="checkbox" data-maerk="${n}" aria-label="Vælg ${escapeHtml(navn)}"></label></td>`;
     const under = (dele) => `<div class="am-lille dok-under">${dele.filter(Boolean).map(escapeHtml).join(' · ')}</div>`;
     el('dokRaekker').innerHTML = visMapper.map(m => `
@@ -213,8 +240,8 @@ function tegnFiler() {
             ${under([hvor(m.over), iAlt(m.id)])}</div></div></td><td>${escapeHtml(hvor(m.over))}</td><td class="am-lille">${iAlt(m.id)}</td></tr>`).join('')
         + vis.map(f => `
         <tr data-fil="${f.id}">${boks(`f${f.id}`, f.navn)}<td><div class="dok-navn">${type(f.type)}<div><button type="button" class="am-tabel__navn">${escapeHtml(f.navn)}</button>
-            ${under([hvor(f.mappe), `${f.af}, ${dag(f.tid)}`])}</div></div></td>
-            <td>${escapeHtml(hvor(f.mappe))}</td><td class="am-lille">${escapeHtml(f.af)}, ${dag(f.tid)}</td></tr>`).join('');
+            ${under([hvor(f.mappe), nyest(f)])}</div></div></td>
+            <td>${escapeHtml(hvor(f.mappe))}</td><td class="am-lille">${escapeHtml(nyest(f))}</td></tr>`).join('');
     const tom = !vis.length && !visMapper.length;
     el('dokTabel').hidden = tom;
     el('dokIngen').hidden = !tom;
@@ -246,6 +273,8 @@ const valgtTekst = ({ filer: f, mapper: m }) => [m.length && `${m.length} ${m.le
 async function hentValgte(knap) {
     const v = detValgte();
     const en = v.filer.length === 1 && !v.mapper.length && filer.find(f => f.id === v.filer[0]);
+    const ikkeKlar = filer.find(f => VIDEO_STATUS[f.video] && (v.filer.includes(f.id) || v.mapper.some(x => iGren(f.mappe, x))));
+    if (ikkeKlar) return void showMessage(`${ikkeKlar.navn} kan ikke hentes`, VIDEO_STATUS[ikkeKlar.video][1]);
     if (en && en.link) return void window.open(en.link, '_blank', 'noopener');
     knap.disabled = true;
     knap.textContent = 'Henter …';
@@ -287,7 +316,7 @@ async function sletValgte() {
     const v = detValgte(), u = udvalg.id;
     const navne = [...v.mapper.map(id => findMappe(id).navn), ...v.filer.map(id => filer.find(f => f.id === id).navn)];
     const iMapper = filer.filter(f => v.mapper.some(m => iGren(f.mappe, m))).length;
-    if (!await confirmDialog(`Slet ${valgtTekst(v)}?`, `${navne.slice(0, 5).join(', ')}${navne.length > 5 ? ` og ${navne.length - 5} mere` : ''}${iMapper ? `, med ${filTal(iMapper)} i ${v.mapper.length === 1 ? 'mappen' : 'mapperne'},` : ''} forsvinder for alle i udvalget. Det kan hentes tilbage fra papirkurven i 30 dage.`, { okText: 'Slet', danger: true })) return;
+    if (!await confirmDialog(`Slet ${valgtTekst(v)}?`, `${navne.slice(0, 5).join(', ')}${navne.length > 5 ? ` og ${navne.length - 5} mere` : ''}${iMapper ? `, med ${filTal(iMapper)} i ${v.mapper.length === 1 ? 'mappen' : 'mapperne'},` : ''} forsvinder for ${hvemMister()}. Det kan hentes tilbage fra papirkurven i 30 dage.`, { okText: 'Slet', danger: true })) return;
     try {
         const slettet = await api.sletDokumenter(u, v);
         AdminUI.kvittering(`${valgtTekst(v)} er slettet`, { fortryd: async () => {
@@ -320,23 +349,37 @@ async function aabnNy() {
     el('dokHvor').innerHTML = herI();
     const andre = udvalg.medlemmer.filter(m => !m.mig).length;
     el('dokBesked').hidden = !data.mail || !andre;
-    el('dokBesked').querySelector('span').textContent = `Send en mail til de andre i ${udvalg.navn}`;
+    el('dokBesked').querySelector('span').textContent = `Send en mail til de andre ${erTraenere() ? 'trænere' : `i ${udvalg.navn}`}`;
     tegnNy();
     AdminUI.aabnSkuffe(el('dokNySkuffe'), { form: f });
 }
 
 function vaelgFiler(nye) {
     if (optaget || !nye.length) return;
-    valgte = brugbare(nye);
-    tegnNy();
+    brugbare(nye).then(f => { valgte = f; tegnNy(); });
 }
 /** Dem, der kan lægges op. Resten får en besked */
-function brugbare(nye) {
-    const skidt = nye.filter(f => !ENDELSER.includes((f.name.split('.').pop() || '').toLowerCase()));
-    const store = nye.filter(f => f.size > data.maksMb * 1048576);
-    if (skidt.length) showMessage('Filtypen kan ikke bruges', `${skidt.map(f => f.name).join(', ')}. Brug Word, Excel, PowerPoint, PDF, tekst eller billeder.`);
-    else if (store.length) showMessage('Filen er for stor', `${store.map(f => f.name).join(', ')} fylder mere end ${data.maksMb} MB.`);
-    return nye.filter(f => !skidt.includes(f) && !store.includes(f));
+async function brugbare(nye) {
+    const skidt = nye.filter(f => !ENDELSER.includes(endelseAf(f)) && !erVideo(f));
+    const loft = (f) => (erVideo(f) ? data.video.maksMb : data.maksMb);
+    const store = nye.filter(f => f.size > loft(f) * 1048576);
+    const lange = [];
+    for (const f of nye) if (erVideo(f) && !store.includes(f) && await laengde(f) > data.video.maksMinutter * 60 + 5) lange.push(f);
+    if (skidt.length) showMessage('Filtypen kan ikke bruges', `${skidt.map(f => f.name).join(', ')}. Brug Word, Excel, PowerPoint, PDF, tekst, billeder eller video (${data.video.endelser.join(', ')}).`);
+    else if (lange.length) showMessage('Videoen er for lang', `${lange.map(f => f.name).join(', ')} varer mere end ${data.video.maksMinutter} minutter. Klip den kortere på telefonen, eller del den i flere.`);
+    else if (store.length) showMessage('Filen er for stor', `${store.map(f => f.name).join(', ')} fylder mere end ${loft(store[0])} MB.`);
+    return nye.filter(f => ![skidt, store, lange].some(l => l.includes(f)));
+}
+/** Videoens længde i sekunder, før den sendes. 0, når browseren ikke kan læse den; så siger serveren til */
+function laengde(fil) {
+    return new Promise((ok) => {
+        const v = document.createElement('video'), url = URL.createObjectURL(new Blob([fil], { type: 'video/mp4' }));
+        const slut = () => { clearTimeout(t); const s = v.duration; URL.revokeObjectURL(url); ok(Number.isFinite(s) ? s : 0); };
+        const t = setTimeout(slut, 5000);
+        v.preload = 'metadata';
+        v.onloadedmetadata = v.onerror = slut;
+        v.src = url;
+    });
 }
 
 function tegnNy() {
@@ -355,16 +398,26 @@ async function sendFiler(u, m, nye, trin) {
     const plan = [];
     for (const fil of nye) {
         const navn = fil.name.replace(/\.[^.]+$/, '').replace(/\s+/g, ' ').trim().toLowerCase();
-        const gammel = filer.find(x => !x.link && x.mappe === m && x.navn.toLowerCase() === navn);
+        const gammel = !erVideo(fil) && filer.find(x => !x.link && !x.video && x.mappe === m && x.navn.toLowerCase() === navn);
         const ny = gammel && await confirmDialog(`${gammel.navn} ligger her allerede`, 'Er det en ny udgave af den? Den gamle udgave bliver gemt.', { okText: 'Ja, ny udgave', cancelText: 'Nej, en anden fil' });
         plan.push([fil, ny ? gammel.id : null]);
     }
     const fejlede = [];
+    const slip = await holdVaagen(plan.some(([fil]) => erVideo(fil)));
     for (const [i, [fil, gammel]] of plan.entries()) {
-        trin(plan.length > 1 ? `Lægger ${i + 1} af ${plan.length} op …` : 'Lægger op …');
-        try { await (gammel ? api.sendDokumentUdgave(gammel, fil) : api.sendDokument(u.id, fil, m)); } catch (e) { fejlede.push([fil, e.message]); }
+        const tekst = plan.length > 1 ? `Lægger ${i + 1} af ${plan.length} op …` : 'Lægger op …';
+        trin(tekst);
+        try { await (erVideo(fil) ? api.sendDokumentVideo(u.id, fil, m, (del) => trin(`${tekst} ${Math.floor(del * 100)} %`)) : gammel ? api.sendDokumentUdgave(gammel, fil) : api.sendDokument(u.id, fil, m)); } catch (e) { fejlede.push([fil, e.message]); }
     }
+    slip();
     return { antal: plan.length - fejlede.length, fejlede };
+}
+/** Går telefonen i dvale, stopper en lang video halvvejs. → funktionen, der slipper den igen */
+async function holdVaagen(til) {
+    const advar = (e) => e.preventDefault();
+    window.addEventListener('beforeunload', advar);
+    const laas = til && navigator.wakeLock ? await navigator.wakeLock.request('screen').catch(() => null) : null;
+    return () => { window.removeEventListener('beforeunload', advar); if (laas) laas.release().catch(() => {}); };
 }
 const visFejlede = (antal, fejlede) => showMessage(antal ? 'Ikke alle filer blev lagt op' : 'Filen blev ikke lagt op', fejlede.map(([fil, t]) => `${fil.name}: ${t}`).join('. '));
 const lagtOp = (antal) => `${antal > 1 ? `${antal} filer er` : 'Filen er'} lagt op`;
@@ -428,10 +481,10 @@ function klarTilTraek() {
         skjul();
         if (!kan() || e.target.closest('#dokSlip')) return;
         if ([...e.dataTransfer.items].some(x => x.webkitGetAsEntry && x.webkitGetAsEntry()?.isDirectory)) return showMessage('Det er en mappe', 'Lav mappen her med Ny mappe, og træk så filerne ind i den.');
-        const nye = brugbare([...e.dataTransfer.files]);
-        if (!nye.length) return;
         const u = udvalg, m = mappe;
         optaget = true;
+        const nye = await brugbare([...e.dataTransfer.files]).catch(() => []);
+        if (!nye.length) { optaget = false; return; }
         felt.hidden = false;
         try {
             const { antal, fejlede } = await sendFiler(u, m, nye, (t) => { felt.querySelector('p').textContent = t; });
@@ -458,10 +511,11 @@ async function visIndhold(id) {
     let f;
     try { f = await api.getDokument(id); } catch (e) { fejl('Filen kunne ikke åbnes', e); return igen(); }
     const u = f.udgaver[0];
-    if (!u || !FilVisning.kan(u.endelse)) return visFil(id);
+    if (!u || !kanVises(u)) return visFil(id);
     visUdgave(f, u, { adresse: `#${udvalg.id}/${mappe}/${id}`, knap: { tekst: 'Mere', klik: () => visFil(id) } });
 }
-const visUdgave = (f, u, mere = {}) => FilVisning.aaben({ navn: f.navn, endelse: u.endelse, hent: () => api.hentDokumentUdgave(f.id, u.id), somPdf: () => api.hentDokumentUdgave(f.id, u.id, true), ...mere });
+const kanVises = (u) => FilVisning.kan(u.endelse) && !VIDEO_STATUS[u.video];
+const visUdgave = (f, u, mere = {}) => FilVisning.aaben({ navn: f.navn, endelse: u.endelse, hent: () => api.hentDokumentUdgave(f.id, u.id), somPdf: () => api.hentDokumentUdgave(f.id, u.id, true), afspil: () => api.getDokumentVideo(f.id, u.id), ...mere });
 
 async function visFil(id, foerst = true) {
     if (foerst && !await AdminUI.skift()) return;
@@ -471,8 +525,9 @@ async function visFil(id, foerst = true) {
     const linje = (u) => `${escapeHtml(u.af)}, ${dag(u.tid)} kl. ${klokken(new Date(u.tid))}`;
     const ud = await skuffe(f.navn, `
         ${f.link ? `<div class="am-knaprad"><a class="btn-primary" href="${escapeHtml(f.link)}" target="_blank" rel="noopener noreferrer">Åbn linket</a></div>`
+        : VIDEO_STATUS[nyeste.video] ? `<p class="am-lille">${linje(nyeste)}</p><p>${VIDEO_STATUS[nyeste.video][1]}</p>`
         : `<p class="am-lille">${linje(nyeste)}</p><div class="am-knaprad">${FilVisning.kan(nyeste.endelse) ? `<button type="button" class="btn-primary" data-vis="${nyeste.id}">Vis</button>` : ''}<button type="button" class="${FilVisning.kan(nyeste.endelse) ? 'btn-secondary' : 'btn-primary'}" data-hent="${nyeste.id}">Hent</button>
-            <label class="btn-secondary hs-vaelg">Læg ny udgave op<input type="file" id="dokUdgave" accept="${ENDELSER.map(e => `.${e}`).join(',')}"></label></div>`}
+            ${nyeste.video ? '' : `<label class="btn-secondary hs-vaelg">Læg ny udgave op<input type="file" id="dokUdgave" accept="${ENDELSER.map(e => `.${e}`).join(',')}"></label>`}</div>`}
         ${gamle.length ? `<h3 class="skuffe__afsnit">Ældre udgaver</h3><div>${gamle.map(u => `<div class="dok-raekke"><span>${linje(u)}</span><span class="am-knapper">${FilVisning.kan(u.endelse) ? `<button type="button" class="btn-secondary btn-sm" data-vis="${u.id}">Vis</button>` : ''}<button type="button" class="btn-secondary btn-sm" data-hent="${u.id}">Hent</button></span></div>`).join('')}</div>` : ''}
         <h3 class="skuffe__afsnit">Navn og mappe</h3>
         <form id="dokRet" autocomplete="off">
@@ -508,7 +563,7 @@ async function visFil(id, foerst = true) {
             try { FilVisning.gemSom(await api.hentDokumentUdgave(f.id, u.id), `${f.navn}.${u.endelse}`); } catch (x) { fejl('Filen kunne ikke hentes', x); }
             k.disabled = false;
         } else if ('slet' in k.dataset) {
-            if (!await confirmDialog(`Slet ${f.navn}?`, 'Den forsvinder for alle i udvalget. Den kan hentes tilbage fra papirkurven i 30 dage.', { okText: 'Slet', danger: true })) return;
+            if (!await confirmDialog(`Slet ${f.navn}?`, `Den forsvinder for ${hvemMister()}. Den kan hentes tilbage fra papirkurven i 30 dage.`, { okText: 'Slet', danger: true })) return;
             try {
                 await api.sletDokument(f.id);
                 AdminUI.lukSkuffe(el('dokSkuffe'));
@@ -531,7 +586,7 @@ async function visFil(id, foerst = true) {
 async function visHvem() {
     if (!await AdminUI.skift()) return;
     skuffe(udvalg.navn, `<div>${udvalg.medlemmer.map(m => `<div class="dok-raekke"><span>${escapeHtml(m.navn)}${m.mig ? ' (dig)' : ''}${m.login ? '' : '<small>Har ikke adgang til siden endnu</small>'}</span></div>`).join('')}</div>
-        <p class="am-lille">${data.styrer ? 'Hvem der er med, vælges på medlemmets fane Adgang under <a href="medlemmer.html">Medlemmer</a>.' : 'Den, der styrer klubbens brugere, vælger, hvem der er med.'}</p>`);
+        <p class="am-lille">${erTraenere() ? 'Alle med opgaven Træner er med.' : data.styrer ? 'Hvem der er med, vælges på medlemmets fane Adgang under <a href="medlemmer.html">Medlemmer</a>.' : 'Den, der styrer klubbens brugere, vælger, hvem der er med.'}</p>`);
 }
 
 async function visPapirkurv() {
@@ -602,7 +657,7 @@ async function visRetMappe() {
     };
     ud.onclick = async (e) => {
         if (!e.target.closest('[data-slet]')) return;
-        if (!await confirmDialog(`Slet mappen ${m.navn}?`, `${n ? `Den og ${n === 1 ? 'filen' : `de ${n} filer`} i den` : 'Den'} forsvinder for alle i udvalget. Den kan hentes tilbage fra papirkurven i 30 dage.`, { okText: 'Slet mappe', danger: true })) return;
+        if (!await confirmDialog(`Slet mappen ${m.navn}?`, `${n ? `Den og ${n === 1 ? 'filen' : `de ${n} filer`} i den` : 'Den'} forsvinder for ${hvemMister()}. Den kan hentes tilbage fra papirkurven i 30 dage.`, { okText: 'Slet mappe', danger: true })) return;
         try {
             await api.sletDokumentMappe(m.id);
             AdminUI.lukSkuffe(el('dokSkuffe'));
@@ -620,8 +675,8 @@ async function visUdvalg() {
     try { liste = await api.getUdvalg(); } catch (e) { return fejl('Udvalgene kunne ikke hentes', e); }
     const ud = await skuffe('Klubbens udvalg', `<p class="am-lille">Hvem der er med, vælges på medlemmets fane Adgang under <a href="medlemmer.html">Medlemmer</a>.</p>
         <div>${liste.map(u => `<form class="dok-raekke" data-udvalg="${u.id}" autocomplete="off"><label class="am-felt" style="flex:1;margin:0"><span class="am-kun-laeser">Navn</span><input type="text" name="navn" maxlength="60" required value="${escapeHtml(u.navn)}">
-            <small>${u.medlemmer.length ? escapeHtml(u.medlemmer.map(m => m.navn).join(', ')) : 'Ingen er med endnu'} · ${u.filer} ${u.filer === 1 ? 'fil' : 'filer'}</small></label>
-            <span class="am-knapper"><button type="submit" class="btn-secondary btn-sm">Gem</button><button type="button" class="btn-danger btn-sm" data-slet>Slet</button></span></form>`).join('') || '<p>Der er ingen udvalg endnu.</p>'}</div>
+            <small>${u.slags ? 'Alle med opgaven Træner er med: ' : ''}${u.medlemmer.length ? escapeHtml(u.medlemmer.map(m => m.navn).join(', ')) : 'Ingen er med endnu'} · ${u.filer} ${u.filer === 1 ? 'fil' : 'filer'}</small></label>
+            <span class="am-knapper"><button type="submit" class="btn-secondary btn-sm">Gem</button>${u.slags ? '' : '<button type="button" class="btn-danger btn-sm" data-slet>Slet</button>'}</span></form>`).join('') || '<p>Der er ingen udvalg endnu.</p>'}</div>
         <h3 class="skuffe__afsnit">Nyt udvalg</h3>
         <form data-udvalg="" autocomplete="off"><label class="am-felt">Navn<input type="text" name="navn" maxlength="60" required placeholder="fx Ungdomsudvalget"></label><button type="submit" class="btn-primary">Opret</button></form>`);
     const goer = async (fn, tekst) => {

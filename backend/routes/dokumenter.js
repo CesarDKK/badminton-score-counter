@@ -1,4 +1,4 @@
-// Dokumenter: fælles filer for bestyrelse og udvalg (klubstyring). Hvem der må hvad, og hvor
+// Dokumenter: fælles filer for bestyrelse, udvalg og trænere (klubstyring). Hvem der må hvad, og hvor
 // filerne ligger, står i config/dokumenter.js.
 const express = require('express');
 const crypto = require('crypto');
@@ -22,24 +22,39 @@ const kb = require('../config/klubBrugere');
 const d = require('../config/dokumenter');
 const { zip } = require('../config/zip');
 const { pdfAf } = require('../config/officeVisning');
+const video = require('../config/video');
+const videoAdgang = require('../config/videoAdgang');
 
-router.use(dokumentLimiter, clubAdminAuth, kraevDel('dokumenter'));
-router.use((req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
+router.use(dokumentLimiter, (req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
 
 const svar = (fn) => async (req, res, next) => {
-    try { await fn(req, res, next); } catch (e) { if (e.status) res.status(e.status).json({ error: e.message }); else next(e); }
+    try { await fn(req, res, next); } catch (e) { if (e.status) res.status(e.status).json({ error: e.message, ...e.mere }); else next(e); }
 };
 const maaStyre = (req) => maaSide(req.user, kb.BRUGER_SIDE) && maaSide(req.user, 'medlemmer');
 const mine = async (req) => (req.clubAdmin.superAdgang ? [] : d.mine(query, req.clubAdmin.id));
+
+// GET /api/dokumenter/video/:token: til afspilleren, som henter videoen lidt ad gangen (Range)
+router.get('/video/:token', videoAdgang.auth, kraevDel('dokumenter'), requirePage('dokumenter'), (req, res, next) => {
+    [req.params.id, req.params.udgave] = req.clubAdmin.video;
+    next();
+}, (req, res, next) => iFil(req, res, next), (req, res, next) => ikkeSlettet(req, res, next), svar(async (req, res, next) => {
+    const u = await findUdgave(req);
+    if (u.video !== 'klar') throw d.fejl(409, IKKE_KLAR);
+    res.sendFile(d.iLager(u), { root: d.mappe(klubMappe(req)), cacheControl: false, headers: { 'Content-Type': 'video/mp4', 'Cache-Control': 'private, no-store', 'X-Accel-Buffering': 'no' } },
+        (e) => { if (e && !res.headersSent) { if (e.status === 404) res.status(404).json({ error: 'Filen mangler på serveren' }); else next(e); } });
+}));
+
+router.use(clubAdminAuth, kraevDel('dokumenter'));
 
 // ── Udvalgene og hvem der er med: for den, der styrer brugerne. Viser aldrig filernes navne ──
 
 const styr = (req, res, next) => (maaStyre(req) ? next() : res.status(403).json({ error: 'Det kræver adgang til Brugere og Medlemmer' }));
 
 router.get('/udvalg', styr, svar(async (req, res) => {
+    await d.sikrTraenere(query);
     const med = await d.medlemmer(query);
     const antal = await d.antalFiler(query);
-    res.json((await query('SELECT id, navn FROM udvalg ORDER BY id')).map(u => ({
+    res.json((await query('SELECT id, navn, slags FROM udvalg ORDER BY id')).map(u => ({
         ...u, filer: antal.get(u.id) || 0, medlemmer: med.filter(m => m.udvalg_id === u.id).map(m => ({ id: m.id, navn: m.navn }))
     })));
 }));
@@ -68,8 +83,9 @@ router.put('/udvalg/:id(\\d+)', styr, svar(async (req, res) => {
 // Den, der styrer brugerne, må ikke kunne fjerne filer, personen ikke selv kan se
 router.delete('/udvalg/:id(\\d+)', styr, svar(async (req, res) => {
     const lagre = await transaktion(async ({ query: q }) => {
-        const [u] = await q('SELECT id FROM udvalg WHERE id = ? FOR UPDATE', [req.params.id]);
+        const [u] = await q('SELECT id, slags FROM udvalg WHERE id = ? FOR UPDATE', [req.params.id]);
         if (!u) throw d.fejl(404, 'Udvalget findes ikke længere');
+        if (u.slags) throw d.fejl(409, 'Trænernes mappe kan ikke slettes');
         if ((await d.antalFiler(q)).get(u.id)) throw d.fejl(409, 'Udvalget har stadig filer. En fra udvalget skal slette dem først');
         await q('DELETE FROM udvalg WHERE id = ?', [u.id]);
         for (const t of ['udvalg_medlemmer', 'udvalg_mapper']) await q(`DELETE FROM ${t} WHERE udvalg_id = ?`, [u.id]);
@@ -85,8 +101,9 @@ router.put('/udvalg/:id(\\d+)/medlem/:medlemId(\\d+)', styr, svar(async (req, re
     const { til } = req.body || {};
     if (typeof til !== 'boolean') throw d.fejl(400, 'til skal være true eller false');
     const { udvalg, navn, aendret } = await transaktion(async ({ query: q }) => {
-        const [u] = await q('SELECT id, navn FROM udvalg WHERE id = ? FOR UPDATE', [req.params.id]);
+        const [u] = await q('SELECT id, navn, slags FROM udvalg WHERE id = ? FOR UPDATE', [req.params.id]);
         if (!u) throw d.fejl(404, 'Udvalget findes ikke længere');
+        if (u.slags) throw d.fejl(409, 'Alle med opgaven Træner er med. Den vælges på medlemmet');
         const [m] = await q(`SELECT m.id, TRIM(CONCAT(m.fornavn, ' ', m.efternavn)) AS navn, m.udmeldt IS NOT NULL AS udmeldt, c.username,
                 EXISTS (SELECT 1 FROM medlem_roller r WHERE r.medlem_id = m.id AND r.rolle = 'bestyrelse') AS opgave
             FROM medlemmer m LEFT JOIN medlem_brugere b ON b.medlem_id = m.id LEFT JOIN club_admins c ON c.id = b.bruger_id WHERE m.id = ? FOR UPDATE`, [req.params.medlemId]);
@@ -100,16 +117,18 @@ router.put('/udvalg/:id(\\d+)/medlem/:medlemId(\\d+)', styr, svar(async (req, re
     res.json({ success: true });
 }));
 
-// ── Filerne: kun for udvalgets egne medlemmer ──
+// ── Filerne: kun for udvalgets egne medlemmer, og trænernes kun for trænerne ──
 
 router.use(requirePage('dokumenter'));
 
 // GET /api/dokumenter → mine udvalg, og hvem der ellers er med
 router.get('/', svar(async (req, res) => {
+    await d.sikrTraenere(query);
     const [liste, med] = [await mine(req), await d.medlemmer(query)];
     res.json({
         styrer: maaStyre(req), mail: await mail.kanKlubSende(), maksMb: d.MAKS_FIL / 1048576,
-        udvalg: liste.map(u => ({ id: u.id, navn: u.navn, medlemmer: med.filter(m => m.udvalg_id === u.id).map(m => {
+        video: { endelser: video.ENDELSER, maksMb: video.MAKS_MB, maksMinutter: video.MAKS_MINUTTER },
+        udvalg: liste.map(u => ({ id: u.id, navn: u.navn, slags: u.slags, medlemmer: med.filter(m => m.udvalg_id === u.id).map(m => {
             const sider = m.bruger_id ? tolkRettigheder(m.page_permissions) : [];
             return { navn: m.navn, mig: m.id === u.medlem, login: !sider || sider.includes('dokumenter') };
         }) }))
@@ -162,6 +181,7 @@ const plads = svar(async (req, res, next) => {
 async function laesFil(req) {
     if (!req.file) throw d.fejl(400, 'Vælg en fil');
     const { navn, endelse } = d.delNavn(req.body.filnavn);
+    if (d.erVideo(endelse)) throw d.fejl(400, 'Genindlæs siden, og læg videoen op igen');   // en side fra før videoerne
     const f = await fsp.open(modtagetSti(req));
     let hoved;
     try { const { buffer, bytesRead } = await f.read(Buffer.alloc(1024), 0, 1024, 0); hoved = buffer.subarray(0, bytesRead); } finally { await f.close(); }
@@ -189,6 +209,41 @@ router.post('/i/:id(\\d+)/filer', iUdvalg, plads, nytLager, modtag, medFil(async
         await nyUdgave(q, r.insertId, fil, req.udvalg.medlem);
         return r.insertId;
     });
+    res.status(201).json({ id });
+}));
+
+// ── Videoer (config/video.js): begynd, send bidderne, og slut af ──
+
+// POST /api/dokumenter/i/:id/video  { filnavn, bytes, mappe } → { id, bid }
+router.post('/i/:id(\\d+)/video', iUdvalg, svar(async (req, res) => {
+    const { filnavn, bytes, mappe } = req.body || {};
+    const { navn, endelse } = d.delNavn(filnavn);
+    if (!d.erVideo(endelse)) throw d.fejl(400, 'Det er ikke en video');
+    if (await d.brugt(query, true) >= video.MAKS_KLUB) throw d.fejl(400, 'Klubbens plads til videoer er brugt op. Slet nogle, og tøm papirkurven');
+    const id = await video.begynd({ klub: klubMappe(req), bruger: req.clubAdmin.id, udvalg: req.udvalg.id, mappe: await d.kraevMappe(query, req.udvalg.id, mappe), navn, endelse, bytes });
+    res.status(201).json({ id, bid: video.BID });
+}));
+const iVideo = svar(async (req, res, next) => {
+    req.video = await video.mitJob(req.params.video, klubMappe(req), req.clubAdmin.id);
+    req.udvalg = (await mine(req)).find(u => u.id === req.video.udvalg);
+    if (!req.udvalg) throw d.fejl(404, 'Udvalget findes ikke, eller du er ikke med i det længere');
+    next();
+});
+// PUT /api/dokumenter/video/:video/:fra → { modtaget }. Kroppen er de næste byte i videoen
+router.put('/video/:video/:fra(\\d+)', iVideo, svar(async (req, res) => {
+    res.json({ modtaget: await video.modtag(req.video.id, req.video, Number(req.params.fra), req) });
+}));
+router.post('/video/:video/slut', iVideo, svar(async (req, res) => {
+    const { video: job, udvalg } = req, lager = job.id;
+    if (!d.passer(job.endelse, await video.hel(lager, job))) { video.fjern(lager); throw d.fejl(400, 'Filen kan ikke læses som video'); }
+    const id = await transaktion(async ({ query: q }) => {
+        // Er mappen slettet imens, lægges videoen øverst: den skal ikke sendes igen
+        const mappe = await d.kraevMappe(q, udvalg.id, job.mappe).catch(e => { if (e.status === 409) return 0; throw e; });
+        const r = await q('INSERT INTO udvalg_filer (udvalg_id, navn, mappe, af_medlem) VALUES (?, ?, ?, ?)', [udvalg.id, job.navn, mappe, udvalg.medlem]);
+        await q("INSERT INTO udvalg_udgaver (fil_id, lager, endelse, bytes, af_medlem, video) VALUES (?, ?, ?, 0, ?, 'venter')", [r.insertId, lager, job.endelse, udvalg.medlem]);
+        return r.insertId;
+    });
+    await video.iKoe(lager, job);
     res.status(201).json({ id });
 }));
 
@@ -233,7 +288,7 @@ router.post('/i/:id(\\d+)/flyt', iUdvalg, svar(async (req, res) => {
 router.post('/i/:id(\\d+)/hent', iUdvalg, svar(async (req, res, next) => {
     const poster = (await d.tilZip(query, req.udvalg.id, req.body)).map(p => {
         if (p.data) return p;
-        if (!d.LAGER.test(p.lager || '')) throw d.fejl(404, `${p.sti} mangler på serveren`);
+        if (!d.LAGERFIL.test(p.lager || '')) throw d.fejl(404, `${p.sti} mangler på serveren`);
         return { ...p, fil: path.join(d.mappe(klubMappe(req)), p.lager) };
     });
     for (const p of poster) {
@@ -256,7 +311,7 @@ router.post('/i/:id(\\d+)/besked', dokumentMailLimiter, iUdvalg, svar(async (req
     for (const adresse of til) {
         if (await mail.send({
             til: adresse, emne: `Nyt i ${req.udvalg.navn}`,
-            tekst: `Hej\n\n${jeg.navn} har lagt ${antal === 1 ? 'noget nyt' : `${antal} filer`} op til ${req.udvalg.navn}.\n\nLog ind, og åbn Dokumenter: https://${req.get('host')}/dokumenter.html\n\nDu får mailen, fordi du er med i ${req.udvalg.navn}.`
+            tekst: `Hej\n\n${jeg.navn} har lagt ${antal === 1 ? 'noget nyt' : `${antal} filer`} op til ${req.udvalg.navn}.\n\nLog ind, og åbn Dokumenter: https://${req.get('host')}/dokumenter.html\n\nDu får mailen, fordi du er ${req.udvalg.slags === d.TRAENERE ? 'træner' : `med i ${req.udvalg.navn}`}.`
         })) sendt++;
     }
     res.json({ sendt, uden: alle.length - 1 - sendt });
@@ -277,6 +332,7 @@ router.put('/filer/:id(\\d+)', iFil, ikkeSlettet, svar(async (req, res) => {
 
 router.post('/filer/:id(\\d+)/udgaver', iFil, ikkeSlettet, plads, nytLager, modtag, medFil(async (req, res, fil) => {
     if (req.fil.link) throw d.fejl(400, 'Et link har ingen udgaver');
+    if ((await d.udgaver(query, req.fil.id)).some(u => u.video)) throw d.fejl(400, 'Læg den nye video op for sig selv');
     await transaktion(async ({ query: q }) => {
         const [f] = await q('SELECT slettet FROM udvalg_filer WHERE id = ? FOR UPDATE', [req.fil.id]);
         if (!f || f.slettet) throw d.fejl(409, 'Filen er slettet imens');
@@ -285,8 +341,9 @@ router.post('/filer/:id(\\d+)/udgaver', iFil, ikkeSlettet, plads, nytLager, modt
     res.status(201).json({ success: true });
 }));
 
+const IKKE_KLAR = 'Videoen er ikke klar endnu';
 async function findUdgave(req) {
-    const u = await queryOne('SELECT lager, endelse FROM udvalg_udgaver WHERE id = ? AND fil_id = ?', [req.params.udgave, req.fil.id]);
+    const u = await queryOne('SELECT lager, endelse, video FROM udvalg_udgaver WHERE id = ? AND fil_id = ?', [req.params.udgave, req.fil.id]);
     if (!u || !d.LAGER.test(u.lager)) throw d.fejl(404, 'Udgaven findes ikke længere');
     return u;
 }
@@ -301,7 +358,14 @@ function sendLager(req, res, next, lager, endelse) {
 }
 router.get('/filer/:id(\\d+)/udgaver/:udgave(\\d+)', iFil, ikkeSlettet, svar(async (req, res, next) => {
     const u = await findUdgave(req);
-    sendLager(req, res, next, u.lager, u.endelse);
+    if (u.video && u.video !== 'klar') throw d.fejl(409, IKKE_KLAR);
+    sendLager(req, res, next, d.iLager(u), u.endelse);
+}));
+// Adressen til afspilleren → { adresse }, regnet fra /api
+router.get('/filer/:id(\\d+)/udgaver/:udgave(\\d+)/afspil', iFil, ikkeSlettet, svar(async (req, res) => {
+    const u = await findUdgave(req);
+    if (u.video !== 'klar') throw d.fejl(409, IKKE_KLAR);
+    res.json({ adresse: `/dokumenter/video/${videoAdgang.token(req.clubAdmin, req.fil.id, Number(req.params.udgave))}` });
 }));
 // Word, Excel og PowerPoint som PDF, til visning på siden
 router.get('/filer/:id(\\d+)/udgaver/:udgave(\\d+)/pdf', iFil, ikkeSlettet, svar(async (req, res, next) => {

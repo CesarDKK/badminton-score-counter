@@ -15,6 +15,9 @@ Det, klubberne selv kan se og bruge, står også i appen på siden
 
 ## På vej
 
+- Klubstyring: trænerne har deres egen mappe, Træningsøvelser, i Dokumenter. Alle med opgaven Træner er med. Videoer kan lægges
+  op i Dokumenter (højst 5 minutter), gøres mindre af en ny, lukket tjeneste på serveren (`video-visning`) og afspilles på siden.
+  Videoerne er ikke med i det daglige arkiv af uploads, kun i serverens egen backup.
 - Klubstyring: i Dokumenter kan flere filer og mapper hentes (som zip), flyttes eller slettes på én gang, filer kan trækkes
   direkte ind, og listen kan sorteres. Nye filer lander altid i den åbne mappe.
 - Klubstyring: billeder (også iPhones HEIC), PDF, tekst og Word, Excel og PowerPoint i Dokumenter vises direkte på siden.

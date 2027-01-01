@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { MENU, synligMenu } = require('../../../frontend/js/admin-menu.js');
+const { MENU, synligMenu, forside } = require('../../../frontend/js/admin-menu.js');
 const { SIDER } = require('../../config/klubBrugere');
 
 const laes = (f) => fs.readFileSync(path.join(__dirname, '../../..', f), 'utf8');
@@ -46,6 +46,13 @@ test('en bruger med få sider ser kun dem — og ingen tomme grupper', () => {
 test('kun holdleder: ingen baneoversigt', () => {
     assert.deepEqual(punkter(['holdleder']), ['[Klub]', 'holdleder', '[Opsætning]', 'nyheder']);
     assert.ok(punkter(['holdleder', 'holdkamp']).includes('oversigt'));
+});
+
+test('siden efter login: træneren lander på Fremmøde, også med Dokumenter', () => {
+    const dele = ['medlemmer', 'traening', 'dokumenter'], start = (r) => forside(synligMenu(r, true, dele));
+    assert.ok(!punkter(['fremmoede', 'dokumenter'], true, dele).includes('oversigt'));
+    assert.deepEqual([['fremmoede', 'dokumenter'], ['dokumenter'], ['holdleder'], ['holdkamp', 'dokumenter'], [], null].map(start),
+        ['fremmoede', 'dokumenter', 'holdleder', 'oversigt', 'oversigt', 'oversigt']);
 });
 
 test('klubstyring: siderne findes kun for klubber, der har delen slået til', () => {

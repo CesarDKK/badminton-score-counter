@@ -60,6 +60,10 @@ jobs:
         working-directory: office
         run: python3 -m unittest test_server
 
+      - name: Video-visning — unit-tests
+        working-directory: video
+        run: python3 -m unittest test_server
+
       # CP-SAT-løseren (Python + OR-Tools) bag planner.badmintonapp.dk/api/solve
       - uses: actions/setup-python@v7
         with:
@@ -162,6 +166,8 @@ jobs:
           docker compose run --rm --no-deps -T --entrypoint python planner-solver -c "import ortools; print('ortools', ortools.__version__)"
           # Office-visning: LibreOffice i imaget skal kunne lave rigtige filer om
           docker compose run --rm --no-deps -T -v "$PWD/office:/t:ro" -w /t -e PYTHONDONTWRITEBYTECODE=1 --entrypoint python office-visning proev.py
+          # Video-visning: ffmpeg i imaget skal kunne lave rigtige videoer om
+          docker compose run --rm --no-deps -T -v "$PWD/video:/t:ro" -w /t -e PYTHONDONTWRITEBYTECODE=1 -e VIDEO_MAPPE=/dev/shm --entrypoint python video-visning proev.py
 
   integration:
     name: Integrationstest (backend + MySQL 8.4)

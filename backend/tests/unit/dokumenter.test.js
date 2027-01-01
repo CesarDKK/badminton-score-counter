@@ -20,6 +20,8 @@ test('indholdet skal passe med endelsen', () => {
     assert.ok(!d.passer('pdf', b('<script>')));
     assert.ok(!d.passer('docx', b('MZ')));
     assert.ok(!d.passer('txt', b('')));
+    for (const [e, s] of [['mov', '\0\0\0\x14ftypqt  '], ['mov', '\0\0\0\x08wide'], ['mp4', '\0\0\0\x18ftypmp42'], ['webm', '\x1aE\xdf\xa3']]) assert.ok(d.passer(e, b(s)), e);
+    for (const s of ['#EXTM3U\nhttp://x', 'ffconcat version 1.0', '<script>']) assert.ok(!d.passer('mp4', b(s)), s);
 });
 
 test('links: kun http og https', () => {

@@ -1824,6 +1824,25 @@ class BadmintonAPI {
         fd.append('fil', fil, 'fil');
         return this.sendFormular('POST', `/dokumenter/filer/${id}/udgaver`, fd);
     }
+    // En video sendes i bidder. Ryger forbindelsen, fortsætter den, hvor den slap. fremgang(0-1)
+    async sendDokumentVideo(udvalg, fil, mappe, fremgang = () => {}) {
+        const { id, bid } = await this.request(`/dokumenter/i/${udvalg}/video`, { method: 'POST', body: JSON.stringify({ filnavn: fil.name, bytes: fil.size, mappe }) });
+        let sendt = 0, fejlet = 0;
+        while (sendt < fil.size) {
+            let svar = null, r = {};
+            try {
+                svar = await fetch(`${API_BASE_URL}/dokumenter/video/${id}/${sendt}`, { method: 'PUT', body: fil.slice(sendt, sendt + bid), headers: { 'Content-Type': 'application/octet-stream', Authorization: `Bearer ${this.token}` } });
+                r = await svar.json().catch(() => ({}));
+            } catch { /* ingen forbindelse */ }
+            if (svar && Number.isInteger(r.modtaget) && r.modtaget !== sendt) { sendt = r.modtaget; fejlet = 0; fremgang(sendt / fil.size); continue; }
+            if (svar && svar.status < 500 && ![400, 408, 409, 429].includes(svar.status)) throw new Error(r.error || `Fejl ${svar.status}`);
+            if (++fejlet > 10) throw new Error(r.error || 'Der er ingen forbindelse. Prøv igen, når nettet er bedre');
+            await new Promise(ok => setTimeout(ok, Math.min(1000 * 2 ** (fejlet - 1), 15000)));
+        }
+        return this.request(`/dokumenter/video/${id}/slut`, { method: 'POST' });
+    }
+    // Adressen til afspilleren: gælder kun den ene video, og kun nogle timer
+    async getDokumentVideo(id, udgave) { return `${API_BASE_URL}${(await this.request(`/dokumenter/filer/${id}/udgaver/${udgave}/afspil`)).adresse}`; }
     // somPdf: Word, Excel og PowerPoint lavet om til PDF
     async hentDokumentUdgave(id, udgave, somPdf = false) {
         return this.hentBlob(`/dokumenter/filer/${id}/udgaver/${udgave}${somPdf ? '/pdf' : ''}`);

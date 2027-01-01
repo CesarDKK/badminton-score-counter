@@ -67,7 +67,7 @@ test('udvalg: ét af hvert navn, og kun den med opgaven kan komme med', async ()
     assert.equal((await som(anne)('/api/dokumenter/udvalg')).status, 403, 'kun den, der styrer brugerne');
     assert.equal((await som(anne)(`/api/dokumenter/udvalg/${U.ung}/medlem/${M.Anne}`, 'PUT', { til: true })).status, 403);
     assert.deepEqual((await db("SELECT bruger, detaljer FROM club_admin_log WHERE handling = 'udvalg_til' ORDER BY id")).map(r => [r.bruger, r.detaljer]), [['anne', 'Bestyrelsen'], ['bo', 'Ungdomsudvalget']]);
-    assert.deepEqual(ok(await som(anne)('/api/dokumenter')).udvalg, [{ id: U.best, navn: 'Bestyrelsen', medlemmer: [{ navn: 'Anne Prøve', mig: true, login: true }] }]);
+    assert.deepEqual(ok(await som(anne)('/api/dokumenter')).udvalg, [{ id: U.best, navn: 'Bestyrelsen', slags: null, medlemmer: [{ navn: 'Anne Prøve', mig: true, login: true }] }]);
 });
 
 test('en fil lægges op, hentes igen og får en ny udgave', async () => {
