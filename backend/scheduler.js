@@ -812,4 +812,12 @@ function startBoerneattestPaamindelse() {
     });
 }
 
-module.exports = { startMedlemSletning, startBoerneattestPaamindelse, resetDatabase, releaseInactiveCourts, startMidnightReset, startExpirationCheck, startInactivityCheck, startTournamentAutoSync, startHoldkampWatch, startHoldkampAutoAfslut, startPlannerVindueLuk, startUgentligBackup, ugentligBackup, indhentUgentligBackup, startSkaermLogOprydning, startSlettetOprydning, slettetOprydning, SLETTET_OPRYDNING_CRON, startUrPauser, startYoutubeVagt, startYoutubeSynlighed, youtubeSynlighed, startHoldKampdata };
+// Tilbud om plads: frister, der er gået, og påmindelse to dage før (routes/tilbud.js)
+function startTilbudNat() {
+    cron.schedule('10 9 * * *', () => require('./routes/tilbud').natligtAlle().catch(err => console.error('❌ Tilbud om plads (frister og påmindelser) fejlede:', err.message)), {
+        scheduled: true,
+        timezone: 'Europe/Copenhagen'
+    });
+}
+
+module.exports = { startMedlemSletning, startBoerneattestPaamindelse, startTilbudNat, resetDatabase, releaseInactiveCourts, startMidnightReset, startExpirationCheck, startInactivityCheck, startTournamentAutoSync, startHoldkampWatch, startHoldkampAutoAfslut, startPlannerVindueLuk, startUgentligBackup, ugentligBackup, indhentUgentligBackup, startSkaermLogOprydning, startSlettetOprydning, slettetOprydning, SLETTET_OPRYDNING_CRON, startUrPauser, startYoutubeVagt, startYoutubeSynlighed, youtubeSynlighed, startHoldKampdata };

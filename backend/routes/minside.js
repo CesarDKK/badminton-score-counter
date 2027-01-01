@@ -16,6 +16,7 @@ const ms = require('../config/minside');
 const mail = require('../config/mail');
 const medlemmer = require('../config/medlemmer');
 const traening = require('../config/traening');
+const tilbud = require('../config/tilbud');
 const aflysning = require('../config/aflysning');
 const betaling = require('../config/betaling');
 const billeder = require('../config/billeder');
@@ -205,23 +206,25 @@ const kommendeFridage = (idag) => query(`SELECT ${D('fra')} AS fra, ${D('til')} 
 
 // Holdene til mine familier: dem medlemmerne står på, og dem der er åbne for tilmelding
 async function holdFor(req, medlemIder, idag) {
-    if (!harTraening(req)) return { paa: [], aabne: [], plan: [], fridage: [] };
-    const [hold, tider, optaget, paa, fridage, aflysninger] = await Promise.all([
-        query(`SELECT id, navn, gruppe, pladser, traener, tilmelding, pris, rabat, ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut
+    if (!harTraening(req)) return { paa: [], aabne: [], aftale: [], plan: [], fridage: [] };
+    const [hold, tider, optaget, paa, fridage, aflysninger, holdt] = await Promise.all([
+        query(`SELECT id, navn, gruppe, pladser, traener, tilmelding, tilmelding_form, alder_fra, alder_til, pris, rabat, ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut
                FROM traeningshold WHERE saeson_slut >= ? ORDER BY FIELD(gruppe, 'ungdom', 'senior', 'motionist'), navn, id`, [idag]),
         query(`SELECT hold_id, ugedag, ${T('fra')} AS fra, ${T('til')} AS til, baner, hal FROM traeningshold_tider ORDER BY ugedag, fra, id`),
         query("SELECT hold_id, COUNT(*) AS n FROM traeningshold_medlemmer WHERE status = 'plads' GROUP BY hold_id"),
         medlemIder.length ? query(`SELECT hold_id, medlem_id, status FROM traeningshold_medlemmer WHERE medlem_id IN (${medlemIder.map(() => '?').join(',')})`, medlemIder) : [],
         kommendeFridage(idag),
-        aflysning.hent(query, idag)
+        aflysning.hent(query, idag),
+        // Pladser, der holdes til et tilbud, er optaget
+        tilbud.holdtePladser(query, idag)
     ]);
     const kl = aflysning.klokkenNu();
     const aflystFor = (h) => aflysninger.filter(a => a.hold_id === h.id);
     const aflyste = (h) => aflysning.aflyste(h, tiderFor(h), fridage, aflystFor(h), idag, kl);
     const tiderFor = (h) => tider.filter(t => t.hold_id === h.id);
     const vis = (h) => {
-        const n = Number((optaget.find(o => o.hold_id === h.id) || {}).n || 0);
-        return { id: h.id, navn: h.navn, gruppe: h.gruppe, traener: h.traener, pladser: h.pladser,
+        const n = Number((optaget.find(o => o.hold_id === h.id) || {}).n || 0) + (holdt.get(h.id) || 0);
+        return { id: h.id, navn: h.navn, gruppe: h.gruppe, traener: h.traener, pladser: h.pladser, alder: tilbud.alderTekst(h),
             ...(harBetaling(req) ? { pris: h.pris, kanRabat: !!h.rabat, saeson: betaling.saeson(h.saeson_slut) } : {}),
             fuldt: h.pladser != null && n >= h.pladser, ledige: h.pladser == null ? null : Math.max(0, h.pladser - n),
             tidTekst: traening.tiderTekst(tiderFor(h)), tidLinjer: traening.tiderLinjer(tiderFor(h)) };
@@ -232,6 +235,8 @@ async function holdFor(req, medlemIder, idag) {
                 naeste: traening.naesteTraening(p.hold, tiderFor(p.hold), [...fridage, ...aflysning.somFridage(aflystFor(p.hold))], idag, kl),
                 aflyste: aflyste(p.hold) })),
         aabne: hold.filter(h => h.tilmelding).map(vis),
+        // Hold, hvor man spørger om plads i stedet for at melde til
+        aftale: hold.filter(h => h.tilmelding_form === 'aftale').map(h => ({ ...vis(h), efterAftale: true })),
         // Ugeplanen: alle sæsonens hold med tider og baner — ingen personer. Af en aflysning
         // kun datoen: beskeden er skrevet til holdet
         plan: hold.map(h => ({ navn: h.navn, gruppe: h.gruppe, saeson_start: h.saeson_start, saeson_slut: h.saeson_slut,
@@ -241,6 +246,37 @@ async function holdFor(req, medlemIder, idag) {
 }
 
 router.holdFor = holdFor;
+
+// Tilbud om plads til mine familier (config/tilbud.js): de åbne, dem vi har svaret
+// "andet hold" eller "stopper" på, og de nylige ja og nej, så svaret kan ses.
+//   kan: kan svaret gives eller ændres nu?  maaSvare: må JEG svare? (en spiller under
+//   18 kan ikke selv sige ja: det kan kun en voksen)
+async function tilbudFor(req, liste, idag, krav, fri) {
+    if (!liste.length) return [];
+    const l = mig(req);
+    const ts = await query(`SELECT ${tilbud.TILBUD}, ${D('h.saeson_start')} AS saeson_start, ${D('h.saeson_slut')} AS saeson_slut, h.traener, h.rabat, h.alder_fra, h.alder_til, h.pris AS hold_pris
+                            FROM hold_tilbud t JOIN traeningshold h ON h.id = t.hold_id
+                            WHERE t.medlem_id IN (${liste.map(() => '?').join(',')}) AND t.status <> 'trukket'
+                              AND (t.status IN ('aabent', 'andet', 'stop') OR t.svaret > UTC_TIMESTAMP() - INTERVAL 14 DAY OR (t.status = 'ja' AND h.saeson_start > ?))
+                            ORDER BY t.frist, t.id`, [...liste.map(m => m.id), idag]);
+    if (!ts.length) return [];
+    const tider = await query(`SELECT hold_id, ugedag, ${T('fra')} AS fra, ${T('til')} AS til, baner, hal FROM traeningshold_tider WHERE hold_id IN (${ts.map(() => '?').join(',')}) ORDER BY ugedag, fra, id`, ts.map(t => t.hold_id));
+    return ts.filter(t => !(t.status === 'aabent' && t.frist < idag)).map(t => {
+        const m = liste.find(x => x.id === t.medlem_id);
+        const saeson = betaling.saeson(t.saeson_slut);
+        const mine = krav.filter(k => k.medlem_id === m.id && k.saeson === saeson && !k.arrangement_id)
+            .map(k => ({ id: k.id, fuld_pris: k.fuld_pris, rabat: k.kanRabat, betalt: k.betalt, tilbagebetalt: k.tilbagebetalt, fritaget: !!k.fritaget }));
+        const pris = harBetaling(req) && t.pris > 0 && t.status !== 'ja'
+            ? betaling.tilbud(mine, { pris: t.pris, rabat: !!t.rabat, fritaget: !!fritagelse.gaelder(fri, { medlem_id: m.id, hold_id: t.hold_id, saeson }) }) : { fuld: t.pris, betal: t.pris };
+        const nu = medlemmer.aldersgruppe(m.foedselsdato, idag), saa = tilbud.gruppeISaeson(m.foedselsdato, t);
+        return { id: t.id, medlem_id: m.id, hold_id: t.hold_id, hold: t.hold_navn, status: t.status, frist: t.frist, besked: t.besked,
+            tidLinjer: traening.tiderLinjer(tider.filter(x => x.hold_id === t.hold_id)), traener: t.traener,
+            ...(harBetaling(req) ? { pris: pris.betal, fuld: pris.fuld } : {}),
+            kommende: t.saeson_start > idag, saeson, rykker: nu && saa && nu !== saa && nu !== 'Senior' ? { fra: nu, til: saa } : null,
+            kan: tilbud.kanSvares(t, idag), svar: tilbud.muligeSvar(t),
+            maaSvare: !(tilbud.under18(m.foedselsdato, idag) && m.mail && String(m.mail).toLowerCase() === l.mail) };
+    });
+}
 
 const IND = (ider) => ider.map(() => '?').join(',');
 
@@ -298,6 +334,8 @@ router.get('/', async (req, res, next) => {
         };
         res.json({
             klub: klubNavn(req), idag, medHold: harTraening(req), medBetaling, mobilepay: nummer, kontakt,
+            tilbud: harTraening(req) ? await tilbudFor(req, liste, idag, krav, fri) : [],
+            aftale: hold.aftale,
             ...(medBilleder ? { billeder: billeder.tekstFor(klubNavn(req)) } : {}),
             mig: { mail: l.mail, navn: l.navn, telefon: l.telefon },
             klubsider: !!await etLogin.adgang(query, l, req.klubstyring || []),
@@ -564,8 +602,7 @@ router.post('/hold/:id(\\d+)/tilmeld', kraevDel('traening'), async (req, res, ne
             const h = await qOne('SELECT id, pladser FROM traeningshold WHERE id = ? AND tilmelding = TRUE AND saeson_slut >= ? FOR UPDATE', [req.params.id, idag]);
             if (!h) throw fejl(404, 'Holdet er ikke åbent for tilmelding');
             if (await qOne('SELECT id FROM traeningshold_medlemmer WHERE hold_id = ? AND medlem_id = ?', [h.id, m.id])) throw fejl(400, `${m.fornavn} står allerede på holdet`);
-            const { n } = await qOne("SELECT COUNT(*) AS n FROM traeningshold_medlemmer WHERE hold_id = ? AND status = 'plads'", [h.id]);
-            const s = traening.nyStatus(h.pladser, Number(n));
+            const s = traening.nyStatus(h.pladser, await tilbud.optaget(qOne, h.id, idag));
             await q('INSERT INTO traeningshold_medlemmer (hold_id, medlem_id, status) VALUES (?, ?, ?)', [h.id, m.id, s]);
             // En plads på et hold med en pris giver et krav for sæsonen
             await betalingRuter.synkHvisBetaling(req, q);
@@ -665,6 +702,33 @@ router.delete('/hold/:id(\\d+)/tilmeld/:medlemId(\\d+)', kraevDel('traening'), a
             const r = await q('DELETE FROM traeningshold_medlemmer WHERE hold_id = ? AND medlem_id = ?', [req.params.id, m.id]);
             if (!r.affectedRows) throw fejl(404, `${m.fornavn} står ikke på holdet`);
             await betalingRuter.fjernVedFramelding(q, req.params.id, m.id, koebenhavnNu().dato);
+        });
+        res.json({ success: true });
+    } catch (error) {
+        svarFejl(res, next)(error);
+    }
+});
+
+// POST /api/minside/tilbud/svar  { ider: [tilbud-id, …], svar: 'ja' | 'andet' | 'stop', besked }
+// Svar på et eller flere tilbud om plads til mine familier ("Ja tak til alle"). Ved et
+// ja får spilleren pladsen, og kontingentet opstår. En spiller under 18 kan ikke selv
+// sige ja: det skal en voksen i familien gøre.
+router.post('/tilbud/svar', kraevDel('traening'), async (req, res, next) => {
+    try {
+        const idag = koebenhavnNu().dato;
+        const b = req.body || {};
+        const ider = [...new Set((Array.isArray(b.ider) ? b.ider : []).map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, 20);
+        if (!ider.length) return res.status(400).json({ error: 'Vælg, hvad du svarer på' });
+        const l = mig(req);
+        await transaktion(async ({ query: q, queryOne: qOne }) => {
+            for (const id of ider) {
+                const t = await qOne('SELECT id, medlem_id FROM hold_tilbud WHERE id = ?', [id]);
+                if (!t || !t.medlem_id) throw fejl(404, 'Tilbuddet findes ikke længere');
+                const m = await mitMedlem(qOne, req, t.medlem_id);
+                const egen = await qOne('SELECT mail FROM medlemmer WHERE id = ?', [m.id]);
+                if (tilbud.under18(m.foedselsdato, idag) && egen.mail && String(egen.mail).toLowerCase() === l.mail) throw fejl(403, `En voksen i familien skal svare for ${m.fornavn}`);
+                await tilbud.svar(q, qOne, { id, svar: b.svar, besked: b.besked, af: l.mail, maade: 'minside', idag, synk: (q2) => betalingRuter.synkHvisBetaling(req, q2) });
+            }
         });
         res.json({ success: true });
     } catch (error) {

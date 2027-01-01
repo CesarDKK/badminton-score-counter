@@ -96,13 +96,24 @@ function tegn() {
 }
 
 function holdListe() {
+    const aftale = valgt(data.aftale || []);
+    const efterAftale = aftale.length ? `<h2 class="ms-h2">Hold, hvor man spørger om plads</h2>
+        <p class="ms-tekst">Klubben hjælper med at finde det hold, der passer bedst. Vælg et hold, og tryk "Spørg om plads".</p>
+        <div class="ho-gitter">${aftale.map(h => `
+        <section class="am-kort ho-hold">
+            <div class="ms-hold__top"><h3 class="ms-h3"><a class="ho-navn" href="${side(h.navn)}">${escapeHtml(h.navn)}</a></h3>${h.alder ? `<span class="maerke maerke--neutral">${escapeHtml(h.alder)}</span>` : ''}</div>
+            <ul class="ms-tider">${h.tidLinjer.length ? h.tidLinjer.map(t => `<li>${escapeHtml(t.dage)} <b>${escapeHtml(t.kl)}</b>${t.hal ? `, ${escapeHtml(t.hal)}` : ''}</li>`).join('') : '<li>Tiden er ikke lagt endnu</li>'}</ul>
+            <p class="ms-pris"></p>
+            <a class="btn-secondary" href="${side(h.navn)}">Spørg om plads</a>
+        </section>`).join('')}</div>` : '';
+    if (efterAftale && !valgt(data.hold).length) return efterAftale;
     if (!data.hold.length) return '<p class="ms-tekst">Der er ingen hold åbne for tilmelding lige nu. Se træningstiderne under Ugeplan.</p>';
     const hold = valgt(data.hold);
     if (!hold.length) return '<p class="ms-tekst">Der er ingen af disse hold åbne for tilmelding lige nu.</p>';
     return GRUPPER.map(([g, titel]) => {
         const mine = hold.filter(h => h.gruppe === g);
         return mine.length ? `${gruppe ? '' : `<h2 class="ms-h2">${titel}</h2>`}<div class="ho-gitter">${mine.map(holdKort).join('')}</div>` : '';
-    }).join('') + (data.minside && !window.TilmeldHold.loggetInd() ? '<p class="ho-fod">Når du trykker "Meld til", kommer du til Min side. Er du ny, opretter du dig dér med din mail.</p>' : '');
+    }).join('') + efterAftale + (data.minside && !window.TilmeldHold.loggetInd() ? '<p class="ho-fod">Når du trykker "Meld til", kommer du til Min side. Er du ny, opretter du dig dér med din mail.</p>' : '');
 }
 
 function holdKort(h) {

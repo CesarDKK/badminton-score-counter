@@ -28,7 +28,12 @@ test('klokkeslæt læses, som de bliver skrevet', () => {
 
 test('et hold: navn kræves, tider sorteres, og fejl siges på dansk', () => {
     const v = hold({ pladser: '16', traener: ' Ida  Friis ' }).value;
-    assert.deepEqual(v.hold, { navn: 'U11 øvede', gruppe: 'ungdom', saeson_start: '2026-08-17', saeson_slut: '2027-06-30', pladser: 16, traener: 'Ida Friis', note: '', tilmelding: false });
+    assert.deepEqual(v.hold, { navn: 'U11 øvede', gruppe: 'ungdom', saeson_start: '2026-08-17', saeson_slut: '2027-06-30', pladser: 16, traener: 'Ida Friis', note: '', tilmelding: false, tilmelding_form: 'lukket', alder_fra: null, alder_til: null });
+    // Tre slags tilmelding; det gamle flueben følger med, og aldersgruppen gælder kun ungdom
+    assert.deepEqual([hold({ tilmelding_form: 'aftale', alder_fra: '11', alder_til: '13' }).value.hold].map(h => [h.tilmelding, h.tilmelding_form, h.alder_fra, h.alder_til])[0], [false, 'aftale', 11, 13]);
+    assert.equal(hold({ tilmelding: true }).value.hold.tilmelding_form, 'aaben');
+    assert.equal(hold({ gruppe: 'senior', alder_fra: '11' }).value.hold.alder_fra, null);
+    assert.ok(hold({ alder_fra: '13', alder_til: '11' }).error);
     assert.deepEqual(v.tider.map(x => x.ugedag), [1, 3]);
     assert.equal(t.tiderTekst(v.tider), 'Mandag og onsdag 17.00–18.30 · bane 1–4');
     assert.equal(hold({ pladser: '' }).value.hold.pladser, null, 'tomt = ingen grænse');

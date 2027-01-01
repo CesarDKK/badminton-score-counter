@@ -51,6 +51,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (k) aabnHold(Number(k.dataset.hold));
     });
     el('holdTraenere').addEventListener('change', traenerNavne);
+    el('holdForm').elements.tilmelding_form.addEventListener('change', tilmeldingHjaelp);
+    el('holdForm').elements.gruppe.addEventListener('change', tilmeldingHjaelp);
+    el('spillerSomTilbud').addEventListener('change', tegnForslag);
+    window.TilbudAdmin.start({ hold: () => data.hold, aaben: () => aaben, efter: async () => { await hent(); if (aaben && aaben !== 'ny' && el('spillerSkuffe').getAttribute('aria-hidden') === 'false') { tegnSpillere(); tegnForslag(); } } });
     el('holdForm').addEventListener('submit', (e) => { e.preventDefault(); gemHold(); });
     el('tidNy').addEventListener('click', () => tilfoejTid());
     el('holdSlet').addEventListener('click', sletHold);
@@ -118,10 +122,11 @@ function tegn() {
         <section class="am-kort th-hold" data-hold="${h.id}">
             <h3>${escapeHtml(h.navn)}</h3>
             <ul class="am-lille th-tider">${h.tider.length ? h.tider.map(t => `<li>${escapeHtml([`${DAGE[t.ugedag - 1]} ${t.fra.replace(':', '.')}–${t.til.replace(':', '.')}`, t.hal, t.baner && window.Ugeplan.baneTekst(t.baner)].filter(Boolean).join(' · '))}</li>`).join('') : '<li>Ingen træningstid endnu</li>'}</ul>
-            <p class="am-lille">${h.traener ? `Træner: ${escapeHtml(h.traener)}<br>` : ''}${data.medBetaling ? `${h.pris ? `${kr(h.pris)} for sæsonen${h.rabat ? ' · kan give rabat' : ''}` : 'Ingen pris sat'}<br>` : ''}${data.medMinside && !h.slut ? (h.tilmelding ? 'Åben for tilmelding' : 'Lukket for tilmelding') : ''}</p>
+            <p class="am-lille">${h.traener ? `Træner: ${escapeHtml(h.traener)}<br>` : ''}${data.medBetaling ? `${h.pris ? `${kr(h.pris)} for sæsonen${h.rabat ? ' · kan give rabat' : ''}` : 'Ingen pris sat'}<br>` : ''}${h.slut ? '' : ({ aaben: 'Åben for tilmelding', aftale: 'Tilmelding efter aftale' }[h.tilmelding_form] || 'Lukket for tilmelding')}${h.alder ? ` · ${escapeHtml(h.alder)}` : ''}</p>
             ${(h.aflyste || []).length ? `<p class="up-aflyst">${window.Ugeplan.aflystTekst(h.aflyste.map(a => a.dato), data.idag)}</p>` : ''}
             ${h.pladser ? `<div class="th-bar"><i style="width:${pct}%"></i></div>` : ''}
             <p class="th-pladser"><strong>${pladsTekst(h)}</strong>${h.venteliste.length ? ` <span class="maerke maerke--afventer">Venteliste ${h.venteliste.length}</span>` : ''}${
+                window.TilbudAdmin.holdt(h.id) ? ` <span class="maerke maerke--afventer">${window.TilbudAdmin.holdt(h.id)} tilbud ude</span>` : ''}${
                 fuldt && !h.venteliste.length ? ' <span class="maerke maerke--neutral">Fuldt</span>' : ''}</p>
             <div class="am-knaprad">
                 <button type="button" class="btn-secondary btn-sm" data-goer="spillere">Spillere</button>
@@ -138,6 +143,17 @@ function tegn() {
 }
 
 // ── Skuffen: et hold ──
+
+// Hvad de tre slags tilmelding betyder, og aldersgruppen kun på ungdomshold
+function tilmeldingHjaelp() {
+    const form = el('holdForm');
+    el('holdTilmeldingHjaelp').textContent = {
+        aaben: data.medMinside ? 'Medlemmer melder sig selv til på Min side, så længe der er plads.' : 'Holdet vises som åbent. Selv-tilmelding kræver, at Min side er slået til.',
+        aftale: 'Holdet vises med knappen "Spørg om plads". I får en forespørgsel og giver et tilbud om plads på det hold, der passer.',
+        lukket: 'Holdet vises ikke til tilmelding. Kun klubben sætter spillere på eller giver tilbud.'
+    }[form.elements.tilmelding_form.value] || '';
+    el('holdAlderFelt').hidden = form.elements.gruppe.value !== 'ungdom';
+}
 
 function tilfoejTid(t = {}) {
     const r = el('tidSkabelon').content.firstElementChild.cloneNode(true);
@@ -160,8 +176,13 @@ async function aabnHold(id) {
     for (const f of ['navn', 'gruppe', 'traener', 'pladser', 'note']) form.elements[f].value = h ? (h[f] == null ? '' : h[f]) : (f === 'gruppe' ? 'ungdom' : '');
     form.elements.saeson_start.value = h ? h.saeson_start : data.standard.start;
     form.elements.saeson_slut.value = h ? h.saeson_slut : data.standard.slut;
-    el('holdTilmeldingFelt').hidden = !data.medMinside;
-    form.elements.tilmelding.checked = !!(h && h.tilmelding);
+    form.elements.tilmelding_form.value = h ? h.tilmelding_form || 'lukket' : 'lukket';
+    const ALDRE = [9, 11, 13, 15, 17, 19];
+    for (const f of ['alder_fra', 'alder_til']) {
+        form.elements[f].innerHTML = '<option value="">Ikke valgt</option>' + ALDRE.map(a => `<option value="${a}">U${a}</option>`).join('');
+        form.elements[f].value = h && h[f] ? h[f] : '';
+    }
+    tilmeldingHjaelp();
     el('holdPrisFelt').hidden = !data.medBetaling;
     form.elements.pris.value = h && h.pris ? h.pris : '';
     form.elements.rabat.checked = !!(h && h.rabat);
@@ -201,7 +222,7 @@ async function gemHold() {
     const hold = { tider: [...document.querySelectorAll('#holdTider .th-tid')].map(r =>
         Object.fromEntries(['ugedag', 'fra', 'til', 'baner', 'hal'].map(f => [f, r.querySelector(`[data-t="${f}"]`).value]))) };
     for (const f of ['navn', 'gruppe', 'traener', 'pladser', 'note', 'saeson_start', 'saeson_slut']) hold[f] = form.elements[f].value.trim();
-    hold.tilmelding = form.elements.tilmelding.checked;
+    for (const f of ['tilmelding_form', 'alder_fra', 'alder_til']) hold[f] = form.elements[f].value;
     hold.pris = form.elements.pris.value.trim();
     hold.rabat = form.elements.rabat.checked;
     hold.traenere = [...document.querySelectorAll('#holdTraenere input[data-bruger]:checked')].map(i => Number(i.dataset.bruger));
@@ -262,6 +283,7 @@ function tegnSpillere() {
     if (!h) return;
     el('spillerTitel').textContent = h.navn;
     const ledige = h.pladser ? h.pladser - h.spillere.length : null;
+    window.TilbudAdmin.tegnHold(h.id);
     el('spillerUnder').textContent = `${pladsTekst(h)}${ledige > 0 ? ` · ${ledige} ${ledige === 1 ? 'ledig' : 'ledige'}` : ''}${h.venteliste.length ? ` · venteliste ${h.venteliste.length}` : ''}`;
     const raekke = (s, nr) => `
         <tr data-medlem="${s.medlem_id}">
@@ -283,7 +305,7 @@ function tegnForslag() {
     const soeg = el('spillerSoeg').value.trim().toLowerCase();
     if (!h || !medlemmer || !soeg) { el('spillerForslag').innerHTML = ''; return; }
     const paa = new Set([...h.spillere, ...h.venteliste].map(s => s.medlem_id));
-    const fundne = medlemmer.filter(m => !paa.has(m.id) && m.navn.toLowerCase().includes(soeg)).slice(0, 8);
+    const fundne = medlemmer.filter(m => !paa.has(m.id) && !window.TilbudAdmin.harTilbud(h.id, m.id) && m.navn.toLowerCase().includes(soeg)).slice(0, 8);
     el('spillerForslag').innerHTML = fundne.length
         ? fundne.map(m => `<button type="button" class="am-chip" data-medlem="${m.id}">${escapeHtml(m.navn)}${m.aldersgruppe && m.aldersgruppe !== 'Senior' ? ` <span>${m.aldersgruppe}</span>` : ''}</button>`).join('')
         : '<p class="am-lille">Ingen medlemmer passer. Nye medlemmer oprettes under Medlemmer.</p>';
@@ -291,6 +313,11 @@ function tegnForslag() {
 
 async function saetPaa(medlemId) {
     if (gemmer) return;
+    if (el('spillerSomTilbud').checked) {
+        const m = (medlemmer || []).find(x => x.id === medlemId);
+        el('spillerSoeg').value = '';
+        return window.TilbudAdmin.giv({ medlem_id: medlemId, navn: m ? m.navn : '' }, aaben);
+    }
     gemmer = true;
     try {
         const svar = await api.saetPaaHold(aaben, medlemId);
@@ -414,7 +441,7 @@ async function aabnHjemmeside() {
     el('hjemmesideLink').href = adr;
     el('hjemmesideLink').textContent = `Se siden: ${adr.replace(/^https?:\/\//, '')}`;
     el('hjemmesideKode').value = `<iframe src="${adr}" title="Træningshold" loading="lazy" style="width:100%;height:900px;border:0"></iframe>`;
-    el('hjemmesideIngen').hidden = data.hold.some(h => !h.slut && h.tilmelding);
+    el('hjemmesideIngen').hidden = data.hold.some(h => !h.slut && ['aaben', 'aftale'].includes(h.tilmelding_form));
     AdminUI.aabnSkuffe(el('hjemmesideSkuffe'));
 }
 

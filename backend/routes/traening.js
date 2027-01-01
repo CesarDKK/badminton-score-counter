@@ -14,6 +14,7 @@ const { maaSide, requirePage } = require('../middleware/pagePermission');
 const { traeningLimiter } = require('../middleware/rateLimiter');
 const { kraevDel } = require('../config/klubstyring');
 const traening = require('../config/traening');
+const tilbud = require('../config/tilbud');
 const aflysning = require('../config/aflysning');
 const betaling = require('../config/betaling');
 const { synkHvisBetaling, modtagere } = require('./betaling');
@@ -33,7 +34,7 @@ const se = (req, res, next) => (maaSide(req.user, 'traeningshold') || maaSide(re
 
 const D = (felt) => `DATE_FORMAT(${felt}, '%Y-%m-%d')`;
 const T = (felt) => `TIME_FORMAT(${felt}, '%H:%i')`;
-const HOLD = `id, navn, gruppe, ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut, pladser, traener, note, tilmelding, pris, rabat`;
+const HOLD = `id, navn, gruppe, ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut, pladser, traener, note, tilmelding, tilmelding_form, alder_fra, alder_til, pris, rabat`;
 const TIDER = `hold_id, ugedag, ${T('fra')} AS fra, ${T('til')} AS til, baner, hal`;
 const hvem = (req) => String((req.user && req.user.username) || '').slice(0, 100);
 const fejl = (status, tekst) => Object.assign(new Error(tekst), { status });
@@ -138,7 +139,7 @@ router.get('/', se, async (req, res, next) => {
                     return { medlem_id: p.medlem_id, navn: navn(p), aldersgruppe: aldersgruppe(p.foedselsdato, idag), status: p.status,
                         moedt: f ? Number(f.moedt) : 0, gange: f ? Number(f.gange) : 0 };
                 });
-                return { ...h, iDag: traening.tiderIDag(h, mine, fridage, idag), aflyste: aflysning.aflyste(h, mine, fridage, aflysninger.filter(a => a.hold_id === h.id), idag, klNu), tilmelding: !!h.tilmelding, rabat: !!h.rabat, ...(styrer ? { traenere: traenere.filter(t => t.hold_id === h.id).map(t => t.bruger_id), medlemstraenere: medlemstraenere.filter(t => t.hold_id === h.id).map(t => t.medlem_id) } : {}), tider: mine, tidTekst: traening.tiderTekst(mine), slut: h.saeson_slut < idag,
+                return { ...h, iDag: traening.tiderIDag(h, mine, fridage, idag), aflyste: aflysning.aflyste(h, mine, fridage, aflysninger.filter(a => a.hold_id === h.id), idag, klNu), tilmelding: !!h.tilmelding, alder: tilbud.alderTekst(h), rabat: !!h.rabat, ...(styrer ? { traenere: traenere.filter(t => t.hold_id === h.id).map(t => t.bruger_id), medlemstraenere: medlemstraenere.filter(t => t.hold_id === h.id).map(t => t.medlem_id) } : {}), tider: mine, tidTekst: traening.tiderTekst(mine), slut: h.saeson_slut < idag,
                     spillere: spillere.filter(s => s.status === 'plads'), venteliste: spillere.filter(s => s.status === 'venteliste') };
             })
         });
@@ -181,8 +182,8 @@ router.post('/hold', styr, async (req, res, next) => {
         if (pris && pris.error) return res.status(400).json({ error: pris.error });
         const h = v.value.hold;
         const id = await transaktion(async ({ query: q }) => {
-            const r = await q('INSERT INTO traeningshold (navn, gruppe, saeson_start, saeson_slut, pladser, traener, note, tilmelding) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-                [h.navn, h.gruppe, h.saeson_start, h.saeson_slut, h.pladser, h.traener, h.note, h.tilmelding]);
+            const r = await q('INSERT INTO traeningshold (navn, gruppe, saeson_start, saeson_slut, pladser, traener, note, tilmelding, tilmelding_form, alder_fra, alder_til) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [h.navn, h.gruppe, h.saeson_start, h.saeson_slut, h.pladser, h.traener, h.note, h.tilmelding, h.tilmelding_form, h.alder_fra, h.alder_til]);
             if (pris) await q('UPDATE traeningshold SET pris = ?, rabat = ? WHERE id = ?', [pris.pris, pris.rabat, r.insertId]);
             await gemTider(q, r.insertId, v.value.tider);
             await gemTraenere(q, r.insertId, v.value.traenere, v.value.medlemstraenere);
@@ -204,8 +205,8 @@ router.put('/hold/:id(\\d+)', styr, async (req, res, next) => {
         const h = v.value.hold;
         await transaktion(async ({ query: q, queryOne: qOne }) => {
             await findHold(req.params.id, qOne);
-            await q('UPDATE traeningshold SET navn = ?, gruppe = ?, saeson_start = ?, saeson_slut = ?, pladser = ?, traener = ?, note = ?, tilmelding = ? WHERE id = ?',
-                [h.navn, h.gruppe, h.saeson_start, h.saeson_slut, h.pladser, h.traener, h.note, h.tilmelding, req.params.id]);
+            await q('UPDATE traeningshold SET navn = ?, gruppe = ?, saeson_start = ?, saeson_slut = ?, pladser = ?, traener = ?, note = ?, tilmelding = ?, tilmelding_form = ?, alder_fra = ?, alder_til = ? WHERE id = ?',
+                [h.navn, h.gruppe, h.saeson_start, h.saeson_slut, h.pladser, h.traener, h.note, h.tilmelding, h.tilmelding_form, h.alder_fra, h.alder_til, req.params.id]);
             if (pris) await q('UPDATE traeningshold SET pris = ?, rabat = ? WHERE id = ?', [pris.pris, pris.rabat, req.params.id]);
             await gemTider(q, req.params.id, v.value.tider);
             await gemTraenere(q, req.params.id, v.value.traenere, v.value.medlemstraenere);
@@ -224,7 +225,7 @@ router.delete('/hold/:id(\\d+)', styr, async (req, res, next) => {
         const filer = await transaktion(async ({ query: q, queryOne: qOne }) => {
             await findHold(req.params.id, qOne);
             const filer = await holdside.billederFor(q, req.params.id);
-            for (const t of ['traeningshold_tider', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traeningshold_medlemstraenere', 'traening_fremmoede', 'traening_aflysninger', 'traeningshold_billeder']) {
+            for (const t of ['traeningshold_tider', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traeningshold_medlemstraenere', 'traening_fremmoede', 'traening_aflysninger', 'traeningshold_billeder', 'hold_tilbud']) {
                 await q(`DELETE FROM ${t} WHERE hold_id = ?`, [req.params.id]);
             }
             await q('DELETE FROM traeningshold WHERE id = ?', [req.params.id]);
@@ -250,9 +251,11 @@ router.post('/hold/:id(\\d+)/spillere', styr, async (req, res, next) => {
             if (await qOne('SELECT id FROM traeningshold_medlemmer WHERE hold_id = ? AND medlem_id = ?', [h.id, m.id])) {
                 throw fejl(400, 'Medlemmet står allerede på holdet');
             }
-            const { n } = await qOne("SELECT COUNT(*) AS n FROM traeningshold_medlemmer WHERE hold_id = ? AND status = 'plads'", [h.id]);
-            const s = traening.nyStatus(h.pladser, Number(n));
+            // Pladser, der holdes til et tilbud, er optaget (config/tilbud.js)
+            const s = traening.nyStatus(h.pladser, await tilbud.optaget(qOne, h.id, koebenhavnNu().dato));
             await q('INSERT INTO traeningshold_medlemmer (hold_id, medlem_id, status) VALUES (?, ?, ?)', [h.id, m.id, s]);
+            // Klubben har selv sat spilleren på: et åbent tilbud på samme hold er dermed brugt
+            await q("UPDATE hold_tilbud SET status = 'trukket', behandlet = TRUE WHERE hold_id = ? AND medlem_id = ? AND status = 'aabent'", [h.id, m.id]);
             await synkHvisBetaling(req, q);
             return s;
         });

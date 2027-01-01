@@ -20,6 +20,8 @@
 //   Træningshold             6 år efter sæsonen
 //   Arrangementer            1 år efter: arrangementet, tilmeldinger og svar (betalingen som kontingent)
 //   Selvoprettet, aldrig i gang   1 år
+//   Forespørgsel om plads    6 måneder efter, den er afsluttet; ubekræftet: 7 dage
+//   Tilbud om plads          1 år efter fristen (config/tilbud.js)
 //   Login uden familie       30 dage
 //   Koder og invitationer    dagen efter udløb
 //   Oversigt over mails      2 år
@@ -40,7 +42,7 @@ const TABELLER = ['traening_fremmoede', 'traeningshold_medlemmer', 'traeningshol
     'traening_fridage', 'arrangement_tilmeldinger', 'arrangementer', 'traening_aflysninger', 'betalingskrav_poster', 'betalingskrav', 'medlem_mails',
     'medlem_nyhedsbrev_fra', 'medlem_invitationer', 'medlem_login_koder', 'medlem_login_familier', 'medlem_logins', 'medlem_billedvalg', 'medlem_roller', 'medlem_brugere', 'medlem_fritagelser', 'medlemmer',
     'medlem_kontakter', 'medlem_familier', 'boerneattester', 'boerneattest_adgang',
-    'udvalg_udgaver', 'udvalg_filer', 'udvalg_mapper', 'udvalg_medlemmer', 'udvalg'];
+    'udvalg_udgaver', 'udvalg_filer', 'udvalg_mapper', 'udvalg_medlemmer', 'udvalg', 'hold_tilbud', 'hold_forespoergsler'];
 
 // Datoerne, et udmeldt medlem slettes på: { kontakt, helt } som ÅÅÅÅ-MM-DD, eller null
 function slettesDatoer(udmeldt) {
@@ -99,6 +101,15 @@ async function ryd(q, idag) {
     for (const t of ['traeningshold_tider', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traeningshold_medlemstraenere', 'traening_fremmoede', 'traening_aflysninger', 'traeningshold_billeder']) {
         await q(`DELETE FROM ${t} WHERE hold_id NOT IN (SELECT id FROM traeningshold)`);
     }
+    // Forespørgsler om plads og tilbud (config/tilbud.js). Tabellerne kommer med migration 097
+    try {
+        const t = require('./tilbud');
+        await slet('forespoergsler', `DELETE FROM hold_forespoergsler WHERE (status = 'lukket' AND lukket < DATE_SUB(?, INTERVAL ${t.FORESPOERGSEL_MAANEDER} MONTH))
+            OR (status = 'ubekraeftet' AND oprettet < DATE_SUB(?, INTERVAL ${t.UBEKRAEFTET_DAGE} DAY))`, [idag, idag]);
+        await slet('tilbud', `DELETE FROM hold_tilbud WHERE ${foer('frist', t.TILBUD_AAR)} OR hold_id NOT IN (SELECT id FROM traeningshold)
+            OR (medlem_id IS NOT NULL AND medlem_id NOT IN (SELECT id FROM medlemmer))
+            OR (medlem_id IS NULL AND forespoergsel_id NOT IN (SELECT id FROM hold_forespoergsler))`, [idag]);
+    } catch (e) { if (e.code !== 'ER_NO_SUCH_TABLE') throw e; }
     await slet('arrangementer', `DELETE FROM arrangementer WHERE ${foer('slut', FRISTER.arrangementAar)}`, [idag]);
     await q('DELETE FROM arrangement_tilmeldinger WHERE arrangement_id NOT IN (SELECT id FROM arrangementer)');
     for (const t of ['traeningshold_medlemmer', 'traening_fremmoede', 'arrangement_tilmeldinger']) await q(`DELETE FROM ${t} WHERE medlem_id NOT IN (SELECT id FROM medlemmer)`);
