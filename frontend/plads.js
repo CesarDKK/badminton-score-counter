@@ -61,7 +61,7 @@
             ${t.pris ? `<p class="ms-pris"><strong>${kr(t.pris)}</strong> for hele sæsonen</p>` : ''}`;
         if (t.status !== 'aabent') {
             const besked = { ja: `Der er sagt ja. ${escapeHtml(t.fornavn)} har pladsen.`, andet: 'I har bedt om et andet hold. Klubben vender tilbage.', nej: 'I har sagt nej tak til pladsen.',
-                stop: `Klubben har fået besked om, at ${escapeHtml(t.fornavn)} stopper.`, trukket: 'Klubben har trukket tilbuddet tilbage. Skriv til klubben, hvis det er en fejl.',
+                stop: `Klubben har fået besked om, at ${escapeHtml(t.fornavn)} stopper. ${escapeHtml(t.fornavn)} kan træne med resten af sæsonen og meldes derefter ud af klubben.`, trukket: 'Klubben har trukket tilbuddet tilbage. Skriv til klubben, hvis det er en fejl.',
                 udloebet: `Fristen var ${dag(t.frist)}, og pladsen er givet fri. Skriv til klubben, hvis I stadig vil have den.` }[t.status] || '';
             kort(`<h2 class="ms-h2">${escapeHtml(t.fornavn)}</h2>${fakta}<p class="ms-tekst">${besked}</p>
                 ${t.minside ? '<p><a class="ms-link" href="minside.html">Gå til Min side</a></p>' : ''}`);

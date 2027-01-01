@@ -72,3 +72,14 @@ test('dato for åbning: tidligst i morgen, og tilmeldingen pr. hold', () => {
     assert.deepEqual([...a.form], [[11, 'aaben'], [12, 'aftale']]);
     assert.deepEqual(f.UAFKLARET, ['udloebet', 'nej', 'andet', 'trukket']);
 });
+
+test('udmeldelse ved sæsonens slut: sidste dag på de hold, der kører', () => {
+    const u = require('../../config/udmeldelse');
+    const IDAG = '2027-05-10';
+    assert.equal(u.sidsteDag([{ start: '2026-08-01', slut: '2027-06-30' }], IDAG), '2027-06-30');
+    assert.equal(u.sidsteDag([{ start: '2026-08-01', slut: '2027-06-30' }, { start: '2026-08-01', slut: '2027-05-31' }], IDAG), '2027-06-30', 'det sidste af holdene');
+    assert.equal(u.sidsteDag([], IDAG), null, 'står ikke på et hold: klubben melder selv ud');
+    assert.equal(u.sidsteDag([{ start: '2026-08-01', slut: '2027-06-30' }, { start: '2027-08-01', slut: '2028-06-30' }], IDAG), null, 'har en plads i næste sæson: meldes ikke ud');
+    assert.equal(u.sidsteDag([{ start: '2027-08-01', slut: '2028-06-30' }], IDAG), null);
+    assert.deepEqual(u.GRUNDE, ['stop', 'uafklaret']);
+});

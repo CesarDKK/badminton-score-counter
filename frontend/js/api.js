@@ -1942,6 +1942,11 @@ class BadmintonAPI {
         return this.request('/fordeling/aabning', { method: 'PUT', body: JSON.stringify({ dato, hold }) });
     }
 
+    // Udmeldelse ved sæsonens slut: { uafklarede: true } eller { medlem_id, fortryd: true }
+    async udmeldFordeling(valg) {
+        return this.request('/fordeling/udmeld', { method: 'PUT', body: JSON.stringify(valg) });
+    }
+
     async sendFordeling(hold, frist) {
         return this.request('/fordeling/send', { method: 'POST', body: JSON.stringify({ hold, frist }) }, 0);
     }

@@ -817,7 +817,7 @@ function pladserKort() {
         const m = pladsHvem(t), [farve, tekst] = SVAR_MAERKE[t.status] || SVAR_MAERKE.udloebet;
         const under = t.status === 'ja' ? `${escapeHtml(t.hold)}${t.pris ? ` · ${kr(t.pris)}` : ''}${kortTid(t) ? ` · ${kortTid(t)}` : ''}`
             : t.status === 'andet' ? `Klubben vender tilbage om et andet hold end ${escapeHtml(t.hold)}.${t.besked ? ` I skrev: "${escapeHtml(t.besked)}"` : ''}`
-                : t.status === 'stop' ? `Klubben har fået besked om, at ${escapeHtml(m.fornavn)} stopper.` : `${escapeHtml(t.hold)}. Skriv til klubben, hvis I stadig vil have pladsen.`;
+                : t.status === 'stop' ? `Klubben har fået besked om, at ${escapeHtml(m.fornavn)} stopper efter sæsonen.` : `${escapeHtml(t.hold)}. Skriv til klubben, hvis I stadig vil have pladsen.`;
         return `<div class="ms-hold"><div class="ms-hold__top"><strong>${escapeHtml(m.fornavn)}${m.erMig ? ' (dig)' : ''}</strong><span class="maerke maerke--${farve}">${tekst}</span></div><p class="ms-lille">${under}</p></div>`;
     };
     // Alle har svaret: en kort kvittering
@@ -877,7 +877,7 @@ async function pladsKlik(e) {
         [...valgte.map(x => `${pladsHvem(x).fornavn}: ${x.hold}${x.pris ? `, ${kr(x.pris)}` : ''}`),
             pris ? `I alt ${kr(pris)} for sæsonen. Et ja kan fortrydes indtil ${data.proeveMaaneder || 2} måneder efter første træning.` : ''], 'Ja tak')
         : svar === 'andet' ? await spoerg(`Bed om et andet hold til ${fornavn}?`, ['Klubben får besked og vender tilbage med et andet hold.', besked ? '' : 'Skriv gerne i beskedfeltet, hvad der passer bedre.'], 'Send til klubben')
-            : await spoerg(`Stopper ${fornavn} i klubben?`, [`Klubben får besked om, at ${fornavn} ikke fortsætter. Pladsen gives til en anden.`], `Ja, ${fornavn} stopper`);
+            : await spoerg(`Stopper ${fornavn} i klubben?`, [`Klubben får besked om, at ${fornavn} ikke fortsætter. Pladsen gives til en anden. ${fornavn} kan træne med resten af sæsonen og meldes derefter ud af klubben.`], `Ja, ${fornavn} stopper`);
     if (!ok) return;
     goer(async () => {
         await kald('/tilbud/svar', 'POST', { ider: valgte.map(x => x.id), svar, besked });

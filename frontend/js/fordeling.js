@@ -94,7 +94,8 @@
                     <option value="0"${valgt === '0' ? ' selected' : ''}>Intet tilbud</option>
                 </select>`}
                 ${hint ? `<div class="am-lille fd-hint">${hint}${s.forslag ? ' <button type="button" class="fd-brug" data-fd="brug">Brug</button>' : ''}</div>` : ''}</td>
-            <td>${st ? `<span class="maerke maerke--${st[0]}">${st[1]}</span>` : ''}</td>
+            <td>${st ? `<span class="maerke maerke--${st[0]}">${st[1]}</span>` : ''}
+                ${s.udmeldes ? `<div class="am-lille fd-hint">Meldes ud efter ${dansk(s.udmeldes)} <button type="button" class="fd-brug" data-fd="behold">Fortryd</button></div>` : ''}</td>
         </tr>`;
     }
 
@@ -105,6 +106,8 @@
         const mangler = d.hold.reduce((n, h) => n + h.mangler, 0);
         const uaf = new Set(d.spillere.filter(s => s.uafklaret).map(s => s.medlem_id)).size;
         const lukkede = d.hold.filter(h => !h.aabnet).length;
+        // De uafklarede, der ikke allerede meldes ud, og som ikke har en plads eller et tilbud på et andet hold
+        const udKan = new Set(d.spillere.filter(s => s.uafklaret && !s.udmeldes && !d.spillere.some(x => x.medlem_id === s.medlem_id && ['plads', 'ja', 'aabent'].includes(x.status))).map(s => s.medlem_id)).size;
         const chips = [['alle', 'Alle', d.spillere.length], ['ikke', 'Ikke placeret', ikke], ['haand', 'Placeres i hånden', iHaand], ['uaf', 'Uafklaret', d.spillere.filter(s => s.uafklaret).length],
             ...d.hold.map(h => [String(h.id), h.navn, d.spillere.filter(s => s.hold_id === h.id).length])];
         if (!chips.some(c => c[0] === filter && (c[2] || c[0] === 'alle'))) filter = 'alle';
@@ -118,6 +121,7 @@
             ${aabner ? aabnForm() : sender ? sendForm() : `<div class="am-knaprad">
                 ${forslag ? `<button type="button" class="btn-primary" data-fd="forslag">Brug forslagene (${forslag})</button>` : ''}
                 ${mangler ? `<button type="button" class="${forslag ? 'btn-secondary' : 'btn-primary'}" data-fd="send">Send tilbud (${mangler}) …</button>` : ''}
+                ${udKan ? `<button type="button" class="btn-secondary" data-fd="udmeld">Meld de uafklarede ud ved sæsonens slut (${udKan}) …</button>` : ''}
                 ${lukkede ? `<button type="button" class="btn-secondary" data-fd="aabn">${d.aabner ? 'Ret dato for åbning' : 'Sæt dato for åbning'} …</button>` : ''}
                 <button type="button" class="btn-secondary" data-fd="tilbage">Til tavlen</button>
             </div>`}
@@ -173,6 +177,28 @@
         }
     }
 
+    // Udmeldelse ved sæsonens slut: klubbens tryk for de uafklarede, eller fortryd for én
+    async function udmeld(body, kvittering) {
+        if (igang) return;
+        igang = true;
+        const y = window.scrollY;
+        try {
+            const svar = await api.udmeldFordeling(body);
+            await hent();
+            tegn();
+            window.scrollTo(0, y);
+            window.AdminUI.kvittering(typeof kvittering === 'function' ? kvittering(svar) : kvittering);
+        } catch (e) {
+            fejl('Det blev ikke gemt', e);
+        } finally {
+            igang = false;
+        }
+    }
+    async function udmeldUafklarede() {
+        if (!await confirmDialog('Meld de uafklarede ud ved sæsonens slut?', 'De bliver på deres hold sæsonen ud og meldes ud dagen efter holdets sidste dag. Får en af dem en plads i næste sæson inden da, bliver vedkommende i klubben. I kan fortryde for hver enkelt på listen.', { okText: 'Meld ud ved sæsonens slut' })) return;
+        udmeld({ uafklarede: true }, (svar) => `${svar.planlagt} ${svar.planlagt === 1 ? 'spiller meldes' : 'spillere meldes'} ud ved sæsonens slut`);
+    }
+
     async function gemAabning(form) {
         if (igang) return;
         igang = true;
@@ -202,6 +228,11 @@
             else if (g === 'forslag') gem({ forslag: true }, 'Forslagene er brugt');
             else if (g === 'send') { sender = true; tegn(); }
             else if (g === 'aabn') { aabner = true; tegn(); }
+            else if (g === 'udmeld') udmeldUafklarede();
+            else if (g === 'behold') {
+                const tr = k.closest('tr');
+                udmeld({ medlem_id: Number(tr.dataset.medlem), fortryd: true }, 'Udmeldelsen er fortrudt');
+            }
             else if (g === 'fortryd') { sender = false; aabner = false; tegn(); }
             else if (g === 'brug') {
                 const tr = k.closest('tr');

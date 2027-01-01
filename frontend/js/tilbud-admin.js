@@ -68,7 +68,7 @@
                     <td><strong>${escapeHtml(t.navn)}</strong> <span class="maerke maerke--afventer">${SVAR[t.status]}</span>
                         <div class="am-lille">Fik tilbud om ${escapeHtml(t.hold_navn)}${t.svaret_af ? ` · svaret af ${escapeHtml(t.svaret_af)}` : ''}</div>
                         ${t.besked ? `<div class="tb-besked">${escapeHtml(t.besked)}</div>` : ''}
-                        ${t.status === 'stop' ? '<div class="am-lille">Spilleren er ikke meldt ud endnu. Det gør I under Medlemmer, når sæsonen er slut.</div>' : ''}</td>
+                        ${t.status === 'stop' ? '<div class="am-lille">Spilleren bliver på sit hold sæsonen ud og meldes ud af sig selv dagen efter holdets sidste dag. Står spilleren ikke på et hold nu, melder I selv ud under Medlemmer.</div>' : ''}</td>
                     <td class="th-knapper">${t.status === 'andet' && (t.medlem_id || t.forespoergsel_id) ? '<button type="button" class="btn-primary btn-sm" data-tb="giv">Giv andet hold</button>' : ''}
                         <button type="button" class="btn-secondary btn-sm" data-tb="behandlet">Klaret</button></td>
                 </tr>`).join('')}</tbody></table>` : ''}
