@@ -17,6 +17,7 @@ const tilbud = require('../config/tilbud');
 const traening = require('../config/traening');
 const mail = require('../config/mail');
 const { voksneFor } = require('./tilbud');
+const udmeldelse = require('../config/udmeldelse');
 const { koebenhavnNu } = require('./tournaments');
 
 router.use(traeningLimiter, clubAdminAuth, kraevDel('traening'), requirePage('traeningshold'));
@@ -47,7 +48,7 @@ async function laes(q, idag) {
     ]);
     const nuIder = nu.map(h => h.id), naesteIder = naeste.map(h => h.id);
     const [paa, plan, tb, pladser] = await Promise.all([
-        nuIder.length ? q(`SELECT hm.hold_id, hm.medlem_id, m.fornavn, m.efternavn, ${D('m.foedselsdato')} AS foedselsdato
+        nuIder.length ? q(`SELECT hm.hold_id, hm.medlem_id, m.fornavn, m.efternavn, ${D('m.foedselsdato')} AS foedselsdato, ${D('m.udmeldes')} AS udmeldes
                            FROM traeningshold_medlemmer hm JOIN medlemmer m ON m.id = hm.medlem_id
                            WHERE hm.status = 'plads' AND m.udmeldt IS NULL AND hm.hold_id IN (${ind(nuIder)}) ORDER BY m.fornavn, m.efternavn, m.id`, nuIder) : [],
         q('SELECT medlem_id, fra_hold_id, hold_id FROM hold_fordeling'),
@@ -78,7 +79,7 @@ function overblik(d, idag) {
         const holdId = r ? r.hold_id : null;
         return { medlem_id: p.medlem_id, navn: tilbud.navn(p), gruppe: start && p.foedselsdato ? tilbud.gruppeISaeson(p.foedselsdato, { saeson_start: start }) : '',
             fra_hold_id: fra.id, fra_hold: fra.navn, placeret: !!r, hold_id: holdId,
-            forslag: f.hold_id, grund: f.grund, grundTekst: fordeling.GRUND_TEKST[f.grund] || '', status: statusFor(d, p.medlem_id, holdId, idag) };
+            forslag: f.hold_id, grund: f.grund, grundTekst: fordeling.GRUND_TEKST[f.grund] || '', status: statusFor(d, p.medlem_id, holdId, idag), udmeldes: p.udmeldes || null };
     });
     // Uafklaret: tilbuddet gælder ikke længere, og spilleren har ingen plads i næste sæson
     const harPlads = new Set(d.pladser.map(p => p.medlem_id));
@@ -167,6 +168,34 @@ router.put('/aabning', async (req, res, next) => {
             return antal;
         });
         res.json({ success: true, hold: n });
+    } catch (e) { svarFejl(res, next)(e); }
+});
+
+// PUT /api/fordeling/udmeld  { uafklarede: true }  eller  { medlem_id, fortryd: true }
+// uafklarede: alle uafklarede uden plads i næste sæson meldes ud ved sæsonens slut
+// (sidste dag på deres hold; natjobbet gør det morgenen efter). De meldes aldrig ud af
+// sig selv: det er klubbens tryk. fortryd: medlemmets planlagte udmeldelse fjernes.
+router.put('/udmeld', async (req, res, next) => {
+    try {
+        const idag = koebenhavnNu().dato;
+        const b = req.body || {};
+        const svar = await transaktion(async ({ query: q }) => {
+            const o = overblik(await laes(q, idag), idag);
+            if (b.fortryd === true) {
+                if (!o.spillere.some(s => s.medlem_id === Number(b.medlem_id))) throw fejl(400, 'Spilleren står ikke længere på holdet');
+                await udmeldelse.fortryd(q, Number(b.medlem_id));
+                return { planlagt: 0 };
+            }
+            if (b.uafklarede !== true) throw fejl(400, 'Vælg, hvem der skal meldes ud');
+            let planlagt = 0;
+            for (const id of new Set(o.spillere.filter(s => s.uafklaret && !s.udmeldes).map(s => s.medlem_id))) {
+                // Uafklaret på ét hold, men ja eller åbent tilbud på et andet: spilleren er ikke på vej ud
+                if (o.spillere.some(s => s.medlem_id === id && ['plads', 'ja', 'aabent'].includes(s.status))) continue;
+                if (await udmeldelse.planlaeg(q, id, 'uafklaret', idag)) planlagt++;
+            }
+            return { planlagt };
+        });
+        res.json({ success: true, ...svar });
     } catch (e) { svarFejl(res, next)(e); }
 });
 

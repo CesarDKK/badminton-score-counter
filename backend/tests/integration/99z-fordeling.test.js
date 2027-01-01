@@ -203,3 +203,52 @@ test('åbning for alle: pladser uden et ja bliver ledige, og holdet får sin til
     assert.equal(ok(await som(K)('/api/fordeling/send', 'POST', { hold: [nk[id.u13]] })).oprettet, 1, 'Bo kan få tilbuddet igen');
     assert.equal(spiller(await fd(), 'Bo Holm').uafklaret, false);
 });
+
+test('udmeldelse ved sæsonens slut: "stopper" og de uafklarede, men ikke den, der har et andet hold', async () => {
+    const slut = plusDage(idag, 150);   // sidste dag på denne sæsons hold
+    const m = async (mid) => ok(await som(K)('/api/medlemmer?udmeldte=1')).medlemmer.find(x => x.id === mid);
+    const tb = async (mid) => ok(await som(K)('/api/tilbud')).tilbud.filter(x => x.medlem_id === mid).pop();
+    // Bo svarer "stopper": han bliver sæsonen ud og meldes ud bagefter. Fortryder familien, fjernes planen
+    const bo = await tb(id.bo);
+    ok(await som(K)(`/api/tilbud/${bo.id}/svar`, 'POST', { svar: 'stop', hvordan: 'i telefonen' }));
+    assert.equal((await m(id.bo)).udmeldes, slut);
+    assert.equal((await m(id.bo)).udmeldt, null, 'ikke udmeldt endnu');
+    assert.equal(await antal("SELECT COUNT(*) AS n FROM traeningshold_medlemmer WHERE medlem_id = ? AND status = 'plads'", [id.bo]), 1, 'Bo står stadig på sit hold');
+    ok(await som(K)(`/api/tilbud/${bo.id}/svar`, 'POST', { svar: 'andet', hvordan: 'i telefonen' }));
+    assert.equal((await m(id.bo)).udmeldes, null, 'et nyt svar fjerner planen');
+    ok(await som(K)(`/api/tilbud/${bo.id}/svar`, 'POST', { svar: 'stop', hvordan: 'i telefonen' }));
+    assert.equal(spiller(await fd(), 'Bo Holm').udmeldes, slut);
+
+    // De uafklarede meldes aldrig ud af sig selv: det er klubbens tryk
+    assert.equal((await aaben(K)('/api/fordeling/udmeld', 'PUT', { uafklarede: true })).status, 401);
+    assert.equal((await som(K)('/api/fordeling/udmeld', 'PUT', {})).status, 400);
+    assert.equal(ok(await som(L)('/api/fordeling/udmeld', 'PUT', { uafklarede: true })).planlagt, 0, 'en anden klub melder ingen ud');
+    assert.equal((await m(id.mette)).udmeldes, null);
+    assert.equal(ok(await som(K)('/api/fordeling/udmeld', 'PUT', { uafklarede: true })).planlagt, 3);
+    assert.deepEqual([(await m(id.mette)).udmeldes, (await m(id.dan)).udmeldes, (await m(id.viggo)).udmeldes], [slut, slut, slut]);
+    assert.equal((await m(id.alma)).udmeldes, null, 'Alma har sagt ja og røres ikke');
+    assert.equal(ok(await som(K)('/api/fordeling/udmeld', 'PUT', { uafklarede: true })).planlagt, 0, 'samme tryk igen gør intet');
+    // Klubben fortryder for Dan
+    assert.equal((await som(L)('/api/fordeling/udmeld', 'PUT', { medlem_id: id.dan, fortryd: true })).status, 400);
+    ok(await som(K)('/api/fordeling/udmeld', 'PUT', { medlem_id: id.dan, fortryd: true }));
+    assert.equal((await m(id.dan)).udmeldes, null);
+
+    // Natten før sidste dag er gået, sker der intet
+    const { runWithTenant } = require('../../config/tenantPools');
+    const nat = (dag) => runWithTenant(K.db, () => require('../../routes/tilbud').natligt(require('../../config/database').query, { idag: dag, klub: 'Fordelingsklubben', adresse: `https://${K.host}/plads.html`, klubId: 'fordel' }));
+    await nat(slut);
+    assert.equal(await antal('SELECT COUNT(*) AS n FROM medlemmer WHERE udmeldt IS NOT NULL AND id <> ?', [id.ude]), 0, 'på sidste dag træner de stadig');
+    // Viggo får en plads i næste sæson inden da: han bliver i klubben
+    ok(await som(K)(`/api/traening/hold/${nk[id.motion]}/spillere`, 'POST', { medlem_id: id.viggo }));
+    const efter = plusDage(slut, 1);
+    await nat(efter);
+    assert.deepEqual([(await m(id.bo)).udmeldt, (await m(id.mette)).udmeldt], [efter, efter], 'Bo og Mette er meldt ud dagen efter');
+    assert.deepEqual([(await m(id.viggo)).udmeldt, (await m(id.viggo)).udmeldes], [null, null], 'Viggo blev, og planen er væk');
+    assert.deepEqual([(await m(id.dan)).udmeldt, (await m(id.alma)).udmeldt], [null, null]);
+    assert.equal(await antal('SELECT COUNT(*) AS n FROM traeningshold_medlemmer WHERE medlem_id IN (?, ?)', [id.bo, id.mette]), 0, 'de udmeldte optager ingen pladser');
+    assert.equal(await antal('SELECT COUNT(*) AS n FROM hold_fordeling WHERE medlem_id IN (?, ?)', [id.bo, id.mette]), 0);
+    assert.equal(await antal("SELECT COUNT(*) AS n FROM hold_tilbud WHERE medlem_id = ? AND status = 'stop'", [id.bo]), 0, 'svaret er afsluttet');
+    // Meld ind igen virker som før
+    ok(await som(K)(`/api/medlemmer/${id.mette}/udmeld`, 'POST', { udmeldt: false }));
+    assert.deepEqual([(await m(id.mette)).udmeldt, (await m(id.mette)).udmeldes], [null, null]);
+});

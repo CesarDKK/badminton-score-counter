@@ -178,6 +178,13 @@ async function svar(q, qOne, { id, svar: s, besked = '', af, maade, idag, synk }
     if (t.forespoergsel_id && (s === 'ja' || s === 'nej')) {
         await q("UPDATE hold_forespoergsler SET status = 'lukket', lukket = UTC_TIMESTAMP(), lukket_af = ?, medlem_id = ? WHERE id = ?", [s === 'ja' ? 'Ja til tilbud' : 'Nej til tilbud', medlemId, t.forespoergsel_id]);
     }
+    // "Stopper i klubben": spilleren bliver sæsonen ud og meldes ud dagen efter holdets sidste dag.
+    // Et andet svar bagefter (familien har fortrudt) fjerner planen igen; et ja gør det altid.
+    if (medlemId) {
+        const udmeldelse = require('./udmeldelse');
+        if (s === 'stop') await udmeldelse.planlaeg(q, medlemId, 'stop', idag);
+        else await udmeldelse.fortryd(q, medlemId, s === 'ja' ? null : 'stop');
+    }
     return { status: s, medlem_id: medlemId, hold_id: t.hold_id };
 }
 

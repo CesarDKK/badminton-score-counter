@@ -18,13 +18,14 @@ const bpKobling = require('../config/bpKobling');
 const { saesonNu } = require('../config/holdOpstilling');
 const rolle = require('../config/roller');
 const fritagelse = require('../config/fritagelse');
+const udmeldelse = require('../config/udmeldelse');
 const { saeson } = require('../config/betaling');
 
 router.use(medlemLimiter, clubAdminAuth, kraevDel('medlemmer'), requirePage('medlemmer'));
 
 const D = (felt) => `DATE_FORMAT(${felt}, '%Y-%m-%d')`;
 const FELTER = `id, familie_id, fornavn, efternavn, ${D('foedselsdato')} AS foedselsdato, koen, type, mail, telefon,
-    adresse, postnr, bynavn, ${D('indmeldt')} AS indmeldt, ${D('udmeldt')} AS udmeldt, bp_spiller_id, note, selvoprettet`;
+    adresse, postnr, bynavn, ${D('indmeldt')} AS indmeldt, ${D('udmeldt')} AS udmeldt, ${D('udmeldes')} AS udmeldes, bp_spiller_id, note, selvoprettet`;
 const KOLONNER = ['fornavn', 'efternavn', 'foedselsdato', 'koen', 'type', 'mail', 'telefon', 'adresse', 'postnr',
     'bynavn', 'indmeldt', 'bp_spiller_id', 'note'];
 const hvem = (req) => String((req.user && (req.user.username || req.user.navn)) || '').slice(0, 100);
@@ -252,18 +253,11 @@ router.put('/:id(\\d+)', async (req, res, next) => {
 router.post('/:id(\\d+)/udmeld', async (req, res, next) => {
     try {
         const ud = !(req.body && req.body.udmeldt === false);
-        const r = await query('UPDATE medlemmer SET udmeldt = ?, aendret_af = ? WHERE id = ?',
-            [ud ? koebenhavnNu().dato : null, hvem(req), req.params.id]);
-        if (!r.affectedRows) return res.status(404).json({ error: 'Medlemmet findes ikke længere' });
-        // Et udmeldt medlem optager ikke en plads på sine træningshold (fremmødet bliver stående)
-        if (ud) {
-            await query('DELETE FROM traeningshold_medlemmer WHERE medlem_id = ?', [req.params.id]);
-            // Et åbent tilbud om plads holder ikke længere en plads (config/tilbud.js)
-            await query("UPDATE hold_tilbud SET status = 'trukket', behandlet = TRUE WHERE medlem_id = ? AND status IN ('aabent', 'andet', 'stop')", [req.params.id]);
-            // ... og medlemmet er ikke længere med i planen for næste sæson (routes/fordeling.js)
-            await query('DELETE FROM hold_fordeling WHERE medlem_id = ?', [req.params.id]);
-            await fritagelse.udmeldt(query, req.params.id, koebenhavnNu().dato);
-        }
+        // Selve udmeldelsen (pladser, tilbud, planen for næste sæson, fritagelse) står i config/udmeldelse.js.
+        // "Meld ind igen" fjerner også en planlagt udmeldelse ved sæsonens slut.
+        const fandtes = ud ? await udmeldelse.udmeld(query, req.params.id, koebenhavnNu().dato, hvem(req))
+            : (await query('UPDATE medlemmer SET udmeldt = NULL, udmeldes = NULL, udmeldes_grund = NULL, aendret_af = ? WHERE id = ?', [hvem(req), req.params.id])).affectedRows;
+        if (!fandtes) return res.status(404).json({ error: 'Medlemmet findes ikke længere' });
         res.json({ success: true });
     } catch (error) {
         next(error);

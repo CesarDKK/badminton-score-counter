@@ -228,6 +228,7 @@ function tegn() {
                     <span class="maerke maerke--kategori">${escapeHtml(gruppe)}</span>
                     ${m.udmeldt ? '' : m.roller.filter(r => ROLLER[r]).map(r => `<span class="maerke maerke--neutral">${ROLLER[r]}</span>`).join(' ')}
                     ${m.udmeldt ? `<span class="maerke maerke--neutral">Udmeldt ${dato(m.udmeldt)}</span>` : ''}
+                    ${!m.udmeldt && m.udmeldes ? `<span class="maerke maerke--afventer">Meldes ud efter ${dato(m.udmeldes)}</span>` : ''}
                     ${m.udmeldt && m.bruger && m.bruger.adgang ? '<span class="maerke maerke--afventer">Kan stadig logge ind</span>' : ''}
                     ${m.fritaget && !m.udmeldt ? `<span class="maerke maerke--neutral">${m.fritaget === 'alt' ? 'Fritaget' : 'Fritaget for et hold'}</span>` : ''}
                     ${m.selvoprettet ? `<span class="maerke ${(m.ligner || []).length ? 'maerke--afventer' : 'maerke--neutral'}">${(m.ligner || []).length ? 'Ligner et medlem' : 'Oprettet selv'}</span>` : ''}

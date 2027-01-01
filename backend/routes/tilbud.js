@@ -76,7 +76,9 @@ async function natligt(q, { idag, klub, adresse, klubId }) {
     }
     // Hold, der åbner for alle i dag: pladser uden et ja bliver ledige (routes/fordeling.js)
     const aabnet = await require('./fordeling').aabn(q, idag);
-    return { udloebet: ud, paamindet, aabnet };
+    // Planlagte udmeldelser ved sæsonens slut (config/udmeldelse.js)
+    const ude = await require('../config/udmeldelse').natligt(q, idag);
+    return { udloebet: ud, paamindet, aabnet, udmeldt: ude.udmeldt };
 }
 router.natligt = natligt;
 
