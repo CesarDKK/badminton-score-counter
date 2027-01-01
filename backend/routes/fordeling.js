@@ -1,0 +1,191 @@
+// Fordeling af spillere til næste sæson (klubstyring, sæsonskifte): klubbens plan
+// for, hvilket hold hver af denne sæsons spillere skal have tilbudt, tallene pr.
+// hold, og udsendelsen af tilbud til hele klubben med én mail pr. familie.
+// Reglerne står i config/fordeling.js; tilbuddene er de samme som resten af året
+// (config/tilbud.js, routes/tilbud.js).
+//
+// Kun den, der styrer holdene (siden Træningshold): listen har børns navne og alder.
+const express = require('express');
+const router = express.Router();
+const { query, transaktion } = require('../config/database');
+const { clubAdminAuth } = require('../middleware/clubAdminAuth');
+const { requirePage } = require('../middleware/pagePermission');
+const { traeningLimiter } = require('../middleware/rateLimiter');
+const { kraevDel } = require('../config/klubstyring');
+const fordeling = require('../config/fordeling');
+const tilbud = require('../config/tilbud');
+const traening = require('../config/traening');
+const mail = require('../config/mail');
+const { voksneFor } = require('./tilbud');
+const { koebenhavnNu } = require('./tournaments');
+
+router.use(traeningLimiter, clubAdminAuth, kraevDel('traening'), requirePage('traeningshold'));
+
+const D = (felt) => `DATE_FORMAT(${felt}, '%Y-%m-%d')`;
+const T = (felt) => `TIME_FORMAT(${felt}, '%H:%i')`;
+const fejl = (status, tekst) => Object.assign(new Error(tekst), { status });
+const svarFejl = (res, next) => (e) => (e.status ? res.status(e.status).json({ error: e.message }) : next(e));
+const hvem = (req) => String((req.user && req.user.username) || '').slice(0, 100);
+const side = (req, fil) => `https://${req.clubSubdomain}.${process.env.APP_DOMAIN || 'badmintonapp.dk'}/${fil}`;
+const MAKS_MAILS = 250;   // som mail til et hold: Brevos gratis niveau er ca. 300 mail om dagen
+const ind = (l) => l.map(() => '?').join(',');
+// Et tilbud, der stadig gælder eller er besvaret: spilleren får ikke et nyt på samme hold
+const GAELDER = ['aabent', 'ja', 'andet', 'stop', 'nej'];
+
+/**
+ * Alt, fordelingen bygger på, læst på én gang:
+ *   naeste: næste sæsons hold (kladden og de viste), nu: denne sæsons hold,
+ *   paa: spillerne med en plads på denne sæsons hold, plan: klubbens placeringer,
+ *   tb: tilbud på næste sæsons hold, pladser: dem, der allerede har sagt ja.
+ */
+async function laes(q, idag) {
+    const HOLD = `id, navn, gruppe, pladser, pris, alder_fra, alder_til, kladde, kopi_af, ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut`;
+    const orden = "ORDER BY FIELD(gruppe, 'ungdom', 'senior', 'motionist'), navn, id";
+    const [naeste, nu] = await Promise.all([
+        q(`SELECT ${HOLD} FROM traeningshold WHERE saeson_slut >= ? AND (kladde = TRUE OR saeson_start > ?) ${orden}`, [idag, idag]),
+        q(`SELECT ${HOLD} FROM traeningshold WHERE kladde = FALSE AND saeson_start <= ? AND saeson_slut >= ? ${orden}`, [idag, idag])
+    ]);
+    const nuIder = nu.map(h => h.id), naesteIder = naeste.map(h => h.id);
+    const [paa, plan, tb, pladser] = await Promise.all([
+        nuIder.length ? q(`SELECT hm.hold_id, hm.medlem_id, m.fornavn, m.efternavn, ${D('m.foedselsdato')} AS foedselsdato
+                           FROM traeningshold_medlemmer hm JOIN medlemmer m ON m.id = hm.medlem_id
+                           WHERE hm.status = 'plads' AND m.udmeldt IS NULL AND hm.hold_id IN (${ind(nuIder)}) ORDER BY m.fornavn, m.efternavn, m.id`, nuIder) : [],
+        q('SELECT medlem_id, fra_hold_id, hold_id FROM hold_fordeling'),
+        naesteIder.length ? q(`SELECT id, hold_id, medlem_id, status, ${D('frist')} AS frist FROM hold_tilbud WHERE medlem_id IS NOT NULL AND hold_id IN (${ind(naesteIder)}) ORDER BY id`, naesteIder) : [],
+        naesteIder.length ? q(`SELECT hold_id, medlem_id FROM traeningshold_medlemmer WHERE status = 'plads' AND hold_id IN (${ind(naesteIder)})`, naesteIder) : []
+    ]);
+    return { naeste, nu, paa, plan, tb, pladser };
+}
+
+// Spillerens status på det hold, der er planlagt: 'plads', tilbuddets status eller ''
+function statusFor(d, medlemId, holdId, idag) {
+    if (!holdId) return '';
+    if (d.pladser.some(p => p.hold_id === holdId && p.medlem_id === medlemId)) return 'plads';
+    const t = d.tb.filter(x => x.hold_id === holdId && x.medlem_id === medlemId).pop();
+    if (!t) return '';
+    return t.status === 'aabent' && t.frist < idag ? 'udloebet' : t.status;
+}
+// Kan placeringen stadig ændres? Ikke når tilbuddet er ude eller besvaret med ja
+const laast = (status) => ['plads', 'aabent', 'ja'].includes(status);
+
+function overblik(d, idag) {
+    const holdNu = new Map(d.nu.map(h => [h.id, h]));
+    const start = d.naeste.length ? d.naeste.map(h => h.saeson_start).sort()[0] : '';
+    const spillere = d.paa.filter(p => holdNu.has(p.hold_id)).map(p => {
+        const fra = holdNu.get(p.hold_id);
+        const r = d.plan.find(x => x.medlem_id === p.medlem_id && x.fra_hold_id === p.hold_id);
+        const f = fordeling.forslag(p, fra, d.naeste);
+        const holdId = r ? r.hold_id : null;
+        return { medlem_id: p.medlem_id, navn: tilbud.navn(p), gruppe: start && p.foedselsdato ? tilbud.gruppeISaeson(p.foedselsdato, { saeson_start: start }) : '',
+            fra_hold_id: fra.id, fra_hold: fra.navn, placeret: !!r, hold_id: holdId,
+            forslag: f.hold_id, grund: f.grund, grundTekst: fordeling.GRUND_TEKST[f.grund] || '', status: statusFor(d, p.medlem_id, holdId, idag) };
+    });
+    const tal = fordeling.tal(spillere.filter(s => s.hold_id), d.naeste);
+    const hold = d.naeste.map(h => {
+        const mine = spillere.filter(s => s.hold_id === h.id);
+        const n = (...st) => new Set(mine.filter(s => st.includes(s.status)).map(s => s.medlem_id)).size;
+        return { id: h.id, navn: h.navn, gruppe: h.gruppe, alder: tilbud.alderTekst(h), pladser: h.pladser, kladde: !!h.kladde, kopi_af: h.kopi_af, ...tal.get(h.id),
+            tilbudUde: n('aabent'), ja: n('ja', 'plads'), andet: n('andet', 'stop', 'nej'), mangler: n('', 'udloebet', 'trukket') };
+    });
+    return { start, hold, spillere };
+}
+
+// GET /api/fordeling → { idag, start, mail, fristForslag, hold: [...], spillere: [...] }
+router.get('/', async (req, res, next) => {
+    try {
+        const idag = koebenhavnNu().dato;
+        res.json({ idag, mail: await mail.kanKlubSende(), fristForslag: tilbud.plusDage(idag, fordeling.FRIST_DAGE), maksMails: MAKS_MAILS, ...overblik(await laes(query, idag), idag) });
+    } catch (e) { next(e); }
+});
+
+// PUT /api/fordeling  { placeringer: [{ medlem_id, fra_hold_id, hold_id | null, fjern }] }  eller  { forslag: true }
+// hold_id null = klubben har valgt, at spilleren ikke får et tilbud. fjern = ikke placeret igen.
+// forslag: alle, der ikke er placeret og har et forslag, får det ("samme hold" til alle med ét tryk).
+// En placering, hvor tilbuddet er ude eller besvaret med ja, ændres ikke her: træk tilbuddet tilbage først.
+router.put('/', async (req, res, next) => {
+    try {
+        const idag = koebenhavnNu().dato;
+        const b = req.body || {};
+        const gemt = await transaktion(async ({ query: q }) => {
+            const d = await laes(q, idag);
+            const o = overblik(d, idag);
+            const naeste = new Set(d.naeste.map(h => h.id));
+            const oensker = b.forslag === true
+                ? o.spillere.filter(s => !s.placeret && s.forslag).map(s => ({ medlem_id: s.medlem_id, fra_hold_id: s.fra_hold_id, hold_id: s.forslag }))
+                : (Array.isArray(b.placeringer) ? b.placeringer : []).slice(0, 2000);
+            let n = 0;
+            for (const p of oensker) {
+                const s = o.spillere.find(x => x.medlem_id === Number(p.medlem_id) && x.fra_hold_id === Number(p.fra_hold_id));
+                if (!s) throw fejl(400, 'Spilleren står ikke længere på holdet');
+                if (laast(s.status)) throw fejl(400, `${s.navn} har allerede fået tilbuddet. Træk det tilbage, før holdet ændres.`);
+                if (p.fjern === true) {
+                    n += (await q('DELETE FROM hold_fordeling WHERE medlem_id = ? AND fra_hold_id = ?', [s.medlem_id, s.fra_hold_id])).affectedRows;
+                    continue;
+                }
+                const holdId = p.hold_id === null || p.hold_id === undefined || p.hold_id === '' ? null : Number(p.hold_id);
+                if (holdId !== null && !naeste.has(holdId)) throw fejl(400, 'Holdet hører ikke til næste sæson');
+                await q('INSERT INTO hold_fordeling (medlem_id, fra_hold_id, hold_id, af) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE hold_id = VALUES(hold_id), af = VALUES(af)',
+                    [s.medlem_id, s.fra_hold_id, holdId, hvem(req)]);
+                n++;
+            }
+            return n;
+        });
+        res.json({ success: true, gemt });
+    } catch (e) { svarFejl(res, next)(e); }
+});
+
+// POST /api/fordeling/send  { hold: [id], frist } → { oprettet, mails, udenMail: [navn] }
+// Sender tilbud til de spillere, der er placeret på de valgte hold og ikke har et
+// tilbud eller en plads i forvejen. Hver familie får én mail med alle sine spillere.
+// Holdene skal være vist for medlemmerne: familien skal kunne se holdet, den siger ja til.
+router.post('/send', async (req, res, next) => {
+    try {
+        const idag = koebenhavnNu().dato;
+        const b = req.body || {};
+        const frist = tilbud.normaliserFrist(b.frist === undefined || b.frist === '' ? tilbud.plusDage(idag, fordeling.FRIST_DAGE) : b.frist, idag);
+        if (frist.error) return res.status(400).json({ error: frist.error });
+        if (!await mail.kanKlubSende()) return res.status(503).json({ error: 'Der kan ikke sendes mail endnu, fordi mail ikke er sat op på serveren.', mailMangler: true });
+        const valgte = new Set((Array.isArray(b.hold) ? b.hold : []).map(Number));
+        const medPris = (req.klubstyring || []).includes('betaling');
+        const nye = await transaktion(async ({ query: q }) => {
+            const d = await laes(q, idag);
+            const hold = d.naeste.filter(h => valgte.has(h.id));
+            if (!hold.length) throw fejl(400, 'Vælg mindst ét hold');
+            if (hold.some(h => h.kladde)) throw fejl(400, 'Vis sæsonen for medlemmerne, før der sendes tilbud på holdene');
+            // Låser holdene, så to udsendelser ikke giver samme spiller to tilbud
+            await q(`SELECT id FROM traeningshold WHERE id IN (${ind(hold.map(h => h.id))}) FOR UPDATE`, hold.map(h => h.id));
+            const o = overblik(await laes(q, idag), idag);
+            const skal = new Map();   // "hold:medlem" → spilleren; to af spillerens hold kan pege på samme hold
+            for (const s of o.spillere) if (s.hold_id && valgte.has(s.hold_id) && !GAELDER.includes(s.status) && s.status !== 'plads') skal.set(`${s.hold_id}:${s.medlem_id}`, s);
+            if (!skal.size) throw fejl(400, 'Ingen af de placerede spillere på de valgte hold mangler et tilbud');
+            // Hvem får mailen? Tjekkes før noget oprettes, så loftet ikke rammes midt i en udsendelse
+            const til = new Map();
+            for (const id of new Set([...skal.values()].map(s => s.medlem_id))) til.set(id, await voksneFor(q, id, idag));
+            const adresser = new Set([...til.values()].flat());
+            if (adresser.size > MAKS_MAILS) throw fejl(400, `Der kan højst sendes til ${MAKS_MAILS} adresser ad gangen, og det her er ${adresser.size}. Send til nogle af holdene nu og resten i morgen.`);
+            const ud = [];
+            for (const s of skal.values()) {
+                const h = hold.find(x => x.id === s.hold_id);
+                const tider = await q(`SELECT ugedag, ${T('fra')} AS fra, ${T('til')} AS til, baner, hal FROM traeningshold_tider WHERE hold_id = ? ORDER BY ugedag, fra, id`, [h.id]);
+                const kode = tilbud.nyKode();
+                const t = { hold_navn: h.navn, tid_tekst: traening.tiderTekst(tider).slice(0, 400), pris: medPris ? h.pris : 0, frist: frist.value };
+                const r = await q('INSERT INTO hold_tilbud (hold_id, medlem_id, forespoergsel_id, frist, pris, hold_navn, tid_tekst, kode_aftryk, af) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?)',
+                    [h.id, s.medlem_id, t.frist, t.pris, t.hold_navn, t.tid_tekst, tilbud.kodeAftryk(req.clubSubdomain, kode), hvem(req)]);
+                ud.push({ spiller: s.navn, medlem_id: s.medlem_id, t, link: `${side(req, 'plads.html')}?t=${r.insertId}.${kode}`, til: til.get(s.medlem_id) || [] });
+            }
+            return ud;
+        });
+        // Én mail pr. adresse med alle familiens tilbud
+        const prAdresse = new Map();
+        for (const x of nye) for (const a of x.til) prAdresse.set(a, [...(prAdresse.get(a) || []), x]);
+        const minside = (req.klubstyring || []).includes('minside') ? side(req, 'minside.html') : '';
+        let mails = 0;
+        for (const [a, liste] of prAdresse) {
+            const m = fordeling.familieMail({ klub: req.klubNavn || 'klubben', tilbudListe: liste, frist: frist.value, minside });
+            if (await mail.send({ til: a, emne: m.emne, tekst: m.tekst })) mails++;
+        }
+        res.status(201).json({ success: true, oprettet: nye.length, mails, udenMail: [...new Set(nye.filter(x => !x.til.length).map(x => x.spiller))] });
+    } catch (e) { svarFejl(res, next)(e); }
+});
+
+module.exports = router;

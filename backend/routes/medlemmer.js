@@ -260,6 +260,8 @@ router.post('/:id(\\d+)/udmeld', async (req, res, next) => {
             await query('DELETE FROM traeningshold_medlemmer WHERE medlem_id = ?', [req.params.id]);
             // Et åbent tilbud om plads holder ikke længere en plads (config/tilbud.js)
             await query("UPDATE hold_tilbud SET status = 'trukket', behandlet = TRUE WHERE medlem_id = ? AND status IN ('aabent', 'andet', 'stop')", [req.params.id]);
+            // ... og medlemmet er ikke længere med i planen for næste sæson (routes/fordeling.js)
+            await query('DELETE FROM hold_fordeling WHERE medlem_id = ?', [req.params.id]);
             await fritagelse.udmeldt(query, req.params.id, koebenhavnNu().dato);
         }
         res.json({ success: true });
@@ -289,6 +291,7 @@ router.delete('/:id(\\d+)', async (req, res, next) => {
             if (!r.affectedRows) throw Object.assign(new Error('Medlemmet findes ikke længere'), { status: 404 });
             await q('DELETE FROM traeningshold_medlemmer WHERE medlem_id = ?', [req.params.id]);
             await q('DELETE FROM hold_tilbud WHERE medlem_id = ?', [req.params.id]);
+            await q('DELETE FROM hold_fordeling WHERE medlem_id = ?', [req.params.id]);
             await q('UPDATE hold_forespoergsler SET medlem_id = NULL WHERE medlem_id = ?', [req.params.id]);
             await q('DELETE FROM traening_fremmoede WHERE medlem_id = ?', [req.params.id]);
             await q('DELETE FROM medlem_billedvalg WHERE medlem_id = ?', [req.params.id]);
@@ -335,6 +338,8 @@ router.post('/:id(\\d+)/slaa-sammen', async (req, res, next) => {
                      WHERE f.medlem_id = ?`, [behold.id, fra.id]);
             await q('UPDATE traeningshold_medlemmer SET medlem_id = ? WHERE medlem_id = ?', [behold.id, fra.id]);
             await q('UPDATE hold_tilbud SET medlem_id = ? WHERE medlem_id = ?', [behold.id, fra.id]);
+            await q('UPDATE IGNORE hold_fordeling SET medlem_id = ? WHERE medlem_id = ?', [behold.id, fra.id]);
+            await q('DELETE FROM hold_fordeling WHERE medlem_id = ?', [fra.id]);
             await q('UPDATE hold_forespoergsler SET medlem_id = ? WHERE medlem_id = ?', [behold.id, fra.id]);
             await q(`DELETE f FROM traening_fremmoede f JOIN traening_fremmoede b ON b.hold_id = f.hold_id AND b.dato = f.dato AND b.medlem_id = ?
                      WHERE f.medlem_id = ?`, [behold.id, fra.id]);

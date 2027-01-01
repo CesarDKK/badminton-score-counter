@@ -773,6 +773,22 @@ button.up-blok:hover { background: rgba(255, 255, 255, 0.1); }
 .ns-dag .up-blok { width: 100%; box-sizing: border-box; cursor: grab; }
 .ns-hjaelp { margin: 14px 0 0; }
 .ns-tavle .am-chip { margin: 2px 0; }
+/* Fordel spillerne (js/fordeling.js): tal pr. hold og et valg pr. spiller */
+.fd-rul { overflow-x: auto; margin-bottom: 14px; }
+.fd-hold td:not(:first-child), .fd-hold th:not(:first-child) { text-align: right; white-space: nowrap; }
+.fd-hold .maerke { margin-left: 4px; }
+.fd-spillere select { box-sizing: border-box; width: 100%; max-width: 280px; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(0, 0, 0, 0.25); color: #fff; font: inherit; }
+.fd-spillere select option { background: var(--color-bg-container); color: var(--text-primary); }
+.fd-hint { margin-top: 4px; }
+.fd-brug { margin-left: 4px; padding: 0; border: 0; background: none; color: var(--color-accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.fd-send .skuffe__afsnit { margin-top: 14px; }
+@media (max-width: 640px) {
+    .fd-spillere thead { display: none; }
+    .fd-spillere tr { display: block; padding: 10px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+    .fd-spillere td { display: block; padding: 3px 6px; border: 0; }
+    .fd-spillere td:empty { display: none; }
+    .fd-spillere select { max-width: none; }
+}
 @media (max-width: 900px) {
     /* Telefon og lille tablet: dagene under hinanden, og dage uden træning fylder ikke */
     .ns-uge { grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); }

@@ -1,0 +1,187 @@
+// Fordeling af spillere til næste sæson (traeningshold.html, Næste sæson → Fordel
+// spillerne): alle med en plads på denne sæsons hold, et forslag til hold ud fra
+// alderen i den nye sæson, tallene pr. hold, og udsendelse af tilbud med én mail
+// pr. familie. Serveren: backend/routes/fordeling.js. Startes af js/naeste-saeson.js.
+(function () {
+    const api = window.BadmintonAPI;
+    const { escapeHtml, showMessage, confirmDialog } = window.BadmintonUtils;
+    const fejl = (titel, e) => showMessage(titel, e && e.message ? e.message : String(e));
+    const saeson = (iso) => { const [aar, md] = iso.split('-').map(Number); const s = md >= 7 ? aar : aar - 1; return `${s}/${String(s + 1).slice(2)}`; };
+    const STATUS = {
+        aabent: ['afventer', 'Tilbud sendt'], ja: ['vundet', 'Ja tak'], plads: ['vundet', 'Har pladsen'], andet: ['fare', 'Vil gerne et andet hold'],
+        stop: ['fare', 'Stopper i klubben'], nej: ['neutral', 'Nej tak'], udloebet: ['neutral', 'Fristen er gået'], trukket: ['neutral', 'Trukket tilbage']
+    };
+    const laast = (s) => ['plads', 'aabent', 'ja'].includes(s.status);
+
+    let rod = null, valg = null;
+    let d = null;            // svaret fra serveren
+    let filter = 'alle';     // 'alle', 'haand', 'ikke' eller et hold-id i næste sæson
+    let sender = false;      // formularen "Send tilbud" er slået ud
+    let igang = false;
+
+    const haand = (s) => !s.placeret && !s.forslag;
+    const holdNavn = (id) => (d.hold.find(h => h.id === id) || {}).navn || '';
+
+    async function hent() {
+        d = await api.getFordeling();
+    }
+
+    function sendForm() {
+        const kan = d.hold.filter(h => h.mangler > 0);
+        return `
+        <form id="fdSend" class="fd-send" autocomplete="off">
+            <h3 class="skuffe__afsnit">Send tilbud</h3>
+            ${d.mail ? '' : '<p class="tekst-fare">Der kan ikke sendes mail endnu, fordi mail ikke er sat op på serveren.</p>'}
+            <div class="am-felter"><label class="am-felt">Svar senest<input type="date" name="frist" value="${escapeHtml(d.fristForslag)}" min="${escapeHtml(d.idag)}" required></label></div>
+            <div class="ns-vaelg">${kan.map(h => `
+                <label class="ns-vaelg__hold"><input type="checkbox" name="hold" value="${h.id}"${h.kladde ? ' disabled' : ' checked'}> <span><strong>${escapeHtml(h.navn)}</strong><small>${h.mangler} ${h.mangler === 1 ? 'tilbud' : 'tilbud'}${h.kladde ? ' · holdet er stadig en kladde' : ''}</small></span></label>`).join('')}</div>
+            ${kan.some(h => h.kladde) ? '<p class="am-lille">Hold i kladden kan ikke få tilbud endnu. Tryk "Vis sæsonen for medlemmerne" på tavlen først, så familierne kan se det hold, de siger ja til.</p>' : ''}
+            <p class="am-lille">Hver familie får én mail med alle sine spillere: hold, tider, pris og svarfrist. Pladserne er holdt til fristen, og kontingentet opstår først, når familien siger ja.</p>
+            <div class="am-knaprad">
+                <button type="submit" class="btn-primary"${d.mail && kan.some(h => !h.kladde) ? '' : ' disabled'}>Send tilbud</button>
+                <button type="button" class="btn-secondary" data-fd="fortryd">Fortryd</button>
+            </div>
+        </form>`;
+    }
+
+    function holdTabel() {
+        return `
+        <div class="am-kort am-kort--tabel fd-rul"><table class="am-tabel fd-hold">
+            <thead><tr><th>Hold i næste sæson</th><th>Pladser</th><th>Bliver</th><th>Nye</th><th>I alt</th><th>Tilbud ude</th><th>Ja</th><th>Andet svar</th></tr></thead>
+            <tbody>${d.hold.map(h => `
+                <tr>
+                    <td><strong>${escapeHtml(h.navn)}</strong>${h.alder ? ` <span class="maerke maerke--kategori">${escapeHtml(h.alder)}</span>` : ''}${h.kladde ? ' <span class="maerke maerke--afventer">Kladde</span>' : ''}</td>
+                    <td>${h.pladser == null ? 'Ingen grænse' : h.pladser}</td><td>${h.bliver}</td><td>${h.nye}</td>
+                    <td><strong>${h.planlagt}</strong>${h.over ? ` <span class="maerke maerke--fare">${h.planlagt - h.pladser} for mange</span>` : ''}</td>
+                    <td>${h.tilbudUde}</td><td>${h.ja}</td><td>${h.andet}</td>
+                </tr>`).join('')}</tbody>
+        </table></div>`;
+    }
+
+    function spillerRaekke(s) {
+        const st = STATUS[s.status];
+        const valgt = s.placeret ? (s.hold_id == null ? '0' : String(s.hold_id)) : '';
+        const hint = s.placeret ? '' : (s.forslag ? `Forslag: ${escapeHtml(holdNavn(s.forslag))} (${escapeHtml(s.grundTekst.toLowerCase())})` : `<span class="maerke maerke--fare">Placeres i hånden</span> ${escapeHtml(s.grundTekst)}`);
+        return `
+        <tr data-medlem="${s.medlem_id}" data-fra="${s.fra_hold_id}">
+            <td><strong>${escapeHtml(s.navn)}</strong>${s.gruppe && s.gruppe !== 'Senior' ? ` <span class="maerke maerke--kategori">${escapeHtml(s.gruppe)}</span>` : ''}
+                <div class="am-lille">Nu: ${escapeHtml(s.fra_hold)}</div></td>
+            <td>${laast(s) ? `<strong>${escapeHtml(holdNavn(s.hold_id))}</strong>` : `
+                <select class="fd-valg" aria-label="Hold i næste sæson til ${escapeHtml(s.navn)}">
+                    <option value=""${valgt === '' ? ' selected' : ''}>Ikke placeret</option>
+                    ${d.hold.map(h => `<option value="${h.id}"${valgt === String(h.id) ? ' selected' : ''}>${escapeHtml(h.navn)}${h.alder ? ` (${escapeHtml(h.alder)})` : ''}</option>`).join('')}
+                    <option value="0"${valgt === '0' ? ' selected' : ''}>Intet tilbud</option>
+                </select>`}
+                ${hint ? `<div class="am-lille fd-hint">${hint}${s.forslag ? ' <button type="button" class="fd-brug" data-fd="brug">Brug</button>' : ''}</div>` : ''}</td>
+            <td>${st ? `<span class="maerke maerke--${st[0]}">${st[1]}</span>` : ''}</td>
+        </tr>`;
+    }
+
+    function tegn() {
+        if (!rod || !d) return;
+        const forslag = d.spillere.filter(s => !s.placeret && s.forslag).length;
+        const iHaand = d.spillere.filter(haand).length, ikke = d.spillere.filter(s => !s.placeret).length;
+        const mangler = d.hold.reduce((n, h) => n + h.mangler, 0);
+        const chips = [['alle', 'Alle', d.spillere.length], ['ikke', 'Ikke placeret', ikke], ['haand', 'Placeres i hånden', iHaand],
+            ...d.hold.map(h => [String(h.id), h.navn, d.spillere.filter(s => s.hold_id === h.id).length])];
+        if (!chips.some(c => c[0] === filter && (c[2] || c[0] === 'alle'))) filter = 'alle';
+        const viste = d.spillere.filter(s => (filter === 'alle' ? true : filter === 'ikke' ? !s.placeret : filter === 'haand' ? haand(s) : s.hold_id === Number(filter)));
+        rod.innerHTML = `
+        <div class="am-kort">
+            <h2 class="ns-titel">Fordel spillerne ${d.start ? `<span class="maerke maerke--neutral">Næste sæson ${saeson(d.start)}</span>` : ''}</h2>
+            <p class="am-lille">${d.spillere.length ? `${d.spillere.length} ${d.spillere.length === 1 ? 'plads' : 'pladser'} på denne sæsons hold. Forslaget følger alderen i den nye sæson, så ingen foreslås til et hold, de er blevet for gamle til. I bestemmer selv: vælg et andet hold i listen.`
+                : 'Ingen har en plads på denne sæsons hold, så der er ingen at fordele.'}</p>
+            ${sender ? sendForm() : `<div class="am-knaprad">
+                ${forslag ? `<button type="button" class="btn-primary" data-fd="forslag">Brug forslagene (${forslag})</button>` : ''}
+                ${mangler ? `<button type="button" class="${forslag ? 'btn-secondary' : 'btn-primary'}" data-fd="send">Send tilbud (${mangler}) …</button>` : ''}
+                <button type="button" class="btn-secondary" data-fd="tilbage">Til tavlen</button>
+            </div>`}
+        </div>
+        ${d.hold.length ? holdTabel() : ''}
+        ${d.spillere.length ? `<div class="am-filtre">${chips.filter(c => c[2] || c[0] === 'alle').map(([id, t, n]) => `<button type="button" class="am-chip" data-fd-filter="${escapeHtml(id)}" aria-pressed="${id === filter}">${escapeHtml(t)} <span>${n}</span></button>`).join('')}</div>
+        <div class="am-kort am-kort--tabel"><table class="am-tabel fd-spillere">
+            <thead><tr><th>Spiller</th><th>Hold i næste sæson</th><th>Svar</th></tr></thead>
+            <tbody>${viste.map(spillerRaekke).join('')}</tbody>
+        </table></div>` : ''}`;
+    }
+
+    // Gem og tegn igen uden at miste, hvor klubben er på listen
+    async function gem(body, kvittering) {
+        if (igang) return;
+        igang = true;
+        const y = window.scrollY;
+        try {
+            await api.gemFordeling(body);
+            await hent();
+            tegn();
+            window.scrollTo(0, y);
+            if (kvittering) window.AdminUI.kvittering(kvittering);
+        } catch (e) {
+            fejl('Fordelingen blev ikke gemt', e);
+            await hent().catch(() => {});
+            tegn();
+        } finally {
+            igang = false;
+        }
+    }
+
+    async function send(form) {
+        const hold = [...form.querySelectorAll('input[name="hold"]:checked')].map(i => Number(i.value));
+        if (!hold.length) return showMessage('Vælg mindst ét hold', 'Sæt flueben ved de hold, der skal have tilbud.');
+        const antal = d.hold.filter(h => hold.includes(h.id)).reduce((n, h) => n + h.mangler, 0);
+        const frist = form.elements.frist.value;
+        if (!await confirmDialog('Send tilbud nu?', `${antal} ${antal === 1 ? 'spiller' : 'spillere'} får tilbudt en plads, og familierne får en mail med svarfrist ${frist.split('-').reverse().map(Number).join('.')}. Mailene kan ikke trækkes tilbage, men et tilbud kan.`, { okText: 'Send tilbud' })) return;
+        if (igang) return;
+        igang = true;
+        try {
+            const svar = await api.sendFordeling(hold, frist);
+            sender = false;
+            await hent();
+            tegn();
+            if (valg.efter) await valg.efter();
+            showMessage('Tilbuddene er sendt', `${svar.oprettet} tilbud er sendt i ${svar.mails} ${svar.mails === 1 ? 'mail' : 'mails'}.${svar.udenMail.length
+                ? ` ${svar.udenMail.length === 1 ? 'Én spiller' : `${svar.udenMail.length} spillere`} kan ikke nås på mail: ${svar.udenMail.join(', ')}. Ring til familien, og skriv svaret ind under tilbuddene øverst på siden.` : ''} Svarene kan følges her og øverst på siden.`);
+        } catch (e) {
+            fejl('Tilbuddene blev ikke sendt', e);
+        } finally {
+            igang = false;
+        }
+    }
+
+    function start(r, v) {
+        rod = r; valg = v;
+        rod.addEventListener('click', (e) => {
+            const f = e.target.closest('[data-fd-filter]');
+            if (f) { filter = f.dataset.fdFilter; tegn(); return; }
+            const k = e.target.closest('[data-fd]');
+            if (!k) return;
+            const g = k.dataset.fd;
+            if (g === 'tilbage') valg.tilbage();
+            else if (g === 'forslag') gem({ forslag: true }, 'Forslagene er brugt');
+            else if (g === 'send') { sender = true; tegn(); }
+            else if (g === 'fortryd') { sender = false; tegn(); }
+            else if (g === 'brug') {
+                const tr = k.closest('tr');
+                const s = d.spillere.find(x => x.medlem_id === Number(tr.dataset.medlem) && x.fra_hold_id === Number(tr.dataset.fra));
+                if (s) gem({ placeringer: [{ medlem_id: s.medlem_id, fra_hold_id: s.fra_hold_id, hold_id: s.forslag }] });
+            }
+        });
+        rod.addEventListener('change', (e) => {
+            const v = e.target.closest('.fd-valg');
+            if (!v) return;
+            const tr = v.closest('tr');
+            const p = { medlem_id: Number(tr.dataset.medlem), fra_hold_id: Number(tr.dataset.fra) };
+            gem({ placeringer: [v.value === '' ? { ...p, fjern: true } : { ...p, hold_id: v.value === '0' ? null : Number(v.value) }] });
+        });
+        rod.addEventListener('submit', (e) => { if (e.target.id === 'fdSend') { e.preventDefault(); send(e.target); } });
+    }
+
+    // Åbn fordelingen: hent og tegn
+    async function aabn() {
+        sender = false;
+        rod.innerHTML = '<p class="am-lille">Henter …</p>';
+        try { await hent(); tegn(); } catch (e) { rod.innerHTML = `<p class="tekst-fare">Fordelingen kunne ikke hentes: ${escapeHtml(e.message)}</p>`; }
+    }
+
+    window.Fordeling = { start, aabn, tegn };
+})();
