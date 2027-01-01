@@ -116,10 +116,12 @@ test('påmindelse på mail: højst hver 30. dag, kun til udpegede, uden navne', 
         await db("UPDATE club_admins SET email = CONCAT(username, '@example.dk')");
         const { query } = require('../../config/database');
         const koer = (dag) => runWithTenant(K.db, () => ba.paamind(query, { idag: dag, adresse: 'https://attest.test', klub: 'Attestklubben' }));
-        assert.equal(await koer('2026-12-01'), 0, 'første gang sættes kun datoen');
-        assert.equal(await koer('2026-12-30'), 0);
-        assert.equal(await koer('2026-12-31'), 1);
-        assert.equal(await koer('2027-01-29'), 0);
+        // Regnet fra i dag: spilleren på Motion er fyldt 15 i dag, så en fast dato ændrer antallet
+        const om = (n) => new Date(Date.parse(idag) + n * 86400000).toISOString().slice(0, 10);
+        assert.equal(await koer(om(-30)), 0, 'første gang sættes kun datoen');
+        assert.equal(await koer(om(-1)), 0);
+        assert.equal(await koer(idag), 1);
+        assert.equal(await koer(om(29)), 0);
         assert.equal(sendt[0].til, 'admin@example.dk');
         assert.match(sendt[0].tekst, /1 person .*fornyet/);
         assert.ok(!/anna|bo\b|carl/.test(sendt[0].tekst));
