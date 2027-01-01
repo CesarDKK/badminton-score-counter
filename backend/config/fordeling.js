@@ -70,4 +70,25 @@ function familieMail({ klub, tilbudListe, frist, minside }) {
     return { emne: `${klub}: Plads til næste sæson til ${navne.length > 1 ? `${navne.slice(0, -1).join(', ')} og ${navne[navne.length - 1]}` : navne[0]}`.slice(0, 150), tekst: linjer.join('\n') };
 }
 
-module.exports = { FRIST_DAGE, forslag, GRUND_TEKST, tal, familieMail };
+/**
+ * Åbning for alle: dagen, hvor pladser uden et ja bliver ledige, og holdet får sin tilmelding.
+ *   b: { dato, hold: [{ id, form }] }  dato tom = ingen åbning
+ * → { value: { dato | null, form: Map(id → 'aaben' | 'aftale' | 'lukket') } } eller { error }
+ */
+function normaliserAabning(b, idag) {
+    const form = new Map();
+    for (const h of Array.isArray(b && b.hold) ? b.hold.slice(0, 500) : []) {
+        if (h && Number.isInteger(Number(h.id)) && tilbud.FORMER.includes(h.form)) form.set(Number(h.id), h.form);
+    }
+    const r = b && b.dato;
+    if (r === null || r === undefined || r === '') return { value: { dato: null, form } };
+    if (typeof r !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(r) || Number.isNaN(Date.parse(r + 'T00:00:00Z'))) return { error: 'Datoen kan ikke læses' };
+    if (r <= idag) return { error: 'Holdene kan tidligst åbne i morgen' };
+    if (r > tilbud.plusDage(idag, 400)) return { error: 'Datoen ligger for langt ude i fremtiden' };
+    return { value: { dato: r, form } };
+}
+
+// Hvem er uafklaret? Har fået et tilbud på næste sæson, der ikke længere gælder, og har ingen plads dér
+const UAFKLARET = ['udloebet', 'nej', 'andet', 'trukket'];
+
+module.exports = { FRIST_DAGE, forslag, GRUND_TEKST, tal, familieMail, normaliserAabning, UAFKLARET };

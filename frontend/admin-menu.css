@@ -782,6 +782,8 @@ button.up-blok:hover { background: rgba(255, 255, 255, 0.1); }
 .fd-hint { margin-top: 4px; }
 .fd-brug { margin-left: 4px; padding: 0; border: 0; background: none; color: var(--color-accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .fd-send .skuffe__afsnit { margin-top: 14px; }
+.fd-aabn { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 0 14px; }
+.fd-status { margin: 8px 0 12px; }
 @media (max-width: 640px) {
     .fd-spillere thead { display: none; }
     .fd-spillere tr { display: block; padding: 10px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
