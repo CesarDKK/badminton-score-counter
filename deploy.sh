@@ -121,7 +121,7 @@ fi
 # De containere, der kører nu, huskes til ./tilbage.sh. De får først pladsen som
 # "forrige", når der er skiftet noget ud — ellers ville to deploys af samme
 # version efter hinanden glemme den rigtige forrige.
-EGNE="badminton-backend badminton-frontend badminton-stats football-backend football-frontend planner-solver badminton-office"
+EGNE="badminton-backend badminton-frontend badminton-stats football-backend football-frontend planner-solver badminton-office badminton-video"
 SHA_FOER="$(sed -n 's/.*"sha":"\([^"]*\)".*/\1/p' deploy-info/version.json 2>/dev/null || true)"
 billed_id() { docker inspect -f '{{.Image}}' "$1" 2>/dev/null || true; }
 ID_FOER=""

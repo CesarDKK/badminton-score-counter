@@ -62,7 +62,7 @@
         let svar, udvalg = null;
         try {
             [svar, udvalg] = await Promise.all([api.getKlubBrugere(),
-                m.roller.includes('bestyrelse') && window.AdminMenu.dele().includes('dokumenter') ? api.getUdvalg() : null]);
+                m.roller.includes('bestyrelse') && window.AdminMenu.dele().includes('dokumenter') ? api.getUdvalg().then(l => l.filter(x => !x.slags)) : null]);
         } catch (e) {
             if (ud.dataset.nr === min) ud.innerHTML = `<p class="tekst-fare">Kunne ikke hentes: ${escapeHtml(e.message)}</p>`;
             return;

@@ -14,7 +14,7 @@ const tjeneste = (navn) => compose.split(/\n(?= {2}[a-z][a-z0-9-]*:\s*\n)/).find
 const { dbNavn } = require('../../config/klubNavn');
 
 test('kun MySQL, klargøringen og backup-tjenesten får MySQL\'s rod-kode', () => {
-    for (const navn of ['backend', 'football-backend', 'stats-backend', 'planner-solver', 'office-visning', 'frontend', 'football-frontend']) {
+    for (const navn of ['backend', 'football-backend', 'stats-backend', 'planner-solver', 'office-visning', 'video-visning', 'frontend', 'football-frontend']) {
         assert.ok(tjeneste(navn), navn);
         assert.doesNotMatch(tjeneste(navn), /MYSQL_ROOT_PASSWORD/, navn);
     }
@@ -30,12 +30,13 @@ test('backenden ser status for den fulde backup, ikke backupperne', () => {
 
 test('programmerne kører som almindelig bruger uden særrettigheder', () => {
     assert.match(compose, /x-begraenset: &begraenset\n\s+cap_drop: \[ALL\]\n\s+security_opt: \["no-new-privileges:true"\]/);
-    for (const navn of ['backend', 'football-backend', 'stats-backend', 'planner-solver', 'office-visning']) {
+    for (const navn of ['backend', 'football-backend', 'stats-backend', 'planner-solver', 'office-visning', 'video-visning']) {
         assert.match(tjeneste(navn), /<<: \*begraenset/, navn);
     }
     for (const f of ['Dockerfile.backend', 'Dockerfile.stats', 'football-app/Dockerfile.backend']) assert.match(laes(f), /^USER node$/m, f);
     assert.match(laes('Dockerfile.solver'), /^USER solver$/m);
     assert.match(laes('Dockerfile.office'), /^USER office$/m);
+    assert.match(laes('Dockerfile.video'), /^USER 1000:1000$/m);   // som node: de deler arbejdsmappen
 });
 
 test('office-visning åbner fremmede filer: intet internet, ingen database, loft over hukommelsen', () => {
@@ -46,8 +47,16 @@ test('office-visning åbner fremmede filer: intet internet, ingen database, loft
     assert.doesNotMatch(t, /volumes:|ports:|environment:|env_file:/);
 });
 
+test('video-visning åbner fremmede videoer: intet internet, og den ser kun dem, der venter', () => {
+    const t = tjeneste('video-visning');
+    assert.match(t, /networks:\n\s+- video-net\n(?!\s+- )/);
+    assert.match(compose, /\n {2}video-net:\n\s+driver: bridge\n\s+internal: true/);
+    for (const m of [/read_only: true/, /mem_limit: 640m/, /memswap_limit: 640m/, /oom_score_adj: 900/, /volumes:\n\s+- video_arbejde:\/arbejde\n(?!\s+- )/]) assert.match(t, m);
+    assert.doesNotMatch(t, /ports:|environment:|env_file:/);
+});
+
 test('hver mappe, en container skriver i, får rette ejer af klargoer.sh', () => {
-    for (const navn of ['backend', 'football-backend', 'stats-backend']) {
+    for (const navn of ['backend', 'football-backend', 'stats-backend', 'video-visning']) {
         for (const m of tjeneste(navn).matchAll(/^\s*- ([a-z_]+):\/\S+?(:ro)?$/gm)) {
             if (!m[2]) assert.match(tjeneste('klargoer'), new RegExp(`- ${m[1]}:/mapper/`), `${navn}: ${m[1]}`);
         }

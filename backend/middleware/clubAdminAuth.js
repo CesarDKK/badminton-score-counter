@@ -7,16 +7,18 @@ const { fraFoerKlubben, GAMMEL_KLUB } = require('./klubAlder');
 // et token fra klub A må ikke give adgang til klub B's adgangslinks. Uden for
 // club-mode (lokal installation, app., admin.) findes der ingen klub at være
 // admin for, så her afvises club_admin-tokens også.
-function lavClubAdminAuth(sessionValg = {}) {
+//
+// hentToken og noegle: adressen på en video bærer sit eget, kortlivede token (config/videoAdgang.js)
+function lavClubAdminAuth(sessionValg = {}, { hentToken = null, noegle = () => process.env.JWT_SECRET } = {}) {
     return async function clubAdminAuth(req, res, next) {
         try {
-            const authHeader = req.headers.authorization;
+            const authHeader = hentToken ? `Bearer ${hentToken(req)}` : req.headers.authorization;
             if (!authHeader || !authHeader.startsWith('Bearer ')) {
                 return res.status(401).json({ error: 'Ingen autorisation token' });
             }
 
             const token = authHeader.substring(7);
-            const decoded = jwt.verify(token, process.env.JWT_SECRET);
+            const decoded = jwt.verify(token, noegle());
 
             if (decoded.role !== 'club_admin') {
                 return res.status(403).json({ error: 'Kun klub admins har adgang' });
@@ -60,4 +62,4 @@ function generateClubAdminToken(adminId, username, clubSubdomain, permissions = 
     );
 }
 
-module.exports = { clubAdminAuth, clubAdminAuthTilKodeskift, generateClubAdminToken };
+module.exports = { lavClubAdminAuth, clubAdminAuth, clubAdminAuthTilKodeskift, generateClubAdminToken };
