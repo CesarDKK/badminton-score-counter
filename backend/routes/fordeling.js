@@ -18,6 +18,7 @@ const traening = require('../config/traening');
 const mail = require('../config/mail');
 const { voksneFor } = require('./tilbud');
 const udmeldelse = require('../config/udmeldelse');
+const betaling = require('../config/betaling');
 const { koebenhavnNu } = require('./tournaments');
 
 router.use(traeningLimiter, clubAdminAuth, kraevDel('traening'), requirePage('traeningshold'));
@@ -102,7 +103,12 @@ function overblik(d, idag) {
 router.get('/', async (req, res, next) => {
     try {
         const idag = koebenhavnNu().dato;
-        res.json({ idag, mail: await mail.kanKlubSende(), fristForslag: tilbud.plusDage(idag, fordeling.FRIST_DAGE), maksMails: MAKS_MAILS, ...overblik(await laes(query, idag), idag) });
+        const d = await laes(query, idag);
+        // Kontingentets betalingsdato for næste sæson (sættes under Betaling): kun til oplysning her
+        const slut = d.naeste.map(h => h.saeson_slut).sort()[0];
+        const medBetaling = (req.klubstyring || []).includes('betaling') && d.naeste.some(h => h.pris > 0);
+        const betales = medBetaling ? { saeson: betaling.saeson(slut), dato: await require('./betaling').betalesSenest(query, slut) } : null;
+        res.json({ idag, betales, mail: await mail.kanKlubSende(), fristForslag: tilbud.plusDage(idag, fordeling.FRIST_DAGE), maksMails: MAKS_MAILS, ...overblik(d, idag) });
     } catch (e) { next(e); }
 });
 
@@ -247,11 +253,12 @@ router.post('/send', async (req, res, next) => {
             const adresser = new Set([...til.values()].flat());
             if (adresser.size > MAKS_MAILS) throw fejl(400, `Der kan højst sendes til ${MAKS_MAILS} adresser ad gangen, og det her er ${adresser.size}. Send til nogle af holdene nu og resten i morgen.`);
             const ud = [];
+            const datoer = medPris ? new Map((await q(`SELECT saeson, ${D('forfalder')} AS dato FROM saeson_betaling WHERE forfalder >= ?`, [idag])).map(r => [r.saeson, r.dato])) : new Map();
             for (const s of skal.values()) {
                 const h = hold.find(x => x.id === s.hold_id);
                 const tider = await q(`SELECT ugedag, ${T('fra')} AS fra, ${T('til')} AS til, baner, hal FROM traeningshold_tider WHERE hold_id = ? ORDER BY ugedag, fra, id`, [h.id]);
                 const kode = tilbud.nyKode();
-                const t = { hold_navn: h.navn, tid_tekst: traening.tiderTekst(tider).slice(0, 400), pris: medPris ? h.pris : 0, frist: frist.value };
+                const t = { hold_navn: h.navn, tid_tekst: traening.tiderTekst(tider).slice(0, 400), pris: medPris ? h.pris : 0, frist: frist.value, senest: datoer.get(betaling.saeson(h.saeson_slut)) || null };
                 const r = await q('INSERT INTO hold_tilbud (hold_id, medlem_id, forespoergsel_id, frist, pris, hold_navn, tid_tekst, kode_aftryk, af) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?)',
                     [h.id, s.medlem_id, t.frist, t.pris, t.hold_navn, t.tid_tekst, tilbud.kodeAftryk(req.clubSubdomain, kode), hvem(req)]);
                 ud.push({ spiller: s.navn, medlem_id: s.medlem_id, t, link: `${side(req, 'plads.html')}?t=${r.insertId}.${kode}`, til: til.get(s.medlem_id) || [] });

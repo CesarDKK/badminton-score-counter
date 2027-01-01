@@ -13,8 +13,11 @@ const fejl = (titel, e) => showMessage(titel, e && e.message ? e.message : Strin
 const MAADER = { mobilepay: 'MobilePay', bank: 'Bank', kontant: 'Kontant', andet: 'Andet' };
 // Fritaget for kontingent, og klubben har ikke fået penge for holdet (eller har betalt dem tilbage)
 const friUdenBetaling = (k) => !!k.fritaget && k.betalt <= (k.tilbagebetalt || 0);
+const kortDato = (iso) => { const [, m, d] = iso.split('-').map(Number); return `${d}. ${['jan.', 'feb.', 'mar.', 'apr.', 'maj', 'juni', 'juli', 'aug.', 'sep.', 'okt.', 'nov.', 'dec.'][m - 1]}`; };
+// senere: sæsonens betalingsdato er ikke nået, så der mangler ikke noget endnu
 const FILTRE = [
-    ['mangler', 'Mangler', (k) => k.rest > 0],
+    ['mangler', 'Mangler', (k) => k.rest > 0 && !k.senere],
+    ['senere', 'Betales senere', (k) => !!k.senere],
     ['tilbage', 'Skal betales tilbage', (k) => k.tilbage > 0],
     ['betalt', 'Betalt', (k) => k.rest === 0 && !k.tilbage && !friUdenBetaling(k)],
     ['fritaget', 'Fritaget', (k) => !!k.fritaget],
@@ -48,7 +51,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     el('regnskabKnap').addEventListener('click', aabnRegnskab);
     el('regnskabForm').addEventListener('change', regnskabAendret);
     el('regnskabForm').addEventListener('submit', (e) => { e.preventDefault(); hentRegnskabFil(); });
-    el('betalingRykAlle').addEventListener('click', () => ryk([...new Set(viste().filter(k => k.rest > 0 && k.harMail).map(k => k.medlem_id))]));
+    el('betalingRykAlle').addEventListener('click', () => ryk([...new Set(viste().filter(k => k.rest > 0 && !k.senere && k.harMail).map(k => k.medlem_id))]));
+    el('betalingsdatoKnap').addEventListener('click', aabnDato);
+    el('datoForm').addEventListener('submit', (e) => { e.preventDefault(); gemDato(); });
     hent();
 });
 
@@ -75,7 +80,7 @@ function tegn() {
     if (!data) return;
     const s = data.sum;
     el('betalingSum').textContent = data.krav.length
-        ? (s.mangler ? `Mangler ${kr(s.mangler)} fra ${s.medlemmer} ${s.medlemmer === 1 ? 'medlem' : 'medlemmer'}` : 'Alt er betalt') : '';
+        ? (s.mangler ? `Mangler ${kr(s.mangler)} fra ${s.medlemmer} ${s.medlemmer === 1 ? 'medlem' : 'medlemmer'}` : s.senere ? `${kr(s.senere)} betales senere` : 'Alt er betalt') : '';
     // Uden nummer får medlemmerne hverken knap eller QR-kode: sig det tydeligt til kassereren
     // Nummeret skrives én gang. Bagefter er kortet væk og ligger under Mere
     el('mobilepayKort').hidden = !!data.mobilepay && !retNummer;
@@ -84,7 +89,7 @@ function tegn() {
     el('mobilepayTekst').textContent = data.mobilepay
         ? 'Nummeret, medlemmerne betaler til fra Min side.'
         : 'Skriv klubbens erhvervsnummer til MobilePay (5 eller 6 cifre), så får medlemmerne en knap og en QR-kode med beløb og tekst udfyldt. Uden nummer ser de kun beløbet og kan ikke betale med MobilePay fra Min side.';
-    el('betalingMail').hidden = data.mail || !data.krav.some(k => k.rest > 0);
+    el('betalingMail').hidden = data.mail || !data.krav.some(k => k.rest > 0 && !k.senere);
     el('betalingFil').hidden = !data.krav.length;
     el('regnskabKnap').hidden = !data.krav.length;
     el('betalingMere').hidden = !data.krav.length && !data.mobilepay;
@@ -105,7 +110,7 @@ function tegn() {
         return;
     }
     const v = viste();
-    const kanRykkes = new Set(v.filter(k => k.rest > 0 && k.harMail).map(k => k.medlem_id)).size;
+    const kanRykkes = new Set(v.filter(k => k.rest > 0 && !k.senere && k.harMail).map(k => k.medlem_id)).size;
     el('betalingRykAlle').hidden = !data.mail || !kanRykkes;
     el('betalingRykAlle').textContent = `Send rykker til ${kanRykkes === 1 ? '1 medlem' : `${kanRykkes} medlemmer`}`;
     if (!v.length) {
@@ -124,6 +129,8 @@ function raekke(k) {
         ? `<span class="maerke maerke--afventer">Betal ${kr(k.tilbage)} tilbage</span><div class="am-lille">Betalt ${dato(k.betalt_dato)} · ${MAADER[k.betalt_maade] || ''}</div>`
         : friUdenBetaling(k) ? `<span class="maerke maerke--neutral">Fritaget</span><div class="am-lille">${Fritagelse.AARSAGER[k.fritaget] || ''}${k.tilbagebetalt ? `. ${kr(k.tilbagebetalt)} betalt tilbage ${dato(k.tilbage_dato)}` : ''}</div>`
         : k.tilbagebetalt && !k.pris ? `<span class="maerke maerke--neutral">Betalt tilbage</span><div class="am-lille">${kr(k.tilbagebetalt)} · ${dato(k.tilbage_dato)}</div>`
+        : k.senere
+        ? `<span class="maerke maerke--neutral">Betales senest ${kortDato(k.forfalder)}</span><div class="am-lille">${kr(k.rest)}${k.betalt ? ` · betalt ${kr(k.betalt)}` : ''}</div>`
         : k.rest > 0
         ? `<span class="maerke maerke--afventer">Mangler ${kr(k.rest)}</span>${k.betalt ? ` <span class="am-lille">betalt ${kr(k.betalt)}</span>` : ''}${k.rykket ? `<div class="am-lille">Rykket ${dato(k.rykket)}</div>` : ''}`
         : `<span class="maerke maerke--vundet">Betalt</span>${k.betalt ? `<div class="am-lille">${dato(k.betalt_dato)} · ${MAADER[k.betalt_maade] || ''}</div>` : '<div class="am-lille">Dækket af en anden betaling</div>'}${k.fritaget ? '<div class="am-lille">Fritaget, efter der blev betalt</div>' : ''}`;
@@ -134,7 +141,7 @@ function raekke(k) {
         : k.fritaget ? '<button type="button" class="btn-secondary btn-sm" data-goer="tilbage">Marker betalt tilbage</button> <button type="button" class="btn-secondary btn-sm" data-goer="fritag">Ret</button>'
         : k.rest > 0
         ? `<button type="button" class="btn-primary btn-sm" data-goer="betalt" aria-label="${escapeHtml(k.navn)} har betalt ${kr(k.rest)}">Betalt</button>
-           ${data.mail && k.harMail ? '<button type="button" class="btn-secondary btn-sm" data-goer="ryk">Send rykker</button>' : ''}
+           ${data.mail && k.harMail && !k.senere ? '<button type="button" class="btn-secondary btn-sm" data-goer="ryk">Send rykker</button>' : ''}
            ${k.arrangement_id ? '' : `<button type="button" class="btn-secondary btn-sm" data-goer="fritag" aria-label="Fritag ${escapeHtml(k.navn)} for kontingent">Fritag</button>`}
            ${!k.betalt && !k.paaHold ? '<button type="button" class="btn-secondary btn-sm" data-goer="slet">Fjern</button>' : ''}`
         : (k.betalt ? '<button type="button" class="btn-secondary btn-sm" data-goer="fortryd">Fortryd</button>' : '');
@@ -184,6 +191,33 @@ async function klik(e) {
         await hent();
     } catch (err) {
         fejl('Det blev ikke gemt', err);
+    } finally {
+        gemmer = false;
+    }
+}
+
+// ── Betalingsdato for sæsonen ──
+async function aabnDato() {
+    if (!await AdminUI.skift()) return;
+    el('datoFelter').innerHTML = data.betalingsdatoer.map((b, i) => `
+        <label class="am-felt">Sæson ${escapeHtml(b.saeson)}${i ? ' (næste sæson)' : ''}
+            <input type="date" name="dato" data-saeson="${escapeHtml(b.saeson)}" value="${b.dato || ''}" min="${data.idag}"></label>`).join('');
+    AdminUI.aabnSkuffe(el('datoSkuffe'));
+}
+
+async function gemDato() {
+    if (gemmer) return;
+    gemmer = true;
+    try {
+        for (const felt of el('datoFelter').querySelectorAll('[name=dato]')) {
+            const foer = (data.betalingsdatoer.find(b => b.saeson === felt.dataset.saeson) || {}).dato || '';
+            if (felt.value !== foer) await api.gemBetalingsdato(felt.dataset.saeson, felt.value);
+        }
+        AdminUI.lukSkuffe(el('datoSkuffe'));
+        AdminUI.kvittering('Betalingsdatoen er gemt');
+        await hent();
+    } catch (err) {
+        fejl('Datoen blev ikke gemt', err);
     } finally {
         gemmer = false;
     }

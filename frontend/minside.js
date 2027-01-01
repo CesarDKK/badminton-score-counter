@@ -470,7 +470,7 @@ function betalingKort() {
             ${mangler.map(({ m, k }) => `
             <div class="ms-krav${k.link ? ' ms-krav--qr' : ''}">
                 <div><div class="ms-krav__linje"><span><strong>${escapeHtml(m.fornavn)}</strong>, ${escapeHtml(k.hold)}
-                    <br><span class="ms-lille">${k.arrangementId ? 'Arrangement' : `Kontingent for sæsonen ${escapeHtml(k.saeson)}`}${k.rabat ? `. ${kr(k.rabat)} i rabat for flere hold er trukket fra` : ''}${k.rest < k.pris ? `. ${kr(k.pris - k.rest)} er betalt` : ''}</span></span>
+                    <br><span class="ms-lille">${k.arrangementId ? 'Arrangement' : `Kontingent for sæsonen ${escapeHtml(k.saeson)}`}${k.rabat ? `. ${kr(k.rabat)} i rabat for flere hold er trukket fra` : ''}${k.rest < k.pris ? `. ${kr(k.pris - k.rest)} er betalt` : ''}${k.senest ? `. Betales senest ${langDato(k.senest)}` : ''}</span></span>
                     <span class="ms-beloeb">${kr(k.rest)}</span></div>
                 ${k.link ? `<a class="btn-primary ms-bred" href="${escapeHtml(k.link)}" target="_blank" rel="noopener">Betal ${kr(k.rest)} med MobilePay</a>` : ''}
                 <p class="ms-lille">${data.mobilepay
@@ -836,7 +836,7 @@ function pladserKort() {
         return `<div class="ms-hold" data-plads="${t.id}"><div class="ms-hold__top"><strong>${escapeHtml(m.fornavn)}${m.erMig ? ' (dig)' : ''}</strong><span class="maerke maerke--afventer">Mangler svar</span></div>
             ${ud ? `<ul class="ms-tider"><li>${holdLink(t.hold)}</li>${(t.tidLinjer || []).map(l => `<li>${escapeHtml(l.dage)} <b>${escapeHtml(l.kl)}</b>${l.hal ? `, ${escapeHtml(l.hal)}` : ''}</li>`).join('')}</ul>
             <p class="ms-lille">${t.rykker ? `${escapeHtml(m.fornavn)} rykker op fra ${escapeHtml(t.rykker.fra)} til ${escapeHtml(t.rykker.til)}. ` : ''}${t.traener ? `Træner: ${escapeHtml(t.traener)}.` : ''}
-                ${t.pris ? `<br>${kr(t.pris)} for hele sæsonen${t.fuld > t.pris ? ` (normalt ${kr(t.fuld)})` : ''}. Et ja kan fortrydes indtil ${data.proeveMaaneder || 2} måneder efter første træning.` : ''}
+                ${t.pris ? `<br>${kr(t.pris)} for hele sæsonen${t.fuld > t.pris ? ` (normalt ${kr(t.fuld)})` : ''}${t.senest ? `, betales senest ${langDato(t.senest)}` : ''}. Et ja kan fortrydes indtil ${data.proeveMaaneder || 2} måneder efter første træning.` : ''}
                 <br>Svar senest ${langDato(t.frist)}.</p>
             ${t.maaSvare ? `<label class="am-felt ms-pladser__besked">Besked til klubben (valgfrit)<textarea rows="2" maxlength="500" data-besked placeholder="Fx hvilke dage der passer bedre"></textarea></label>
             <div class="ms-pladser__svar"><button type="button" class="btn-primary" data-svar-plads="ja">Ja tak, ${escapeHtml(m.fornavn)} tager pladsen</button>
@@ -909,6 +909,7 @@ function vaelgHold(m, ledige) {
 function kravMaerke(k) {
     if (!k) return '';
     if (k.fritaget) return '<span class="maerke maerke--neutral">Fritaget for kontingent</span>';
+    if (k.rest > 0 && k.senest) return `<span class="maerke maerke--neutral">${kr(k.rest)} senest ${langDato(k.senest)}</span>`;
     return k.rest > 0 ? `<span class="maerke maerke--afventer">Mangler ${kr(k.rest)}</span>` : '<span class="maerke maerke--vundet">Betalt</span>';
 }
 

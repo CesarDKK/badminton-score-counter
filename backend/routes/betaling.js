@@ -29,7 +29,9 @@ const hvem = (req) => String((req.user && req.user.username) || '').slice(0, 100
 
 const KRAV = `k.id, k.medlem_id, k.medlem_navn, k.hold_id, k.hold_navn, k.saeson, k.fuld_pris, k.rabat, k.betalt,
     ${D('k.betalt_dato')} AS betalt_dato, k.betalt_maade, DATE_FORMAT(k.rykket, '%Y-%m-%d') AS rykket,
-    k.arrangement_id, k.tilbagebetalt, ${D('k.tilbage_dato')} AS tilbage_dato`;
+    k.arrangement_id, k.tilbagebetalt, ${D('k.tilbage_dato')} AS tilbage_dato, ${D('sb.forfalder')} AS forfalder`;
+// Sæsonens betalingsdato (saeson_betaling) gælder kontingent, ikke arrangementer
+const KRAV_FRA = 'betalingskrav k LEFT JOIN saeson_betaling sb ON sb.saeson = k.saeson AND k.arrangement_id = 0';
 
 // Kravene følger holdene: et medlem med plads på et hold med en pris har et krav
 // for sæsonen. Kaldes, når nogen får en plads, når et hold gemmes, og når
@@ -106,13 +108,14 @@ const mobilepayNummer = async (q = query) => ((await q("SELECT setting_value FRO
 
 // Kravene med det regnede beløb: pris efter rabat og hvad der mangler
 async function hentKrav(q = query, hvor = '', vaerdier = []) {
-    const liste = await q(`SELECT ${KRAV} FROM betalingskrav k ${hvor} ORDER BY k.id`, vaerdier);
+    const liste = await q(`SELECT ${KRAV} FROM ${KRAV_FRA} ${hvor} ORDER BY k.id`, vaerdier);
+    const idag = koebenhavnNu().dato;
     const fri = await fritagelse.hent(q, vaerdier.length ? [...new Set(liste.map(k => k.medlem_id))] : null);
     for (const k of liste) k.fritaget = (fritagelse.gaelder(fri, k) || {}).aarsag || null;
     const regnet = betaling.beregnAlle(liste);
     return liste.map(k => {
         const r = regnet.get(k.id);
-        return { ...k, fritagetKr: r.fritaget, rabat: r.rabat, kanRabat: !!k.rabat, pris: r.pris, rest: r.rest, tilbage: betaling.tilbage(k, r.pris), tekst: betaling.tekst(k.id), navn: k.medlem_navn };
+        return { ...k, fritagetKr: r.fritaget, rabat: r.rabat, kanRabat: !!k.rabat, pris: r.pris, rest: r.rest, senere: r.rest > 0 && betaling.senere(k, idag), tilbage: betaling.tilbage(k, r.pris), tekst: betaling.tekst(k.id), navn: k.medlem_navn };
     });
 }
 
@@ -122,6 +125,15 @@ const kravForMedlemmer = (q, ider) => (ider.length ? hentKrav(q, `WHERE k.medlem
 // En bevægelse på et krav: penge ind, eller minus, når klubben betaler tilbage
 const skrivPost = (q, { kravId, dato, beloeb, maade, af }) =>
     q('INSERT INTO betalingskrav_poster (krav_id, dato, beloeb, maade, af) VALUES (?, ?, ?, ?, ?)', [kravId, dato, beloeb, maade || '', af || '']);
+
+// Betalingsdatoerne for denne og næste sæson: [{ saeson, dato | null }]
+async function betalingsdatoer(q, idag) {
+    const nu = betaling.saeson(idag), saesoner = [nu, fritagelse.plusSaeson(nu)];
+    const r = await q(`SELECT saeson, ${D('forfalder')} AS dato FROM saeson_betaling WHERE saeson IN (?, ?)`, saesoner);
+    return saesoner.map(s => ({ saeson: s, dato: (r.find(x => x.saeson === s) || {}).dato || null }));
+}
+// Betalingsdatoen for sæsonen, en dag ligger i (fx holdets sidste dag) → dato eller null
+const betalesSenest = async (q, dag) => ((await q(`SELECT ${D('forfalder')} AS dato FROM saeson_betaling WHERE saeson = ?`, [betaling.saeson(dag)]))[0] || {}).dato || null;
 
 const gemteKonti = async () => {
     const r = await queryOne("SELECT setting_value FROM settings WHERE setting_key = 'regnskab_konti'");
@@ -137,6 +149,8 @@ module.exports.synkHvisBetaling = synkHvisBetaling;
 module.exports.hentKrav = hentKrav;
 module.exports.kravForMedlemmer = kravForMedlemmer;
 module.exports.mobilepayNummer = mobilepayNummer;
+module.exports.betalingsdatoer = betalingsdatoer;
+module.exports.betalesSenest = betalesSenest;
 
 router.use(betalingLimiter, clubAdminAuth, kraevDel('betaling'), requirePage('betaling'));
 
@@ -155,11 +169,12 @@ router.get('/', async (req, res, next) => {
         ]);
         const staar = new Set(paa.map(p => `${p.hold_id}:${p.arrangement_id}:${p.medlem_id}`));
         const harMail = new Set(mails.map(m => m.id));
-        const mangler = krav.filter(k => k.rest > 0);
+        // "Mangler" er det, der skulle være betalt. Det, der først skal betales senere, står for sig
+        const mangler = krav.filter(k => k.rest > 0 && !k.senere);
         res.json({
-            idag: koebenhavnNu().dato, mobilepay: await mobilepayNummer(), mail: await mail.kanKlubSende(), maader: betaling.MAADER,
+            idag: koebenhavnNu().dato, betalingsdatoer: await betalingsdatoer(query, koebenhavnNu().dato), mobilepay: await mobilepayNummer(), mail: await mail.kanKlubSende(), maader: betaling.MAADER,
             krav: krav.map(({ medlem_navn, ...k }) => ({ ...k, paaHold: staar.has(`${k.hold_id}:${k.arrangement_id}:${k.medlem_id}`), harMail: harMail.has(k.medlem_id) })),
-            sum: { mangler: mangler.reduce((s, k) => s + k.rest, 0), betalt: krav.reduce((s, k) => s + betaling.netto(k), 0),
+            sum: { mangler: mangler.reduce((s, k) => s + k.rest, 0), senere: krav.filter(k => k.senere).reduce((s, k) => s + k.rest, 0), betalt: krav.reduce((s, k) => s + betaling.netto(k), 0),
                 tilbage: krav.reduce((s, k) => s + k.tilbage, 0), medlemmer: new Set(mangler.map(k => k.medlem_id)).size }
         });
     } catch (error) {
@@ -174,6 +189,21 @@ router.put('/mobilepay', async (req, res, next) => {
         if (v.error) return res.status(400).json({ error: v.error });
         await query(`INSERT INTO settings (setting_key, setting_value) VALUES ('mobilepay_nummer', ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`, [v.nummer]);
         res.json({ success: true, mobilepay: v.nummer });
+    } catch (error) {
+        next(error);
+    }
+});
+
+// PUT /api/betaling/dato  { saeson, dato } — dagen, sæsonens kontingent senest skal betales ('' fjerner den)
+router.put('/dato', async (req, res, next) => {
+    try {
+        const idag = koebenhavnNu().dato;
+        const nu = betaling.saeson(idag);
+        const v = betaling.normaliserBetalingsdato(req.body, idag, [nu, fritagelse.plusSaeson(nu)]);
+        if (v.error) return res.status(400).json({ error: v.error });
+        if (v.value.dato) await query('INSERT INTO saeson_betaling (saeson, forfalder, af) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE forfalder = VALUES(forfalder), af = VALUES(af)', [v.value.saeson, v.value.dato, hvem(req)]);
+        else await query('DELETE FROM saeson_betaling WHERE saeson = ?', [v.value.saeson]);
+        res.json({ success: true, betalingsdatoer: await betalingsdatoer(query, idag) });
     } catch (error) {
         next(error);
     }
@@ -391,7 +421,10 @@ router.post('/rykker', async (req, res, next) => {
         if (!await mail.kanKlubSende()) throw fejl(503, 'Der kan ikke sendes rykkere endnu, fordi mail ikke er sat op på serveren.', { mailMangler: true });
         const ider = [...new Set((Array.isArray(req.body && req.body.medlemmer) ? req.body.medlemmer : []).map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, 500);
         if (!ider.length) return res.status(400).json({ error: 'Vælg, hvem der skal have en rykker' });
-        const krav = (await kravForMedlemmer(query, ider)).filter(k => k.rest > 0);
+        // Det, der først skal betales senere (sæsonens betalingsdato), rykkes der ikke for
+        const alle = (await kravForMedlemmer(query, ider)).filter(k => k.rest > 0);
+        const krav = alle.filter(k => !k.senere);
+        if (alle.length && !krav.length) return res.status(400).json({ error: 'Der er ikke noget at rykke for endnu: betalingsdatoen er ikke nået' });
         const til = await modtagere(query, [...new Set(krav.map(k => k.medlem_id))]);
         const nummer = await mobilepayNummer();
         const klub = req.klubNavn || 'klubben';
