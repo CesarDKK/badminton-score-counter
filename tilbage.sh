@@ -17,7 +17,7 @@
 # ---------------------------------------------------------------------------
 set -eu
 cd "$(dirname "$0")"
-CONTAINERE="badminton-backend badminton-frontend badminton-stats football-backend football-frontend planner-solver badminton-office"
+CONTAINERE="badminton-backend badminton-frontend badminton-stats football-backend football-frontend planner-solver badminton-office badminton-video"
 
 har() { docker image inspect "badminton-tilbage:$1" >/dev/null 2>&1; }
 FUNDET=0

@@ -27,7 +27,7 @@ const DELE = [
     // Arrangementer: tilmelding sker på Min side. Med Betaling kan de have en pris (routes/arrangementer.js)
     { key: 'arrangementer', navn: 'Arrangementer', tekst: 'Sommerlejr, klubmesterskab og andet med tilmelding på Min side', kraever: 'minside' },
     // Dokumenter: kun udvalgets egne medlemmer kan åbne filerne (routes/dokumenter.js)
-    { key: 'dokumenter', navn: 'Dokumenter', tekst: 'Fælles filer for bestyrelse og udvalg. Kun dem, der er med, kan åbne filerne', kraever: 'minside' }
+    { key: 'dokumenter', navn: 'Dokumenter', tekst: 'Fælles filer for bestyrelse, udvalg og trænere, også video. Kun dem, der er med, kan åbne filerne', kraever: 'minside' }
 ];
 const NOEGLER = DELE.map(d => d.key);
 

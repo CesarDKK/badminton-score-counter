@@ -22,6 +22,7 @@ const PROCESSER = [
     { service: 'stats-backend', fil: 'stats/backend/server.js', moenster: /process\.on\('SIGTERM'/ },
     { service: 'planner-solver', fil: 'planner/solver/solver.py', moenster: /signal\.signal\(signal\.SIGTERM/ },
     { service: 'office-visning', fil: 'office/server.py', moenster: /signal\.signal\(signal\.SIGTERM/ },
+    { service: 'video-visning', fil: 'video/server.py', moenster: /signal\.signal\(signal\.SIGTERM/ },
     { service: 'backup', fil: 'scripts/backup-loop.sh', moenster: /^trap \S+ TERM/m },
 ];
 

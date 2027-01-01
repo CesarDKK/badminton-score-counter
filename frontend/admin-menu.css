@@ -683,6 +683,7 @@ button.up-blok:hover { background: rgba(255, 255, 255, 0.1); }
 .dok-type--Word { background: #2b5797; }
 .dok-type--Excel { background: #1f6b45; }
 .dok-type--PowerPoint { background: #a3431f; }
+.dok-type--Video { background: #6b3f8c; }
 .dok-type--mappe { background: none; padding: 0; line-height: 1; }
 .dok-type--mappe svg { width: 22px; height: 22px; vertical-align: middle; }
 .dok-sti { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 0 0 12px; color: var(--text-secondary); overflow-wrap: anywhere; }
@@ -712,6 +713,7 @@ button.up-blok:hover { background: rgba(255, 255, 255, 0.1); }
 .fv-zoom[hidden] { display: none; }
 .fv-flade { flex: 1; min-height: 0; overflow: auto; padding: 16px; outline: none; }
 .fv-billede { display: block; height: auto; max-width: none; margin: 0 auto; }
+.fv-video { display: block; width: 100%; height: 100%; object-fit: contain; outline: none; }
 .fv-side { margin: 0 auto 12px; background: #fff; overflow: hidden; }
 .fv-side canvas { display: block; width: 100%; height: 100%; }
 .fv-side .fv-besked { color: #333; }

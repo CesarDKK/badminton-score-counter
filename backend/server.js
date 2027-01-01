@@ -258,6 +258,7 @@ async function startOp() {
                 startYoutubeVagt();
                 startYoutubeSynlighed();
                 startHoldKampdata();
+                require('./config/video').start();
             }
 
             opstart.nuKlar();

@@ -57,8 +57,11 @@
         if (!punkt || !punkt.id) return false;
         if (punkt.klubstyring && !(dele || []).includes(punkt.klubstyring)) return false;
         // Kun holdleder eller kun træner (Fremmøde): har intet at bruge baneoversigten til,
-        // og lander derfor på deres egen side efter login
-        if (punkt.id === 'oversigt') return !(rettigheder && rettigheder.length === 1 && ['holdleder', 'fremmoede', 'betaling', 'dokumenter'].includes(rettigheder[0]));
+        // og lander derfor på deres egen side efter login. Dokumenter kan følge med (trænere)
+        if (punkt.id === 'oversigt') {
+            const egne = rettigheder && rettigheder.filter(r => r !== 'dokumenter');
+            return !(rettigheder && rettigheder.length && egne.length < 2 && egne.every(r => ['holdleder', 'fremmoede', 'betaling'].includes(r)));
+        }
         if (punkt.alle) return true;
         if (punkt.kunKlub && !klubAdmin) return false;
         if (punkt.udpeget) return (udpeget || []).includes(punkt.id);
@@ -76,9 +79,16 @@
         });
     }
 
+    // Siden efter login: Dokumenter kun, når der ikke er andet end den og Nyheder
+    function forside(menu) {
+        const sider = menu.filter(p => p.id);
+        const f = sider.find(p => p.id !== 'dokumenter');
+        return (f.id === 'nyheder' ? sider[0] : f).id;
+    }
+
     // Til tests (Node): ren logik uden DOM
     if (typeof module === 'object' && module.exports) {
-        module.exports = { MENU, tilladt, synligMenu };
+        module.exports = { MENU, tilladt, synligMenu, forside };
         return;
     }
 
@@ -108,7 +118,7 @@
     const fraMinside = () => !!(api && api.isMinsideSession());
     const adresse = (id) => ROD + MENU.find(p => p.id === id).href;
     const synlige = () => synligMenu(rettigheder(), erKlubAdmin(), dele, udpeget);
-    const foerste = () => synlige().find(p => p.id).id;
+    const foerste = () => forside(synlige());
 
     const laes = (n) => { try { return localStorage.getItem(n); } catch { return null; } };
     const gem = (n, v) => { try { localStorage.setItem(n, v); } catch { /* privat vindue */ } };

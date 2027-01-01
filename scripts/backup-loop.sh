@@ -186,10 +186,11 @@ lav_backup() {
         log "FEJL under database-dump: $fejl — de gamle backups beholdes"
     fi
 
-    # Uploadede billeder — begge volumes hvis de findes
+    # Uploadede billeder — begge volumes hvis de findes. Uden videoerne i Dokumenter: arkivet
+    # pakkes hver dag og gemmes i 14, så 1 GB video ville fylde 14 GB på serveren
     if [ -d /data ]; then
         log "Arkiverer uploads → $up_fil"
-        if tar czf "$up_fil.part" -C /data uploads football_uploads 2>/dev/null; then
+        if tar czf "$up_fil.part" -C /data --exclude='uploads/*/.dokumenter/*.mp4' uploads football_uploads 2>/dev/null; then
             mv "$up_fil.part" "$up_fil"
             up_ok="true"
             log "Uploads-arkiv færdig ($(du -h "$up_fil" | cut -f1))"

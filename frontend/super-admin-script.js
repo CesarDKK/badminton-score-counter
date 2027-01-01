@@ -38,7 +38,7 @@ const KLUBSTYRING_DELE = [
     { key: 'aflysning', navn: 'Aflys træning', tekst: 'Træneren eller klubben aflyser en træning, og holdet får mail', kraever: 'traening', kunValgt: true },
     { key: 'boerneattester', navn: 'Børneattester', tekst: 'Hvem mangler en attest, og hvornår den er indhentet. Kun for dem, klubben udpeger', kunValgt: true },
     { key: 'arrangementer', navn: 'Arrangementer', tekst: 'Sommerlejr, klubmesterskab og andet med tilmelding på Min side', kraever: 'minside', kunValgt: true },
-    { key: 'dokumenter', navn: 'Dokumenter', tekst: 'Fælles filer for bestyrelse og udvalg. Kun dem, der er med, kan åbne filerne', kraever: 'minside', kunValgt: true }
+    { key: 'dokumenter', navn: 'Dokumenter', tekst: 'Fælles filer for bestyrelse, udvalg og trænere, også video. Kun dem, der er med, kan åbne filerne', kraever: 'minside', kunValgt: true }
 ];
 const klubDele = (club) => (club && club.klubstyring ? club.klubstyring_dele || [] : []);
 

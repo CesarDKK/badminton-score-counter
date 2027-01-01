@@ -1,4 +1,4 @@
-// Dokumenter (klubstyring): fælles filer for bestyrelsen og klubbens udvalg.
+// Dokumenter (klubstyring): fælles filer for bestyrelsen, klubbens udvalg og trænerne.
 // Ruterne: routes/dokumenter.js. Siden: frontend/dokumenter.html.
 //
 // Hvem må hvad:
@@ -7,6 +7,7 @@
 //   - Den, der har siderne Brugere og Medlemmer, vælger, hvem der er med, på medlemmets fane
 //     "Adgang". Den person kan derfor også melde sig selv ind; det står i loggen på Brugere,
 //     og de andre i udvalget kan se, hvem der er med.
+//   - Trænernes mappe (udvalg.slags = 'traener') er for alle med opgaven Træner. Der vælges ingen til.
 //   - Adgangen slås op ved hvert kald: opgaven fjernet, udmeldt eller loginnet koblet fra
 //     virker med det samme.
 //
@@ -17,6 +18,7 @@ const fs = require('fs');
 const path = require('path');
 const { UPLOAD_DIR, rydUbrugteFiler } = require('./sponsorFiler');
 const { KOPI_DAGE } = require('./officeVisning');
+const video = require('./video');
 
 const MAKS_FIL = 25 * 1024 * 1024;
 const MAKS_KLUB = 500 * 1024 * 1024;
@@ -26,6 +28,7 @@ const MAKS_MAPPER = 500;   // pr. udvalg
 const MAKS_DYBDE = 6;      // mapper inden i hinanden
 const PAPIRKURV_DAGE = 30;
 const LAGER = /^[a-f0-9]{32}$/;
+const LAGERFIL = /^[a-f0-9]{32}(\.mp4)?$/;
 const UNDERMAPPE = '.dokumenter';
 
 const mappe = (klub) => path.join(UPLOAD_DIR, klub, UNDERMAPPE);
@@ -38,10 +41,14 @@ const TYPER = {
     pdf: ['PDF', 'pdf'], doc: ['Word', OLE], docx: ['Word', ZIP], xls: ['Excel', OLE], xlsx: ['Excel', ZIP],
     ppt: ['PowerPoint', OLE], pptx: ['PowerPoint', ZIP], odt: ['Tekst', ZIP], ods: ['Regneark', ZIP], odp: ['Slides', ZIP],
     txt: ['Tekst', TEKST], csv: ['Regneark', TEKST],
+    ...Object.fromEntries(video.ENDELSER.map(e => [e, ['Video', 'video']])),
     jpg: ['Billede', 'jpg'], jpeg: ['Billede', 'jpg'], png: ['Billede', 'png'], webp: ['Billede', 'webp'], heic: ['Billede', 'heic']
 };
 /** Kan browseren ikke selv vise filen, men office-visning lave den om til PDF? */
 const somPdf = (endelse) => [ZIP, OLE].includes((TYPER[endelse] || [])[1]);
+const erVideo = (endelse) => video.ENDELSER.includes(endelse);
+/** Filens navn i lageret */
+const iLager = (u) => (u.video ? `${u.lager}.mp4` : u.lager);
 const typeNavn = (endelse) => (TYPER[endelse] || ['Fil'])[0];
 
 const begynder = (b, hex) => b.subarray(0, hex.length / 2).toString('hex') === hex;
@@ -53,6 +60,7 @@ const SER_UD = {
     png: (b) => begynder(b, '89504e47'),
     webp: (b) => begynder(b, '52494646') && b.subarray(8, 12).toString('latin1') === 'WEBP',
     heic: (b) => b.subarray(4, 8).toString('latin1') === 'ftyp',
+    video: (b) => begynder(b, '1a45dfa3') || ['ftyp', 'moov', 'mdat', 'wide', 'free', 'skip'].includes(b.subarray(4, 8).toString('latin1')),
     tekst: (b) => !b.includes(0)
 };
 /** Passer filens begyndelse med endelsen? En omdøbt fil afvises */
@@ -65,7 +73,7 @@ const rens = (v) => String(v == null ? '' : v).normalize('NFC').replace(/[\\/:*?
 function delNavn(filnavn) {
     const m = /^(.*)\.([a-z0-9]{1,8})$/i.exec(rens(filnavn));
     const endelse = m ? m[2].toLowerCase() : '';
-    if (!TYPER[endelse]) throw fejl(400, 'Filtypen kan ikke bruges. Brug Word, Excel, PowerPoint, PDF, tekst eller billeder');
+    if (!TYPER[endelse]) throw fejl(400, 'Filtypen kan ikke bruges. Brug Word, Excel, PowerPoint, PDF, tekst, billeder eller video');
     return { navn: m[1].trim().slice(0, 150).trim() || 'Uden navn', endelse };
 }
 function tolkNavn(v, maks, hvad) {
@@ -83,11 +91,21 @@ function tolkLink(v) {
     return u.href;
 }
 
-const MED = `FROM udvalg_medlemmer um JOIN medlemmer m ON m.id = um.medlem_id AND m.udmeldt IS NULL
-    JOIN medlem_roller r ON r.medlem_id = m.id AND r.rolle = 'bestyrelse'`;
+const TRAENERE = 'traener';
+const MED = `FROM (SELECT x.udvalg_id, x.medlem_id FROM udvalg_medlemmer x JOIN medlem_roller r ON r.medlem_id = x.medlem_id AND r.rolle = 'bestyrelse'
+        UNION SELECT y.id, r.medlem_id FROM udvalg y JOIN medlem_roller r ON r.rolle = '${TRAENERE}' WHERE y.slags = '${TRAENERE}') um
+    JOIN medlemmer m ON m.id = um.medlem_id AND m.udmeldt IS NULL`;
 
-/** Udvalgene, brugeren er med i lige nu: [{ id, navn, medlem }] */
-const mine = (q, brugerId) => q(`SELECT u.id, u.navn, m.id AS medlem ${MED} JOIN udvalg u ON u.id = um.udvalg_id
+/** Trænernes mappe findes altid. Er navnet taget af et udvalg, får den et andet */
+async function sikrTraenere(q) {
+    if ((await q('SELECT id FROM udvalg WHERE slags = ?', [TRAENERE])).length) return;
+    for (const navn of ['Træningsøvelser', 'Trænernes øvelser']) {
+        if ((await q('INSERT IGNORE INTO udvalg (navn, slags) VALUES (?, ?)', [navn, TRAENERE])).affectedRows) return;
+    }
+}
+
+/** Udvalgene, brugeren er med i lige nu: [{ id, navn, slags, medlem }] */
+const mine = (q, brugerId) => q(`SELECT u.id, u.navn, u.slags, m.id AS medlem ${MED} JOIN udvalg u ON u.id = um.udvalg_id
     JOIN medlem_brugere b ON b.medlem_id = m.id WHERE b.bruger_id = ? ORDER BY u.id`, [Number(brugerId) || 0]);
 
 /** Alle, der er med: [{ udvalg_id, id, navn, bruger_id, mail }] */
@@ -121,13 +139,13 @@ function trae(alle) {
 async function indhold(q, udvalgId) {
     const alle = await mapper(q, udvalgId);
     const t = trae(alle);
-    const r = (await q(`SELECT f.id, f.navn, f.mappe, f.link, f.slettet, u.endelse, ${TID('COALESCE(u.tid, f.oprettet)')} AS tid, ${NAVN('COALESCE(u.af_medlem, f.af_medlem)')} AS af, ${DAGE('f.slettet')} AS dage
+    const r = (await q(`SELECT f.id, f.navn, f.mappe, f.link, f.slettet, u.endelse, u.video, ${TID('COALESCE(u.tid, f.oprettet)')} AS tid, ${NAVN('COALESCE(u.af_medlem, f.af_medlem)')} AS af, ${DAGE('f.slettet')} AS dage
         FROM udvalg_filer f LEFT JOIN udvalg_udgaver u ON u.id = (SELECT MAX(id) FROM udvalg_udgaver WHERE fil_id = f.id)
         WHERE f.udvalg_id = ? ORDER BY COALESCE(u.tid, f.oprettet) DESC, f.id DESC`, [udvalgId]));
     const dage = (x) => Math.max(0, Number(x.dage));
     return {
         mapper: alle.filter(m => t.findes(m.id)).map(({ id, over, navn }) => ({ id, over, navn })),
-        filer: r.filter(f => !f.slettet && t.findes(f.mappe)).map(f => ({ id: f.id, navn: f.navn, mappe: f.mappe, link: f.link, type: f.link ? 'Link' : typeNavn(f.endelse), endelse: f.endelse, tid: f.tid, af: f.af || 'Tidligere medlem' })),
+        filer: r.filter(f => !f.slettet && t.findes(f.mappe)).map(f => ({ id: f.id, navn: f.navn, mappe: f.mappe, link: f.link, type: f.link ? 'Link' : typeNavn(f.endelse), endelse: f.endelse, video: f.video, tid: f.tid, af: f.af || 'Tidligere medlem' })),
         papirkurv: [
             ...alle.filter(m => m.slettet).map(m => {
                 const g = t.gren(m.id);
@@ -265,29 +283,33 @@ async function tilZip(q, udvalgId, b) {
         }
     }
     const hvor = [v.filer.length && [`f.id IN (${iListe(v.filer)})`, v.filer.map(x => x.id)], rod.size && [`f.mappe IN (${iListe([...rod])})`, [...rod.keys()]]].filter(Boolean);
-    const r = await q(`SELECT f.id, f.navn, f.mappe, f.link, u.lager, u.endelse, u.bytes, ${TID('COALESCE(u.tid, f.oprettet)')} AS tid
+    const r = await q(`SELECT f.id, f.navn, f.mappe, f.link, u.lager, u.video, u.endelse, u.bytes, ${TID('COALESCE(u.tid, f.oprettet)')} AS tid
         FROM udvalg_filer f LEFT JOIN udvalg_udgaver u ON u.id = (SELECT MAX(id) FROM udvalg_udgaver WHERE fil_id = f.id)
         WHERE f.udvalg_id = ? AND f.slettet IS NULL AND (${hvor.map(h => h[0]).join(' OR ')}) ORDER BY f.id`, [udvalgId, ...hvor.flatMap(h => h[1])]);
     const sum = r.reduce((n, f) => n + Number(f.bytes || 0), 0);
+    const ikkeKlar = r.find(f => f.video && f.video !== 'klar');
+    if (ikkeKlar) throw fejl(409, `${ikkeKlar.navn} kan ikke hentes ${ikkeKlar.video === 'venter' ? 'endnu. Videoen gøres klar' : 'og skal fravælges'}`);
     if (sum > MAKS_ZIP) throw fejl(400, `Det valgte fylder ${Math.ceil(sum / 1048576)} MB. Hent højst ${MAKS_ZIP / 1048576} MB ad gangen`);
     if (!r.length) throw fejl(400, 'Der er ingen filer i det valgte');
     return r.map(f => {
         const foran = rod.has(f.mappe) ? `${rod.get(f.mappe)}/` : '';
         return f.link ? { sti: ledig(foran, f.navn, '.url'), data: Buffer.from(`[InternetShortcut]\r\nURL=${f.link}\r\n`), tid: f.tid }
-            : { sti: ledig(foran, f.navn, `.${f.endelse}`), lager: f.lager, bytes: Number(f.bytes), tid: f.tid };
+            : { sti: ledig(foran, f.navn, `.${f.endelse}`), lager: iLager(f), bytes: Number(f.bytes), tid: f.tid };
     });
 }
 
-const udgaver = async (q, filId) => (await q(`SELECT id, endelse, bytes, ${TID('tid')} AS tid, ${NAVN('udvalg_udgaver.af_medlem')} AS af FROM udvalg_udgaver WHERE fil_id = ? ORDER BY id DESC`, [filId]))
+const udgaver = async (q, filId) => (await q(`SELECT id, endelse, video, bytes, ${TID('tid')} AS tid, ${NAVN('udvalg_udgaver.af_medlem')} AS af FROM udvalg_udgaver WHERE fil_id = ? ORDER BY id DESC`, [filId]))
     .map(u => ({ ...u, af: u.af || 'Tidligere medlem' }));
 
-const brugt = async (q) => Number((await q('SELECT COALESCE(SUM(bytes), 0) AS n FROM udvalg_udgaver'))[0].n);
+/** Klubbens plads, brugt af filer eller af videoer: de har hver sin grænse */
+const brugt = async (q, videoer = false) => Number((await q(`SELECT COALESCE(SUM(bytes), 0) AS n FROM udvalg_udgaver WHERE video IS ${videoer ? 'NOT ' : ''}NULL`))[0].n);
 
 function sletLager(klub, lagre) {
     for (const l of lagre) {
         if (!LAGER.test(l || '')) continue;
         // .pdf: kopien til visning (config/officeVisning.js)
-        for (const navn of [l, `${l}.pdf`]) try { fs.unlinkSync(path.join(mappe(klub), navn)); } catch { /* væk i forvejen */ }
+        video.fjern(l);   // venter den stadig på at blive gjort klar
+        for (const navn of [l, `${l}.pdf`, `${l}.mp4`]) try { fs.unlinkSync(path.join(mappe(klub), navn)); } catch { /* væk i forvejen */ }
     }
 }
 
@@ -317,11 +339,12 @@ async function rydFiler(q, klub) {
     const r = await q('SELECT lager FROM udvalg_udgaver');
     const graense = Date.now() - KOPI_DAGE * 86400000;
     const setFor = (navn) => { try { return fs.statSync(path.join(mappe(klub), navn)).mtimeMs; } catch { return 0; } };
+    const videoer = r.map(x => `${x.lager}.mp4`);
     const kopier = r.map(x => `${x.lager}.pdf`).filter(n => setFor(n) > graense);
-    return rydUbrugteFiler(path.join(klub, UNDERMAPPE), new Set([...r.map(x => x.lager), ...kopier]), { minAlderMs: 60 * 60 * 1000 });
+    return rydUbrugteFiler(path.join(klub, UNDERMAPPE), new Set([...r.map(x => x.lager), ...videoer, ...kopier]), { minAlderMs: 60 * 60 * 1000 });
 }
 
 module.exports = {
-    MAKS_FIL, MAKS_KLUB, MAKS_UDVALG, LAGER, mappe, fejl, passer, delNavn, tolkNavn, tolkMappe, tolkLink, typeNavn, somPdf,
+    MAKS_FIL, MAKS_KLUB, MAKS_UDVALG, LAGER, LAGERFIL, TRAENERE, erVideo, iLager, sikrTraenere, mappe, fejl, passer, delNavn, tolkNavn, tolkMappe, tolkLink, typeNavn, somPdf,
     mine, medlemmer, mapper, trae, indhold, antalFiler, tolkMappeId, kraevMappe, opretMappe, gemMappe, hentMappeTilbage, sletMapper, sletValgte, flytValgte, tilZip, udgaver, brugt, sletLager, sletFiler, ryd, rydFiler
 };

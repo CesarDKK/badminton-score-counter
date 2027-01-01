@@ -16,10 +16,11 @@ const holdside = require('./holdside');
 const ROLLER = ['traener', 'holdleder', 'bestyrelse', 'frivillig', 'hjaelper', 'loennet'];
 const ROLLE_NAVN = { traener: 'Træner', holdleder: 'Holdleder', bestyrelse: 'Bestyrelse eller udvalg', frivillig: 'Frivillig med fast opgave', hjaelper: 'Hjælper en gang imellem', loennet: 'Får løn' };
 
-// Siderne, der følger med. Bestyrelse åbner kun Dokumenter (og dér kun de udvalg, man er med i),
+// Siderne, der følger med. En træner ser kun trænernes mappe i Dokumenter. Bestyrelse åbner kun
+// Dokumenter (og dér kun de udvalg, man er med i),
 // og frivillig intet: de dækker over for forskellige opgaver til, at Medlemmer, Betaling eller
 // Brugere må følge med.
-const ROLLE_SIDER = { traener: ['fremmoede'], holdleder: ['holdkamp', 'holdleder'], bestyrelse: ['dokumenter'], frivillig: [], hjaelper: [], loennet: [] };
+const ROLLE_SIDER = { traener: ['fremmoede', 'dokumenter'], holdleder: ['holdkamp', 'holdleder'], bestyrelse: ['dokumenter'], frivillig: [], hjaelper: [], loennet: [] };
 const siderTil = (roller) => [...new Set(roller.flatMap(r => ROLLE_SIDER[r] || []))];
 
 // undefined → null (rør dem ikke)

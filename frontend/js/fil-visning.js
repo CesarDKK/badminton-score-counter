@@ -1,20 +1,20 @@
-// Viser en fil oven på siden: billeder, PDF, tekst og Office-filer. Alt tegnes i browseren.
+// Viser en fil oven på siden: billeder, PDF, tekst, Office-filer og video. Alt tegnes i browseren.
 // Word, Excel og PowerPoint laver vores egen server først om til PDF. Filen sendes ingen andre
 // steder hen. PDF tegnes som billeder (vendor/pdfjs): telefoner kan ikke vise en
 // PDF inde på en side, og indhold som scripts og links i filen bliver aldrig kørt.
 //
 //   FilVisning.kan(endelse)      kan filtypen vises?
-//   FilVisning.aaben({ navn, endelse, hent, somPdf, adresse, knap: { tekst, klik } })
-//       hent: () => Promise<Blob>; somPdf: det samme for en Office-fil, lavet om til PDF; adresse: siden får den, mens filen er åben; knap: en ekstra
+//   FilVisning.aaben({ navn, endelse, hent, somPdf, afspil, adresse, knap: { tekst, klik } })
+//       hent: () => Promise<Blob>; somPdf: det samme for en Office-fil, lavet om til PDF; afspil: () => Promise<adressen til en video>; adresse: siden får den, mens filen er åben; knap: en ekstra
 //       knap, som lukker visningen først. Telefonens tilbageknap lukker visningen.
 (function () {
     'use strict';
-    const BILLEDER = ['jpg', 'jpeg', 'png', 'webp', 'heic'], TEKST = ['txt', 'csv'];
+    const BILLEDER = ['jpg', 'jpeg', 'png', 'webp', 'heic'], TEKST = ['txt', 'csv'], VIDEO = ['mp4'];
     const OFFICE = ['doc', 'docx', 'odt', 'xls', 'xlsx', 'ods', 'ppt', 'pptx', 'odp'];
     const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic' };
     const ZOOM = [1, 1.5, 2, 3];
     const MAKS_TEKST = 1024 * 1024;
-    const kan = (endelse) => endelse === 'pdf' || BILLEDER.includes(endelse) || TEKST.includes(endelse) || OFFICE.includes(endelse);
+    const kan = (endelse) => endelse === 'pdf' || BILLEDER.includes(endelse) || TEKST.includes(endelse) || OFFICE.includes(endelse) || VIDEO.includes(endelse);
     let nu = null;   // den åbne
 
     const lav = (navn, klasse, tekst = '') => { const e = document.createElement(navn); if (klasse) e.className = klasse; e.textContent = tekst; return e; };
@@ -154,6 +154,19 @@
         if (blob.size > MAKS_TEKST) v.info.textContent = 'Kun begyndelsen vises';
     }
 
+    // ── Video: browseren henter selv lidt ad gangen, så den ikke skal være hentet helt først ──
+    function visVideo(v, adresse) {
+        const a = lav('video', 'fv-video');
+        a.controls = true;
+        a.playsInline = true;
+        a.preload = 'metadata';
+        a.setAttribute('aria-label', v.navn);
+        a.addEventListener('error', () => { if (nu === v) v.status('Videoen kan ikke afspilles lige nu. Prøv igen, eller hent den.'); });
+        a.src = `${adresse}#t=0.001`;   // ellers viser iPhone en sort flade, til man trykker
+        v.ryd.push(() => { a.pause(); a.removeAttribute('src'); a.load(); });
+        v.flade.replaceChildren(a);
+    }
+
     // ── Rammen ──
     function lukStille() {
         if (!nu) return;
@@ -172,7 +185,7 @@
     window.addEventListener('popstate', () => { if (nu && !(history.state && history.state.filVisning)) lukStille(); });
     window.addEventListener('resize', () => { if (nu && nu.tegn) nu.tegn(); });
 
-    async function aaben({ navn, endelse, hent, somPdf, adresse = '', knap: ekstra = null }) {
+    async function aaben({ navn, endelse, hent, somPdf, afspil, adresse = '', knap: ekstra = null }) {
         lukStille();
         const v = nu = { navn, zoom: 1, ryd: [], tegn: null, fokus: document.activeElement };
         if (!(history.state && history.state.filVisning)) history.pushState({ filVisning: 1 }, '', adresse || location.href);
@@ -203,8 +216,8 @@
             try { gemSom(v.blob || await hent(), `${navn}.${endelse}`); } catch (e) { v.info.textContent = `Filen kunne ikke hentes: ${e.message}`; }
             hentKnap.disabled = false;
         });
-        const office = OFFICE.includes(endelse);
-        hentKnap.disabled = !office;   // en Office-fil kan hentes, mens den gøres klar
+        const office = OFFICE.includes(endelse), video = VIDEO.includes(endelse);
+        hentKnap.disabled = !office && !video;   // en Office-fil kan hentes, mens den gøres klar
         const lukKnap = knap('×', 'btn-secondary btn-sm', luk);
         lukKnap.setAttribute('aria-label', 'Luk');
         const knapper = lav('div', 'fv-knapper');
@@ -223,6 +236,11 @@
         d.showModal();
         lukKnap.focus({ preventScroll: true });
         try {
+            if (video) {
+                const kilde = await afspil();
+                if (nu === v) visVideo(v, kilde);
+                return;
+            }
             const blob = office ? await somPdf() : v.blob = await hent();
             if (nu !== v) return;
             hentKnap.disabled = false;
