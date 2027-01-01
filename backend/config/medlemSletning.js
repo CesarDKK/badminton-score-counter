@@ -101,7 +101,7 @@ async function ryd(q, idag) {
     for (const t of ['traeningshold_tider', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traeningshold_medlemstraenere', 'traening_fremmoede', 'traening_aflysninger', 'traeningshold_billeder']) {
         await q(`DELETE FROM ${t} WHERE hold_id NOT IN (SELECT id FROM traeningshold)`);
     }
-    // Forespørgsler om plads og tilbud (config/tilbud.js). Tabellerne kommer med migration 096
+    // Forespørgsler om plads og tilbud (config/tilbud.js). Tabellerne kommer med migration 097
     try {
         const t = require('./tilbud');
         await slet('forespoergsler', `DELETE FROM hold_forespoergsler WHERE (status = 'lukket' AND lukket < DATE_SUB(?, INTERVAL ${t.FORESPOERGSEL_MAANEDER} MONTH))

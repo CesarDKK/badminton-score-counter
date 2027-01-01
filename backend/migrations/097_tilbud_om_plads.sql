@@ -1,4 +1,4 @@
--- Migration 096: tilmelding efter aftale og tilbud om plads (klubstyring).
+-- Migration 097: tilmelding efter aftale og tilbud om plads (klubstyring).
 --
 -- traeningshold.tilmelding_form: 'aaben' (man melder selv til), 'aftale' (man
 --   spørger om plads, og klubben svarer med et tilbud) eller 'lukket'.
