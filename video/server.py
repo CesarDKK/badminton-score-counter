@@ -78,6 +78,10 @@ def filtre(hdr, billeder):
 def lav(navn, endelse):
     """-> videoens længde i sekunder. Resultatet ligger som <navn>.mp4"""
     slut = time.monotonic() + LOFT
+    # Navnet tages fra mappen selv, aldrig fra kaldet: så kan der kun røres ved en video, der ligger der
+    navn = next((f for f in os.listdir(MAPPE) if f == navn), None)
+    if navn is None:
+        raise KanIkke("laes")
     kilde, ny, faerdig = (os.path.join(MAPPE, navn + e) for e in ("", ".ny", ".mp4"))
     if os.path.exists(faerdig):     # backenden blev genstartet imens
         return round(laes(faerdig, "mov", slut)[0])
