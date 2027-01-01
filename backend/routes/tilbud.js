@@ -74,7 +74,9 @@ async function natligt(q, { idag, klub, adresse, klubId }) {
         await q('UPDATE hold_tilbud SET kode_aftryk = ?, paamindet = ? WHERE id = ?', [tilbud.kodeAftryk(klubId, kode), idag, t.id]);
         if (await sendTilbud(q, { t: { ...t, kode }, klub, adresse, idag, paamindelse: true })) paamindet++;
     }
-    return { udloebet: ud, paamindet };
+    // Hold, der åbner for alle i dag: pladser uden et ja bliver ledige (routes/fordeling.js)
+    const aabnet = await require('./fordeling').aabn(q, idag);
+    return { udloebet: ud, paamindet, aabnet };
 }
 router.natligt = natligt;
 

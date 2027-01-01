@@ -161,3 +161,45 @@ test('et trukket tilbud kan sendes igen, og planen ryddes, når holdet slettes',
     d = await fd();
     assert.equal(spiller(d, 'Dan Dam', id.lukker), undefined);
 });
+
+test('åbning for alle: pladser uden et ja bliver ledige, og holdet får sin tilmelding', async () => {
+    const aabn = (body, klub = K) => som(klub)('/api/fordeling/aabning', 'PUT', body);
+    const former = [{ id: nk[id.u11], form: 'aaben' }, { id: nk[id.motion], form: 'aftale' }, { id: id.u11, form: 'lukket' }];
+    assert.equal((await aaben(K)('/api/fordeling/aabning', 'PUT', { dato: plusDage(idag, 40) })).status, 401);
+    assert.equal((await aabn({ dato: idag })).status, 400, 'tidligst i morgen');
+    assert.equal((await aabn({ dato: plusDage(idag, 30) })).status, 400, 'der er tilbud med svarfrist den dag');
+    assert.equal(ok(await aabn({ dato: plusDage(idag, 40), hold: former }, L)).hold, 0, 'en anden klub rører ikke holdene');
+    assert.equal(ok(await aabn({ dato: plusDage(idag, 40), hold: former })).hold, 3);
+    let d = await fd();
+    assert.equal(d.aabner, plusDage(idag, 40));
+    assert.deepEqual(d.hold.map(h => [h.aabner_form, h.aabnet]), [['aaben', false], ['aaben', false], ['aftale', false]], 'U13 får forslaget: som holdet, det er kopieret fra');
+    assert.equal(await antal("SELECT COUNT(*) AS n FROM traeningshold WHERE id = ? AND tilmelding_form = 'aaben' AND aabner IS NULL", [id.u11]), 1, 'denne sæsons hold røres ikke');
+    // Svarfristen skal ligge før åbningen
+    assert.equal((await som(K)('/api/fordeling/send', 'POST', { hold: [nk[id.u13]], frist: plusDage(idag, 40) })).status, 400);
+    // Datoen kan fjernes igen og sættes på ny
+    ok(await aabn({ dato: '' }));
+    assert.equal((await fd()).aabner, null);
+    ok(await aabn({ dato: plusDage(idag, 40), hold: former }));
+
+    // Natten før åbningen sker der intet; på dagen udløber de åbne tilbud, og holdene åbner
+    const { runWithTenant } = require('../../config/tenantPools');
+    const nat = () => runWithTenant(K.db, () => require('../../routes/tilbud').natligt(require('../../config/database').query, { idag, klub: 'Fordelingsklubben', adresse: `https://${K.host}/plads.html`, klubId: 'fordel' }));
+    await nat();
+    assert.equal(await antal("SELECT COUNT(*) AS n FROM hold_tilbud WHERE status = 'aabent'"), 4);
+    await rodQuery(K.db, 'UPDATE traeningshold SET aabner = ? WHERE aabner IS NOT NULL', [idag]);
+    await nat();
+    assert.equal(await antal("SELECT COUNT(*) AS n FROM hold_tilbud WHERE status = 'aabent'"), 0, 'pladser uden et ja er ledige');
+    assert.equal(await antal("SELECT COUNT(*) AS n FROM hold_tilbud WHERE status = 'ja'"), 1, 'et ja står fast');
+    d = await fd();
+    assert.deepEqual(d.hold.map(h => [h.tilmelding_form, h.aabnet, h.aabner]), [['aaben', true, null], ['aaben', true, null], ['aftale', true, null]]);
+    assert.equal(d.aabner, null);
+    // Uafklaret: tilbuddet gælder ikke længere, og spilleren har ingen plads i næste sæson
+    assert.deepEqual(d.spillere.filter(s => s.uafklaret).map(s => s.navn).sort(), ['Bo Holm', 'Dan Dam', 'Mette Holm', 'Viggo Uden']);
+    assert.equal(spiller(d, 'Alma Holm').uafklaret, false);
+    // Nu er det først til mølle: holdet står åbent på hjemmesiden, og en uafklaret kan få et nyt tilbud
+    const ude = ok(await aaben(K)('/api/klub-hold'));
+    assert.equal(ude.hold.filter(h => h.navn === 'U11').length, 2, 'U11 i næste sæson er åben for tilmelding, ligesom denne sæsons');
+    assert.ok(ude.aftale.some(h => h.navn === 'Motion'), 'Motion er efter aftale');
+    assert.equal(ok(await som(K)('/api/fordeling/send', 'POST', { hold: [nk[id.u13]] })).oprettet, 1, 'Bo kan få tilbuddet igen');
+    assert.equal(spiller(await fd(), 'Bo Holm').uafklaret, false);
+});

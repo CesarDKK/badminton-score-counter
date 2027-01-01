@@ -1937,6 +1937,11 @@ class BadmintonAPI {
         return this.request('/fordeling', { method: 'PUT', body: JSON.stringify(valg) });
     }
 
+    // Dagen, hvor næste sæsons hold åbner for alle. dato tom = ingen åbning. hold: [{ id, form }]
+    async gemAabning(dato, hold) {
+        return this.request('/fordeling/aabning', { method: 'PUT', body: JSON.stringify({ dato, hold }) });
+    }
+
     async sendFordeling(hold, frist) {
         return this.request('/fordeling/send', { method: 'POST', body: JSON.stringify({ hold, frist }) }, 0);
     }

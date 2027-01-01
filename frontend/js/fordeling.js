@@ -17,6 +17,10 @@
     let d = null;            // svaret fra serveren
     let filter = 'alle';     // 'alle', 'haand', 'ikke' eller et hold-id i næste sæson
     let sender = false;      // formularen "Send tilbud" er slået ud
+    let aabner = false;      // formularen "Åbn for alle" er slået ud
+    const dansk = (iso) => { const [aar, m, dag] = iso.split('-').map(Number); return `${dag}. ${['januar', 'februar', 'marts', 'april', 'maj', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'december'][m - 1]} ${aar}`; };
+    const dagFoer = (iso) => { const x = new Date(iso + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() - 1); return x.toISOString().slice(0, 10); };
+    const FORM = { aaben: 'Åben for tilmelding', aftale: 'Efter aftale (Spørg om plads)', lukket: 'Fortsat lukket' };
     let igang = false;
 
     const haand = (s) => !s.placeret && !s.forslag;
@@ -32,13 +36,30 @@
         <form id="fdSend" class="fd-send" autocomplete="off">
             <h3 class="skuffe__afsnit">Send tilbud</h3>
             ${d.mail ? '' : '<p class="tekst-fare">Der kan ikke sendes mail endnu, fordi mail ikke er sat op på serveren.</p>'}
-            <div class="am-felter"><label class="am-felt">Svar senest<input type="date" name="frist" value="${escapeHtml(d.fristForslag)}" min="${escapeHtml(d.idag)}" required></label></div>
+            <div class="am-felter"><label class="am-felt">Svar senest<input type="date" name="frist" value="${escapeHtml(d.aabner && d.fristForslag >= d.aabner ? dagFoer(d.aabner) : d.fristForslag)}" min="${escapeHtml(d.idag)}"${d.aabner ? ` max="${escapeHtml(dagFoer(d.aabner))}"` : ''} required>${d.aabner ? `<small>Holdene åbner for alle ${dansk(d.aabner)}, så fristen skal ligge før.</small>` : ''}</label></div>
             <div class="ns-vaelg">${kan.map(h => `
                 <label class="ns-vaelg__hold"><input type="checkbox" name="hold" value="${h.id}"${h.kladde ? ' disabled' : ' checked'}> <span><strong>${escapeHtml(h.navn)}</strong><small>${h.mangler} ${h.mangler === 1 ? 'tilbud' : 'tilbud'}${h.kladde ? ' · holdet er stadig en kladde' : ''}</small></span></label>`).join('')}</div>
             ${kan.some(h => h.kladde) ? '<p class="am-lille">Hold i kladden kan ikke få tilbud endnu. Tryk "Vis sæsonen for medlemmerne" på tavlen først, så familierne kan se det hold, de siger ja til.</p>' : ''}
             <p class="am-lille">Hver familie får én mail med alle sine spillere: hold, tider, pris og svarfrist. Pladserne er holdt til fristen, og kontingentet opstår først, når familien siger ja.</p>
             <div class="am-knaprad">
                 <button type="submit" class="btn-primary"${d.mail && kan.some(h => !h.kladde) ? '' : ' disabled'}>Send tilbud</button>
+                <button type="button" class="btn-secondary" data-fd="fortryd">Fortryd</button>
+            </div>
+        </form>`;
+    }
+
+    // Dagen, hvor holdene åbner for alle: pladser uden et ja bliver ledige
+    function aabnForm() {
+        const lukkede = d.hold.filter(h => !h.aabnet);
+        return `
+        <form id="fdAabn" class="fd-send" autocomplete="off">
+            <h3 class="skuffe__afsnit">Åbn holdene for alle</h3>
+            <p class="am-lille">Indtil den dag er pladserne holdt til dem, der har fået et tilbud. Om morgenen den dag bliver pladser uden et ja ledige, og holdene får den tilmelding, I vælger her. Først til mølle, også for dem, der stod på venteliste.</p>
+            <div class="am-felter"><label class="am-felt">Holdene åbner<input type="date" name="dato" value="${escapeHtml(d.aabner || '')}" min="${escapeHtml(d.idag)}"><small>Tom dato = holdene åbner ikke af sig selv.</small></label></div>
+            <div class="fd-aabn">${lukkede.map(h => `
+                <label class="am-felt">${escapeHtml(h.navn)}<select name="form" data-hold="${h.id}">${Object.entries(FORM).map(([v, t]) => `<option value="${v}"${h.aabner_form === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`).join('')}</div>
+            <div class="am-knaprad">
+                <button type="submit" class="btn-primary">Gem</button>
                 <button type="button" class="btn-secondary" data-fd="fortryd">Fortryd</button>
             </div>
         </form>`;
@@ -82,18 +103,22 @@
         const forslag = d.spillere.filter(s => !s.placeret && s.forslag).length;
         const iHaand = d.spillere.filter(haand).length, ikke = d.spillere.filter(s => !s.placeret).length;
         const mangler = d.hold.reduce((n, h) => n + h.mangler, 0);
-        const chips = [['alle', 'Alle', d.spillere.length], ['ikke', 'Ikke placeret', ikke], ['haand', 'Placeres i hånden', iHaand],
+        const uaf = new Set(d.spillere.filter(s => s.uafklaret).map(s => s.medlem_id)).size;
+        const lukkede = d.hold.filter(h => !h.aabnet).length;
+        const chips = [['alle', 'Alle', d.spillere.length], ['ikke', 'Ikke placeret', ikke], ['haand', 'Placeres i hånden', iHaand], ['uaf', 'Uafklaret', d.spillere.filter(s => s.uafklaret).length],
             ...d.hold.map(h => [String(h.id), h.navn, d.spillere.filter(s => s.hold_id === h.id).length])];
         if (!chips.some(c => c[0] === filter && (c[2] || c[0] === 'alle'))) filter = 'alle';
-        const viste = d.spillere.filter(s => (filter === 'alle' ? true : filter === 'ikke' ? !s.placeret : filter === 'haand' ? haand(s) : s.hold_id === Number(filter)));
+        const viste = d.spillere.filter(s => (filter === 'alle' ? true : filter === 'ikke' ? !s.placeret : filter === 'haand' ? haand(s) : filter === 'uaf' ? s.uafklaret : s.hold_id === Number(filter)));
         rod.innerHTML = `
         <div class="am-kort">
             <h2 class="ns-titel">Fordel spillerne ${d.start ? `<span class="maerke maerke--neutral">Næste sæson ${saeson(d.start)}</span>` : ''}</h2>
             <p class="am-lille">${d.spillere.length ? `${d.spillere.length} ${d.spillere.length === 1 ? 'plads' : 'pladser'} på denne sæsons hold. Forslaget følger alderen i den nye sæson, så ingen foreslås til et hold, de er blevet for gamle til. I bestemmer selv: vælg et andet hold i listen.`
                 : 'Ingen har en plads på denne sæsons hold, så der er ingen at fordele.'}</p>
-            ${sender ? sendForm() : `<div class="am-knaprad">
+            ${d.hold.length ? `<p class="am-lille fd-status">${d.aabner ? `Holdene åbner for alle <strong>${dansk(d.aabner)}</strong>. Pladser uden et ja bliver ledige den dag.` : (!lukkede ? 'Holdene er åbnet for alle.' : lukkede === d.hold.length ? 'Der er ikke sat en dato for, hvornår holdene åbner for alle.' : `${d.hold.length - lukkede} hold er åbnet for alle, og ${lukkede} er stadig lukket.`)}${uaf ? ` <strong>${uaf} ${uaf === 1 ? 'spiller er' : 'spillere er'} uafklaret</strong>: tilbuddet gælder ikke længere, og de har ingen plads i næste sæson.` : ''}</p>` : ''}
+            ${aabner ? aabnForm() : sender ? sendForm() : `<div class="am-knaprad">
                 ${forslag ? `<button type="button" class="btn-primary" data-fd="forslag">Brug forslagene (${forslag})</button>` : ''}
                 ${mangler ? `<button type="button" class="${forslag ? 'btn-secondary' : 'btn-primary'}" data-fd="send">Send tilbud (${mangler}) …</button>` : ''}
+                ${lukkede ? `<button type="button" class="btn-secondary" data-fd="aabn">${d.aabner ? 'Ret dato for åbning' : 'Sæt dato for åbning'} …</button>` : ''}
                 <button type="button" class="btn-secondary" data-fd="tilbage">Til tavlen</button>
             </div>`}
         </div>
@@ -148,6 +173,23 @@
         }
     }
 
+    async function gemAabning(form) {
+        if (igang) return;
+        igang = true;
+        try {
+            const dato = form.elements.dato.value;
+            await api.gemAabning(dato || null, [...form.querySelectorAll('select[name="form"]')].map(s => ({ id: Number(s.dataset.hold), form: s.value })));
+            aabner = false;
+            await hent();
+            tegn();
+            window.AdminUI.kvittering(dato ? `Holdene åbner ${dansk(dato)}` : 'Holdene åbner ikke af sig selv');
+        } catch (e) {
+            fejl('Datoen blev ikke gemt', e);
+        } finally {
+            igang = false;
+        }
+    }
+
     function start(r, v) {
         rod = r; valg = v;
         rod.addEventListener('click', (e) => {
@@ -159,7 +201,8 @@
             if (g === 'tilbage') valg.tilbage();
             else if (g === 'forslag') gem({ forslag: true }, 'Forslagene er brugt');
             else if (g === 'send') { sender = true; tegn(); }
-            else if (g === 'fortryd') { sender = false; tegn(); }
+            else if (g === 'aabn') { aabner = true; tegn(); }
+            else if (g === 'fortryd') { sender = false; aabner = false; tegn(); }
             else if (g === 'brug') {
                 const tr = k.closest('tr');
                 const s = d.spillere.find(x => x.medlem_id === Number(tr.dataset.medlem) && x.fra_hold_id === Number(tr.dataset.fra));
@@ -173,12 +216,15 @@
             const p = { medlem_id: Number(tr.dataset.medlem), fra_hold_id: Number(tr.dataset.fra) };
             gem({ placeringer: [v.value === '' ? { ...p, fjern: true } : { ...p, hold_id: v.value === '0' ? null : Number(v.value) }] });
         });
-        rod.addEventListener('submit', (e) => { if (e.target.id === 'fdSend') { e.preventDefault(); send(e.target); } });
+        rod.addEventListener('submit', (e) => {
+            if (e.target.id === 'fdSend') { e.preventDefault(); send(e.target); }
+            if (e.target.id === 'fdAabn') { e.preventDefault(); gemAabning(e.target); }
+        });
     }
 
     // Åbn fordelingen: hent og tegn
     async function aabn() {
-        sender = false;
+        sender = false; aabner = false;
         rod.innerHTML = '<p class="am-lille">Henter …</p>';
         try { await hent(); tegn(); } catch (e) { rod.innerHTML = `<p class="tekst-fare">Fordelingen kunne ikke hentes: ${escapeHtml(e.message)}</p>`; }
     }

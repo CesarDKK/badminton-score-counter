@@ -39,7 +39,7 @@ const GAELDER = ['aabent', 'ja', 'andet', 'stop', 'nej'];
  *   tb: tilbud på næste sæsons hold, pladser: dem, der allerede har sagt ja.
  */
 async function laes(q, idag) {
-    const HOLD = `id, navn, gruppe, pladser, pris, alder_fra, alder_til, kladde, kopi_af, ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut`;
+    const HOLD = `id, navn, gruppe, pladser, pris, alder_fra, alder_til, kladde, kopi_af, tilmelding_form, aabner_form, ${D('aabner')} AS aabner, ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut`;
     const orden = "ORDER BY FIELD(gruppe, 'ungdom', 'senior', 'motionist'), navn, id";
     const [naeste, nu] = await Promise.all([
         q(`SELECT ${HOLD} FROM traeningshold WHERE saeson_slut >= ? AND (kladde = TRUE OR saeson_start > ?) ${orden}`, [idag, idag]),
@@ -80,14 +80,21 @@ function overblik(d, idag) {
             fra_hold_id: fra.id, fra_hold: fra.navn, placeret: !!r, hold_id: holdId,
             forslag: f.hold_id, grund: f.grund, grundTekst: fordeling.GRUND_TEKST[f.grund] || '', status: statusFor(d, p.medlem_id, holdId, idag) };
     });
+    // Uafklaret: tilbuddet gælder ikke længere, og spilleren har ingen plads i næste sæson
+    const harPlads = new Set(d.pladser.map(p => p.medlem_id));
+    for (const s of spillere) s.uafklaret = fordeling.UAFKLARET.includes(s.status) && !harPlads.has(s.medlem_id);
     const tal = fordeling.tal(spillere.filter(s => s.hold_id), d.naeste);
     const hold = d.naeste.map(h => {
         const mine = spillere.filter(s => s.hold_id === h.id);
         const n = (...st) => new Set(mine.filter(s => st.includes(s.status)).map(s => s.medlem_id)).size;
         return { id: h.id, navn: h.navn, gruppe: h.gruppe, alder: tilbud.alderTekst(h), pladser: h.pladser, kladde: !!h.kladde, kopi_af: h.kopi_af, ...tal.get(h.id),
-            tilbudUde: n('aabent'), ja: n('ja', 'plads'), andet: n('andet', 'stop', 'nej'), mangler: n('', 'udloebet', 'trukket') };
+            tilbudUde: n('aabent'), ja: n('ja', 'plads'), andet: n('andet', 'stop', 'nej'), mangler: n('', 'udloebet', 'trukket'),
+            // Åbning for alle: datoen, og tilmeldingen holdet får (forslag: som holdet, det er kopieret fra)
+            aabner: h.aabner || null, tilmelding_form: h.tilmelding_form, aabnet: h.tilmelding_form !== 'lukket',
+            aabner_form: h.aabner_form || (holdNu.get(h.kopi_af) || {}).tilmelding_form || 'aftale' };
     });
-    return { start, hold, spillere };
+    const datoer = [...new Set(hold.filter(h => h.aabner).map(h => h.aabner))].sort();
+    return { start, aabner: datoer[0] || null, hold, spillere };
 }
 
 // GET /api/fordeling → { idag, start, mail, fristForslag, hold: [...], spillere: [...] }
@@ -134,6 +141,51 @@ router.put('/', async (req, res, next) => {
     } catch (e) { svarFejl(res, next)(e); }
 });
 
+// PUT /api/fordeling/aabning  { dato, hold: [{ id, form }] }
+// Dagen, hvor næste sæsons hold åbner for alle. Om morgenen den dag udløber de tilbud,
+// der ikke er svaret på (pladserne bliver ledige), og holdet får sin tilmelding
+// (åben, efter aftale eller fortsat lukket). dato tom = ingen åbning. Et hold, klubben
+// allerede selv har åbnet, røres ikke.
+router.put('/aabning', async (req, res, next) => {
+    try {
+        const idag = koebenhavnNu().dato;
+        const a = fordeling.normaliserAabning(req.body, idag);
+        if (a.error) return res.status(400).json({ error: a.error });
+        const n = await transaktion(async ({ query: q }) => {
+            const d = await laes(q, idag);
+            const o = overblik(d, idag);
+            if (a.value.dato && d.naeste.some(h => a.value.dato > h.saeson_slut)) throw fejl(400, 'Datoen ligger efter sæsonens slut');
+            // Åbne tilbud skal have svarfrist før åbningen: ellers forsvinder pladsen før fristen
+            if (a.value.dato && d.tb.some(t => t.status === 'aabent' && t.frist >= a.value.dato)) {
+                throw fejl(400, 'Der er sendt tilbud med svarfrist på eller efter den dato. Vælg en senere dato, så ingen mister pladsen før fristen.');
+            }
+            let antal = 0;
+            for (const h of o.hold) {
+                const form = a.value.form.get(h.id) || h.aabner_form;
+                antal += (await q('UPDATE traeningshold SET aabner = ?, aabner_form = ? WHERE id = ? AND tilmelding_form = ?', [a.value.dato, a.value.dato ? form : null, h.id, 'lukket'])).affectedRows;
+            }
+            return antal;
+        });
+        res.json({ success: true, hold: n });
+    } catch (e) { svarFejl(res, next)(e); }
+});
+
+/**
+ * Natjobbet: holdene, der åbner i dag (eller skulle være åbnet). Tilbud uden svar
+ * udløber, så pladserne bliver ledige, og holdet får sin tilmelding. → antal hold
+ */
+async function aabn(q, idag) {
+    const hold = await q('SELECT id, tilmelding_form, aabner_form FROM traeningshold WHERE aabner IS NOT NULL AND aabner <= ? AND kladde = FALSE', [idag]);
+    for (const h of hold) {
+        await q("UPDATE hold_tilbud SET status = 'udloebet' WHERE status = 'aabent' AND hold_id = ?", [h.id]);
+        // Har klubben selv åbnet holdet i mellemtiden, beholder det sin tilmelding
+        const form = h.tilmelding_form === 'lukket' && tilbud.FORMER.includes(h.aabner_form) ? h.aabner_form : h.tilmelding_form;
+        await q('UPDATE traeningshold SET tilmelding_form = ?, tilmelding = ?, aabner = NULL, aabner_form = NULL WHERE id = ?', [form, form === 'aaben', h.id]);
+    }
+    return hold.length;
+}
+router.aabn = aabn;
+
 // POST /api/fordeling/send  { hold: [id], frist } → { oprettet, mails, udenMail: [navn] }
 // Sender tilbud til de spillere, der er placeret på de valgte hold og ikke har et
 // tilbud eller en plads i forvejen. Hver familie får én mail med alle sine spillere.
@@ -152,6 +204,8 @@ router.post('/send', async (req, res, next) => {
             const hold = d.naeste.filter(h => valgte.has(h.id));
             if (!hold.length) throw fejl(400, 'Vælg mindst ét hold');
             if (hold.some(h => h.kladde)) throw fejl(400, 'Vis sæsonen for medlemmerne, før der sendes tilbud på holdene');
+            const aabner = hold.map(h => h.aabner).filter(Boolean).sort()[0];
+            if (aabner && frist.value >= aabner) throw fejl(400, `Svarfristen skal ligge før ${tilbud.dansk(aabner)}, hvor holdene åbner for alle`);
             // Låser holdene, så to udsendelser ikke giver samme spiller to tilbud
             await q(`SELECT id FROM traeningshold WHERE id IN (${ind(hold.map(h => h.id))}) FOR UPDATE`, hold.map(h => h.id));
             const o = overblik(await laes(q, idag), idag);

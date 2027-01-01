@@ -61,3 +61,14 @@ test('familien får én mail med alle sine spillere', () => {
     assert.equal(en.emne, 'Testklubben: Plads til næste sæson til Dan');
     assert.ok(!en.tekst.includes('Min side') && en.tekst.includes('Her er pladsen'));
 });
+
+test('dato for åbning: tidligst i morgen, og tilmeldingen pr. hold', () => {
+    const IDAG = '2027-05-10';
+    assert.deepEqual(f.normaliserAabning({ dato: '' }, IDAG).value.dato, null);
+    assert.deepEqual(f.normaliserAabning({}, IDAG).value.dato, null);
+    for (const dato of [IDAG, '2027-05-09', '2027-02-30x', 'i morgen', 20270601, '2029-01-01']) assert.ok(f.normaliserAabning({ dato }, IDAG).error, String(dato));
+    const a = f.normaliserAabning({ dato: '2027-06-01', hold: [{ id: 11, form: 'aaben' }, { id: '12', form: 'aftale' }, { id: 13, form: 'hvad' }, null, { id: 'x', form: 'aaben' }] }, IDAG).value;
+    assert.equal(a.dato, '2027-06-01');
+    assert.deepEqual([...a.form], [[11, 'aaben'], [12, 'aftale']]);
+    assert.deepEqual(f.UAFKLARET, ['udloebet', 'nej', 'andet', 'trukket']);
+});
