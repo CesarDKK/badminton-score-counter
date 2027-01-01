@@ -77,3 +77,36 @@ test('banen står på én linje: "bane 1–3" uden steder, hvor teksten kan knæ
     // Uden hal begynder linjen med banen
     assert.ok(U.html([{ id: 1, navn: 'U9', gruppe: 'ungdom', tider: [{ ugedag: 1, fra: '16:00', til: '17:00', baner: '2', hal: '' }] }]).includes('>Bane\u00a02<'));
 });
+
+// ── Tavlen til næste sæson: samme hal på samme tid, og en træner to steder ──
+
+test('tavlen: to hold i samme hal på samme tid, også når banerne ikke står der', () => {
+    const h = [hold(1, 'U11', [tid(1, '17:00', '18:00', '', 'Hal 1')]), hold(2, 'U13', [tid(1, '17:30', '19:00', '1-2', 'Hal 1')]),
+        hold(3, 'U15', [tid(1, '17:00', '18:00', '', 'Hal 2')]), hold(4, 'U17', [tid(2, '17:00', '18:00', '', 'Hal 1')])];
+    const s = U.halSammenfald(h);
+    assert.equal(s.length, 1);
+    assert.equal(U.halSammenfaldTekst(s[0]), 'U11 og U13 ligger begge i Hal 1 mandag 17.30–18.00');
+    // Den almindelige ugeplan advarer ikke her, fordi banerne ikke kendes på begge hold
+    assert.equal(U.sammenfald(h).length, 0);
+});
+
+test('tavlen: hold på hver sine baner deler hallen, og fælles baner nævnes', () => {
+    assert.equal(U.halSammenfald([hold(1, 'A', [tid(3, '18:00', '19:00', '1-2', 'Hal 1')]), hold(2, 'B', [tid(3, '18:00', '19:00', '3-5', 'Hal 1')])]).length, 0);
+    const s = U.halSammenfald([hold(1, 'A', [tid(3, '18:00', '19:00', '1-3')]), hold(2, 'B', [tid(3, '18:30', '20:00', '3-5')])]);
+    assert.equal(U.halSammenfaldTekst(s[0]), 'A og B ligger på samme tid på bane 3 onsdag 18.30–19.00');
+    // Et hold ligger ikke oven i sig selv, og hold lige efter hinanden er i orden
+    assert.equal(U.halSammenfald([hold(1, 'A', [tid(1, '17:00', '18:00', ''), tid(1, '17:30', '18:30', '')]), hold(2, 'B', [tid(1, '18:30', '19:30', '')])]).length, 0);
+});
+
+test('tavlen: en træner, der står på to hold på samme tid', () => {
+    const h = [hold(1, 'U11', [tid(1, '17:00', '18:00', '', 'Hal 1')], { traenere: [3] }), hold(2, 'U13', [tid(1, '17:30', '19:00', '', 'Hal 2')], { traenere: [3, 4] }),
+        hold(3, 'Senior', [tid(1, '19:00', '20:00', '', 'Hal 1')], { traenere: [3], medlemstraenere: [7] }), hold(4, 'Motion', [tid(1, '19:30', '21:00', '', 'Hal 2')], { medlemstraenere: [7] })];
+    const s = U.traenerSammenfald(h, new Map([['b3', 'Carl Holm'], ['m7', 'Dorte Dam']]));
+    assert.deepEqual(s.map(U.traenerSammenfaldTekst), ['Carl Holm står på både U11 og U13 mandag 17.30–18.00', 'Dorte Dam står på både Senior og Motion mandag 19.30–20.00']);
+});
+
+test('tavlen: uden valgte trænere bruges navnene i tekstfeltet', () => {
+    const h = [hold(1, 'U11', [tid(4, '17:00', '18:00', '')], { traener: 'Bo og Anna' }), hold(2, 'U13', [tid(4, '17:00', '18:00', '')], { traener: 'anna, Erik' }),
+        hold(3, 'U15', [tid(4, '17:00', '18:00', '')], { traener: '' }), hold(4, 'U17', [tid(4, '17:00', '18:00', '')], { traener: '' })];
+    assert.deepEqual(U.traenerSammenfald(h).map(U.traenerSammenfaldTekst), ['Anna står på både U11 og U13 torsdag 17.00–18.00']);
+});

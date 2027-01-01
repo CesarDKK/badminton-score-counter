@@ -73,6 +73,66 @@
     }
 
     const banerTekst = (l) => (l.length === 1 ? `bane ${l[0]}` : `bane ${l.slice(0, -1).join(', ')} og ${l[l.length - 1]}`);
+    // ── Tavlen til næste sæson (js/naeste-saeson.js) ──
+    const overlap = (x, y) => {
+        if (x.ugedag !== y.ugedag || (x.id != null && x.id === y.id)) return null;
+        const fra = x.fra > y.fra ? x.fra : y.fra, til = x.til < y.til ? x.til : y.til;
+        return fra < til ? { fra, til } : null;
+    };
+
+    /**
+     * To hold i samme hal på samme tid. Strengere end sammenfald(): står banerne ikke
+     * på begge hold, tæller det også, for så kan tavlen ikke se, at de deler hallen.
+     * Står de på hver sine baner, er det ikke et sammenfald.
+     * → [{ a, b, ugedag, fra, til, hal, baner: [n] }] (baner er tom, når de ikke kendes)
+     */
+    function halSammenfald(hold) {
+        const b = blokke(hold);
+        const ud = [];
+        for (let i = 0; i < b.length; i++) {
+            for (let j = i + 1; j < b.length; j++) {
+                const x = b[i], y = b[j], o = overlap(x, y);
+                if (!o || x.hal !== y.hal) continue;
+                const bx = baner(x.baner), by = baner(y.baner);
+                const faelles = bx && by ? bx.filter((n) => by.includes(n)) : [];
+                if (bx && by && !faelles.length) continue;
+                ud.push({ a: x, b: y, ugedag: x.ugedag, ...o, hal: x.hal, baner: faelles });
+            }
+        }
+        return ud;
+    }
+    /** "U11 og U13 ligger begge i Hal 1 mandag 17.00–18.00" */
+    const halSammenfaldTekst = (s) => `${s.a.hold} og ${s.b.hold} ligger ${s.hal ? `begge i ${s.hal}` : 'på samme tid'}${s.baner.length ? ` på ${banerTekst(s.baner)}` : ''} ${UGEDAGE[s.ugedag - 1].toLowerCase()} ${kl(s.fra)}–${kl(s.til)}`;
+
+    // Holdets trænere som nøgler: brugere og medlemmer, ellers navnene i tekstfeltet
+    function traenerNoegler(h) {
+        const ider = [...(h.traenere || []).map((id) => `b${id}`), ...(h.medlemstraenere || []).map((id) => `m${id}`)];
+        return ider.length ? ider : String(h.traener || '').split(/,|\s+og\s+/).map((n) => n.trim().toLowerCase()).filter(Boolean).map((n) => `n${n}`);
+    }
+
+    /**
+     * En træner, der står på to hold på samme tid (uanset hal).
+     * navne: Map fra nøgle ("b12" bruger, "m7" medlem) til navn.
+     * → [{ a, b, ugedag, fra, til, traener }]
+     */
+    function traenerSammenfald(hold, navne) {
+        const af = new Map((hold || []).map((h) => [h.id, traenerNoegler(h)]));
+        const b = blokke(hold);
+        const ud = [];
+        for (let i = 0; i < b.length; i++) {
+            for (let j = i + 1; j < b.length; j++) {
+                const x = b[i], y = b[j], o = overlap(x, y);
+                if (!o) continue;
+                for (const n of (af.get(x.id) || []).filter((k) => (af.get(y.id) || []).includes(k))) {
+                    ud.push({ a: x, b: y, ugedag: x.ugedag, ...o, traener: (navne && navne.get(n)) || (n[0] === 'n' ? stort(n.slice(1)) : 'En træner') });
+                }
+            }
+        }
+        return ud;
+    }
+    /** "Anna står på både U11 og U13 mandag 17.00–18.00" */
+    const traenerSammenfaldTekst = (s) => `${s.traener} står på både ${s.a.hold} og ${s.b.hold} ${UGEDAGE[s.ugedag - 1].toLowerCase()} ${kl(s.fra)}–${kl(s.til)}`;
+
     /** "U9 begyndere og U11 øvede ligger begge på bane 1 og 2 mandag 16.30–17.00" */
     const sammenfaldTekst = (s) => `${s.a.hold} og ${s.b.hold} ligger begge på ${banerTekst(s.baner)}${s.hal ? ` i ${s.hal}` : ''} ${UGEDAGE[s.ugedag - 1].toLowerCase()} ${kl(s.fra)}–${kl(s.til)}`;
 
@@ -121,7 +181,7 @@
         return f.length ? `<div class="ho-ferie">${f.map((x) => `<p><strong>Ingen træning ${dagMaaned(x.fra)}${x.til !== x.fra ? ` til ${dagMaaned(x.til)}` : ''}</strong>${x.navn ? ` (${esc(x.navn)})` : ''}</p>`).join('')}</div>` : '';
     }
 
-    const Ugeplan = { baner, baneTekst, blokke, sammenfald, sammenfaldTekst, udenforHallen, udenforTekst, aflystTekst, ferier, html };
+    const Ugeplan = { baner, baneTekst, blokke, sammenfald, sammenfaldTekst, halSammenfald, halSammenfaldTekst, traenerSammenfald, traenerSammenfaldTekst, UGEDAGE, kl, udenforHallen, udenforTekst, aflystTekst, ferier, html };
     if (typeof module !== 'undefined' && module.exports) module.exports = Ugeplan;
     else window.Ugeplan = Ugeplan;
 })();

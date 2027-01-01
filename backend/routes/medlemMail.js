@@ -72,7 +72,7 @@ const udsendelser = new Map();
 // U9 før U11 før Senior
 const aktuelleHold = async (req) => (harHold(req) ? (await query(
     `SELECT h.id, h.navn, SUM(hm.status = 'plads') AS spillere, SUM(hm.status = 'venteliste') AS venteliste FROM traeningshold h
-     LEFT JOIN traeningshold_medlemmer hm ON hm.hold_id = h.id WHERE h.saeson_slut >= ? GROUP BY h.id, h.navn ORDER BY h.id`, [koebenhavnNu().dato])).sort((a, b) => (/^u\d/i.test(b.navn) - /^u\d/i.test(a.navn)) || a.navn.localeCompare(b.navn, 'da', { numeric: true })) : []);
+     LEFT JOIN traeningshold_medlemmer hm ON hm.hold_id = h.id WHERE h.saeson_slut >= ? AND h.kladde = FALSE GROUP BY h.id, h.navn ORDER BY h.id`, [koebenhavnNu().dato])).sort((a, b) => (/^u\d/i.test(b.navn) - /^u\d/i.test(a.navn)) || a.navn.localeCompare(b.navn, 'da', { numeric: true })) : []);
 
 // Valget → { adresser, uden, afmeldt, navn }
 async function find(req, v) {

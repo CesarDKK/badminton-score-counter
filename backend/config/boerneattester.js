@@ -72,7 +72,7 @@ async function paaHold(q, idag) {
                 SELECT 1 FROM traeningshold_medlemmer hm JOIN medlemmer m ON m.id = hm.medlem_id
                 WHERE hm.hold_id = h.id AND hm.status = 'plads' AND m.foedselsdato > DATE_SUB(?, INTERVAL 15 YEAR))) AS boern
            FROM traeningshold_traenere t JOIN traeningshold h ON h.id = t.hold_id
-          WHERE h.saeson_slut >= ? ORDER BY h.navn, h.id`, [idag, idag]);
+          WHERE h.saeson_slut >= ? AND h.kladde = FALSE ORDER BY h.navn, h.id`, [idag, idag]);
     for (const t of traenere) med(t.bruger_id, 'traener', t.navn, !!Number(t.boern));
     const ledere = await q(
         `SELECT DISTINCT c.id, l.hold_noegle FROM hold_holdledere l JOIN club_admins c ON c.username = l.brugernavn
@@ -122,12 +122,12 @@ async function hentForslag(q, idag, personer) {
     const kendte = new Set(personer.map(p => p.navn.trim().toLowerCase()));
     const r = await q(
         `SELECT TRIM(h.traener) AS navn, h.navn AS hold FROM traeningshold h
-          WHERE h.gruppe = 'ungdom' AND h.saeson_slut >= ? AND TRIM(h.traener) <> ''
+          WHERE h.gruppe = 'ungdom' AND h.kladde = FALSE AND h.saeson_slut >= ? AND TRIM(h.traener) <> ''
             AND NOT EXISTS (SELECT 1 FROM traeningshold_traenere t JOIN club_admins c ON c.id = t.bruger_id WHERE t.hold_id = h.id)
             AND NOT EXISTS (SELECT 1 FROM traeningshold_medlemstraenere mt WHERE mt.hold_id = h.id)
           UNION SELECT TRIM(CONCAT(m.fornavn, ' ', m.efternavn)), h.navn FROM traeningshold_medlemstraenere mt
             JOIN traeningshold h ON h.id = mt.hold_id JOIN medlemmer m ON m.id = mt.medlem_id
-          WHERE h.gruppe = 'ungdom' AND h.saeson_slut >= ? AND m.udmeldt IS NULL
+          WHERE h.gruppe = 'ungdom' AND h.kladde = FALSE AND h.saeson_slut >= ? AND m.udmeldt IS NULL
           ORDER BY hold, navn`, [idag, idag]);
     const ud = new Map();
     for (const x of r) if (!kendte.has(x.navn.toLowerCase())) ud.set(x.navn, [...(ud.get(x.navn) || []), x.hold]);

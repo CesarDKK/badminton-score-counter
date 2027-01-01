@@ -209,7 +209,7 @@ async function holdFor(req, medlemIder, idag) {
     if (!harTraening(req)) return { paa: [], aabne: [], aftale: [], plan: [], fridage: [] };
     const [hold, tider, optaget, paa, fridage, aflysninger, holdt] = await Promise.all([
         query(`SELECT id, navn, gruppe, pladser, traener, tilmelding, tilmelding_form, alder_fra, alder_til, pris, rabat, ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut
-               FROM traeningshold WHERE saeson_slut >= ? ORDER BY FIELD(gruppe, 'ungdom', 'senior', 'motionist'), navn, id`, [idag]),
+               FROM traeningshold WHERE saeson_slut >= ? AND kladde = FALSE ORDER BY FIELD(gruppe, 'ungdom', 'senior', 'motionist'), navn, id`, [idag]),
         query(`SELECT hold_id, ugedag, ${T('fra')} AS fra, ${T('til')} AS til, baner, hal FROM traeningshold_tider ORDER BY ugedag, fra, id`),
         query("SELECT hold_id, COUNT(*) AS n FROM traeningshold_medlemmer WHERE status = 'plads' GROUP BY hold_id"),
         medlemIder.length ? query(`SELECT hold_id, medlem_id, status FROM traeningshold_medlemmer WHERE medlem_id IN (${medlemIder.map(() => '?').join(',')})`, medlemIder) : [],
@@ -599,7 +599,7 @@ router.post('/hold/:id(\\d+)/tilmeld', kraevDel('traening'), async (req, res, ne
         const idag = koebenhavnNu().dato;
         const status = await transaktion(async ({ query: q, queryOne: qOne }) => {
             const m = await mitMedlem(qOne, req, req.body && req.body.medlem_id);
-            const h = await qOne('SELECT id, pladser FROM traeningshold WHERE id = ? AND tilmelding = TRUE AND saeson_slut >= ? FOR UPDATE', [req.params.id, idag]);
+            const h = await qOne('SELECT id, pladser FROM traeningshold WHERE id = ? AND tilmelding = TRUE AND kladde = FALSE AND saeson_slut >= ? FOR UPDATE', [req.params.id, idag]);
             if (!h) throw fejl(404, 'Holdet er ikke åbent for tilmelding');
             if (await qOne('SELECT id FROM traeningshold_medlemmer WHERE hold_id = ? AND medlem_id = ?', [h.id, m.id])) throw fejl(400, `${m.fornavn} står allerede på holdet`);
             const s = traening.nyStatus(h.pladser, await tilbud.optaget(qOne, h.id, idag));

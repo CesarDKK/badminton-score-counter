@@ -755,3 +755,27 @@ button.up-blok:hover { background: rgba(255, 255, 255, 0.1); }
 .tb-holdvalg small { display: block; margin-top: 2px; opacity: 0.8; }
 .tb-hold details { margin: 0; }
 .tb-hold details .tb-holdvalg { margin-top: 8px; }
+
+/* Næste sæson som kladde (traeningshold.html, js/naeste-saeson.js): tavlen med ugens dage pr. hal */
+.ns-titel { margin: 0 0 6px; font-size: 1.15em; color: #fff; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ns-ok { margin: 0 0 14px; font-size: 0.9rem; color: var(--text-muted); }
+.ns-vaelg { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); gap: 6px 16px; margin-bottom: 10px; }
+.ns-vaelg__hold { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; cursor: pointer; }
+.ns-vaelg__hold input { width: 18px; height: 18px; margin-top: 2px; flex: none; }
+.ns-vaelg__hold small { display: block; color: var(--text-muted); }
+.ns-hal + .ns-hal { margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+.ns-hal h3 { margin: 0 0 10px; font-size: 1em; color: #fff; }
+.ns-hal h3 small { margin-left: 6px; font-weight: 400; color: var(--text-muted); }
+.ns-uge { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
+.ns-dag { min-height: 72px; padding: 8px 6px 2px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); border: 1px dashed transparent; }
+.ns-dag h4 { margin: 0 0 8px; font-size: 0.85rem; font-weight: 600; color: var(--text-muted); }
+.ns-dag--over { border-color: var(--color-accent); background: rgba(255, 255, 255, 0.07); }
+.ns-dag .up-blok { width: 100%; box-sizing: border-box; cursor: grab; }
+.ns-hjaelp { margin: 14px 0 0; }
+.ns-tavle .am-chip { margin: 2px 0; }
+@media (max-width: 900px) {
+    /* Telefon og lille tablet: dagene under hinanden, og dage uden træning fylder ikke */
+    .ns-uge { grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); }
+    .ns-dag--tom { display: none; }
+    .ns-dag { min-height: 0; }
+}

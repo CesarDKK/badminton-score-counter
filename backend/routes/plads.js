@@ -37,7 +37,7 @@ router.post('/spoerg', pladsSpoergLimiter, async (req, res, next) => {
         if (v.error) return res.status(400).json({ error: v.error });
         if (!await mail.kanKlubSende()) return res.status(503).json({ error: 'Der kan ikke spørges om plads her endnu. Skriv til klubben i stedet.', mailMangler: true });
         const f = v.value;
-        const h = await queryOne(`SELECT id, navn FROM traeningshold WHERE navn = ? AND tilmelding_form = 'aftale' AND saeson_slut >= ? ORDER BY saeson_start, id LIMIT 1`,
+        const h = await queryOne(`SELECT id, navn FROM traeningshold WHERE navn = ? AND tilmelding_form = 'aftale' AND kladde = FALSE AND saeson_slut >= ? ORDER BY saeson_start, id LIMIT 1`,
             [String((req.body && req.body.hold) || '').slice(0, 80), idag]);
         if (!h) return res.status(404).json({ error: 'Holdet tager ikke imod forespørgsler lige nu' });
         const { n } = await queryOne("SELECT COUNT(*) AS n FROM hold_forespoergsler WHERE mail = ? AND oprettet > NOW() - INTERVAL 1 DAY", [f.mail]);

@@ -1648,8 +1648,26 @@ class BadmintonAPI {
     // ==================== Træningshold og fremmøde (klubstyring) ====================
 
     // → { idag, standard, fridage, maaStyre, hold }
-    async getTraening() {
-        return this.request('/traening');
+    // kladder: også holdene i kladden til næste sæson (kun siden Træningshold)
+    async getTraening(kladder = false) {
+        return this.request(`/traening${kladder ? '?kladder=1' : ''}`);
+    }
+
+    // Næste sæson som kladde: kopiér hold, vis sæsonen for medlemmerne, slet kladden, flyt en tid på tavlen
+    async opretNaesteSaeson(valg) {
+        return this.request('/traening/naeste-saeson', { method: 'POST', body: JSON.stringify(valg) });
+    }
+
+    async visNaesteSaeson() {
+        return this.request('/traening/naeste-saeson/vis', { method: 'POST' });
+    }
+
+    async sletNaesteSaeson() {
+        return this.request('/traening/naeste-saeson', { method: 'DELETE' });
+    }
+
+    async flytTraeningstid(holdId, flyt) {
+        return this.request(`/traening/hold/${holdId}/flyt`, { method: 'PUT', body: JSON.stringify(flyt) });
     }
 
     // Holdets side (js/holdside-admin.js): beskrivelse, billeder og trænerne

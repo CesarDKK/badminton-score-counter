@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=4">
     <link rel="stylesheet" href="styles.css?v=14">
-    <link rel="stylesheet" href="admin-menu.css?v=102">
+    <link rel="stylesheet" href="admin-menu.css?v=103">
     <link rel="stylesheet" href="admin-styles.css?v=52">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
@@ -33,9 +33,11 @@
                     </div>
                 </div>
                 <div id="tilbudOverblik"></div>
-                <div class="am-filtre"><button type="button" class="am-chip" data-vis="hold" aria-pressed="true">Hold</button><button type="button" class="am-chip" data-vis="plan" aria-pressed="false">Ugeplan</button></div>
+                <div class="am-filtre"><button type="button" class="am-chip" data-vis="hold" aria-pressed="true">Hold</button><button type="button" class="am-chip" data-vis="plan" aria-pressed="false">Ugeplan</button><button type="button" class="am-chip" data-vis="naeste" aria-pressed="false">Næste sæson <span id="naesteAntal"></span></button></div>
                 <div class="up-advarsel" id="holdSammenfald" role="status" hidden></div>
                 <div id="holdPlan" class="am-kort" hidden></div>
+                <!-- Kladden til næste sæson med ugeplan-tavlen (js/naeste-saeson.js) -->
+                <div id="naesteSaeson" hidden></div>
                 <div class="am-filtre" id="holdChips"></div>
                 <div id="holdListe" class="th-liste"><p class="am-lille">Henter …</p></div>
             </main>
@@ -284,7 +286,7 @@
     </div>
 
     <script src="js/utils.js?v=4"></script>
-    <script src="js/api.js?v=101"></script>
+    <script src="js/api.js?v=102"></script>
     <!-- Siden findes kun for klubber (js/auth-guard.js sender til login) -->
     <script src="js/kun-login.js?v=1"></script>
     <script src="js/ikoner.js?v=7"></script>
@@ -295,11 +297,12 @@
     <script src="js/nyheder.js?v=5"></script>
     <script src="js/session-vagt.js?v=2"></script>
     <script src="js/auth-guard.js?v=5"></script>
-    <script src="js/ugeplan.js?v=4"></script>
+    <script src="js/ugeplan.js?v=5"></script>
     <script src="js/aflys.js?v=2"></script>
     <script src="js/hold-billeder.js?v=1"></script>
     <script src="js/holdside-admin.js?v=2"></script>
     <script src="js/tilbud-admin.js?v=1"></script>
-    <script src="traeningshold.js?v=11"></script>
+    <script src="js/naeste-saeson.js?v=1"></script>
+    <script src="traeningshold.js?v=12"></script>
 </body>
 </html>

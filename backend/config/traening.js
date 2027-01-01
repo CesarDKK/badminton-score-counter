@@ -23,6 +23,25 @@ function standardSaeson(idag) {
     return { start: idag, slut: `${saesonStart(idag) + 1}-06-30` };
 }
 
+// Sæsonen, klubben planlægger som kladde: den næste efter den, der kører (1. august til 30. juni)
+function naesteSaeson(idag) {
+    const aar = saesonStart(idag) + 1;
+    return { start: `${aar}-08-01`, slut: `${aar + 1}-06-30` };
+}
+
+// Datoerne til kladden fra et kald → { value: { start, slut } } eller { error }.
+// Kladden er en plan for en sæson, der ikke er begyndt: den skal slutte efter i dag.
+function normaliserNaeste(ind, idag) {
+    const b = ind || {};
+    const std = naesteSaeson(idag);
+    const start = tolkDato(b.start), slut = tolkDato(b.slut);
+    if (start === undefined || slut === undefined) return { error: 'Sæsonens datoer kan ikke læses' };
+    const v = { start: start || std.start, slut: slut || std.slut };
+    if (v.slut < v.start) return { error: 'Sæsonen slutter, før den begynder' };
+    if (v.start <= idag) return { error: 'Næste sæson skal begynde efter i dag' };
+    return { value: v };
+}
+
 const ider = (v) => [...new Set((Array.isArray(v) ? v : []).map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, 50);
 
 // Et hold fra et kald → { value: { hold, tider } } eller { error }
@@ -176,6 +195,6 @@ const erEgetHold = async (qOne, holdId, brugerId) => !!await qOne('SELECT hold_i
 
 module.exports = {
     normaliserHaller, erEgetHold,
-    GRUPPER, UGEDAGE, tolkTid, standardSaeson, normaliserHold, normaliserFridage,
+    GRUPPER, UGEDAGE, tolkTid, standardSaeson, naesteSaeson, normaliserNaeste, normaliserHold, normaliserFridage,
     ugedagAf, traeningsdage, fremmoedeDage, tiderIDag, naesteTraening, tiderLinjer, tiderTekst, nyStatus
 };

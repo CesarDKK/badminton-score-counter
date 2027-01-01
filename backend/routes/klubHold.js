@@ -53,7 +53,7 @@ router.get('/side', offentligLimiter, kraevDel('traening'), async (req, res, nex
         const idag = koebenhavnNu().dato;
         // Næste sæsons hold kan hedde det samme: det, der er åbent for tilmelding, og ellers det første
         const h = await queryOne(`SELECT id, navn, gruppe, beskrivelse, tilmelding_form, alder_fra, alder_til, ${D('saeson_start')} AS saeson_start FROM traeningshold
-            WHERE navn = ? AND saeson_slut >= ? ORDER BY tilmelding DESC, saeson_start, id LIMIT 1`, [String(req.query.hold || '').slice(0, 80), idag]);
+            WHERE navn = ? AND kladde = FALSE AND saeson_slut >= ? ORDER BY tilmelding DESC, saeson_start, id LIMIT 1`, [String(req.query.hold || '').slice(0, 80), idag]);
         if (!h) return res.status(404).json({ error: 'Holdet findes ikke længere' });
         const klub = klubMappe(req);
         const { aabne, plan, fridage } = await minside.holdFor(req, [], idag);
