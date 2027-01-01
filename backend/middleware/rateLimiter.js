@@ -244,6 +244,15 @@ const offentligLimiter = rateLimit({
     message: { error: 'For mange kald lige nu. Vent et minut, og prøv igen.' },
     skip: erLokaltNet,
 });
+// "Spørg om plads" (uden login): hver forespørgsel sender en mail, så få ad gangen fra samme sted
+const pladsSpoergLimiter = rateLimit({
+    ...FAELLES,
+    windowMs: 60 * 60 * 1000,
+    max: 6,
+    keyGenerator: (req) => 'spoerg:' + graenseIp(req),
+    message: { error: 'Der er sendt flere forespørgsler herfra lige nu. Prøv igen om en time, eller skriv til klubben.' },
+    skip: erLokaltNet,
+});
 
 // Træningshold og fremmøde (klubstyring): træneren trykker én gang pr. spiller
 const traeningLimiter = rateLimit({
@@ -334,6 +343,7 @@ module.exports = {
     dokumentLimiter,
     dokumentMailLimiter,
     offentligLimiter,
+    pladsSpoergLimiter,
     klubstyringLimiter,
     dommerLimiter,
     papirkurvLimiter,

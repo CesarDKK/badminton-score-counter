@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <meta name="referrer" content="no-referrer">
+    <title>Plads på et hold</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=5">
+    <link rel="icon" type="image/png" href="/favicon.png?v=5">
+    <link rel="stylesheet" href="fonts.css?v=2">
+    <link rel="stylesheet" href="fundament.css?v=4">
+    <link rel="stylesheet" href="styles.css?v=14">
+    <link rel="stylesheet" href="admin-menu.css?v=102">
+    <link rel="stylesheet" href="admin-styles.css?v=52">
+    <link rel="stylesheet" href="medlem.css?v=91">
+    <script src="js/theme-loader.js?v=16"></script>
+</head>
+<body class="am-side ho-side">
+    <div class="bg-glow"></div>
+    <!-- Klubstyring: linket i en mail om plads på et hold (plads.js, backend/routes/plads.js).
+         ?f=  bekræfter en forespørgsel fra "Spørg om plads"
+         ?t=  viser et tilbud om plads, som familien svarer på. Uden login: koden i linket er adgangen. -->
+    <main class="ho pl">
+        <div class="ms-top"><div><p class="ms-klub" id="plKlub"></p><h1 class="am-titel" id="plTitel">Plads på et hold</h1></div></div>
+        <p class="ms-status" id="plStatus" role="status" hidden></p>
+        <div id="plIndhold"><p class="ms-tekst">Henter …</p></div>
+    </main>
+    <script src="js/utils.js?v=4"></script>
+    <script src="plads.js?v=1"></script>
+</body>
+</html>

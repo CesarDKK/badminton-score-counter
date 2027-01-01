@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=4">
     <link rel="stylesheet" href="styles.css?v=14">
-    <link rel="stylesheet" href="admin-menu.css?v=101">
+    <link rel="stylesheet" href="admin-menu.css?v=102">
     <link rel="stylesheet" href="admin-styles.css?v=52">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
@@ -32,6 +32,7 @@
                         </div></details>
                     </div>
                 </div>
+                <div id="tilbudOverblik"></div>
                 <div class="am-filtre"><button type="button" class="am-chip" data-vis="hold" aria-pressed="true">Hold</button><button type="button" class="am-chip" data-vis="plan" aria-pressed="false">Ugeplan</button></div>
                 <div class="up-advarsel" id="holdSammenfald" role="status" hidden></div>
                 <div id="holdPlan" class="am-kort" hidden></div>
@@ -67,7 +68,17 @@
                         <label class="am-felt">Trænerens navn, som medlemmerne ser det<input type="text" name="traener" maxlength="120"></label>
                         <label class="am-felt">Pladser<input type="number" name="pladser" min="1" max="500" inputmode="numeric"><small>Tomt = ingen grænse. Er holdet fuldt, kommer nye på venteliste.</small></label>
                     </div>
-                    <label class="th-traener" id="holdTilmeldingFelt" hidden><input type="checkbox" name="tilmelding"> Medlemmer kan selv melde sig til på Min side</label>
+                    <div class="am-felter">
+                        <label class="am-felt">Tilmelding<select name="tilmelding_form">
+                            <option value="aaben">Åben: man melder sig selv til</option>
+                            <option value="aftale">Efter aftale: man spørger klubben om plads</option>
+                            <option value="lukket">Lukket: kun klubben sætter spillere på</option>
+                        </select><small id="holdTilmeldingHjaelp"></small></label>
+                    </div>
+                    <div class="am-felter" id="holdAlderFelt">
+                        <label class="am-felt">Aldersgruppe fra<select name="alder_fra"></select></label>
+                        <label class="am-felt">til<select name="alder_til"></select><small>Bruges til at foreslå hold, der passer til spillerens alder. Klubben kan altid selv give en plads uden for aldersgruppen.</small></label>
+                    </div>
                     <div id="holdPrisFelt" hidden>
                         <h3 class="skuffe__afsnit">Kontingent</h3>
                         <div class="am-felter">
@@ -184,13 +195,13 @@
                     <h2 id="hjemmesideTitel">Holdene på jeres hjemmeside</h2>
                     <button type="button" class="btn-secondary btn-sm" data-luk aria-label="Luk">&times;</button>
                 </div>
-                <p>Siden viser de hold, der er åbne for tilmelding: navn, tider, pris og om der er plads. Den viser ingen medlemmer. Trykker man på et hold, åbner holdets side med jeres beskrivelse, billeder og de trænere, der har sagt ja til at stå dér.</p>
+                <p>Siden viser de hold, der er åbne for tilmelding eller efter aftale: navn, tider, pris og om der er plads. Den viser ingen medlemmer. Trykker man på et hold, åbner holdets side med jeres beskrivelse, billeder og de trænere, der har sagt ja til at stå dér.</p>
                 <p><a id="hjemmesideLink" target="_blank" rel="noopener"></a></p>
                 <h3 class="skuffe__afsnit">Sæt den ind på hjemmesiden</h3>
                 <p class="am-lille">Kopiér koden, og sæt den ind dér, hvor holdene skal vises. Den, der passer hjemmesiden, ved hvor.</p>
                 <textarea id="hjemmesideKode" class="th-kode" rows="4" readonly></textarea>
                 <div class="am-knaprad"><button type="button" class="btn-primary" id="hjemmesideKopier">Kopiér koden</button></div>
-                <p class="am-lille" id="hjemmesideIngen" hidden>Ingen hold er åbne for tilmelding endnu. Sæt flueben ved "Medlemmer kan selv melde sig til" under Ret hold.</p>
+                <p class="am-lille" id="hjemmesideIngen" hidden>Ingen hold er åbne for tilmelding endnu. Vælg "Åben" eller "Efter aftale" ved Tilmelding under Ret hold.</p>
             </aside>
 
             <!-- Skuffen: holdets spillere og venteliste -->
@@ -202,8 +213,41 @@
                 <p class="am-lille" id="spillerUnder"></p>
                 <label class="am-felt">Sæt et medlem på holdet
                     <input type="search" id="spillerSoeg" placeholder="Søg navn" autocomplete="off"></label>
+                <label class="th-traener tb-valg"><input type="checkbox" id="spillerSomTilbud"> Giv et tilbud om plads i stedet, som familien skal sige ja til</label>
                 <div id="spillerForslag" class="th-forslag"></div>
+                <div id="spillerTilbud"></div>
                 <div id="spillerListe"></div>
+            </aside>
+
+            <!-- Skuffen: giv et tilbud om plads (js/tilbud-admin.js) -->
+            <aside class="skuffe" id="tilbudSkuffe" role="dialog" aria-labelledby="tilbudTitel" aria-hidden="true">
+                <div class="skuffe__top">
+                    <h2 id="tilbudTitel">Giv tilbud om plads</h2>
+                    <button type="button" class="btn-secondary btn-sm" data-luk aria-label="Luk">&times;</button>
+                </div>
+                <p class="am-lille" id="tilbudHvem"></p>
+                <form id="tilbudForm" autocomplete="off">
+                    <h3 class="skuffe__afsnit">Hvilket hold?</h3>
+                    <div id="tilbudHold" class="tb-hold"></div>
+                    <label class="am-felt">Svar senest<input type="date" name="frist" required><small>Pladsen holdes til spilleren til og med den dag. Familien får en påmindelse to dage før.</small></label>
+                    <p class="am-lille" id="tilbudMail"></p>
+                    <div class="am-knaprad"><button type="submit" class="btn-primary" id="tilbudSend">Giv tilbud</button></div>
+                </form>
+            </aside>
+
+            <!-- Skuffen: skriv familiens svar ind -->
+            <aside class="skuffe" id="tilbudSvarSkuffe" role="dialog" aria-labelledby="tilbudSvarTitel" aria-hidden="true">
+                <div class="skuffe__top">
+                    <h2 id="tilbudSvarTitel">Skriv svaret ind</h2>
+                    <button type="button" class="btn-secondary btn-sm" data-luk aria-label="Luk">&times;</button>
+                </div>
+                <p class="am-lille" id="tilbudSvarHvem"></p>
+                <form id="tilbudSvarForm" autocomplete="off">
+                    <label class="am-felt">Hvad svarede familien?<select name="svar" required></select></label>
+                    <label class="am-felt">Hvordan svarede de?<input type="text" name="hvordan" maxlength="60" required placeholder="fx i telefonen med mor"><small>Gemmes sammen med dit navn, så klubben kan se, hvor svaret kom fra.</small></label>
+                    <p class="am-lille">Et ja giver spilleren pladsen med det samme. Har holdet en pris, opstår kontingentet nu.</p>
+                    <div class="am-knaprad"><button type="submit" class="btn-primary">Gem svaret</button></div>
+                </form>
             </aside>
 
             <!-- Skuffen: ferier og lukkedage -->
@@ -240,7 +284,7 @@
     </div>
 
     <script src="js/utils.js?v=4"></script>
-    <script src="js/api.js?v=100"></script>
+    <script src="js/api.js?v=101"></script>
     <!-- Siden findes kun for klubber (js/auth-guard.js sender til login) -->
     <script src="js/kun-login.js?v=1"></script>
     <script src="js/ikoner.js?v=7"></script>
@@ -255,6 +299,7 @@
     <script src="js/aflys.js?v=2"></script>
     <script src="js/hold-billeder.js?v=1"></script>
     <script src="js/holdside-admin.js?v=2"></script>
-    <script src="traeningshold.js?v=10"></script>
+    <script src="js/tilbud-admin.js?v=1"></script>
+    <script src="traeningshold.js?v=11"></script>
 </body>
 </html>

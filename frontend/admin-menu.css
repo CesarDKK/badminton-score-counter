@@ -738,3 +738,18 @@ button.up-blok:hover { background: rgba(255, 255, 255, 0.1); }
     #dokTabel thead, #dokTabel td:nth-child(n+3) { display: none; }
     #dokTabel .dok-under { display: block; margin-top: 2px; font-weight: 400; }
 }
+
+/* Tilbud om plads og forespørgsler på Træningshold (js/tilbud-admin.js) */
+.tb-kort { margin-bottom: 16px; }
+.tb-titel { margin: 0 0 4px; font-size: 1.1em; color: #fff; }
+.tb-kort .th-knapper { white-space: normal; }
+.tb-kort .th-knapper .btn-sm, #spillerTilbud .th-knapper .btn-sm { margin: 2px 0 2px 4px; }
+.tb-besked { margin-top: 6px; padding: 8px 10px; border-left: 3px solid var(--color-accent); background: rgba(255, 255, 255, 0.05); border-radius: 4px; white-space: pre-line; }
+.tb-valg { display: flex; margin: 0 0 12px; }
+.tb-hold { display: grid; gap: 8px; margin: 0 0 16px; }
+.tb-holdvalg { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 10px; cursor: pointer; }
+.tb-holdvalg:has(input:checked) { border-color: var(--color-accent); }
+.tb-holdvalg input { width: 18px; height: 18px; margin-top: 3px; flex: none; }
+.tb-holdvalg small { display: block; margin-top: 2px; opacity: 0.8; }
+.tb-hold details { margin: 0; }
+.tb-hold details .tb-holdvalg { margin-top: 8px; }

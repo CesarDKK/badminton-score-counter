@@ -6,7 +6,7 @@ const path = require('path');
 require('dotenv').config({ quiet: true });
 
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
-const { startMidnightReset, startExpirationCheck, startInactivityCheck, startTournamentAutoSync, startHoldkampWatch, startHoldkampAutoAfslut, startPlannerVindueLuk, startUgentligBackup, startSkaermLogOprydning, startMedlemSletning, startBoerneattestPaamindelse, startSlettetOprydning, startUrPauser, startYoutubeVagt, startYoutubeSynlighed, startHoldKampdata } = require('./scheduler');
+const { startMidnightReset, startExpirationCheck, startInactivityCheck, startTournamentAutoSync, startHoldkampWatch, startHoldkampAutoAfslut, startPlannerVindueLuk, startUgentligBackup, startSkaermLogOprydning, startMedlemSletning, startBoerneattestPaamindelse, startTilbudNat, startSlettetOprydning, startUrPauser, startYoutubeVagt, startYoutubeSynlighed, startHoldKampdata } = require('./scheduler');
 const opstart = require('./config/opstart');
 
 const app = express();
@@ -183,6 +183,8 @@ app.use('/api/boerneattester', require('./routes/boerneattester'));
 app.use('/api/dokumenter', require('./routes/dokumenter'));
 app.use('/api/arrangementer', require('./routes/arrangementer'));
 app.use('/api/klub-hold', require('./routes/klubHold'));
+app.use('/api/tilbud', require('./routes/tilbud'));
+app.use('/api/plads', require('./routes/plads'));
 app.use('/api/klub-arrangement', require('./routes/klubArrangement'));
 
 app.use(notFoundHandler);
@@ -252,6 +254,7 @@ async function startOp() {
                 startUgentligBackup();
                 startMedlemSletning();
                 startBoerneattestPaamindelse();
+                startTilbudNat();
                 startSkaermLogOprydning();
                 startSlettetOprydning();
                 startUrPauser();

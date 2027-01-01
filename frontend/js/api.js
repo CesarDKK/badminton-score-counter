@@ -1890,6 +1890,27 @@ class BadmintonAPI {
         return this.request(`/arrangementer/${id}/mail`, { method: 'POST', body: JSON.stringify(mail) }, 0);
     }
 
+    // Tilbud om plads og forespørgsler (backend/routes/tilbud.js)
+    async getTilbud() {
+        return this.request('/tilbud');
+    }
+
+    async getTilbudHold(hvem) {
+        return this.request(`/tilbud/hold?${hvem.medlem_id ? `medlem_id=${hvem.medlem_id}` : `forespoergsel_id=${hvem.forespoergsel_id}`}`);
+    }
+
+    async givTilbud(tilbud) {
+        return this.request('/tilbud', { method: 'POST', body: JSON.stringify(tilbud) });
+    }
+
+    async tilbudHandling(id, hvad, body = {}) {
+        return this.request(`/tilbud/${id}/${hvad}`, { method: 'POST', body: JSON.stringify(body) });
+    }
+
+    async lukForespoergsel(id) {
+        return this.request(`/tilbud/forespoergsler/${id}/luk`, { method: 'POST' });
+    }
+
     async getHoldMail(holdId, venteliste) {
         return this.request(`/traening/hold/${holdId}/mail${venteliste ? '?venteliste=1' : ''}`);
     }

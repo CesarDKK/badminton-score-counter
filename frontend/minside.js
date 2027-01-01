@@ -292,7 +292,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     });
     // Medlemmer og voksne tegnes samme sted, når der er flere familier, så begge lytter på hele siden
-    el('msInde').addEventListener('click', (e) => { medlemKlik(e); voksenKlik(e); oenskeKlik(e); arrKlik(e); billederKlik(e); });
+    el('msInde').addEventListener('click', (e) => { pladsKlik(e); medlemKlik(e); voksenKlik(e); oenskeKlik(e); arrKlik(e); billederKlik(e); });
     el('msInvitationer').addEventListener('click', (e) => {
         const k = e.target.closest('[data-svar]');
         if (!k) return;
@@ -388,6 +388,7 @@ function tegn() {
         </section>`).join('');
 
     el('msOensket').innerHTML = arrOenske() || oenskeKort();
+    el('msPladser').innerHTML = pladserKort();
     el('msBetaling').innerHTML = betalingKort();
     el('msNaeste').innerHTML = naesteKort();
     // Klubbens billeder: øverst, til man har set det, derefter nederst
@@ -793,6 +794,99 @@ function delHold(m, ledige) {
 // Holdets navn åbner holdets side (hold.html): beskrivelse, billeder og træner
 const holdLink = (navn) => `<a class="ho-navn" href="hold.html?hold=${encodeURIComponent(navn)}&fra=minside">${escapeHtml(navn)}</a>`;
 
+// ── Tilbud om plads (backend/config/tilbud.js) ──
+// Ét kort øverst med en kort række pr. spiller og "Ja tak til alle". Detaljer og de
+// andre svar vises først, når man trykker på en spiller: en familie med fire spillere
+// skal kunne klare det på en telefon.
+let aabentPlads = null;   // id på det tilbud, der er foldet ud
+const TAL = ['', '', 'begge', 'alle tre', 'alle fire', 'alle fem', 'alle seks'];
+const SVAR_MAERKE = { ja: ['vundet', 'Ja tak'], andet: ['neutral', 'Andet hold ønsket'], stop: ['neutral', 'Stopper'], nej: ['neutral', 'Nej tak'], udloebet: ['neutral', 'Fristen er gået'] };
+const langDato = (iso) => { const [, m, d] = iso.split('-').map(Number); return `${d}. ${['januar', 'februar', 'marts', 'april', 'maj', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'december'][m - 1]}`; };
+const pladsHvem = (t) => { const m = data.medlemmer.find(x => x.id === t.medlem_id); return m ? { ...m, erMig: !!m.mail && m.mail.toLowerCase() === data.mig.mail } : { fornavn: 'Spilleren' }; };
+const kortTid = (t) => (t.tidLinjer || []).map(l => `${escapeHtml(l.dage)} <b>${escapeHtml(l.kl)}</b>`).join(' og ');
+
+function pladserKort() {
+    const alle = data.tilbud || [];
+    if (!alle.length) return '';
+    const aabne = alle.filter(t => t.status === 'aabent' && t.kan);
+    const svarede = alle.filter(t => !aabne.includes(t));
+    const kommende = alle.some(t => t.kommende);
+    const saeson = [...new Set(alle.map(t => t.saeson))];
+    const sum = (liste) => liste.reduce((n, t) => n + (t.pris || 0), 0);
+    const svaret = (t) => {
+        const m = pladsHvem(t), [farve, tekst] = SVAR_MAERKE[t.status] || SVAR_MAERKE.udloebet;
+        const under = t.status === 'ja' ? `${escapeHtml(t.hold)}${t.pris ? ` · ${kr(t.pris)}` : ''}${kortTid(t) ? ` · ${kortTid(t)}` : ''}`
+            : t.status === 'andet' ? `Klubben vender tilbage om et andet hold end ${escapeHtml(t.hold)}.${t.besked ? ` I skrev: "${escapeHtml(t.besked)}"` : ''}`
+                : t.status === 'stop' ? `Klubben har fået besked om, at ${escapeHtml(m.fornavn)} stopper.` : `${escapeHtml(t.hold)}. Skriv til klubben, hvis I stadig vil have pladsen.`;
+        return `<div class="ms-hold"><div class="ms-hold__top"><strong>${escapeHtml(m.fornavn)}${m.erMig ? ' (dig)' : ''}</strong><span class="maerke maerke--${farve}">${tekst}</span></div><p class="ms-lille">${under}</p></div>`;
+    };
+    // Alle har svaret: en kort kvittering
+    if (!aabne.length) {
+        const ja = svarede.filter(t => t.status === 'ja');
+        return `<section class="am-kort ms-pladser">
+            <h2 class="ms-h2">${kommende ? `Næste sæson ${escapeHtml(saeson.join(' og '))}` : 'Tilbud om plads'}</h2>
+            ${svarede.map(svaret).join('')}
+            ${sum(ja) ? `<div class="ms-pladser__sum"><p class="ms-lille">I alt ${kr(sum(ja))} for sæsonen. Betalingen står under Betaling her på siden.</p></div>` : ''}
+        </section>`;
+    }
+    const frist = aabne.map(t => t.frist).sort()[0];
+    const kanAlle = aabne.length > 1 && aabne.every(t => t.maaSvare);
+    const aaben = (t) => {
+        const m = pladsHvem(t), ud = aabentPlads === t.id;
+        return `<div class="ms-hold" data-plads="${t.id}"><div class="ms-hold__top"><strong>${escapeHtml(m.fornavn)}${m.erMig ? ' (dig)' : ''}</strong><span class="maerke maerke--afventer">Mangler svar</span></div>
+            ${ud ? `<ul class="ms-tider"><li>${holdLink(t.hold)}</li>${(t.tidLinjer || []).map(l => `<li>${escapeHtml(l.dage)} <b>${escapeHtml(l.kl)}</b>${l.hal ? `, ${escapeHtml(l.hal)}` : ''}</li>`).join('')}</ul>
+            <p class="ms-lille">${t.rykker ? `${escapeHtml(m.fornavn)} rykker op fra ${escapeHtml(t.rykker.fra)} til ${escapeHtml(t.rykker.til)}. ` : ''}${t.traener ? `Træner: ${escapeHtml(t.traener)}.` : ''}
+                ${t.pris ? `<br>${kr(t.pris)} for hele sæsonen${t.fuld > t.pris ? ` (normalt ${kr(t.fuld)})` : ''}. Et ja kan fortrydes indtil ${data.proeveMaaneder || 2} måneder efter første træning.` : ''}
+                <br>Svar senest ${langDato(t.frist)}.</p>
+            ${t.maaSvare ? `<label class="am-felt ms-pladser__besked">Besked til klubben (valgfrit)<textarea rows="2" maxlength="500" data-besked placeholder="Fx hvilke dage der passer bedre"></textarea></label>
+            <div class="ms-pladser__svar"><button type="button" class="btn-primary" data-svar-plads="ja">Ja tak, ${escapeHtml(m.fornavn)} tager pladsen</button>
+                <button type="button" class="btn-secondary" data-svar-plads="andet">Vi vil gerne et andet hold</button>
+                ${t.svar.includes('stop') ? `<button type="button" class="btn-secondary" data-svar-plads="stop">${escapeHtml(m.fornavn)} stopper i klubben</button>` : ''}</div>`
+        : `<p class="ms-tekst">En voksen i familien skal svare for ${escapeHtml(m.fornavn)}.</p>`}
+            <button type="button" class="ms-link ms-lille" data-svar-plads="luk">Luk</button>`
+        : `<ul class="ms-tider"><li>${escapeHtml(t.hold)}</li>${kortTid(t) ? `<li>${kortTid(t)}</li>` : ''}</ul>
+            <div class="ms-hold__bund"><span class="ms-lille">${t.pris ? kr(t.pris) : ''}</span><button type="button" class="ms-link ms-lille" data-svar-plads="aabn">Se mere, eller svar noget andet</button></div>
+            ${!kanAlle && t.maaSvare ? `<div class="ms-pladser__svar"><button type="button" class="btn-primary" data-svar-plads="ja">Ja tak til ${escapeHtml(m.fornavn)}</button></div>` : ''}`}</div>`;
+    };
+    const jaSum = sum(svarede.filter(t => t.status === 'ja'));
+    return `<section class="am-kort ms-betaling ms-pladser">
+        <h2 class="ms-h2">${kommende ? 'Pladser til næste sæson' : aabne.length > 1 ? 'Tilbud om pladser' : 'Tilbud om plads'}</h2>
+        <p class="ms-tekst">${kommende ? `Sæson ${escapeHtml(saeson.join(' og '))}. ` : ''}Svar senest <strong>${langDato(frist)}</strong>, så ${aabne.length > 1 ? 'er pladserne jeres' : 'er pladsen jeres'}. Indtil da holder klubben ${aabne.length > 1 ? 'dem' : 'den'} til jer.</p>
+        ${aabne.map(aaben).join('')}
+        ${svarede.map(svaret).join('')}
+        <div class="ms-pladser__sum">${kanAlle ? `<button type="button" class="${aabentPlads ? 'btn-secondary' : 'btn-primary'} ms-bred" data-svar-plads="alle">Ja tak til ${TAL[aabne.length] || `alle ${aabne.length}`}</button>` : ''}
+            ${sum(aabne) || jaSum ? `<p class="ms-lille">${sum(aabne) ? `${kanAlle ? 'I alt' : 'Pris'} ${kr(sum(aabne))} for sæsonen.` : ''}${jaSum ? ` I har sagt ja til ${kr(jaSum)}.` : ''} Der skal først betales, når I har sagt ja.</p>` : ''}</div>
+    </section>`;
+}
+
+async function pladsKlik(e) {
+    const k = e.target.closest('[data-svar-plads]');
+    if (!k) return;
+    const hvad = k.dataset.svarPlads;
+    const raekke = k.closest('[data-plads]');
+    const t = raekke && data.tilbud.find(x => x.id === Number(raekke.dataset.plads));
+    if (hvad === 'aabn' || hvad === 'luk') { aabentPlads = hvad === 'aabn' ? t.id : null; tegn(); return; }
+    const aabne = data.tilbud.filter(x => x.status === 'aabent' && x.kan);
+    const valgte = hvad === 'alle' ? aabne : [t];
+    const svar = hvad === 'alle' ? 'ja' : hvad;
+    const navne = valgte.map(x => pladsHvem(x).fornavn);
+    const pris = valgte.reduce((n, x) => n + (x.pris || 0), 0);
+    const besked = raekke && raekke.querySelector('[data-besked]') ? raekke.querySelector('[data-besked]').value : '';
+    const fornavn = navne[0];
+    const ok = svar === 'ja' ? await spoerg(valgte.length > 1 ? `Sig ja til ${TAL[valgte.length] || 'alle'} pladser?` : `Sig ja til pladsen på ${t.hold}?`,
+        [...valgte.map(x => `${pladsHvem(x).fornavn}: ${x.hold}${x.pris ? `, ${kr(x.pris)}` : ''}`),
+            pris ? `I alt ${kr(pris)} for sæsonen. Et ja kan fortrydes indtil ${data.proeveMaaneder || 2} måneder efter første træning.` : ''], 'Ja tak')
+        : svar === 'andet' ? await spoerg(`Bed om et andet hold til ${fornavn}?`, ['Klubben får besked og vender tilbage med et andet hold.', besked ? '' : 'Skriv gerne i beskedfeltet, hvad der passer bedre.'], 'Send til klubben')
+            : await spoerg(`Stopper ${fornavn} i klubben?`, [`Klubben får besked om, at ${fornavn} ikke fortsætter. Pladsen gives til en anden.`], `Ja, ${fornavn} stopper`);
+    if (!ok) return;
+    goer(async () => {
+        await kald('/tilbud/svar', 'POST', { ider: valgte.map(x => x.id), svar, besked });
+        aabentPlads = null;
+        await hent(svar === 'ja' ? (valgte.length > 1 ? 'Tak. Pladserne er jeres.' : `Tak. ${fornavn} har pladsen på ${t ? t.hold : valgte[0].hold}.`)
+            : svar === 'andet' ? 'Klubben har fået besked og vender tilbage.' : `Klubben har fået besked om, at ${fornavn} stopper.`);
+    });
+}
+
 function tilbudKort(m, h) {
     const plads = h.fuldt ? '<span class="maerke maerke--afventer">Fuldt</span>'
         : h.ledige != null && h.ledige <= 3 ? `<span class="maerke maerke--afventer">${h.ledige} ${h.ledige === 1 ? 'plads' : 'pladser'} tilbage</span>`
@@ -839,6 +933,7 @@ function medlemKort(m) {
                 <button type="button" class="btn-secondary btn-sm" data-goer="ret" aria-expanded="${aaben === 'ret'}">${aaben === 'ret' ? 'Luk' : 'Ret oplysninger'}</button>
             </div>
             ${aaben === 'hold' ? vaelgHold(m, ledige) : ''}
+            ${data.medHold && (data.aftale || []).length && (aaben === 'hold' || !ledige.length) ? `<p class="ms-lille ms-aftale">På nogle hold spørger man klubben om plads: ${data.aftale.filter(h => !paa.has(h.id)).map(h => holdLink(h.navn)).join(', ')}.</p>` : ''}
             ${aaben === 'ret' ? `
             <form class="ms-ret">
                 ${m.selvoprettet ? `

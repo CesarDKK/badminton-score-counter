@@ -10,6 +10,8 @@ const express = require('express');
 const router = express.Router();
 const { offentligLimiter } = require('../middleware/rateLimiter');
 const { kraevDel } = require('../config/klubstyring');
+const tilbud = require('../config/tilbud');
+const mail = require('../config/mail');
 const { koebenhavnNu } = require('./tournaments');
 const minside = require('./minside');
 const { query, queryOne } = require('../config/database');
@@ -27,7 +29,7 @@ const aabent = (h) => ({ fuldt: h.fuldt,
 router.get('/', offentligLimiter, kraevDel('traening'), async (req, res, next) => {
     try {
         const dele = req.klubstyring || [];
-        const { aabne, plan, fridage } = await minside.holdFor(req, [], koebenhavnNu().dato);
+        const { aabne, aftale, plan, fridage } = await minside.holdFor(req, [], koebenhavnNu().dato);
         res.set('Cache-Control', 'public, max-age=60');
         res.json({
             klub: req.klubNavn || '',
@@ -38,8 +40,10 @@ router.get('/', offentligLimiter, kraevDel('traening'), async (req, res, next) =
             // Ferier og lukkedage, der ikke er forbi, så planen ikke lover træning i juleferien
             fridage,
             hold: aabne.map(h => ({
-                navn: h.navn, gruppe: h.gruppe, tidTekst: h.tidTekst, tidLinjer: h.tidLinjer, ...aabent(h)
-            }))
+                navn: h.navn, gruppe: h.gruppe, alder: h.alder, tidTekst: h.tidTekst, tidLinjer: h.tidLinjer, ...aabent(h)
+            })),
+            // Hold, hvor man spørger om plads (tilmelding efter aftale): ingen pris og intet om pladser
+            aftale: aftale.map(h => ({ navn: h.navn, gruppe: h.gruppe, alder: h.alder, tidTekst: h.tidTekst, tidLinjer: h.tidLinjer }))
         });
     } catch (e) { next(e); }
 });
@@ -48,7 +52,7 @@ router.get('/side', offentligLimiter, kraevDel('traening'), async (req, res, nex
     try {
         const idag = koebenhavnNu().dato;
         // Næste sæsons hold kan hedde det samme: det, der er åbent for tilmelding, og ellers det første
-        const h = await queryOne(`SELECT id, navn, gruppe, beskrivelse, ${D('saeson_start')} AS saeson_start FROM traeningshold
+        const h = await queryOne(`SELECT id, navn, gruppe, beskrivelse, tilmelding_form, alder_fra, alder_til, ${D('saeson_start')} AS saeson_start FROM traeningshold
             WHERE navn = ? AND saeson_slut >= ? ORDER BY tilmelding DESC, saeson_start, id LIMIT 1`, [String(req.query.hold || '').slice(0, 80), idag]);
         if (!h) return res.status(404).json({ error: 'Holdet findes ikke længere' });
         const klub = klubMappe(req);
@@ -63,6 +67,8 @@ router.get('/side', offentligLimiter, kraevDel('traening'), async (req, res, nex
             navn: h.navn, gruppe: h.gruppe, beskrivelse: h.beskrivelse,
             tidLinjer: p ? traening.tiderLinjer(p.tider) : [], aflyst: p ? p.aflyst : [],
             aaben: aaben ? aabent(aaben) : null,
+            // 'aftale': man kan spørge om plads (routes/plads.js). Kun når der kan sendes mail
+            form: h.tilmelding_form, kanSpoerge: h.tilmelding_form === 'aftale' && await mail.kanKlubSende(), alder: tilbud.alderTekst(h),
             billeder: billeder.map(b => ({ url: holdside.url(klub, b.fil), bredde: b.bredde, hoejde: b.hoejde })),
             traenere: traenere.map(t => ({ navn: t.profil.navn, tekst: t.profil.tekst, url: holdside.url(klub, t.profil.fil) }))
         });

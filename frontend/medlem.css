@@ -236,3 +236,19 @@
 
 /* Klubbens sider: for den, klubben har givet adgang */
 .ms-klubsider { margin-bottom: 16px; }
+
+/* Tilbud om plads på Min side (pladserKort i minside.js) og svarsiden plads.html */
+.ms-pladser .ms-hold:first-of-type { margin-top: 12px; }
+.ms-pladser__svar { display: grid; gap: 8px; margin-top: 12px; }
+.ms-pladser__svar button { width: 100%; }
+.ms-pladser__besked { margin-top: 12px; }
+.ms-pladser__sum { margin-top: 2px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, 0.09); }
+.ms-pladser__sum p { margin: 12px 0 0; }
+.ms-pladser__sum p:first-child { margin-top: 0; }
+.ms-aftale { margin: 12px 0 0; }
+/* "Spørg om plads" på holdets side (hold.js) */
+.hs-spoerg .am-knaprad { margin-top: 14px; }
+.hs-spoerg__flueben { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; cursor: pointer; }
+.hs-spoerg__flueben input { width: 18px; height: 18px; }
+.pl { max-width: 560px; }
+.pl .btn-primary, .pl .btn-secondary { width: 100%; box-sizing: border-box; }
