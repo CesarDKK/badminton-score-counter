@@ -5,7 +5,7 @@ const express = require('express');
 const router = express.Router();
 const { query, queryOne, transaktion } = require('../config/database');
 const { clubAdminAuth } = require('../middleware/clubAdminAuth');
-const { requirePage } = require('../middleware/pagePermission');
+const { requirePage, maaSide } = require('../middleware/pagePermission');
 const { medlemLimiter } = require('../middleware/rateLimiter');
 const { kraevDel } = require('../config/klubstyring');
 const medlemmer = require('../config/medlemmer');
@@ -93,7 +93,9 @@ router.get('/', async (req, res, next) => {
         const brugere = await query(`SELECT b.medlem_id, c.id, c.username AS navn, (COALESCE(c.page_permissions, '') <> '[]' OR a.bruger_id IS NOT NULL) AS adgang
             FROM medlem_brugere b JOIN club_admins c ON c.id = b.bruger_id LEFT JOIN boerneattest_adgang a ON a.bruger_id = c.id`);
         const mangler = new Map();
-        if (medBetaling) {
+        // Hvem der skylder, er kassererens viden: kun den, der også har siden Betaling, ser det her
+        const serGaeld = medBetaling && maaSide(req.user, 'betaling');
+        if (serGaeld) {
             for (const k of await require('./betaling').hentKrav()) if (k.rest > 0 && !k.senere) mangler.set(k.medlem_id, (mangler.get(k.medlem_id) || 0) + k.rest);
         }
         const [liste, familier, kontakter, paaHold, logins] = await Promise.all([
@@ -107,7 +109,7 @@ router.get('/', async (req, res, next) => {
             medMinside ? query('SELECT g.id, lf.familie_id, g.mail, g.navn FROM medlem_login_familier lf JOIN medlem_logins g ON g.id = lf.login_id ORDER BY g.id') : []
         ]);
         res.json({
-            idag, medHold, medMinside, medBilleder, medBetaling,
+            idag, medHold, medMinside, medBilleder, medBetaling, serGaeld,
             medlemmer: liste.map(m => ({
                 ...m, selvoprettet: !!m.selvoprettet, aldersgruppe: medlemmer.aldersgruppe(m.foedselsdato, idag),
                 // Et selvoprettet medlem, der ligner et, klubben har i forvejen (kun et vink)
@@ -256,7 +258,8 @@ router.post('/:id(\\d+)/udmeld', async (req, res, next) => {
         // Selve udmeldelsen (pladser, tilbud, planen for næste sæson, fritagelse) står i config/udmeldelse.js.
         // "Meld ind igen" fjerner også en planlagt udmeldelse ved sæsonens slut.
         const fandtes = ud ? await udmeldelse.udmeld(query, req.params.id, koebenhavnNu().dato, hvem(req))
-            : (await query('UPDATE medlemmer SET udmeldt = NULL, udmeldes = NULL, udmeldes_grund = NULL, aendret_af = ? WHERE id = ?', [hvem(req), req.params.id])).affectedRows;
+            // Indmeldt sættes til i dag (før udmeldt nulstilles): ellers talte pausen med som medlemskab i tallene til DIF og DGI
+            : (await query('UPDATE medlemmer SET indmeldt = IF(udmeldt IS NULL, indmeldt, ?), udmeldt = NULL, udmeldes = NULL, udmeldes_grund = NULL, aendret_af = ? WHERE id = ?', [koebenhavnNu().dato, hvem(req), req.params.id])).affectedRows;
         if (!fandtes) return res.status(404).json({ error: 'Medlemmet findes ikke længere' });
         res.json({ success: true });
     } catch (error) {
@@ -327,7 +330,10 @@ router.post('/:id(\\d+)/slaa-sammen', async (req, res, next) => {
                 await q('UPDATE medlem_kontakter SET familie_id = ? WHERE familie_id = ?', [familieId, fra.familie_id]);
                 await q('DELETE FROM medlem_invitationer WHERE familie_id = ?', [fra.familie_id]);
             }
-            // Hold og fremmøde: det, klubbens medlem ikke allerede har
+            // Hold og fremmøde: det, klubbens medlem ikke allerede har. Har den ene en plads
+            // og den anden kun venteliste på samme hold, er det pladsen, der gælder.
+            await q(`UPDATE traeningshold_medlemmer b JOIN traeningshold_medlemmer f ON f.hold_id = b.hold_id AND f.medlem_id = ?
+                     SET b.status = 'plads' WHERE b.medlem_id = ? AND f.status = 'plads'`, [fra.id, behold.id]);
             await q(`DELETE f FROM traeningshold_medlemmer f JOIN traeningshold_medlemmer b ON b.hold_id = f.hold_id AND b.medlem_id = ?
                      WHERE f.medlem_id = ?`, [behold.id, fra.id]);
             await q('UPDATE traeningshold_medlemmer SET medlem_id = ? WHERE medlem_id = ?', [behold.id, fra.id]);
@@ -351,8 +357,10 @@ router.post('/:id(\\d+)/slaa-sammen', async (req, res, next) => {
             // Valgene om billeder: alle følger med
             await q('UPDATE medlem_billedvalg SET medlem_id = ? WHERE medlem_id = ?', [behold.id, fra.id]);
             // Tomme felter hos klubbens medlem udfyldes fra det selvoprettede
-            const felter = ['mail', 'telefon', 'adresse', 'postnr', 'bynavn', 'koen'].filter(f => !behold[f] && fra[f]);
-            await q(`UPDATE medlemmer SET familie_id = ?, aendret_af = ?${felter.map(f => `, ${f} = ?`).join('')} WHERE id = ?`,
+            const felter = ['mail', 'telefon', 'adresse', 'postnr', 'bynavn', 'koen', 'foedselsdato'].filter(f => !behold[f] && fra[f]);
+            // Var klubbens medlem meldt ud, er det nu tilbage: det selvoprettede er et aktivt medlem
+            const tilbage = behold.udmeldt && !fra.udmeldt ? ', udmeldt = NULL, udmeldes = NULL, udmeldes_grund = NULL' : '';
+            await q(`UPDATE medlemmer SET familie_id = ?, aendret_af = ?${tilbage}${felter.map(f => `, ${f} = ?`).join('')} WHERE id = ?`,
                 [familieId, hvem(req), ...felter.map(f => fra[f]), behold.id]);
             await q('DELETE FROM medlemmer WHERE id = ?', [fra.id]);
             await rydTommeFamilier(q);

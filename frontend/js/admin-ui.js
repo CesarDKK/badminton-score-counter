@@ -42,12 +42,13 @@
     const sideUgemt = () => sideForme().some(f => vogtede.has(f.id) && JSON.stringify(vaerdier(f)) !== vogtede.get(f.id));
     // Tegn siden igen: det skrevne i en vogtet formular, der stadig er der bagefter, bliver stående
     function tegnMed(tegn) {
-        const skrevet = new Map(sideForme().filter(f => vogtede.has(f.id)).map(f => [f.id, vaerdier(f)]));
+        const hvilke = (f) => JSON.stringify(felterI(f).map(x => [x.name, x.type === 'checkbox' || x.type === 'radio' ? x.value : '']));
+        const skrevet = new Map(sideForme().filter(f => vogtede.has(f.id)).map(f => [f.id, Object.assign(vaerdier(f), { hvilke: hvilke(f) })]));
         tegn();
         const nu = sideForme();
         for (const f of nu) {
             const felter = felterI(f), foer = skrevet.get(f.id);
-            const ens = foer && foer.length === felter.length && JSON.parse(vogtede.get(f.id)).length === felter.length;
+            const ens = foer && foer.hvilke === hvilke(f) && JSON.parse(vogtede.get(f.id)).length === felter.length;
             if (!ens) { vogtede.set(f.id, JSON.stringify(vaerdier(f))); continue; }
             felter.forEach((x, i) => { if (x.type === 'checkbox' || x.type === 'radio') x.checked = foer[i]; else x.value = foer[i]; });
         }

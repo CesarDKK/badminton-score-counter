@@ -9,8 +9,8 @@
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=4">
     <link rel="stylesheet" href="styles.css?v=14">
-    <link rel="stylesheet" href="admin-menu.css?v=108">
-    <link rel="stylesheet" href="admin-styles.css?v=52">
+    <link rel="stylesheet" href="admin-menu.css?v=109">
+    <link rel="stylesheet" href="admin-styles.css?v=53">
     <link rel="stylesheet" href="admin-turnering.css?v=8">
     <link rel="stylesheet" href="admin-oversigt.css?v=6">
     <link rel="stylesheet" href="dommerseddel.css?v=2">
@@ -456,6 +456,11 @@
                 </div>
                 <div class="am-kort am-kort--tabel" id="brugereListe"><p class="am-lille">Henter …</p></div>
                 <p class="am-lille">En bruger, der ikke har logget ind i 3 år, slettes automatisk. Datoen vises her 60 dage før.</p>
+                <!-- Overblikket: én linje pr. side (admin-brugere.js tegnHvemKan) -->
+                <details class="am-kort am-fold-ud" id="hvemKanKort" open>
+                    <summary class="am-kort__titel">Hvem kan se hvad?</summary>
+                    <div class="hvem-kan" id="hvemKanListe"></div>
+                </details>
                 <!-- Kun klubber med Børneattester (admin-brugere.js tegnUdpegede) -->
                 <details class="am-kort am-fold-ud" id="udpegedeKort" hidden>
                     <summary class="am-kort__titel">Hvem må se børneattester? <small id="udpegedeAntal"></small></summary>
@@ -478,6 +483,7 @@
                     <button type="button" class="btn-secondary btn-sm" data-luk aria-label="Luk">&times;</button>
                 </div>
                 <p class="am-lille" id="brugerUnder"></p>
+                <p class="am-lille" id="brugerHvem"></p>
                 <div id="brugerMig" hidden>
                     <p id="brugerMigAdgang"></p>
                     <p class="am-lille">Din egen adgang kan du ikke selv ændre.
@@ -618,8 +624,8 @@
     <script src="js/api.js?v=107"></script>
     <script src="js/ikoner.js?v=7"></script>
     <script src="js/logo-match.js?v=2"></script>
-    <script src="js/admin-menu.js?v=90"></script>
-    <script src="js/admin-ui.js?v=5"></script>
+    <script src="js/admin-menu.js?v=92"></script>
+    <script src="js/admin-ui.js?v=6"></script>
     <script src="js/nyheder-data.js?v=19"></script>
     <script src="js/nyheder.js?v=5"></script>
     <script src="js/session-vagt.js?v=2"></script>
@@ -636,7 +642,7 @@
     <script src="admin-historik.js?v=8"></script>
     <script src="admin-papirkurv.js?v=1"></script>
     <script src="admin-udstyr.js?v=7"></script>
-    <script src="admin-brugere.js?v=8"></script>
+    <script src="admin-brugere.js?v=9"></script>
     <script src="admin-planner.js?v=2"></script>
     <script src="admin-turnering.js?v=15"></script>
     <script src="admin-oversigt.js?v=4"></script>

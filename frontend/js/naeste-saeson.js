@@ -11,11 +11,13 @@
     const kr = (n) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} kr.`;
     const dato = (iso) => iso.split('-').reverse().map(Number).join('.').replace(/\.(\d{4})$/, '.$1');
     const saeson = (iso) => { const [aar, md] = iso.split('-').map(Number); const s = md >= 7 ? aar : aar - 1; return `${s}/${String(s + 1).slice(2)}`; };
+    // Sæsonens navn regnes fra slutdatoen, som serveren gør det (kontingent og betalingsdato), så navnet er det samme alle steder
+    const saesonAfSlut = (iso) => { const [aar, md] = iso.split('-').map(Number); const s = md < 7 ? aar - 1 : aar; return `${s}/${String(s + 1).slice(2)}`; };
     const fejl = (titel, e) => showMessage(titel, e && e.message ? e.message : String(e));
 
     let valg = null;     // { data(), hent(), aabnHold(id), nytHold() }
-    let rod = null, fdRod = null;
-    let fordeler = false;   // siden "Fordel spillerne" vises i stedet for tavlen
+    let rod = null, fdRod = null, trinRod = null;
+    let trin = 1;   // 1 Planlæg hold (tavlen), 2 Fordel spillerne (js/fordeling.js), 3 Klar til sæsonstart
     let igang = false;
     let kopierer = false;   // formularen "Kopiér flere hold" er slået ud
 
@@ -56,6 +58,13 @@
         } catch { if (nr === klarNr) klar = null; }
         const felt = rod && rod.querySelector('#nsKlar');
         if (felt) felt.innerHTML = klarHtml();
+        if (trinRod && trinRod.innerHTML) trinRod.innerHTML = trinHtml();
+    }
+    // De tre trin øverst: hvor er vi, og hvad mangler i det sidste
+    function trinHtml() {
+        const mangler = klar ? klar.punkter.length : 0;
+        const knap = (n, tekst, ekstra = '') => `<button type="button" class="am-chip ns-trin__knap" data-trin="${n}"${n === 2 ? ' data-ns="fordel"' : ''}${trin === n ? ' aria-current="step"' : ''}><span class="ns-trin__nr">${n}</span> ${tekst}${ekstra}</button>`;
+        return `<nav class="ns-trin" aria-label="Trin i planen for næste sæson">${knap(1, 'Planlæg hold')}${knap(2, 'Fordel spillerne')}${knap(3, 'Klar til sæsonstart', klar ? (mangler ? ` <span class="maerke maerke--${klar.punkter.some(p => p.haster) ? 'fare' : 'afventer'}">${mangler}</span>` : ' <span class="maerke maerke--vundet">✓</span>') : '')}</nav>`;
     }
     function klarHtml() {
         if (!klar) return '';
@@ -149,11 +158,13 @@
     function tegnNu() {
         if (!rod) return;
         // Fordelingen af spillere (js/fordeling.js) har sin egen side under Næste sæson
-        rod.hidden = fordeler;
-        fdRod.hidden = !fordeler;
-        if (fordeler) return;
         const kl = kladder(), vist = viste();
         const hold = [...kl, ...vist];
+        if (!hold.length) trin = 1;
+        trinRod.innerHTML = hold.length ? trinHtml() : '';
+        rod.hidden = trin === 2;
+        fdRod.hidden = trin !== 2;
+        if (trin === 2) return;
         if (!hold.length) {
             kopierer = false;
             rod.innerHTML = `
@@ -173,18 +184,29 @@
         const flere = kanKopieres();
         // Flere kan arbejde på planen: vis, hvem der sidst har rettet et hold eller flyttet det
         const sidst = hold.filter(h => h.aendret_af && h.aendret_tid).sort((a, b) => (a.aendret_tid < b.aendret_tid ? 1 : -1))[0];
+        // Trin 3: hvad mangler, før sæsonen begynder, og knappen, der viser sæsonen
+        if (trin === 3) {
+            rod.innerHTML = `
+            <div id="nsKlar">${klarHtml()}</div>
+            <div class="am-kort">
+                <h3 class="ns-titel">${kl.length ? 'Vis sæsonen for medlemmerne' : 'Sæsonen er vist for medlemmerne'}</h3>
+                <p class="am-lille">${kl.length ? `${kl.length} hold er stadig en kladde, som medlemmer og trænere ikke kan se. Når I viser sæsonen, står holdene i ugeplanen og på Min side.` : 'Holdene står i ugeplanen og på Min side. Nye hold herfra begynder som kladde.'}</p>
+                ${kl.length ? '<div class="am-knaprad"><button type="button" class="btn-primary" data-ns="vis">Vis sæsonen for medlemmerne …</button></div>' : ''}
+            </div>`;
+            return;
+        }
         rod.innerHTML = `
         <div class="am-kort">
-            <h2 class="ns-titel">Næste sæson ${saeson(d.start)} ${kl.length ? '<span class="maerke maerke--afventer">Kladde</span>' : '<span class="maerke maerke--neutral">Vist for medlemmerne</span>'}</h2>
+            <h2 class="ns-titel">Næste sæson ${d.slut ? saesonAfSlut(d.slut) : saeson(d.start)} ${kl.length ? '<span class="maerke maerke--afventer">Kladde</span>' : '<span class="maerke maerke--neutral">Vist for medlemmerne</span>'}</h2>
             <p class="am-lille">${kl.length ? `${kl.length} hold i kladden · ${dato(d.start)} til ${dato(d.slut)} · Medlemmer og trænere kan ikke se kladden.${vist.length ? ` ${vist.length} hold er allerede vist og står med på tavlen.` : ''}`
                 : `${vist.length} hold · ${dato(d.start)} til ${dato(d.slut)} · Holdene står også under Hold. Nye hold herfra begynder som kladde.`}</p>
             ${sidst ? `<p class="am-lille ns-sidst">Sidst ændret af <strong>${escapeHtml(sidst.aendret_af)}</strong> ${window.AdminUI.naar(sidst.aendret_tid)}.</p>` : ''}
             ${kopierer ? kopiForm(false) : `<div class="am-knaprad">
-                ${kl.length ? '<button type="button" class="btn-primary" data-ns="vis">Vis sæsonen for medlemmerne …</button>' : ''}
-                <button type="button" class="${kl.length ? 'btn-secondary' : 'btn-primary'}" data-ns="fordel">Fordel spillerne</button>
-                <button type="button" class="btn-secondary" data-ns="nyt">Nyt hold</button>
-                ${flere.length ? `<button type="button" class="btn-secondary" data-ns="kopier">Kopiér flere hold (${flere.length})</button>` : ''}
-                ${kl.length ? '<button type="button" class="btn-secondary" data-ns="slet">Slet kladden …</button>' : ''}
+                <button type="button" class="btn-primary" data-ns="nyt">Nyt hold</button>
+                ${flere.length || kl.length ? `<details class="am-mere"><summary class="btn-secondary">Mere</summary><div class="am-mere__liste">
+                    ${flere.length ? `<button type="button" data-ns="kopier">Kopiér flere hold (${flere.length})<small>Fra denne sæson, uden spillere</small></button>` : ''}
+                    ${kl.length ? '<button type="button" data-ns="slet">Slet kladden …<small>Fjerner alle hold i kladden</small></button>' : ''}
+                </div></details>` : ''}
             </div>`}
         </div>
         ${hal.length || traener.length ? `<div class="up-advarsel" role="status">
@@ -192,7 +214,6 @@
             <p class="am-lille">Deler de hallen? Skriv banerne på begge hold, så forsvinder advarslen.</p>` : ''}
             ${traener.length ? `<strong>En træner står to steder</strong><ul>${traener.map(s => `<li>${escapeHtml(U.traenerSammenfaldTekst(s))}</li>`).join('')}</ul>` : ''}
         </div>` : '<p class="ns-ok">Ingen hold ligger oven i hinanden, og ingen træner står to steder.</p>'}
-        <div id="nsKlar">${klarHtml()}</div>
         <div class="am-kort ns-tavle">
             ${tavle(hold, ramt)}
             <p class="am-lille ns-hjaelp">Tryk på et hold for at rette tid, hal og baner.${kl.length ? ` På en computer kan et hold i kladden også trækkes til en anden dag${(valg.data().haller || []).length > 1 ? ' eller hal' : ''}.` : ''}</p>
@@ -234,6 +255,7 @@
         try {
             await api.visNaesteSaeson();
             window.AdminUI.kvittering('Næste sæson kan nu ses af medlemmerne');
+            trin = 1;
             await valg.hent({ visning: 'hold' });
         } catch (e) {
             fejl('Sæsonen blev ikke vist', e);
@@ -278,21 +300,30 @@
         const ydre = document.getElementById('naesteSaeson');
         if (!ydre) return;
         // To dele i samme felt: tavlen og fordelingen af spillere
-        ydre.innerHTML = '<div id="nsTavle"></div><div id="nsFordeling" hidden></div>';
-        rod = ydre.firstChild; fdRod = ydre.lastChild;
-        window.Fordeling.start(fdRod, { tilbage: () => { fordeler = false; klarKilde = null; tegn(); window.scrollTo(0, 0); }, efter: () => valg.hent() });
+        ydre.innerHTML = '<div id="nsTrin"></div><div id="nsTavle"></div><div id="nsFordeling" hidden></div>';
+        trinRod = ydre.querySelector('#nsTrin'); rod = ydre.querySelector('#nsTavle'); fdRod = ydre.querySelector('#nsFordeling');
+        const gaaTil = async (n) => {
+            if (n === trin || !await window.AdminUI.maaSkifte()) return;
+            trin = n;
+            klarKilde = null;
+            tegn();
+            if (n === 2) window.Fordeling.aabn();
+            window.scrollTo(0, 0);
+        };
+        trinRod.addEventListener('click', (e) => { const k = e.target.closest('[data-trin]'); if (k) gaaTil(Number(k.dataset.trin)); });
+        window.Fordeling.start(fdRod, { tilbage: () => { trin = 1; klarKilde = null; tegn(); window.scrollTo(0, 0); }, efter: async () => { await valg.hent(); if (window.TilbudAdmin) await window.TilbudAdmin.hent(); } });
         rod.addEventListener('submit', (e) => { if (e.target.id === 'nsForm') { e.preventDefault(); opret(e.target); } });
         rod.addEventListener('click', async (e) => {
             const k = e.target.closest('[data-ns]');
             if (k) {
                 const g = k.dataset.ns;
                 // Væk fra en formular med rettelser, der ikke er gemt: spørg først
-                if (['fortryd', 'fordel'].includes(g) && !await window.AdminUI.maaSkifte()) return;
+                if (g === 'fortryd' && !await window.AdminUI.maaSkifte()) return;
                 if (g === 'nyt') valg.nytHold(rod.querySelector('#nsForm'));
                 else if (g === 'kopier') { kopierer = true; tegn(); }
                 else if (g === 'fortryd') { kopierer = false; tegn(); }
                 else if (g === 'vis') vis();
-                else if (g === 'fordel') { fordeler = true; tegn(); window.Fordeling.aabn(); window.scrollTo(0, 0); }
+                else if (g === 'fordel') gaaTil(2);
                 else if (g === 'slet') slet();
                 else if (g === 'ret') valg.aabnHold(Number(k.closest('[data-hold]').dataset.hold));
                 return;

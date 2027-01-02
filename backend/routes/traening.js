@@ -212,6 +212,7 @@ router.put('/hold/:id(\\d+)', styr, async (req, res, next) => {
         const pris = prisFra(req);
         if (pris && pris.error) return res.status(400).json({ error: pris.error });
         const h = v.value.hold;
+        let gamle = null;
         await transaktion(async ({ query: q, queryOne: qOne }) => {
             const foer = await qOne(`SELECT ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut FROM traeningshold WHERE id = ? FOR UPDATE`, [req.params.id]);
             if (!foer) throw fejl(404, 'Holdet findes ikke længere');
@@ -229,8 +230,12 @@ router.put('/hold/:id(\\d+)', styr, async (req, res, next) => {
             await stempl(q, req, req.params.id);
             // Ny pris: kravene, der ikke er betalt på, følger med
             await synkHvisBetaling(req, q);
+            // Tilbud, der er sendt med en lavere pris: de familier betaler højst den pris
+            if (pris && pris.pris > 0) {
+                gamle = (await q("SELECT COUNT(*) AS n, MIN(pris) AS pris FROM hold_tilbud WHERE hold_id = ? AND status = 'aabent' AND pris > 0 AND pris < ?", [req.params.id, pris.pris]))[0];
+            }
         });
-        res.json({ success: true });
+        res.json({ success: true, ...(gamle && Number(gamle.n) ? { tilbud_gammel_pris: { antal: Number(gamle.n), pris: gamle.pris } } : {}) });
     } catch (error) {
         svarFejl(res, next)(error);
     }
@@ -242,6 +247,8 @@ router.delete('/hold/:id(\\d+)', styr, async (req, res, next) => {
         const filer = await transaktion(async ({ query: q, queryOne: qOne }) => {
             await findHold(req.params.id, qOne);
             const filer = await holdside.billederFor(q, req.params.id);
+            // Kontingent, der ikke er betalt noget på, forsvinder med holdet: ellers kunne det stadig rykkes
+            await q('DELETE FROM betalingskrav WHERE hold_id = ? AND arrangement_id = 0 AND betalt = 0', [req.params.id]);
             for (const t of ['traeningshold_tider', 'traeningshold_medlemmer', 'traeningshold_traenere', 'traeningshold_medlemstraenere', 'traening_fremmoede', 'traening_aflysninger', 'traeningshold_billeder', 'hold_tilbud']) {
                 await q(`DELETE FROM ${t} WHERE hold_id = ?`, [req.params.id]);
             }
@@ -378,8 +385,12 @@ router.put('/hold/:id(\\d+)/spillere/:medlemId(\\d+)', styr, async (req, res, ne
         if (!r.affectedRows && !await queryOne('SELECT id FROM traeningshold_medlemmer WHERE hold_id = ? AND medlem_id = ?', [req.params.id, req.params.medlemId])) {
             return res.status(404).json({ error: 'Medlemmet står ikke på holdet' });
         }
-        // En plads på et hold med en pris giver et krav for sæsonen
-        if (status === 'plads') await synkHvisBetaling(req, query);
+        // En plads på et hold med en pris giver et krav for sæsonen. Et åbent tilbud på
+        // samme hold er dermed brugt: ellers talte spilleren som to pladser.
+        if (status === 'plads') {
+            await query("UPDATE hold_tilbud SET status = 'trukket', behandlet = TRUE WHERE hold_id = ? AND medlem_id = ? AND status IN ('aabent', 'andet')", [req.params.id, req.params.medlemId]);
+            await synkHvisBetaling(req, query);
+        }
         res.json({ success: true });
     } catch (error) {
         next(error);
@@ -391,6 +402,8 @@ router.delete('/hold/:id(\\d+)/spillere/:medlemId(\\d+)', styr, async (req, res,
     try {
         const r = await query('DELETE FROM traeningshold_medlemmer WHERE hold_id = ? AND medlem_id = ?', [req.params.id, req.params.medlemId]);
         if (!r.affectedRows) return res.status(404).json({ error: 'Medlemmet står ikke på holdet' });
+        // Et ja til et tilbud gælder ikke længere, når spilleren er taget af holdet
+        await query("UPDATE hold_tilbud SET status = 'trukket', behandlet = TRUE WHERE hold_id = ? AND medlem_id = ? AND status = 'ja'", [req.params.id, req.params.medlemId]);
         res.json({ success: true });
     } catch (error) {
         next(error);
@@ -444,9 +457,16 @@ router.post('/hold/:id(\\d+)/mail', styr, async (req, res, next) => {
         await query(`INSERT INTO settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`, [SVARMAIL, svarTil]);
         const klub = req.klubNavn || 'klubben';
         const krop = `${tekst}\n\n—\nSendt til ${h.navn} fra ${klub}.${await mail.svarLinje(svarTil)}`;
+        // Udsendelsen skrives op, før den første mail går: tager den længere, end siden venter,
+        // og trykker klubben "Send" igen, sendes den samme mail ikke en gang til
+        const til1 = `Hold: ${h.navn}`.slice(0, 150);
+        if (await queryOne('SELECT id FROM medlem_mails WHERE til = ? AND emne = ? AND sendt > NOW() - INTERVAL 10 MINUTE', [til1, emne])) {
+            throw fejl(409, 'Den mail er allerede sendt eller på vej. Se under "Sendt" om lidt.');
+        }
+        const log = await query('INSERT INTO medlem_mails (af, til, emne, antal) VALUES (?, ?, ?, 0)', [hvem(req), til1, emne]);
         let sendt = 0;
         for (const til of m.adresser) if (await mail.send({ til, emne: `${klub}: ${emne}`, tekst: krop, svarTil: svarTil || undefined })) sendt++;
-        await query('INSERT INTO medlem_mails (af, til, emne, antal) VALUES (?, ?, ?, ?)', [hvem(req), `Hold: ${h.navn}`.slice(0, 150), emne, sendt]);
+        await query('UPDATE medlem_mails SET antal = ? WHERE id = ?', [sendt, log.insertId]);
         res.json({ success: true, sendt, fejlet: m.adresser.length - sendt, uden: m.uden });
     } catch (e) { svarFejl(res, next)(e); }
 });

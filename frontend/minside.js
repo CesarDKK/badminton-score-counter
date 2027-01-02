@@ -846,7 +846,8 @@ function pladserKort() {
             <button type="button" class="ms-link ms-lille" data-svar-plads="luk">Luk</button>`
         : `<ul class="ms-tider"><li>${escapeHtml(t.hold)}</li>${kortTid(t) ? `<li>${kortTid(t)}</li>` : ''}</ul>
             <div class="ms-hold__bund"><span class="ms-lille">${t.pris ? kr(t.pris) : ''}</span><button type="button" class="ms-link ms-lille" data-svar-plads="aabn">Se mere, eller svar noget andet</button></div>
-            ${!kanAlle && t.maaSvare ? `<div class="ms-pladser__svar"><button type="button" class="btn-primary" data-svar-plads="ja">Ja tak til ${escapeHtml(m.fornavn)}</button></div>` : ''}`}</div>`;
+            ${!kanAlle && t.maaSvare ? `<div class="ms-pladser__svar"><button type="button" class="btn-primary" data-svar-plads="ja">Ja tak til ${escapeHtml(m.fornavn)}</button></div>` : ''}
+            ${t.maaSvare ? '' : `<p class="ms-tekst">En voksen i familien skal svare for ${escapeHtml(m.fornavn)}.</p>`}`}</div>`;
     };
     const jaSum = sum(svarede.filter(t => t.status === 'ja'));
     return `<section class="am-kort ms-betaling ms-pladser">
@@ -880,7 +881,14 @@ async function pladsKlik(e) {
             : await spoerg(`Stopper ${fornavn} i klubben?`, [`Klubben får besked om, at ${fornavn} ikke fortsætter. Pladsen gives til en anden. ${fornavn} kan træne med resten af sæsonen og meldes derefter ud af klubben.`], `Ja, ${fornavn} stopper`);
     if (!ok) return;
     goer(async () => {
-        await kald('/tilbud/svar', 'POST', { ider: valgte.map(x => x.id), svar, besked });
+        try {
+            await kald('/tilbud/svar', 'POST', { ider: valgte.map(x => x.id), svar, besked });
+        } catch (e) {
+            // Siden viser det, der gælder nu, så næste tryk ikke rammer det samme forældede tilbud
+            aabentPlads = null;
+            await hent().catch(() => {});
+            throw e;
+        }
         aabentPlads = null;
         await hent(svar === 'ja' ? (valgte.length > 1 ? 'Tak. Pladserne er jeres.' : `Tak. ${fornavn} har pladsen på ${t ? t.hold : valgte[0].hold}.`)
             : svar === 'andet' ? 'Klubben har fået besked og vender tilbage.' : `Klubben har fået besked om, at ${fornavn} stopper.`);

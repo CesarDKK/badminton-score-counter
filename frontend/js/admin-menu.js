@@ -36,6 +36,8 @@
         { gruppe: 'Medlemmer' },
         { id: 'medlemmer', navn: 'Medlemmer', ikon: 'person', href: 'medlemmer.html', kunKlub: true, klubstyring: 'medlemmer' },
         { id: 'traeningshold', navn: 'Træningshold', ikon: 'bold', href: 'traeningshold.html', kunKlub: true, klubstyring: 'traening' },
+        // Næste sæson er sin egen side, men samme adgang som Træningshold (ret)
+        { id: 'naestesaeson', navn: 'Næste sæson', ikon: 'kalender', href: 'traeningshold.html#naeste', kunKlub: true, klubstyring: 'traening', ret: 'traeningshold' },
         { id: 'fremmoede', navn: 'Fremmøde', ikon: 'flueben', href: 'fremmoede.html', kunKlub: true, klubstyring: 'traening' },
         { id: 'betaling', navn: 'Betaling', ikon: 'kort', href: 'betaling.html', kunKlub: true, klubstyring: 'betaling' },
         { id: 'boerneattester', navn: 'Børneattester', ikon: 'laas', href: 'boerneattester.html', kunKlub: true, klubstyring: 'boerneattester', udpeget: true },
@@ -65,7 +67,7 @@
         if (punkt.alle) return true;
         if (punkt.kunKlub && !klubAdmin) return false;
         if (punkt.udpeget) return (udpeget || []).includes(punkt.id);
-        return !rettigheder || rettigheder.includes(punkt.id);
+        return !rettigheder || rettigheder.includes(punkt.ret || punkt.id);
     }
 
     // Menuen for brugeren: grupper uden tilladte punkter er væk
@@ -175,6 +177,14 @@
             min.append(el('span', 'am-tekst', 'Til Min side'));
             bund.append(min);
         }
+        // Skift adgangskode: for alle med deres egen kode, også dem uden siden Indstillinger.
+        // Ikke super-admin inde i klubben og ikke dem, der kom fra Min side (koden skiftes dér).
+        if (erKlubAdmin() && !api.isSuperAdgangSession() && !fraMinside()) {
+            const kode = knap('laas', 'Skift adgangskode');
+            kode.id = 'skiftKodeBtn';
+            kode.addEventListener('click', () => { aabenMobil(false); skiftKode(); });
+            bund.append(kode);
+        }
         bund.append(baner, ud, fold);
         punkter.append(bund);
 
@@ -253,6 +263,50 @@
         m.setAttribute('role', 'img');
         m.setAttribute('aria-label', tekst || String(antal));
         a.append(m);
+    }
+
+    // Skuffen laves første gang, den åbnes. Serveren kræver den nuværende kode.
+    function skiftKode() {
+        // Nyheder har ingen skuffer: dér sendes man til Indstillinger
+        if (!window.AdminUI) { location.href = ROD + 'settings.html#adgangskode'; return; }
+        let sk = document.getElementById('skiftKodeSkuffe');
+        if (!sk) {
+            sk = el('aside', 'skuffe');
+            sk.id = 'skiftKodeSkuffe';
+            sk.setAttribute('role', 'dialog');
+            sk.setAttribute('aria-labelledby', 'skiftKodeTitel');
+            sk.setAttribute('aria-hidden', 'true');
+            sk.innerHTML = `<div class="skuffe__top"><h2 id="skiftKodeTitel">Skift adgangskode</h2>
+                    <button type="button" class="btn-secondary btn-sm" data-luk aria-label="Luk">&times;</button></div>
+                <p class="am-lille">Din egen kode til klubbens sider. De andre brugeres koder ændres ikke.</p>
+                <form id="skiftKodeForm" autocomplete="off">
+                    <label class="am-felt">Nuværende adgangskode<input type="password" name="nu" autocomplete="current-password" required></label>
+                    <label class="am-felt">Ny adgangskode<input type="password" name="ny" autocomplete="new-password" minlength="8" required><small>Mindst 8 tegn.</small></label>
+                    <label class="am-felt">Gentag ny adgangskode<input type="password" name="igen" autocomplete="new-password" minlength="8" required></label>
+                    <p class="tekst-fare" id="skiftKodeFejl" role="alert" hidden></p>
+                    <div class="am-knaprad"><button type="submit" class="btn-primary">Skift adgangskode</button></div>
+                </form>`;
+            document.body.append(sk);
+            const form = sk.querySelector('form'), fejl = sk.querySelector('#skiftKodeFejl');
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const f = form.elements;
+                const vis = (t) => { fejl.textContent = t; fejl.hidden = !t; };
+                if (f.ny.value !== f.igen.value) return vis('De to nye adgangskoder er ikke ens.');
+                const k = form.querySelector('[type=submit]');
+                k.disabled = true;
+                try {
+                    await api.changeClubAdminPassword(f.nu.value, f.ny.value);
+                    form.reset();
+                    vis('');
+                    window.AdminUI.lukSkuffe(sk);
+                    window.AdminUI.kvittering('Adgangskoden er skiftet');
+                } catch (err) { vis(err.message || 'Adgangskoden blev ikke skiftet.'); } finally { k.disabled = false; }
+            });
+        }
+        sk.querySelector('form').reset();
+        sk.querySelector('#skiftKodeFejl').hidden = true;
+        window.AdminUI.aabnSkuffe(sk);
     }
 
     async function logUd() {

@@ -305,6 +305,17 @@ const minsideLimiter = rateLimit({
     skip: erLokaltNet,
 });
 
+// Invitationer fra Min side sender mail til en adresse, familien selv vælger: pr. login,
+// så ingen kan bruge klubbens afsender til at sende mange mails (og dagens loft)
+const invitationLimiter = rateLimit({
+    ...FAELLES,
+    windowMs: 60 * 60 * 1000,
+    max: 10,
+    keyGenerator: (req) => `invitation:${req.clubSubdomain || ''}:${(req.medlemLogin && req.medlemLogin.id) || graenseIp(req)}`,
+    message: { error: 'Der er sendt mange invitationer. Vent en time, og prøv igen.' },
+    skip: erLokaltNet,
+});
+
 // Klubbens egen mail (routes/klubMail.js): hvert forsøg er et login hos en fremmed mailserver
 const klubMailLimiter = rateLimit({
     ...FAELLES,
@@ -335,7 +346,7 @@ const dommerLimiter = rateLimit({
 module.exports = {
     klubMailLimiter, medlemLimiter,
     minsideLoginLimiter,
-    minsideLimiter,
+    minsideLimiter, invitationLimiter,
     eksternLoginLimiter,
     traeningLimiter,
     betalingLimiter,

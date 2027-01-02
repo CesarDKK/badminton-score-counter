@@ -80,11 +80,13 @@ async function natligt(q, { idag, klub, adresse, klubId }) {
         paamindet++;
     }
     // Hold, der åbner for alle i dag: pladser uden et ja bliver ledige (routes/fordeling.js)
-    const aabnet = await require('./fordeling').aabn(q, idag);
+    // Hvert trin for sig: fejler ét, skal de andre stadig køres i nat
+    const trin = async (navn, fn, ellers) => { try { return await fn(); } catch (e) { console.error(`❌ Natjobbet for tilbud, trinnet "${navn}" fejlede:`, e.message); return ellers; } };
+    const aabnet = await trin('åbning for alle', () => require('./fordeling').aabn(q, idag), 0);
     // Planlagte udmeldelser ved sæsonens slut (config/udmeldelse.js)
-    const ude = await require('../config/udmeldelse').natligt(q, idag);
+    const ude = await trin('udmeldelser', () => require('../config/udmeldelse').natligt(q, idag), { udmeldt: 0 });
     // Sæsonen er slut: den gamle fordeling af holdets spillere har gjort sit
-    await q('DELETE FROM hold_fordeling WHERE fra_hold_id IN (SELECT id FROM traeningshold WHERE saeson_slut < ?)', [idag]);
+    await trin('oprydning', () => q('DELETE FROM hold_fordeling WHERE fra_hold_id IN (SELECT id FROM traeningshold WHERE saeson_slut < ?)', [idag]));
     return { udloebet: ud, paamindet, aabnet, udmeldt: ude.udmeldt };
 }
 router.natligt = natligt;

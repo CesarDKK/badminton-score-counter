@@ -6,6 +6,8 @@
 let _brugere = [];        // klubbens brugere fra serveren
 let _brugerSider = [];    // [{ key, navn }] — siderne, der kan gives adgang til
 let _brugerAaben = null;  // id på brugeren i skuffen, 'ny' eller null
+let _rolleSider = {};     // opgave → siderne, der følger med (kun klubber med Medlemmer)
+let _rolleNavne = {};     // opgave → navn
 
 document.addEventListener('DOMContentLoaded', () => {
     const el = (id) => document.getElementById(id);
@@ -38,7 +40,10 @@ async function hentBrugere() {
         const svar = await api.getKlubBrugere();
         _brugere = svar.brugere || [];
         _brugerSider = svar.sider || [];
+        _rolleSider = svar.rolleSider || {};
+        _rolleNavne = svar.rolleNavne || {};
         tegnBrugere();
+        tegnHvemKan(svar.boerneattester);
         tegnUdpegede(svar.boerneattester);
     } catch (err) {
         liste.innerHTML = `<p class="tekst-fare">Brugerne kunne ikke hentes: ${escapeHtml(err.message)}</p>`;
@@ -46,21 +51,43 @@ async function hentBrugere() {
     hentBrugerLog();
 }
 
-// Afkrydsning af sider. valgte = null betyder alle sider.
-function brugerSiderHtml(valgte) {
+// Opgaven, der giver brugeren siden ("Træner"), eller '' når den er valgt i hånden
+function sideFraOpgave(b, key) {
+    const r = ((b && b.roller) || []).find(x => (_rolleSider[x] || []).includes(key));
+    return r ? _rolleNavne[r] || r : '';
+}
+
+// Afkrydsning af sider med en linje om, hvad siden giver. valgte = null betyder alle sider.
+// b = brugeren i skuffen: ved hver valgt side står, om den følger med en opgave eller er valgt selv.
+function brugerSiderHtml(valgte, b = null) {
     const alle = valgte === null;
     const har = new Set(alle ? _brugerSider.map(s => s.key) : valgte);
+    const medOpgaver = !!(b && (b.roller || []).some(r => (_rolleSider[r] || []).length));
+    const hvorfra = (s) => {
+        if (!medOpgaver || !har.has(s.key)) return '';
+        const opgave = sideFraOpgave(b, s.key);
+        return ` <span class="maerke maerke--neutral bruger-side__fra">${opgave ? `følger med ${escapeHtml(opgave)}` : 'valgt selv'}</span>`;
+    };
     const bokse = _brugerSider.map(s => `
         <label class="bruger-side${s.key === 'users' ? ' bruger-side--brugere' : ''}">
             <input type="checkbox" data-side="${s.key}" ${har.has(s.key) ? 'checked' : ''} data-skift="synkBrugerAlle()">
-            ${escapeHtml(s.navn)}
+            <span>${escapeHtml(s.navn)}${hvorfra(s)}${s.tekst ? `<small>${escapeHtml(s.tekst)}</small>` : ''}</span>
         </label>`).join('');
     return `
         <label class="bruger-side bruger-side--alle">
             <input type="checkbox" id="brugerAlle" ${alle ? 'checked' : ''} data-skift="brugerAlleSider()">
             Alle sider (fuld adgang)
         </label>
-        <div class="bruger-sider">${bokse}</div>`;
+        <div class="bruger-sider bruger-sider--forklar">${bokse}</div>`;
+}
+
+// Hvem kan se hvad? Én linje pr. side med navnene på dem, der kan åbne den
+function tegnHvemKan(udpegede) {
+    const navne = (l) => (l.length ? l.map(b => escapeHtml(b.username)).join(', ') : '<span class="am-lille">Ingen</span>');
+    const kan = (key) => _brugere.filter(b => b.page_permissions === null || b.page_permissions.includes(key));
+    const linje = (navn, tekst, hvem) => `<div class="hvem-kan__raekke"><span><strong>${escapeHtml(navn)}</strong><small>${escapeHtml(tekst || '')}</small></span><span>${hvem}</span></div>`;
+    document.getElementById('hvemKanListe').innerHTML = _brugerSider.map(s => linje(s.navn, s.tekst, navne(kan(s.key)))).join('')
+        + (udpegede ? linje('Børneattester', 'Ser, hvem der har en gyldig børneattest. Følger ikke med "Alle sider".', navne(_brugere.filter(b => udpegede.includes(b.id)))) : '');
 }
 
 const brugerBokse = () => [...document.querySelectorAll('#brugerSider [data-side]')];
@@ -125,7 +152,7 @@ function tegnBrugere() {
         return `
             <tr data-bruger="${b.id}">
                 <td><button type="button" class="am-tabel__navn">${escapeHtml(b.username)}</button> ${maerker}
-                    ${b.medlem ? `<div class="am-lille">${escapeHtml(b.medlem.navn)}</div>` : ''}
+                    ${b.medlem ? `<div class="am-lille">${escapeHtml([b.medlem.navn, ...(b.roller || []).map(r => _rolleNavne[r] || r)].join(' · '))}</div>` : ''}
                     ${b.email ? `<div class="am-lille">${escapeHtml(b.email)}</div>` : ''}</td>
                 <td data-navn="Adgang">${escapeHtml(brugerAdgangTekst(b.page_permissions))}</td>
                 <td data-navn="Sidst inde">${escapeHtml(sidstLoginKort(b.last_login_at))}</td>
@@ -174,6 +201,12 @@ function aabnBruger(id) {
         : `Sidst logget ind: ${sidstLoginKort(b.last_login_at)}`
             + (b.slettes ? `. Brugeren slettes ${sletteDato(b.slettes)}, hvis der ikke logges ind inden.` : '');
 
+    // Hvem er det, og hvad laver personen i klubben?
+    el('brugerHvem').textContent = !b ? '' : [
+        b.medlem ? `Medlem: ${b.medlem.navn}.` : 'Ikke koblet til et medlem.',
+        (b.roller || []).length ? `Opgaver: ${b.roller.map(r => _rolleNavne[r] || r).join(', ')}.` : '',
+        (b.hold || []).length ? `Træner for: ${b.hold.join(', ')}.` : ''
+    ].filter(Boolean).join(' ');
     const f = el('brugerForm').elements;
     el('brugerNavnFelt').hidden = !!b;
     f.navn.value = '';
@@ -182,8 +215,8 @@ function aabnBruger(id) {
     el('brugerForm').hidden = mig;
     el('brugerMig').hidden = !mig;
     el('brugerMigAdgang').textContent = mig ? `Adgang: ${brugerAdgangTekst(b.page_permissions)}` : '';
-    // Ny bruger: alle sider undtagen Brugere som udgangspunkt
-    el('brugerSider').innerHTML = mig ? '' : brugerSiderHtml(b ? b.page_permissions : _brugerSider.map(s => s.key).filter(k => k !== 'users'));
+    // Ny bruger: ingen sider som udgangspunkt. Klubben vælger dem, personen skal bruge
+    el('brugerSider').innerHTML = mig ? '' : brugerSiderHtml(b ? b.page_permissions : [], b);
     el('brugerGem').textContent = b ? 'Gem' : 'Opret bruger';
     el('brugerHandlinger').hidden = !b || mig;
 

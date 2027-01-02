@@ -284,9 +284,14 @@ router.post('/:id(\\d+)/mail', async (req, res, next) => {
         const svarTil = (svar && svar.setting_value) || '';
         const klub = req.klubNavn || 'klubben';
         const krop = `${tekst}\n\n—\nSendt til deltagerne i ${a.navn} fra ${klub}.${await mail.svarLinje(svarTil)}`;
+        // Skrives op før den første mail, så et nyt tryk ikke sender den samme mail igen (se routes/traening.js)
+        if (await queryOne('SELECT id FROM medlem_mails WHERE til = ? AND emne = ? AND sendt > NOW() - INTERVAL 10 MINUTE', [maerke, emne])) {
+            throw fejl(409, 'Den mail er allerede sendt eller på vej. Se under "Sendt" om lidt.');
+        }
+        const log = await query('INSERT INTO medlem_mails (af, til, emne, antal) VALUES (?, ?, ?, 0)', [hvem(req), maerke, emne]);
         let sendt = 0;
         for (const adr of adresser) if (await mail.send({ til: adr, emne: `${klub}: ${emne}`, tekst: krop, svarTil: svarTil || undefined })) sendt++;
-        await query('INSERT INTO medlem_mails (af, til, emne, antal) VALUES (?, ?, ?, ?)', [hvem(req), maerke, emne, sendt]);
+        await query('UPDATE medlem_mails SET antal = ? WHERE id = ?', [sendt, log.insertId]);
         res.json({ success: true, sendt, fejlet: adresser.length - sendt, uden: paa.filter(t => !(til.get(t.medlem_id) || []).length).length });
     } catch (error) {
         svarFejl(res, next)(error);

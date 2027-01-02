@@ -322,6 +322,15 @@ function tolkImport({ kolonner, raekker, indmeldtNr }, idag, findes = new Set())
             r.familie = den.familie;
         }
     }
+    // Står der stadig ingen forælder, er familienavnet alene ikke nok: to "Jensen" er
+    // sjældent i familie, og en familie ser hinandens oplysninger på Min side. De
+    // samles kun, når adressen eller telefonen også er den samme.
+    klar.forEach((r, i) => {
+        if (!r.familie || !r.familie.noegle.endsWith('|')) return;
+        const adresse = String(r.medlem.adresse || '').toLowerCase().replace(/[^a-z0-9æøå]/g, '');
+        const telefon = String(r.medlem.telefon || '').replace(/\D/g, '');
+        r.familie = { ...r.familie, noegle: r.familie.noegle + (adresse ? `adr:${adresse}` : telefon ? `tlf:${telefon}` : `r:${i}`) };
+    });
     return { felter, ukendte, klar, dubletter, fejl, indmeldt, datoer };
 }
 

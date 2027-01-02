@@ -103,7 +103,8 @@ function overblik(d, idag) {
             aabner_form: h.aabner_form || (holdNu.get(h.kopi_af) || {}).tilmelding_form || 'aftale' };
     });
     const datoer = [...new Set(hold.filter(h => h.aabner).map(h => h.aabner))].sort();
-    return { start, aabner: datoer[0] || null, hold, spillere, sidst: fordeling.sidst([...d.plan.map(r => ({ af: r.af, tid: r.aendret })), ...d.naeste.map(h => ({ af: h.aendret_af, tid: h.aendret_tid }))]) };
+    const slut = d.naeste.map(h => h.saeson_slut).sort().pop();
+    return { start, saeson: slut ? betaling.saeson(slut) : '', aabner: datoer[0] || null, hold, spillere, sidst: fordeling.sidst([...d.plan.map(r => ({ af: r.af, tid: r.aendret })), ...d.naeste.map(h => ({ af: h.aendret_af, tid: h.aendret_tid }))]) };
 }
 
 // GET /api/fordeling → { idag, start, mail, fristForslag, hold: [...], spillere: [...] }
@@ -246,6 +247,8 @@ router.post('/send', async (req, res, next) => {
         const valgte = new Set((Array.isArray(b.hold) ? b.hold : []).map(Number));
         const medPris = (req.klubstyring || []).includes('betaling');
         const nye = await transaktion(async ({ query: q }) => {
+            // Låsen først: trykker to på "Send" samtidig, venter den anden og ser den førstes tilbud
+            await q('SELECT id FROM traeningshold WHERE saeson_slut >= ? FOR UPDATE', [idag]);
             const d = await laes(q, idag);
             const hold = d.naeste.filter(h => valgte.has(h.id));
             if (!hold.length) throw fejl(400, 'Vælg mindst ét hold');

@@ -37,15 +37,16 @@ const KRAV_FRA = 'betalingskrav k LEFT JOIN saeson_betaling sb ON sb.saeson = k.
 // for sæsonen. Kaldes, når nogen får en plads, når et hold gemmes, og når
 // kassereren åbner siden — så er kravene der også for hold, der fik en pris, efter
 // at medlemmerne var sat på. Et krav, der ikke er betalt noget på, følger holdets
-// pris; er holdet blevet gratis, er der intet krav.
+// pris; er holdet blevet gratis, er der intet krav. Et krav fra et ja til et tilbud
+// (pris_fast) bliver aldrig dyrere end tilbuddet, men følger med, når prisen sættes ned.
 async function synkKrav(q) {
     await q(`INSERT IGNORE INTO betalingskrav (medlem_id, medlem_navn, hold_id, hold_navn, saeson, saeson_start, fuld_pris, rabat)
              SELECT hm.medlem_id, TRIM(CONCAT(m.fornavn, ' ', m.efternavn)), h.id, h.navn, ${betaling.SAESON_SQL('h.saeson_slut')}, h.saeson_start, h.pris, h.rabat
              FROM traeningshold_medlemmer hm JOIN traeningshold h ON h.id = hm.hold_id JOIN medlemmer m ON m.id = hm.medlem_id
              WHERE hm.status = 'plads' AND h.pris > 0 AND h.saeson_slut >= CURDATE() - INTERVAL ${UBETALT_AAR} YEAR`);
     await q(`UPDATE betalingskrav k JOIN traeningshold h ON h.id = k.hold_id AND h.saeson_start = k.saeson_start
-             SET k.fuld_pris = h.pris, k.rabat = h.rabat, k.hold_navn = h.navn
-             WHERE k.betalt = 0 AND h.pris > 0 AND (k.fuld_pris <> h.pris OR k.rabat <> h.rabat OR k.hold_navn <> h.navn)`);
+             SET k.fuld_pris = IF(k.pris_fast, LEAST(k.fuld_pris, h.pris), h.pris), k.rabat = h.rabat, k.hold_navn = h.navn
+             WHERE k.betalt = 0 AND h.pris > 0 AND (k.fuld_pris <> IF(k.pris_fast, LEAST(k.fuld_pris, h.pris), h.pris) OR k.rabat <> h.rabat OR k.hold_navn <> h.navn)`);
     await q(`DELETE k FROM betalingskrav k JOIN traeningshold h ON h.id = k.hold_id AND h.saeson_start = k.saeson_start
              WHERE k.betalt = 0 AND h.pris = 0`);
     await q(`UPDATE betalingskrav k JOIN medlemmer m ON m.id = k.medlem_id SET k.medlem_navn = TRIM(CONCAT(m.fornavn, ' ', m.efternavn))

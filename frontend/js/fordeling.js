@@ -117,18 +117,23 @@
         const viste = d.spillere.filter(s => (filter === 'alle' ? true : filter === 'ikke' ? !s.placeret : filter === 'haand' ? haand(s) : filter === 'uaf' ? s.uafklaret : s.hold_id === Number(filter)));
         rod.innerHTML = `
         <div class="am-kort">
-            <h2 class="ns-titel">Fordel spillerne ${d.start ? `<span class="maerke maerke--neutral">Næste sæson ${saeson(d.start)}</span>` : ''}</h2>
-            <p class="am-lille">${d.spillere.length ? `${d.spillere.length} ${d.spillere.length === 1 ? 'plads' : 'pladser'} på denne sæsons hold. Forslaget følger alderen i den nye sæson, så ingen foreslås til et hold, de er blevet for gamle til. I bestemmer selv: vælg et andet hold i listen.`
-                : 'Ingen har en plads på denne sæsons hold, så der er ingen at fordele.'}</p>
-            ${d.hold.length ? `<p class="am-lille fd-status">${d.aabner ? `Holdene åbner for alle <strong>${dansk(d.aabner)}</strong>. Pladser uden et ja bliver ledige den dag.` : (!lukkede ? 'Holdene er åbnet for alle.' : lukkede === d.hold.length ? 'Der er ikke sat en dato for, hvornår holdene åbner for alle.' : `${d.hold.length - lukkede} hold er åbnet for alle, og ${lukkede} er stadig lukket.`)}${uaf ? ` <strong>${uaf} ${uaf === 1 ? 'spiller er' : 'spillere er'} uafklaret</strong>: tilbuddet gælder ikke længere, og de har ingen plads i næste sæson.` : ''}</p>` : ''}
-            ${d.betales ? `<p class="am-lille fd-status">${d.betales.dato ? `Kontingent for ${escapeHtml(d.betales.saeson)} betales senest <strong>${dansk(d.betales.dato)}</strong>.` : `Der er ikke sat en betalingsdato for ${escapeHtml(d.betales.saeson)}: kontingentet skal betales, så snart familien har sagt ja.`} ${window.AdminMenu.maaSe('betaling') ? 'Datoen sættes under <a href="betaling.html">Betaling</a>, Mere.' : 'Kassereren sætter datoen under Betaling.'}</p>` : ''}
-            ${d.sidst ? `<p class="am-lille fd-status fd-sidst">Sidst ændret af <strong>${escapeHtml(d.sidst.af)}</strong> ${window.AdminUI.naar(d.sidst.tid)}.</p>` : ''}
+            <h2 class="ns-titel">Fordel spillerne ${d.start ? `<span class="maerke maerke--neutral">Næste sæson ${escapeHtml(d.saeson || saeson(d.start))}</span>` : ''}</h2>
+            <div class="am-lille fd-intro">${d.spillere.length ? `${d.spillere.length} ${d.spillere.length === 1 ? 'plads' : 'pladser'} på denne sæsons hold. Vælg et hold til hver spiller, eller brug forslagene.` : 'Ingen har en plads på denne sæsons hold, så der er ingen at fordele.'}
+                <details class="am-laes"><summary>Læs mere</summary>
+                    <p>Forslaget følger alderen i den nye sæson, så ingen foreslås til et hold, de er blevet for gamle til. I bestemmer selv: vælg et andet hold i listen.</p>
+                    ${d.hold.length ? `<p class="fd-status">${d.aabner ? `Holdene åbner for alle <strong>${dansk(d.aabner)}</strong>. Pladser uden et ja bliver ledige den dag.` : (!lukkede ? 'Holdene er åbnet for alle.' : lukkede === d.hold.length ? 'Der er ikke sat en dato for, hvornår holdene åbner for alle.' : `${d.hold.length - lukkede} hold er åbnet for alle, og ${lukkede} er stadig lukket.`)}</p>` : ''}
+                    ${d.betales ? `<p class="fd-status">${d.betales.dato ? `Kontingent for ${escapeHtml(d.betales.saeson)} betales senest <strong>${dansk(d.betales.dato)}</strong>.` : `Der er ikke sat en betalingsdato for ${escapeHtml(d.betales.saeson)}: kontingentet skal betales, så snart familien har sagt ja.`} ${window.AdminMenu.maaSe('betaling') ? 'Datoen sættes under <a href="betaling.html">Betaling</a>, Mere.' : 'Kassereren sætter datoen under Betaling.'}</p>` : ''}
+                </details></div>
+            ${d.aabner || (d.betales && d.betales.dato) ? `<p class="am-lille fd-status fd-datoer">${[d.aabner ? `Holdene åbner for alle <strong>${dansk(d.aabner)}</strong>.` : '', d.betales && d.betales.dato ? `Kontingent betales senest <strong>${dansk(d.betales.dato)}</strong>.` : ''].filter(Boolean).join(' ')}</p>` : ''}
+            ${uaf ? `<p class="am-lille fd-status"><strong>${uaf} ${uaf === 1 ? 'spiller er' : 'spillere er'} uafklaret</strong>: tilbuddet gælder ikke længere, og de har ingen plads i næste sæson.</p>` : ''}
+${d.sidst ? `<p class="am-lille fd-status fd-sidst">Sidst ændret af <strong>${escapeHtml(d.sidst.af)}</strong> ${window.AdminUI.naar(d.sidst.tid)}.</p>` : ''}
             ${aabner ? aabnForm() : sender ? sendForm() : `<div class="am-knaprad">
                 ${forslag ? `<button type="button" class="btn-primary" data-fd="forslag">Brug forslagene (${forslag})</button>` : ''}
                 ${mangler ? `<button type="button" class="${forslag ? 'btn-secondary' : 'btn-primary'}" data-fd="send">Send tilbud (${mangler}) …</button>` : ''}
-                ${udKan ? `<button type="button" class="btn-secondary" data-fd="udmeld">Meld de uafklarede ud ved sæsonens slut (${udKan}) …</button>` : ''}
-                ${lukkede ? `<button type="button" class="btn-secondary" data-fd="aabn">${d.aabner ? 'Ret dato for åbning' : 'Sæt dato for åbning'} …</button>` : ''}
-                <button type="button" class="btn-secondary" data-fd="tilbage">Til tavlen</button>
+                ${udKan || lukkede ? `<details class="am-mere"><summary class="btn-secondary">Mere</summary><div class="am-mere__liste">
+                    ${lukkede ? `<button type="button" data-fd="aabn">${d.aabner ? 'Ret dato for åbning' : 'Sæt dato for åbning'} …<small>Dagen, hvor pladser uden et ja bliver ledige</small></button>` : ''}
+                    ${udKan ? `<button type="button" data-fd="udmeld">Meld de uafklarede ud ved sæsonens slut (${udKan}) …<small>Dem uden plads eller tilbud i næste sæson</small></button>` : ''}
+                </div></details>` : ''}
             </div>`}
         </div>
         ${d.hold.length ? holdTabel() : ''}
@@ -140,8 +145,13 @@
     }
 
     // Gem og tegn igen uden at miste, hvor klubben er på listen
-    async function gem(body, kvittering) {
-        if (igang) return;
+    // Placeringer gemmes efter tur: vælges den næste, mens den første gemmes, venter den, i stedet for at gå tabt
+    let koe = Promise.resolve();
+    function gem(body, kvittering) {
+        koe = koe.then(() => gemNu(body, kvittering));
+        return koe;
+    }
+    async function gemNu(body, kvittering) {
         igang = true;
         const y = window.scrollY;
         try {
@@ -177,6 +187,9 @@
                 ? ` ${svar.udenMail.length === 1 ? 'Én spiller' : `${svar.udenMail.length} spillere`} kan ikke nås på mail: ${svar.udenMail.join(', ')}. Ring til familien, og skriv svaret ind under tilbuddene øverst på siden.` : ''} Svarene kan følges her og øverst på siden.`);
         } catch (e) {
             fejl('Tilbuddene blev ikke sendt', e);
+            // Nogle kan være sendt alligevel: vis det, der gælder nu
+            await hent().catch(() => {});
+            tegn();
         } finally {
             igang = false;
         }
@@ -269,5 +282,5 @@
         try { await hent(); tegn(); } catch (e) { rod.innerHTML = `<p class="tekst-fare">Fordelingen kunne ikke hentes: ${escapeHtml(e.message)}</p>`; }
     }
 
-    window.Fordeling = { start, aabn, tegn };
+    window.Fordeling = { start, aabn, tegn, hentIgen: async () => { if (rod && !rod.hidden && d) { await hent().catch(() => {}); tegn(); } } };
 })();

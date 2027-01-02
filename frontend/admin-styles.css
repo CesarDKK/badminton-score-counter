@@ -1589,6 +1589,24 @@ body::before {
     gap: 8px 16px;
     padding-left: 4px;
 }
+/* Med en linje om, hvad siden giver: én side pr. linje */
+.bruger-sider--forklar { grid-template-columns: 1fr; }
+.bruger-sider--forklar .bruger-side { align-items: flex-start; }
+.bruger-sider--forklar .bruger-side input { margin-top: 3px; }
+.bruger-side small { display: block; font-size: 0.88em; color: var(--text-secondary, #a0a8b8); font-weight: 400; }
+.bruger-side__fra { font-size: 0.78em; margin-left: 4px; }
+/* Hvem kan se hvad? Siden til venstre, navnene til højre */
+.hvem-kan__raekke {
+    display: grid;
+    grid-template-columns: minmax(180px, 2fr) 3fr;
+    gap: 4px 20px;
+    padding: 8px 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    font-size: 0.92em;
+}
+.hvem-kan__raekke:first-child { border-top: 0; }
+.hvem-kan__raekke small { display: block; color: var(--text-secondary, #a0a8b8); }
+@media (max-width: 640px) { .hvem-kan__raekke { grid-template-columns: 1fr; } }
 /* Den midlertidige kode i dialogen: stor, så den kan læses højt */
 .bruger-kode {
     display: flex;

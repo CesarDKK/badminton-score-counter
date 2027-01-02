@@ -63,11 +63,18 @@ router.get('/', async (req, res, next) => {
         const minsideFor = (b) => ({
             minside: !b.email || !medlemFor(b.id) ? null : logins.some(l => l.mail.toLowerCase() === b.email.toLowerCase()) ? 'klar' : 'mangler'
         });
+        // Hvad laver personen? Opgaverne på medlemmet og holdene, brugeren træner (kun hold, der ikke er slut)
+        const opgaver = harMedlemmer(req) ? await query('SELECT b.bruger_id, r.rolle FROM medlem_brugere b JOIN medlem_roller r ON r.medlem_id = b.medlem_id') : [];
+        let traener = [];
+        if ((req.klubstyring || []).includes('traening')) {
+            traener = await query('SELECT t.bruger_id, h.navn FROM traeningshold_traenere t JOIN traeningshold h ON h.id = t.hold_id WHERE h.saeson_slut >= CURDATE() ORDER BY h.navn');
+        }
+        const hvad = (id) => ({ roller: rolle.ROLLER.filter(r => opgaver.some(o => o.bruger_id === id && o.rolle === r)), hold: [...new Set(traener.filter(t => t.bruger_id === id).map(t => t.navn))] });
         const medlemFor = (id) => medlemmer.filter(m => m.bruger_id === id).map(m => ({ id: m.id, navn: m.navn, udmeldt: !!Number(m.udmeldt) }))[0] || null;
         res.json({
-            brugere: brugere.map(b => ({ ...b, er_mig: b.id === mig(req).id, medlem: medlemFor(b.id), ...(harMinside(req) ? minsideFor(b) : {}) })),
-            sider: kb.siderFor(req.klubstyring).map(({ key, navn }) => ({ key, navn })),
-            ...(harMedlemmer(req) ? { rolleSider: rolle.ROLLE_SIDER } : {}),
+            brugere: brugere.map(b => ({ ...b, er_mig: b.id === mig(req).id, medlem: medlemFor(b.id), ...hvad(b.id), ...(harMinside(req) ? minsideFor(b) : {}) })),
+            sider: kb.siderFor(req.klubstyring).map(({ key, navn }) => ({ key, navn, tekst: kb.SIDE_TEKST[key] || '' })),
+            ...(harMedlemmer(req) ? { rolleSider: rolle.ROLLE_SIDER, rolleNavne: rolle.ROLLE_NAVN } : {}),
             // Hvem må se børneattester? Følger ikke med "Alle sider", så det vælges for sig
             ...((req.klubstyring || []).includes('boerneattester') ? { boerneattester: await boerneattester.hentUdpegede(query) } : {})
         });
