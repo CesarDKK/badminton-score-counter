@@ -153,3 +153,37 @@ test('et barns eget login kan ikke melde til et hold, der koster penge; en vokse
     ok(await ms(token)('/profil', 'PUT', { navn: 'Mette Holm', telefon: '' }));
     assert.equal(ok(await ms(token)(`/hold/${aabent}/tilmeld`, 'POST', { medlem_id: barn })).status, 'plads');
 });
+
+test('Brugere viser, hvad hver side giver, og hvad personen laver; gæld ses kun med Betaling', async () => {
+    const ny = ok(await som('/api/club-admin/users', 'POST', { username: 'kun-medlemmer', pagePermissions: ['medlemmer', 'fremmoede'] }));
+    await sql('DELETE FROM saeson_betaling');   // en betalingsdato fra en tidligere test ville skjule gælden
+    const gaeld = ok(await som('/api/traening/hold', 'POST', { navn: 'Gældsholdet', gruppe: 'senior', pladser: 5, pris: 500, saeson_start: plusDage(idag, -20), saeson_slut: id.slut, tilmelding_form: 'aaben' })).id;
+    const skylder = ok(await som('/api/medlemmer', 'POST', { fornavn: 'Gerda', efternavn: 'Skyldner', foedselsdato: '1985-05-05' })).id;
+    ok(await som(`/api/traening/hold/${gaeld}/spillere`, 'POST', { medlem_id: skylder }));
+    const person = ok(await som('/api/medlemmer', 'POST', { fornavn: 'Karl', efternavn: 'Træner', foedselsdato: '1980-05-05' })).id;
+    let u = ok(await som('/api/club-admin/users'));
+    const bruger = u.brugere.find(b => b.username === 'kun-medlemmer');
+    ok(await som(`/api/club-admin/users/medlem/${person}`, 'PUT', { brugerId: bruger.id }));
+    ok(await som(`/api/medlemmer/${person}/roller`, 'PUT', { roller: ['traener'] }));
+    const h = ok(await som('/api/traening')).hold.find(x => x.id === id.hold);
+    ok(await som(`/api/traening/hold/${id.hold}`, 'PUT', { ...h, traenere: [bruger.id] }));
+
+    u = ok(await som('/api/club-admin/users'));
+    assert.ok(u.sider.every(s => s.tekst && s.tekst.length > 10), 'hver side har en linje om, hvad den giver');
+    assert.equal(u.rolleNavne.traener, 'Træner');
+    const b = u.brugere.find(x => x.id === bruger.id);
+    assert.deepEqual(b.roller, ['traener']);
+    assert.deepEqual(b.hold, ['Tirsdagsholdet']);
+    assert.equal(b.medlem.navn, 'Karl Træner');
+    assert.ok(u.rolleSider.traener.includes('fremmoede'));
+
+    // Med Betaling ses gælden under Medlemmer; uden ses den ikke
+    const alt = ok(await som('/api/medlemmer'));
+    assert.equal(alt.serGaeld, true);
+    assert.ok(alt.medlemmer.find(m => m.id === skylder).mangler > 0);
+    const l = ok(await kald('/api/club-admin/login', { method: 'POST', host: K.host, body: { username: 'kun-medlemmer', password: ny.midlertidigKode } }));
+    const token = ok(await kald('/api/club-admin/password', { method: 'PUT', host: K.host, token: l.token, body: { currentPassword: ny.midlertidigKode, newPassword: 'egen-kode-medlemmer' } })).token;
+    const uden = ok(await kald('/api/medlemmer', { host: K.host, token }));
+    assert.equal(uden.serGaeld, false);
+    assert.ok(uden.medlemmer.every(m => !m.mangler), 'ingen gæld vises uden siden Betaling');
+});

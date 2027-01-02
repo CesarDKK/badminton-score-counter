@@ -38,6 +38,25 @@ const SIDER = [
     // andre (også nye brugere) adgang til alle sider.
     { key: 'users', navn: 'Brugere' }
 ];
+// Én linje om, hvad hver side giver adgang til: vises ved afkrydsningen og i "Hvem kan se hvad?" på siden Brugere
+const SIDE_TEKST = {
+    holdkamp: 'Opretter holdkampe og sætter dem på banerne.',
+    tournament: 'Opretter og styrer klubbens turneringer.',
+    history: 'Ser resultaterne af spillede kampe.',
+    settings: 'Klubbens navn, logo, baner og mail. Kan hente en kopi af alle data.',
+    sponsors: 'Lægger sponsorernes logoer på skærmene.',
+    devicetokens: 'Sætter tablets og TV-skærme op i hallen.',
+    livestream: 'Sender kampe direkte fra kameraet ved banen.',
+    planner: 'Forbindelsen til badmintonplanner.dk.',
+    holdleder: 'Sætter holdet til holdkampe og skriver til spillerne.',
+    medlemmer: 'Ser og retter alle medlemmers navne, adresser, telefonnumre og fødselsdatoer.',
+    traeningshold: 'Opretter hold, sætter spillere på, fordeler til næste sæson og sender tilbud om plads.',
+    fremmoede: 'Krydser af, hvem der kom til træning. En træner ser kun sine egne hold.',
+    betaling: 'Ser, hvem der har betalt og hvem der skylder, og sender rykkere.',
+    arrangementer: 'Opretter arrangementer og ser tilmeldingerne.',
+    dokumenter: 'Åbner Dokumenter. Man ser kun mapperne for de udvalg, man er med i.',
+    users: 'Opretter og sletter brugere og kan give alle adgang til alt.',
+};
 const VALID_PAGE_KEYS = SIDER.map(s => s.key);
 const BRUGER_SIDE = 'users';
 
@@ -215,7 +234,7 @@ async function hentLog(q, graense = 200) {
 }
 
 module.exports = {
-    SIDER, siderFor, VALID_PAGE_KEYS, BRUGER_SIDE, normalizePagePermissions, harBrugerRet, rettighederTekst,
+    SIDER, SIDE_TEKST, siderFor, VALID_PAGE_KEYS, BRUGER_SIDE, normalizePagePermissions, harBrugerRet, rettighederTekst,
     normaliserBrugernavn, midlertidigKode, MAIL_OPTAGET, mailOptaget, navnErAndensMail,
     sletteDatoer, varsel, sletBruger, rydInaktive, hentBrugere, laasBrugere, andreMedBrugerRet, log, hentLog
 };

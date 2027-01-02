@@ -5,7 +5,7 @@ const express = require('express');
 const router = express.Router();
 const { query, queryOne, transaktion } = require('../config/database');
 const { clubAdminAuth } = require('../middleware/clubAdminAuth');
-const { requirePage } = require('../middleware/pagePermission');
+const { requirePage, maaSide } = require('../middleware/pagePermission');
 const { medlemLimiter } = require('../middleware/rateLimiter');
 const { kraevDel } = require('../config/klubstyring');
 const medlemmer = require('../config/medlemmer');
@@ -93,7 +93,9 @@ router.get('/', async (req, res, next) => {
         const brugere = await query(`SELECT b.medlem_id, c.id, c.username AS navn, (COALESCE(c.page_permissions, '') <> '[]' OR a.bruger_id IS NOT NULL) AS adgang
             FROM medlem_brugere b JOIN club_admins c ON c.id = b.bruger_id LEFT JOIN boerneattest_adgang a ON a.bruger_id = c.id`);
         const mangler = new Map();
-        if (medBetaling) {
+        // Hvem der skylder, er kassererens viden: kun den, der også har siden Betaling, ser det her
+        const serGaeld = medBetaling && maaSide(req.user, 'betaling');
+        if (serGaeld) {
             for (const k of await require('./betaling').hentKrav()) if (k.rest > 0 && !k.senere) mangler.set(k.medlem_id, (mangler.get(k.medlem_id) || 0) + k.rest);
         }
         const [liste, familier, kontakter, paaHold, logins] = await Promise.all([
@@ -107,7 +109,7 @@ router.get('/', async (req, res, next) => {
             medMinside ? query('SELECT g.id, lf.familie_id, g.mail, g.navn FROM medlem_login_familier lf JOIN medlem_logins g ON g.id = lf.login_id ORDER BY g.id') : []
         ]);
         res.json({
-            idag, medHold, medMinside, medBilleder, medBetaling,
+            idag, medHold, medMinside, medBilleder, medBetaling, serGaeld,
             medlemmer: liste.map(m => ({
                 ...m, selvoprettet: !!m.selvoprettet, aldersgruppe: medlemmer.aldersgruppe(m.foedselsdato, idag),
                 // Et selvoprettet medlem, der ligner et, klubben har i forvejen (kun et vink)

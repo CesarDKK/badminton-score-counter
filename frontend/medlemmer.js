@@ -542,7 +542,8 @@ async function slet() {
     const m = medlemmer.find(x => x.id === aaben);
     if (!m || gemmer) return;
     if (!await confirmDialog(`Slet ${navn(m)} helt?`,
-        'Alle oplysninger om medlemmet fjernes og kan ikke hentes tilbage. Er medlemmet bare stoppet, så brug "Meld ud".',
+        'Alle oplysninger om medlemmet fjernes og kan ikke hentes tilbage. Er medlemmet bare stoppet, så brug "Meld ud".'
+            + (m.bruger && m.bruger.adgang ? `\n\n${m.fornavn} har også et login til klubbens sider (brugeren ${m.bruger.navn}). Det slettes ikke af sig selv: du bliver spurgt om det bagefter.` : ''),
         { okText: 'Slet helt', danger: true })) return;
     gemmer = true;
     try {
