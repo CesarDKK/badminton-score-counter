@@ -89,9 +89,12 @@ router.get('/tilbud', async (req, res, next) => {
         const t = await findTilbud(req, req.query.n);
         const p = t.medlem_id ? await queryOne('SELECT fornavn FROM medlemmer WHERE id = ?', [t.medlem_id])
             : await queryOne('SELECT fornavn FROM hold_forespoergsler WHERE id = ?', [t.forespoergsel_id]);
+        // Sæsonens betalingsdato, når den ikke er nået
+        const h = t.pris > 0 ? await queryOne("SELECT DATE_FORMAT(saeson_slut, '%Y-%m-%d') AS slut FROM traeningshold WHERE id = ?", [t.hold_id]) : null;
+        const senest = h ? await require('./betaling').betalesSenest(query, h.slut) : null;
         res.set('Cache-Control', 'no-store');
         res.json({
-            klub: klubNavn(req), fornavn: (p && p.fornavn) || '', hold: t.hold_navn, tider: t.tid_tekst, pris: t.pris, frist: t.frist,
+            klub: klubNavn(req), fornavn: (p && p.fornavn) || '', hold: t.hold_navn, tider: t.tid_tekst, pris: t.pris, frist: t.frist, senest: senest && senest >= idag ? senest : null,
             status: t.status === 'aabent' && t.frist < idag ? 'udloebet' : t.status,
             kan: tilbud.kanSvares(t, idag), svar: tilbud.muligeSvar(t), maaneder: require('../config/betaling').PROEVE_MAANEDER,
             minside: (req.klubstyring || []).includes('minside')

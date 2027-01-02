@@ -261,6 +261,8 @@ async function tilbudFor(req, liste, idag, krav, fri) {
                             ORDER BY t.frist, t.id`, [...liste.map(m => m.id), idag]);
     if (!ts.length) return [];
     const tider = await query(`SELECT hold_id, ugedag, ${T('fra')} AS fra, ${T('til')} AS til, baner, hal FROM traeningshold_tider WHERE hold_id IN (${ts.map(() => '?').join(',')}) ORDER BY ugedag, fra, id`, ts.map(t => t.hold_id));
+    // Sæsonens betalingsdato, når den ikke er nået: så ved familien, hvornår et ja skal betales
+    const datoer = harBetaling(req) ? new Map((await query(`SELECT saeson, ${D('forfalder')} AS dato FROM saeson_betaling WHERE forfalder >= ?`, [idag])).map(r => [r.saeson, r.dato])) : new Map();
     return ts.filter(t => !(t.status === 'aabent' && t.frist < idag)).map(t => {
         const m = liste.find(x => x.id === t.medlem_id);
         const saeson = betaling.saeson(t.saeson_slut);
@@ -271,7 +273,7 @@ async function tilbudFor(req, liste, idag, krav, fri) {
         const nu = medlemmer.aldersgruppe(m.foedselsdato, idag), saa = tilbud.gruppeISaeson(m.foedselsdato, t);
         return { id: t.id, medlem_id: m.id, hold_id: t.hold_id, hold: t.hold_navn, status: t.status, frist: t.frist, besked: t.besked,
             tidLinjer: traening.tiderLinjer(tider.filter(x => x.hold_id === t.hold_id)), traener: t.traener,
-            ...(harBetaling(req) ? { pris: pris.betal, fuld: pris.fuld } : {}),
+            ...(harBetaling(req) ? { pris: pris.betal, fuld: pris.fuld, senest: pris.betal > 0 ? datoer.get(saeson) || null : null } : {}),
             kommende: t.saeson_start > idag, saeson, rykker: nu && saa && nu !== saa && nu !== 'Senior' ? { fra: nu, til: saa } : null,
             kan: tilbud.kanSvares(t, idag), svar: tilbud.muligeSvar(t),
             maaSvare: !(tilbud.under18(m.foedselsdato, idag) && m.mail && String(m.mail).toLowerCase() === l.mail) };
@@ -323,7 +325,7 @@ router.get('/', async (req, res, next) => {
             const iSaeson = (s) => mine.filter(k => k.saeson === s && !k.arrangement_id)
                 .map(k => ({ id: k.id, fuld_pris: k.fuld_pris, rabat: k.kanRabat, betalt: k.betalt, tilbagebetalt: k.tilbagebetalt, fritaget: !!k.fritaget }));
             return {
-                krav: mine.filter(k => k.rest > 0 || k.betalt > 0 || k.fritaget).map(k => ({ id: k.id, fritaget: k.fritagetKr > 0, holdId: k.hold_id, arrangementId: k.arrangement_id, tilbage: k.tilbage, hold: k.hold_navn, saeson: k.saeson, fuld: k.fuld_pris, rabat: k.rabat, pris: k.pris, rest: k.rest,
+                krav: mine.filter(k => k.rest > 0 || k.betalt > 0 || k.fritaget).map(k => ({ id: k.id, fritaget: k.fritagetKr > 0, holdId: k.hold_id, arrangementId: k.arrangement_id, tilbage: k.tilbage, hold: k.hold_navn, saeson: k.saeson, fuld: k.fuld_pris, rabat: k.rabat, pris: k.pris, rest: k.rest, senest: k.senere ? k.forfalder : null,
                     // Melder man fra: forsvinder kravet, og hvad kommer de andre hold så til at koste mere?
                     bortfalder: bortfalder.has(k.id), mere: bortfalder.has(k.id) ? betaling.merePaaAndre(iSaeson(k.saeson), k.id) : 0,
                     tekst: k.tekst, link: betaling.mobilepayLink(nummer, k.rest, k.tekst) })),

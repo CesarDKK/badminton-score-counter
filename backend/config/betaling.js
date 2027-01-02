@@ -148,6 +148,25 @@ function mobilepayLink(nummer, beloeb, kommentar) {
     return `https://qr.mobilepay.dk/paymentlink?${p}`;
 }
 
+// Betalingsdatoen for en sæson: dagen, kontingentet senest skal betales. Sat af klubben,
+// én pr. sæson. '' fjerner den, og så forfalder sæsonens krav som hidtil: med det samme.
+//   b: { saeson, dato }, saesoner: dem, der kan vælges (denne og næste)
+// → { value: { saeson, dato | null } } eller { error }
+function normaliserBetalingsdato(b, idag, saesoner) {
+    const s = b && b.saeson;
+    if (!saesoner.includes(s)) return { error: 'Vælg en sæson' };
+    const r = b.dato;
+    if (r === null || r === undefined || r === '') return { value: { saeson: s, dato: null } };
+    if (typeof r !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(r) || Number.isNaN(Date.parse(r + 'T00:00:00Z')) || new Date(r + 'T00:00:00Z').toISOString().slice(0, 10) !== r) return { error: 'Datoen kan ikke læses' };
+    if (r < idag) return { error: 'Datoen kan tidligst være i dag' };
+    if (r > `${Number(s.slice(0, 4)) + 1}-06-30`) return { error: `Datoen ligger efter sæsonen ${s}` };
+    return { value: { saeson: s, dato: r } };
+}
+
+// Skal kravet først betales senere? Kun kontingent i en sæson med en betalingsdato,
+// og til og med selve dagen ("betales senest").
+const senere = (k, idag) => !k.arrangement_id && !!k.forfalder && idag <= k.forfalder;
+
 const kr = (n) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} kr.`;
 
-module.exports = { MAADER, MAKS_PRIS, saeson, SAESON_SQL, normaliserPris, beregn, beregnAlle, netto, tilbage, tilbud, PROEVE_MAANEDER, plusMaaneder, bortfalder, merePaaAndre, tekst, tolkNummer, tolkKonti, mobilepayLink, kr };
+module.exports = { MAADER, MAKS_PRIS, saeson, SAESON_SQL, normaliserPris, beregn, beregnAlle, netto, tilbage, tilbud, PROEVE_MAANEDER, plusMaaneder, bortfalder, merePaaAndre, tekst, tolkNummer, tolkKonti, mobilepayLink, kr, normaliserBetalingsdato, senere };

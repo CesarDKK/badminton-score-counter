@@ -97,3 +97,25 @@ test('kontakten: Betaling tager Træningshold og Medlemmer med', () => {
     assert.deepEqual(normaliser({ aktiv: true, dele: ['betaling'] }).dele, ['medlemmer', 'traening', 'betaling']);
     assert.deepEqual(aktiveDele({ klubstyring: 1, klubstyring_dele: 'medlemmer,traening,betaling' }), ['medlemmer', 'traening', 'betaling']);
 });
+
+// ── Én betalingsdato pr. sæson ──
+test('normaliserBetalingsdato: sæson, dato og grænser', () => {
+    const { normaliserBetalingsdato: n } = require('../../config/betaling');
+    const s = ['2026/27', '2027/28'];
+    assert.deepEqual(n({ saeson: '2027/28', dato: '2027-09-01' }, '2027-01-01', s), { value: { saeson: '2027/28', dato: '2027-09-01' } });
+    assert.deepEqual(n({ saeson: '2027/28', dato: '' }, '2027-01-01', s), { value: { saeson: '2027/28', dato: null } });
+    assert.ok(n({ saeson: '2028/29', dato: '2028-09-01' }, '2027-01-01', s).error);
+    assert.ok(n({ saeson: '2026/27', dato: '2026-12-31' }, '2027-01-01', s).error, 'ikke før i dag');
+    assert.ok(n({ saeson: '2026/27', dato: '2027-07-01' }, '2027-01-01', s).error, 'ikke efter sæsonen');
+    assert.ok(n({ saeson: '2027/28', dato: '2027-02-30' }, '2027-01-01', s).error);
+    assert.ok(n({ saeson: '2027/28', dato: 20270901 }, '2027-01-01', s).error);
+});
+
+test('senere: kun kontingent, og til og med selve dagen', () => {
+    const { senere } = require('../../config/betaling');
+    assert.equal(senere({ arrangement_id: 0, forfalder: '2027-09-01' }, '2027-08-31'), true);
+    assert.equal(senere({ arrangement_id: 0, forfalder: '2027-09-01' }, '2027-09-01'), true);
+    assert.equal(senere({ arrangement_id: 0, forfalder: '2027-09-01' }, '2027-09-02'), false);
+    assert.equal(senere({ arrangement_id: 0, forfalder: null }, '2027-08-31'), false);
+    assert.equal(senere({ arrangement_id: 7, forfalder: '2027-09-01' }, '2027-08-31'), false);
+});

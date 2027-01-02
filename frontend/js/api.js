@@ -1737,6 +1737,11 @@ class BadmintonAPI {
         return this.request('/betaling');
     }
 
+    // Dagen, sæsonens kontingent senest skal betales ('' fjerner den)
+    async gemBetalingsdato(saeson, dato) {
+        return this.request('/betaling/dato', { method: 'PUT', body: JSON.stringify({ saeson, dato }) });
+    }
+
     async gemMobilepayNummer(nummer) {
         return this.request('/betaling/mobilepay', { method: 'PUT', body: JSON.stringify({ nummer }) });
     }

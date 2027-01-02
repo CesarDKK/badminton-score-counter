@@ -59,7 +59,7 @@ function familieMail({ klub, tilbudListe, frist, minside }) {
     for (const x of tilbudListe) {
         linjer.push(`${x.spiller}: ${x.t.hold_navn}`);
         if (x.t.tid_tekst) linjer.push(`Træning: ${x.t.tid_tekst}`);
-        if (x.t.pris > 0) linjer.push(`Pris: ${tilbud.kr(x.t.pris)} for sæsonen`);
+        if (x.t.pris > 0) linjer.push(`Pris: ${tilbud.kr(x.t.pris)} for sæsonen${x.t.senest ? `, betales senest ${tilbud.dansk(x.t.senest)}` : ''}`);
         linjer.push(`Se tilbuddet og svar: ${x.link}`, '');
     }
     linjer.push(`Svar senest: ${tilbud.dansk(frist)}`, '',

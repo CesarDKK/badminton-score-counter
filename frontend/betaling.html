@@ -27,6 +27,7 @@
                         <details class="am-mere" id="betalingMere"><summary class="btn-secondary">Mere</summary><div class="am-mere__liste">
                             <button type="button" id="regnskabKnap" hidden>Fil til regnskabet<small>Betalingerne i en periode til Dinero, e-conomic, Billy eller Excel</small></button>
                             <button type="button" id="betalingFil" hidden>Gem listen som fil<small>Åbner i Excel</small></button>
+                            <button type="button" id="betalingsdatoKnap">Betalingsdato for sæsonen<small>Dagen, kontingentet senest skal betales</small></button>
                             <button type="button" id="mobilepayRet">Ret MobilePay-nummer<small>Nummeret, medlemmerne betaler til</small></button>
                         </div></details>
                     </div>
@@ -59,6 +60,20 @@
                     <button type="button" class="btn-secondary btn-sm" data-luk aria-label="Luk">&times;</button>
                 </div>
                 <div id="fritagIndhold"></div>
+            </aside>
+
+            <!-- Skuffen: dagen, sæsonens kontingent senest skal betales -->
+            <aside class="skuffe" id="datoSkuffe" role="dialog" aria-labelledby="datoTitel" aria-hidden="true">
+                <div class="skuffe__top">
+                    <h2 id="datoTitel">Betalingsdato for sæsonen</h2>
+                    <button type="button" class="btn-secondary btn-sm" data-luk aria-label="Luk">&times;</button>
+                </div>
+                <form id="datoForm" autocomplete="off">
+                    <p class="am-lille">Dagen, kontingentet for sæsonen senest skal betales. Indtil da ser familien "Betales senest" på Min side og kan betale, når det passer. Der kan ikke sendes rykker før dagen efter.</p>
+                    <div id="datoFelter"></div>
+                    <p class="am-lille">Uden en dato skal kontingentet betales, så snart spilleren har fået pladsen. Datoen gælder ikke arrangementer.</p>
+                    <div class="am-knaprad"><button type="submit" class="btn-primary">Gem</button></div>
+                </form>
             </aside>
 
             <!-- Skuffen: betalingerne i en periode som fil til regnskabsprogrammet (js/regnskab-fil.js) -->
@@ -104,7 +119,7 @@
     </div>
 
     <script src="js/utils.js?v=4"></script>
-    <script src="js/api.js?v=105"></script>
+    <script src="js/api.js?v=106"></script>
     <!-- Siden findes kun for klubber (js/auth-guard.js sender til login) -->
     <script src="js/kun-login.js?v=1"></script>
     <script src="js/ikoner.js?v=7"></script>
@@ -118,6 +133,6 @@
     <script src="js/medlem-fil.js?v=2"></script>
     <script src="js/regnskab-fil.js?v=1"></script>
     <script src="js/fritagelse.js?v=2"></script>
-    <script src="betaling.js?v=7"></script>
+    <script src="betaling.js?v=8"></script>
 </body>
 </html>

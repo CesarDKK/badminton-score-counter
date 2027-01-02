@@ -252,3 +252,47 @@ test('udmeldelse ved sæsonens slut: "stopper" og de uafklarede, men ikke den, d
     ok(await som(K)(`/api/medlemmer/${id.mette}/udmeld`, 'POST', { udmeldt: false }));
     assert.deepEqual([(await m(id.mette)).udmeldt, (await m(id.mette)).udmeldes], [null, null]);
 });
+
+test('én betalingsdato pr. sæson: kravet står som "betales senere", og rykker venter til efter dagen', async () => {
+    const kaj = ok(await som(K)('/api/medlemmer', 'POST', { fornavn: 'Kaj', efternavn: 'Dato', foedselsdato: '1980-01-01', mail: 'kaj@example.dk' })).id;
+    ok(await som(K)(`/api/traening/hold/${nk[id.motion]}/spillere`, 'POST', { medlem_id: kaj }));
+    const bt = async () => ok(await som(K)('/api/betaling'));
+    const mit = (d) => d.krav.find(k => k.medlem_id === kaj && k.hold_id === nk[id.motion]);
+    let d = await bt();
+    const saeson = d.betalingsdatoer[1].saeson;
+    assert.deepEqual([mit(d).saeson, mit(d).rest, mit(d).senere, mit(d).forfalder], [saeson, 500, false, null], 'uden dato skal der betales med det samme');
+    assert.deepEqual(d.betalingsdatoer.map(b => b.dato), [null, null]);
+    const foer = d.sum.mangler;
+
+    const saet = (body, klub = K) => som(klub)('/api/betaling/dato', 'PUT', body);
+    assert.equal((await saet({ saeson: '1999/00', dato: plusDage(idag, 20) })).status, 400);
+    assert.equal((await saet({ saeson, dato: plusDage(idag, -1) })).status, 400);
+    assert.equal((await saet({ saeson, dato: '2027-02-30' })).status, 400);
+    assert.ok((await saet({ saeson, dato: plusDage(idag, 20) }, L)).status >= 400, 'en klub uden betaling kan ikke sætte datoen');
+    const dag = plusDage(idag, 20);
+    assert.equal(ok(await saet({ saeson, dato: dag })).betalingsdatoer[1].dato, dag);
+    d = await bt();
+    assert.deepEqual([mit(d).senere, mit(d).forfalder, mit(d).rest], [true, dag, 500]);
+    assert.ok(d.sum.senere >= 500 && d.sum.mangler <= foer - 500, 'det, der betales senere, mangler ikke endnu');
+    assert.ok(d.krav.filter(k => k.saeson !== saeson).every(k => !k.senere), 'andre sæsoner er urørt');
+    assert.equal((await fd()).betales.dato, dag, 'fordelingen viser datoen');
+    // Ingen rykker før dagen er gået
+    const n = mails().length;
+    assert.equal((await som(K)('/api/betaling/rykker', 'POST', { medlemmer: [kaj] })).status, 400);
+    assert.equal(mails().length, n);
+    // Der kan stadig betales før datoen
+    ok(await som(K)(`/api/betaling/krav/${mit(d).id}/betalt`, 'POST', {}));
+    assert.deepEqual([mit(await bt()).rest, mit(await bt()).senere], [0, false]);
+    ok(await som(K)(`/api/betaling/krav/${mit(d).id}/betalt`, 'DELETE'));
+    // Til og med selve dagen er det "senest"; dagen efter mangler pengene
+    await rodQuery(K.db, 'UPDATE saeson_betaling SET forfalder = ? WHERE saeson = ?', [idag, saeson]);
+    assert.equal(mit(await bt()).senere, true);
+    await rodQuery(K.db, 'UPDATE saeson_betaling SET forfalder = ? WHERE saeson = ?', [plusDage(idag, -1), saeson]);
+    d = await bt();
+    assert.deepEqual([mit(d).senere, mit(d).rest], [false, 500]);
+    assert.equal(ok(await som(K)('/api/betaling/rykker', 'POST', { medlemmer: [kaj] })).sendt, 1);
+    assert.ok(mails().slice(n).some(m => m.til === 'kaj@example.dk'));
+    // Datoen kan fjernes igen
+    assert.equal(ok(await saet({ saeson, dato: '' })).betalingsdatoer[1].dato, null);
+    assert.equal(await antal('SELECT COUNT(*) AS n FROM saeson_betaling'), 0);
+});

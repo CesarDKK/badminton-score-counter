@@ -58,7 +58,7 @@
         el('plTitel').textContent = 'Tilbud om plads';
         document.title = `Tilbud om plads · ${t.klub || ''}`;
         const fakta = `<ul class="ms-tider"><li><strong>${escapeHtml(t.hold)}</strong></li>${t.tider ? `<li>${escapeHtml(t.tider)}</li>` : ''}</ul>
-            ${t.pris ? `<p class="ms-pris"><strong>${kr(t.pris)}</strong> for hele sæsonen</p>` : ''}`;
+            ${t.pris ? `<p class="ms-pris"><strong>${kr(t.pris)}</strong> for hele sæsonen${t.senest ? `<br><span class="ms-lille">Betales senest ${dag(t.senest)}</span>` : ''}</p>` : ''}`;
         if (t.status !== 'aabent') {
             const besked = { ja: `Der er sagt ja. ${escapeHtml(t.fornavn)} har pladsen.`, andet: 'I har bedt om et andet hold. Klubben vender tilbage.', nej: 'I har sagt nej tak til pladsen.',
                 stop: `Klubben har fået besked om, at ${escapeHtml(t.fornavn)} stopper. ${escapeHtml(t.fornavn)} kan træne med resten af sæsonen og meldes derefter ud af klubben.`, trukket: 'Klubben har trukket tilbuddet tilbage. Skriv til klubben, hvis det er en fejl.',

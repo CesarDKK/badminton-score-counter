@@ -61,7 +61,7 @@ test('en plads giver et krav; flere hold giver rabat; venteliste og gratis hold 
     let l = await liste();
     assert.deepEqual(l.krav.map(k => [k.navn, k.hold_navn, k.saeson.length, k.fuld_pris, k.pris, k.rest, k.paaHold, k.harMail]), [['Alma Holm', 'U11', 7, 800, 800, 800, true, true]]);
     assert.match(l.krav[0].tekst, /^K-\d{4}$/);
-    assert.deepEqual(l.sum, { mangler: 800, betalt: 0, tilbage: 0, medlemmer: 1 });
+    assert.deepEqual(l.sum, { mangler: 800, senere: 0, betalt: 0, tilbage: 0, medlemmer: 1 });
 
     // Hold nummer to er dyrere: det betales fuldt, og det første bliver til halv pris
     ok(await paa('u13', 'Alma'));
