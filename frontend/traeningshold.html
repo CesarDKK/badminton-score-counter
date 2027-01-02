@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="fonts.css?v=2">
     <link rel="stylesheet" href="fundament.css?v=4">
     <link rel="stylesheet" href="styles.css?v=14">
-    <link rel="stylesheet" href="admin-menu.css?v=108">
+    <link rel="stylesheet" href="admin-menu.css?v=109">
     <link rel="stylesheet" href="admin-styles.css?v=53">
     <script src="js/theme-loader.js?v=16"></script>
 </head>
@@ -21,8 +21,8 @@
             <main class="am-indhold">
                 <!-- Klubstyring: træningshold (traeningshold.js, backend/routes/traening.js) -->
                 <div class="am-top">
-                    <h1 class="am-titel">Træningshold <small id="holdAntal"></small></h1>
-                    <div class="am-top__knapper">
+                    <h1 class="am-titel"><span id="holdTitel">Træningshold</span> <small id="holdAntal"></small></h1>
+                    <div class="am-top__knapper" id="holdTopKnapper">
                         <button type="button" class="btn-primary" id="holdNy">Nyt hold</button>
                         <details class="am-mere" id="holdMere"><summary class="btn-secondary">Mere</summary><div class="am-mere__liste">
                             <button type="button" id="traenereBtn">Trænere<small>Billede og et par ord til holdenes sider</small></button>
@@ -33,7 +33,7 @@
                     </div>
                 </div>
                 <div id="tilbudOverblik"></div>
-                <div class="am-filtre"><button type="button" class="am-chip" data-vis="hold" aria-pressed="true">Hold</button><button type="button" class="am-chip" data-vis="plan" aria-pressed="false">Ugeplan</button><button type="button" class="am-chip" data-vis="naeste" aria-pressed="false">Næste sæson <span id="naesteAntal"></span></button></div>
+                <div class="am-filtre" id="holdVisning"><button type="button" class="am-chip" data-vis="hold" aria-pressed="true">Hold</button><button type="button" class="am-chip" data-vis="plan" aria-pressed="false">Ugeplan</button></div>
                 <div class="up-advarsel" id="holdKladdeAdvarsel" role="status" hidden></div>
                 <div class="up-advarsel" id="holdSammenfald" role="status" hidden></div>
                 <div id="holdPlan" class="am-kort" hidden></div>
@@ -292,7 +292,7 @@
     <script src="js/kun-login.js?v=1"></script>
     <script src="js/ikoner.js?v=7"></script>
     <script src="js/logo-match.js?v=2"></script>
-    <script src="js/admin-menu.js?v=91"></script>
+    <script src="js/admin-menu.js?v=92"></script>
     <script src="js/admin-ui.js?v=6"></script>
     <script src="js/nyheder-data.js?v=19"></script>
     <script src="js/nyheder.js?v=5"></script>
@@ -303,8 +303,8 @@
     <script src="js/hold-billeder.js?v=1"></script>
     <script src="js/holdside-admin.js?v=2"></script>
     <script src="js/tilbud-admin.js?v=3"></script>
-    <script src="js/fordeling.js?v=7"></script>
-    <script src="js/naeste-saeson.js?v=5"></script>
-    <script src="traeningshold.js?v=15"></script>
+    <script src="js/fordeling.js?v=8"></script>
+    <script src="js/naeste-saeson.js?v=6"></script>
+    <script src="traeningshold.js?v=16"></script>
 </body>
 </html>

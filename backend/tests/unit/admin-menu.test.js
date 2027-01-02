@@ -26,7 +26,10 @@ const SIDEFILER = {
 const punkter = (ret, klub = true, dele = []) => synligMenu(ret, klub, dele).map(p => p.id || `[${p.gruppe}]`);
 
 test('menuen har præcis de sider, man kan give adgang til, plus Oversigt og Nyheder', () => {
-    const ider = MENU.filter(p => p.id && !p.alle && !p.udpeget).map(p => p.id).sort();
+    // Næste sæson er et ekstra punkt med samme adgang som Træningshold (ret), ikke en side-rettighed for sig
+    assert.deepEqual(MENU.filter(p => p.ret).map(p => [p.id, p.ret]), [['naestesaeson', 'traeningshold']]);
+    assert.ok(punkter(['traeningshold'], true, ['medlemmer', 'traening']).includes('naestesaeson') && !punkter(['fremmoede'], true, ['medlemmer', 'traening']).includes('naestesaeson'));
+    const ider = MENU.filter(p => p.id && !p.alle && !p.udpeget && !p.ret).map(p => p.id).sort();
     assert.deepEqual(ider, SIDER.map(s => s.key).sort());
     // Børneattester er ikke en almindelig side-rettighed: ellers fulgte den med "Alle sider"
     assert.deepEqual(MENU.filter(p => p.udpeget).map(p => p.id), ['boerneattester']);
@@ -74,7 +77,7 @@ test('klubstyring: siderne findes kun for klubber, der har delen slået til', ()
     const { DELE } = require('../../config/klubstyring');
     for (const p of MENU.filter(x => x.klubstyring)) {
         assert.ok(DELE.some(d => d.key === p.klubstyring), p.id);
-        if (!p.udpeget) assert.equal(SIDER.find(s => s.key === p.id).klubstyring, p.klubstyring, p.id);
+        if (!p.udpeget) assert.equal(SIDER.find(s => s.key === (p.ret || p.id)).klubstyring, p.klubstyring, p.id);
     }
 });
 

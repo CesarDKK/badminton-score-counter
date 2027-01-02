@@ -25,9 +25,22 @@ const pladsTekst = (h) => (h.pladser ? `${h.spillere.length} af ${h.pladser} pla
 const iRaekkefoelge = (a, b) => GRUPPER.findIndex(g => g[0] === a.gruppe) - GRUPPER.findIndex(g => g[0] === b.gruppe) || a.navn.localeCompare(b.navn, 'da', { numeric: true });
 const saeson = (iso) => { const [aar, md] = iso.split('-').map(Number); const s = md >= 7 ? aar : aar - 1; return `${s}/${String(s + 1).slice(2)}`; };
 
+// Næste sæson er sin egen side i menuen (traeningshold.html#naeste): samme data, men kun planen for næste sæson
+const naesteSide = () => location.hash === '#naeste';
+
 document.addEventListener('DOMContentLoaded', async () => {
     await AdminMenu.klar;
     if (!AdminMenu.adgang || !AdminMenu.maaSe('traeningshold')) return;
+    if (naesteSide()) visning = 'naeste';
+    window.addEventListener('hashchange', async () => {
+        const til = naesteSide() ? 'naeste' : 'hold';
+        if ((til === 'naeste') === (visning === 'naeste')) return;
+        // Væk fra en formular med rettelser, der ikke er gemt: spørg først, og bliv, hvis svaret er nej
+        if (!await AdminUI.maaSkifte()) { history.replaceState(null, '', visning === 'naeste' ? '#naeste' : location.pathname); AdminMenu.saetAktiv(visning === 'naeste' ? 'naestesaeson' : 'traeningshold'); return; }
+        visning = til;
+        tegn();
+        window.scrollTo(0, 0);
+    });
     el('holdNy').insertAdjacentHTML('afterbegin', Ikon('plus'));
     el('holdNy').addEventListener('click', () => (visning === 'naeste' ? nytKladdeHold() : aabnHold('ny')));
     el('ferierBtn').addEventListener('click', aabnFerier);
@@ -58,7 +71,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     el('holdForm').elements.gruppe.addEventListener('change', tilmeldingHjaelp);
     el('spillerSomTilbud').addEventListener('change', tegnForslag);
     window.TilbudAdmin.start({ hold: () => data.hold, aaben: () => aaben, efter: async () => { await hent(); await window.Fordeling.hentIgen(); if (aaben && aaben !== 'ny' && el('spillerSkuffe').getAttribute('aria-hidden') === 'false') { tegnSpillere(); tegnForslag(); } } });
-    window.NaesteSaeson.start({ data: () => data, hent: async (v = {}) => { if (v.visning) visning = v.visning; await hent(); }, aabnHold, nytHold: nytKladdeHold });
+    window.NaesteSaeson.start({ data: () => data, hent: async (v = {}) => { if (v.visning) { visning = v.visning; if (v.visning !== 'naeste' && naesteSide()) history.replaceState(null, '', location.pathname); } await hent(); }, aabnHold, nytHold: nytKladdeHold });
     el('holdForm').addEventListener('submit', (e) => { e.preventDefault(); gemHold(); });
     el('tidNy').addEventListener('click', () => tilfoejTid());
     el('holdSlet').addEventListener('click', sletHold);
@@ -114,11 +127,15 @@ function tegn() {
     el('holdPlan').hidden = visning !== 'plan';
     el('holdChips').hidden = el('holdListe').hidden = visning !== 'hold';
     el('naesteSaeson').hidden = visning !== 'naeste';
-    el('naesteAntal').textContent = data.kladder.length || '';
+    // Næste sæson har sin egen titel og ingen af knapperne til denne sæson
+    const ns = visning === 'naeste';
+    el('holdTitel').textContent = ns ? 'Næste sæson' : 'Træningshold';
+    el('holdAntal').hidden = el('holdTopKnapper').hidden = el('holdVisning').hidden = el('tilbudOverblik').hidden = ns;
+    AdminMenu.saetAktiv(ns ? 'naestesaeson' : 'traeningshold');
     // Sæsonen nærmer sig, og kladden er stadig skjult for medlemmerne
     const skjult = window.NaesteSaeson.skjultKladde();
     el('holdKladdeAdvarsel').hidden = !skjult || visning === 'naeste';
-    el('holdKladdeAdvarsel').innerHTML = skjult ? `<strong>${escapeHtml(skjult)}</strong> <button type="button" class="fd-brug" data-vis="naeste">Gå til Næste sæson</button>` : '';
+    el('holdKladdeAdvarsel').innerHTML = skjult ? `<strong>${escapeHtml(skjult)}</strong> <a class="fd-brug" href="#naeste">Gå til Næste sæson</a>` : '';
     if (visning === 'naeste') { el('holdSammenfald').hidden = true; window.NaesteSaeson.tegn(); }
     if (visning === 'plan') el('holdPlan').innerHTML = window.Ugeplan.html(nu, { idag: data.idag, knap: true });
 

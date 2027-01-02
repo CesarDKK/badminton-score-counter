@@ -36,6 +36,8 @@
         { gruppe: 'Medlemmer' },
         { id: 'medlemmer', navn: 'Medlemmer', ikon: 'person', href: 'medlemmer.html', kunKlub: true, klubstyring: 'medlemmer' },
         { id: 'traeningshold', navn: 'Træningshold', ikon: 'bold', href: 'traeningshold.html', kunKlub: true, klubstyring: 'traening' },
+        // Næste sæson er sin egen side, men samme adgang som Træningshold (ret)
+        { id: 'naestesaeson', navn: 'Næste sæson', ikon: 'kalender', href: 'traeningshold.html#naeste', kunKlub: true, klubstyring: 'traening', ret: 'traeningshold' },
         { id: 'fremmoede', navn: 'Fremmøde', ikon: 'flueben', href: 'fremmoede.html', kunKlub: true, klubstyring: 'traening' },
         { id: 'betaling', navn: 'Betaling', ikon: 'kort', href: 'betaling.html', kunKlub: true, klubstyring: 'betaling' },
         { id: 'boerneattester', navn: 'Børneattester', ikon: 'laas', href: 'boerneattester.html', kunKlub: true, klubstyring: 'boerneattester', udpeget: true },
@@ -65,7 +67,7 @@
         if (punkt.alle) return true;
         if (punkt.kunKlub && !klubAdmin) return false;
         if (punkt.udpeget) return (udpeget || []).includes(punkt.id);
-        return !rettigheder || rettigheder.includes(punkt.id);
+        return !rettigheder || rettigheder.includes(punkt.ret || punkt.id);
     }
 
     // Menuen for brugeren: grupper uden tilladte punkter er væk

@@ -12,6 +12,8 @@ const TYPER = { ungdom: 'Ungdom', senior: 'Senior', motionist: 'Motionist', pass
 const ROLLER = { traener: 'Træner', holdleder: 'Holdleder', holdadmin: 'Holdadministration', bestyrelse: 'Bestyrelse', frivillig: 'Frivillig', hjaelper: 'Hjælper' };
 // I filen: med de ord, importen skiller dem ad på (backend/config/medlemmer.js)
 const ROLLER_FIL = { ...ROLLER, loennet: 'Får løn' };
+// Filtrene på typen står som knapper; resten ligger i rullelisten "Flere filtre"
+const TYPE_FILTRE = ['alle', 'ungdom', 'senior', 'motionist', 'passiv'];
 const FILTRE = [
     ['alle', 'Alle', (m) => !m.udmeldt],
     ['ungdom', 'Ungdom', (m) => !m.udmeldt && m.type === 'ungdom'],
@@ -61,6 +63,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         const k = e.target.closest('[data-filter]');
         if (!k) return;
         filter = k.dataset.filter;
+        tegn();
+    });
+    el('medlemChips').addEventListener('change', (e) => {
+        if (e.target.id !== 'medlemAndet') return;
+        filter = e.target.value || 'alle';
         tegn();
     });
     el('medlemListe').addEventListener('click', (e) => {
@@ -191,11 +198,14 @@ function tegn() {
 
     // Filteret har ikke flere (fx den sidste udmeldte er meldt ind igen): vis alle
     if (!medlemmer.some(FILTRE.find(f => f[0] === filter)[2])) filter = 'alle';
-    el('medlemChips').innerHTML = FILTRE
-        .map(([id, tekst, hvem]) => [id, tekst, medlemmer.filter(hvem).length])
-        .filter(([id, , antal]) => id === 'alle' || antal)
+    // To grupper: typen som knapper, resten i en rulleliste, så filtrene fylder én linje
+    const talt = FILTRE.map(([id, tekst, hvem]) => [id, tekst, medlemmer.filter(hvem).length]).filter(([id, , antal]) => id === 'alle' || antal);
+    const andre = talt.filter(([id]) => !TYPE_FILTRE.includes(id));
+    el('medlemChips').innerHTML = talt.filter(([id]) => TYPE_FILTRE.includes(id))
         .map(([id, tekst, antal]) => `<button type="button" class="am-chip" data-filter="${id}" aria-pressed="${id === filter}">${tekst} <span>${antal}</span></button>`)
-        .join('');
+        .join('')
+        + (andre.length ? `<select id="medlemAndet" class="am-chip-valg" aria-label="Flere filtre"${andre.some(([id]) => id === filter) ? ' data-valgt' : ''}>
+            <option value="">Flere filtre …</option>${andre.map(([id, tekst, antal]) => `<option value="${id}"${id === filter ? ' selected' : ''}>${tekst} (${antal})</option>`).join('')}</select>` : '');
 
     tegnHoldValg();
     const liste = el('medlemListe');

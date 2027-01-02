@@ -762,6 +762,23 @@ button.up-blok:hover { background: rgba(255, 255, 255, 0.1); }
 .ns-titel { margin: 0 0 6px; font-size: 1.15em; color: #fff; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .ns-ok { margin: 0 0 14px; font-size: 0.9rem; color: var(--text-muted); }
 .ns-klar { margin-bottom: 14px; }
+/* Rullelisten med flere filtre (Medlemmer): fremhævet, når et af dem er valgt */
+.am-filtre .am-chip-valg { width: auto; padding: 6px 10px; border-radius: 999px; font-size: 0.9em; }
+.am-filtre .am-chip-valg[data-valgt] { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.4); color: #fff; }
+/* "Læs mere": én linje synlig, resten foldet ind */
+.am-laes { display: inline; }
+.fd-intro { margin: 0 0 8px; }
+.am-laes > summary { display: inline; cursor: pointer; text-decoration: underline; color: var(--text-secondary, #a0a8b8); list-style: none; }
+.am-laes > summary::-webkit-details-marker { display: none; }
+.am-laes[open] > summary { display: none; }
+.am-laes > p { margin: 6px 0 0; }
+/* De tre trin øverst på Næste sæson */
+.ns-trin { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.ns-trin__knap { padding: 8px 14px; font-size: 0.95em; }
+.ns-trin__knap[aria-current="step"] { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.4); color: #fff; }
+.ns-trin__knap .ns-trin__nr { display: inline-grid; place-items: center; width: 22px; height: 22px; margin: 0 6px 0 0; border-radius: 50%; background: rgba(255, 255, 255, 0.12); color: #fff; font-size: 0.85em; }
+.ns-trin__knap[aria-current="step"] .ns-trin__nr { background: var(--color-accent); }
+.ns-trin__knap .maerke { margin-left: 6px; }
 .ns-klar__liste { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; }
 .ns-klar__haster { color: #fff; font-weight: 600; }
 .ns-klar__haster::marker { color: var(--color-accent); }
