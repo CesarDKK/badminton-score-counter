@@ -12,14 +12,15 @@
     const api = window.BadmintonAPI;
     const styrer = () => window.AdminMenu.maaSe('users');
     const navnAf = (m) => `${m.fornavn} ${m.efternavn}`.trim();
-    const OPGAVER = [['traener', 'Træner'], ['holdleder', 'Holdleder'], ['bestyrelse', 'Bestyrelse eller udvalg'], ['frivillig', 'Frivillig med fast opgave'], ['hjaelper', 'Hjælper en gang imellem']];
+    // Holdadministration: opretter hold, fordeler spillerne til næste sæson og sender tilbud om plads (åbner Træningshold)
+    const OPGAVER = [['traener', 'Træner'], ['holdleder', 'Holdleder'], ['holdadmin', 'Holdadministration'], ['bestyrelse', 'Bestyrelse eller udvalg'], ['frivillig', 'Frivillig med fast opgave'], ['hjaelper', 'Hjælper en gang imellem']];
     // Ingen opgave, men afgør, om personen tælles som frivillig (backend/config/medlemstal.js)
     const LOEN = ['loennet', 'Får løn, der betales skat af'];
     const opremsning = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} og ${l[l.length - 1]}` : l[0] || '');
     let nr = 0;
 
     // efter(k): det, der står lige under opgaven, når den er valgt (udvalgene)
-    const opgaveListe = (m, under, laast = false, efter = () => '') => `<div class="ma-liste">${[...OPGAVER, LOEN].map(([k, t]) => {
+    const opgaveListe = (m, under, laast = false, efter = () => '') => `<div class="ma-liste">${[...OPGAVER, LOEN].filter(([k]) => k !== 'holdadmin' || m.roller.includes(k) || window.AdminMenu.dele().includes('traening')).map(([k, t]) => {
         const paa = m.roller.includes(k);
         return `<label class="ma-valg"><input type="checkbox" data-rolle="${k}"${paa ? ' checked' : ''}${laast || (m.udmeldt && !paa) ? ' disabled' : ''}>
             <span>${t}${under ? `<small>${k === LOEN[0] ? 'Tælles ikke med som frivillig til DIF og DGI' : under(k)}</small>` : ''}</span></label>${paa ? efter(k) : ''}`;
@@ -112,7 +113,7 @@
         ud.innerHTML = `
             ${top}
             <h3 class="skuffe__afsnit">Opgaver</h3>
-            ${opgaveListe(m, (r) => (foelger(r).length ? `Åbner ${escapeHtml(opremsning(navne(foelger(r))))}` : 'Åbner ingen sider af sig selv'), false, udvalgListe)}
+            ${opgaveListe(m, (r) => (r === 'holdadmin' ? 'Opretter hold, fordeler spillerne til næste sæson og sender tilbud om plads. ' : '') + (foelger(r).length ? `Åbner ${escapeHtml(opremsning(navne(foelger(r))))}` : 'Åbner ingen sider af sig selv'), false, udvalgListe)}
             ${!kanGive && !manglerMail ? '' : `<h3 class="skuffe__afsnit">${F} kan åbne</h3>
             ${laast ? `<p>${b.page_permissions === null ? 'Alle sider' : escapeHtml(opremsning(navne(har)))}</p><p class="am-lille">${b.er_mig ? 'Det er dig selv. En anden med siden Brugere kan ændre din adgang.' : `${F} kan give andre adgang, så det ændres på siden <a href="admin.html#brugere">Brugere</a>.`}</p>`
         : `<div class="ma-liste ma-liste--sider">${sider.map(s => `<label class="ma-valg"><input type="checkbox" data-side="${escapeHtml(s.key)}"${har.includes(s.key) ? ' checked' : ''}${manglerMail || (m.udmeldt && !har.includes(s.key)) ? ' disabled' : ''}><span>${escapeHtml(s.navn)}</span></label>`).join('')}</div>`}`}

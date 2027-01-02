@@ -27,7 +27,7 @@ const { noegle } = require('./medlemmer');
 const GRUPPER = [['0-6 år', 0, 6], ['7-12 år', 7, 12], ['13-18 år', 13, 18], ['19-24 år', 19, 24],
     ['25-39 år', 25, 39], ['40-59 år', 40, 59], ['60-69 år', 60, 69], ['70 år og derover', 70, 999]];
 const FRIVILLIGE = [['Bestyrelse og udvalg', ['bestyrelse']], ['Trænere og holdledere', ['traener', 'holdleder']],
-    ['Andre med en fast opgave', ['frivillig']], ['Andre, der hjælper en gang imellem', ['hjaelper']]];
+    ['Andre med en fast opgave', ['frivillig', 'holdadmin']], ['Andre, der hjælper en gang imellem', ['hjaelper']]];
 const MAANEDER = 3;
 const HOLDSTART_DAGE = 14;
 // Uden indmeldelsesdato er medlemmet mindst medlem fra den dag, det blev oprettet her.

@@ -296,3 +296,40 @@ test('én betalingsdato pr. sæson: kravet står som "betales senere", og rykker
     assert.equal(ok(await saet({ saeson, dato: '' })).betalingsdatoer[1].dato, null);
     assert.equal(await antal('SELECT COUNT(*) AS n FROM saeson_betaling'), 0);
 });
+
+test('holdadministration: opgaven åbner Træningshold og fordelingen, men ikke Medlemmer og Betaling; en træner kommer ikke ind', async () => {
+    const ny = async (fornavn, rolle) => {
+        const mail = `${fornavn.toLowerCase()}@example.dk`;
+        const mid = ok(await som(K)('/api/medlemmer', 'POST', { fornavn, efternavn: 'Opgave', foedselsdato: '1980-05-05', mail })).id;
+        assert.equal(ok(await som(K)(`/api/club-admin/users/medlem/${mid}/adgang`, 'PUT', { rolle, til: true })).mangler, null);
+        const [{ id: bid, username }] = await rodQuery(K.db, 'SELECT id, username FROM club_admins WHERE email = ?', [mail]);
+        const { midlertidigKode } = ok(await som(K)(`/api/club-admin/users/${bid}/nulstil-kode`, 'POST'));
+        const login = async (password) => ok(await kald('/api/club-admin/login', { method: 'POST', host: K.host, body: { username, password } })).token;
+        ok(await som(K, await login(midlertidigKode))('/api/club-admin/password', 'PUT', { currentPassword: midlertidigKode, newPassword: `egen-kode-${fornavn}` }));
+        return { mid, bid, token: await login(`egen-kode-${fornavn}`) };
+    };
+    const sider = async (bid) => JSON.parse((await rodQuery(K.db, 'SELECT page_permissions FROM club_admins WHERE id = ?', [bid]))[0].page_permissions);
+    const tom = await ny('Tom', 'holdadmin');
+    assert.deepEqual(await sider(tom.bid), ['traeningshold']);
+    assert.ok(ok(await som(K)('/api/medlemmer')).medlemmer.find(m => m.id === tom.mid).roller.includes('holdadmin'));
+    const t = som(K, tom.token);
+    assert.ok(ok(await t('/api/fordeling')).spillere.length > 0, 'fordelingen');
+    ok(await t('/api/traening?kladder=1'));
+    ok(await t('/api/tilbud'));
+    for (const sti of ['/api/medlemmer', '/api/betaling', '/api/club-admin/users']) assert.equal((await t(sti)).status, 403, sti);
+    assert.equal((await t('/api/betaling/dato', 'PUT', { saeson: '2027/28', dato: '' })).status, 403);
+    // Fordelingen er ikke trænerens opgave
+    const tea = await ny('Tea', 'traener');
+    assert.ok(!(await sider(tea.bid)).includes('traeningshold'));
+    assert.equal((await som(K, tea.token)('/api/fordeling')).status, 403);
+    assert.equal((await som(K, tea.token)('/api/fordeling/udmeld', 'PUT', { uafklarede: true })).status, 403);
+    // Både træner og holdadministration: begge dele, og træneren beholder sit, når den anden opgave fjernes
+    ok(await som(K)(`/api/club-admin/users/medlem/${tea.mid}/adgang`, 'PUT', { rolle: 'holdadmin', til: true }));
+    assert.ok((await sider(tea.bid)).includes('traeningshold') && (await sider(tea.bid)).includes('fremmoede'));
+    ok(await som(K)(`/api/club-admin/users/medlem/${tea.mid}/adgang`, 'PUT', { rolle: 'holdadmin', til: false }));
+    assert.ok(!(await sider(tea.bid)).includes('traeningshold') && (await sider(tea.bid)).includes('fremmoede'));
+    // Opgaven fjernes: adgangen ryger med
+    ok(await som(K)(`/api/club-admin/users/medlem/${tom.mid}/adgang`, 'PUT', { rolle: 'holdadmin', til: false }));
+    assert.deepEqual(await sider(tom.bid), []);
+    assert.equal((await t('/api/fordeling')).status, 403);
+});
