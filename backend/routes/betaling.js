@@ -292,15 +292,28 @@ router.delete('/krav/:id(\\d+)/tilbage', async (req, res, next) => {
     }
 });
 
-// DELETE /api/betaling/krav/:id/betalt — fortryd: der er ikke betalt noget på kravet
+// DELETE /api/betaling/krav/:id/betalt — fortryd den seneste indbetaling på kravet.
+// Er der betalt ad flere gange, bliver de tidligere stående; er pengene betalt tilbage,
+// fortrydes tilbagebetalingen først (DELETE .../tilbage).
 router.delete('/krav/:id(\\d+)/betalt', async (req, res, next) => {
     try {
-        await transaktion(async ({ query: q }) => {
-            const r = await q("UPDATE betalingskrav SET betalt = 0, betalt_dato = NULL, betalt_maade = '', tilbagebetalt = 0, tilbage_dato = NULL, betalt_af = ? WHERE id = ? AND betalt > 0", [hvem(req), req.params.id]);
-            if (!r.affectedRows) throw fejl(404, 'Kravet findes ikke længere, eller er ikke markeret som betalt');
-            await q('DELETE FROM betalingskrav_poster WHERE krav_id = ?', [req.params.id]);
+        await transaktion(async ({ query: q, queryOne: qOne }) => {
+            const k = await qOne('SELECT id, betalt, tilbagebetalt FROM betalingskrav WHERE id = ? FOR UPDATE', [req.params.id]);
+            if (!k || !(k.betalt > 0)) throw fejl(404, 'Kravet findes ikke længere, eller er ikke markeret som betalt');
+            if (k.tilbagebetalt > 0) throw fejl(400, 'Pengene er betalt tilbage. Fortryd tilbagebetalingen først.');
+            const poster = await q("SELECT id, beloeb, DATE_FORMAT(dato, '%Y-%m-%d') AS dato, maade FROM betalingskrav_poster WHERE krav_id = ? AND beloeb > 0 ORDER BY id DESC", [k.id]);
+            const [sidste, foer] = poster;
+            // Uden poster (eller poster, der ikke passer med kravet): alt fortrydes, som før
+            const rest = sidste && poster.reduce((s, x) => s + x.beloeb, 0) === k.betalt ? k.betalt - sidste.beloeb : 0;
+            if (rest > 0) {
+                await q('UPDATE betalingskrav SET betalt = ?, betalt_dato = ?, betalt_maade = ?, betalt_af = ? WHERE id = ?', [rest, foer.dato, foer.maade, hvem(req), k.id]);
+                await q('DELETE FROM betalingskrav_poster WHERE id = ?', [sidste.id]);
+            } else {
+                await q("UPDATE betalingskrav SET betalt = 0, betalt_dato = NULL, betalt_maade = '', betalt_af = ? WHERE id = ?", [hvem(req), k.id]);
+                await q('DELETE FROM betalingskrav_poster WHERE krav_id = ?', [k.id]);
+            }
             // Meldt fra, og der var slet ikke betalt: så er der intet krav
-            await q('DELETE FROM betalingskrav WHERE id = ? AND arrangement_id > 0 AND fuld_pris = 0', [req.params.id]);
+            await q('DELETE FROM betalingskrav WHERE id = ? AND arrangement_id > 0 AND fuld_pris = 0 AND betalt = 0', [k.id]);
         });
         res.json({ success: true });
     } catch (error) {
@@ -424,8 +437,13 @@ router.post('/rykker', async (req, res, next) => {
         if (!ider.length) return res.status(400).json({ error: 'Vælg, hvem der skal have en rykker' });
         // Det, der først skal betales senere (sæsonens betalingsdato), rykkes der ikke for
         const alle = (await kravForMedlemmer(query, ider)).filter(k => k.rest > 0);
-        const krav = alle.filter(k => !k.senere);
-        if (alle.length && !krav.length) return res.status(400).json({ error: 'Der er ikke noget at rykke for endnu: betalingsdatoen er ikke nået' });
+        // To tryk lige efter hinanden (eller et nyt tryk, fordi svaret var længe om at komme) må ikke give to rykkere:
+        // et krav, der er rykket for inden for de sidste 10 minutter, springes over
+        const nylig = new Set((await query(`SELECT id FROM betalingskrav WHERE rykket > UTC_TIMESTAMP() - INTERVAL 10 MINUTE AND medlem_id IN (${ider.map(() => '?').join(',')})`, ider)).map(r => r.id));
+        const kan = alle.filter(k => !k.senere);
+        const krav = kan.filter(k => !nylig.has(k.id));
+        if (alle.length && !kan.length) return res.status(400).json({ error: 'Der er ikke noget at rykke for endnu: betalingsdatoen er ikke nået' });
+        if (kan.length && !krav.length) return res.status(409).json({ error: 'Rykkerne er sendt for et øjeblik siden. Vent 10 minutter, hvis de skal sendes igen.' });
         const til = await modtagere(query, [...new Set(krav.map(k => k.medlem_id))]);
         const nummer = await mobilepayNummer();
         const klub = req.klubNavn || 'klubben';

@@ -48,11 +48,14 @@ const hent = (q, medlemIder = null) => (medlemIder && !medlemIder.length ? Promi
     : q(`SELECT id, medlem_id, hold_id, aarsag, fra_saeson, til_saeson FROM medlem_fritagelser
          ${medlemIder ? `WHERE medlem_id IN (${medlemIder.map(() => '?').join(',')})` : ''} ORDER BY hold_id, id`, medlemIder || []));
 
-// Fritagelsen stopper: fra og med denne sæson betales der igen. Tidligere sæsoner står fast
+// Fritagelsen stopper: fra og med denne sæson betales der igen. Tidligere sæsoner står fast,
+// og det gør fritagelsen for et hold, der er slut (også i denne sæson): ellers kom det gamle
+// krav igen som "mangler", når fritagelsen blev rettet.
 async function stop(q, medlemId, idag) {
     const nu = saeson(idag);
-    await q('DELETE FROM medlem_fritagelser WHERE medlem_id = ? AND fra_saeson >= ?', [medlemId, nu]);
-    await q('UPDATE medlem_fritagelser SET til_saeson = ? WHERE medlem_id = ? AND (til_saeson IS NULL OR til_saeson >= ?)', [plusSaeson(nu, -1), medlemId, nu]);
+    await q(`DELETE f FROM medlem_fritagelser f LEFT JOIN traeningshold h ON h.id = f.hold_id
+             WHERE f.medlem_id = ? AND f.fra_saeson >= ? AND (f.hold_id = 0 OR h.id IS NULL OR h.saeson_slut >= ?)`, [medlemId, nu, idag]);
+    await q('UPDATE medlem_fritagelser SET til_saeson = ? WHERE medlem_id = ? AND hold_id = 0 AND (til_saeson IS NULL OR til_saeson >= ?)', [plusSaeson(nu, -1), medlemId, nu]);
 }
 
 // Et udmeldt medlem er ikke fritaget i de næste sæsoner, hvis det kommer igen

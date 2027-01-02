@@ -52,7 +52,7 @@ function tolkFamilie(body) {
     if (!navn) return { error: 'Familien mangler et navn' };
     const k = medlemmer.normaliserKontakter(f.kontakter);
     if (k.error) return k;
-    return { value: { id: Number(f.id) || null, navn, kontakter: k.value } };
+    return { value: { id: Number(f.id) || null, navn, kontakter: k.value, foer: Array.isArray(f.foer) ? f.foer : null } };
 }
 
 async function gemFamilie(q, qOne, f) {
@@ -61,6 +61,15 @@ async function gemFamilie(q, qOne, f) {
     if (id) {
         if (!await qOne('SELECT id FROM medlem_familier WHERE id = ?', [id])) {
             throw Object.assign(new Error('Familien findes ikke længere'), { status: 400 });
+        }
+        // Siden sender forældrene, som den så dem. Er de rettet siden (en anden i klubben eller familien
+        // selv på Min side), må en gammel side ikke skrive dem over
+        if (f.foer) {
+            const nu = await q('SELECT navn, mail, telefon FROM medlem_kontakter WHERE familie_id = ? ORDER BY id FOR UPDATE', [id]);
+            const ens = (a, b) => JSON.stringify(a.map(x => x.map(v => String(v || ''))).sort()) === JSON.stringify(b.map(x => x.map(v => String(v || ''))).sort());
+            if (!ens(nu.map(k => [k.navn, k.mail, k.telefon]), f.foer.filter(Array.isArray).map(x => x.slice(0, 3)))) {
+                throw Object.assign(new Error('Familiens forældre er rettet af en anden i mellemtiden. Åbn medlemmet igen, så du ser de nye oplysninger.'), { status: 409 });
+            }
         }
         await q('UPDATE medlem_familier SET navn = ? WHERE id = ?', [f.navn, id]);
         await q('DELETE FROM medlem_kontakter WHERE familie_id = ?', [id]);
@@ -257,7 +266,8 @@ router.post('/:id(\\d+)/udmeld', async (req, res, next) => {
         const ud = !(req.body && req.body.udmeldt === false);
         // Selve udmeldelsen (pladser, tilbud, planen for næste sæson, fritagelse) står i config/udmeldelse.js.
         // "Meld ind igen" fjerner også en planlagt udmeldelse ved sæsonens slut.
-        const fandtes = ud ? await udmeldelse.udmeld(query, req.params.id, koebenhavnNu().dato, hvem(req))
+        // I én transaktion: en fejl midtvejs må ikke efterlade et udmeldt medlem med pladser og åbne tilbud
+        const fandtes = ud ? await transaktion(({ query: q }) => udmeldelse.udmeld(q, req.params.id, koebenhavnNu().dato, hvem(req)))
             // Indmeldt sættes til i dag (før udmeldt nulstilles): ellers talte pausen med som medlemskab i tallene til DIF og DGI
             : (await query('UPDATE medlemmer SET indmeldt = IF(udmeldt IS NULL, indmeldt, ?), udmeldt = NULL, udmeldes = NULL, udmeldes_grund = NULL, aendret_af = ? WHERE id = ?', [koebenhavnNu().dato, hvem(req), req.params.id])).affectedRows;
         if (!fandtes) return res.status(404).json({ error: 'Medlemmet findes ikke længere' });
@@ -297,6 +307,9 @@ router.delete('/:id(\\d+)', async (req, res, next) => {
             await q('DELETE FROM arrangement_tilmeldinger WHERE medlem_id = ?', [req.params.id]);
             // Krav, der ikke er betalt på, forsvinder med medlemmet; de betalte står i regnskabet
             await q('DELETE FROM betalingskrav WHERE medlem_id = ? AND betalt = 0', [req.params.id]);
+            // Et krav, der kun er betalt delvist, ville ellers stå som "Mangler" for altid: ingen er tilbage til at betale resten,
+            // og et krav med en betaling kan ikke fjernes. Kravet sættes til det, der er betalt.
+            await q('UPDATE betalingskrav SET fuld_pris = betalt - tilbagebetalt, rabat = FALSE, pris_fast = TRUE WHERE medlem_id = ? AND betalt > 0 AND fuld_pris > betalt - tilbagebetalt', [req.params.id]);
             await rydTommeFamilier(q);
         });
         res.json({ success: true });
@@ -380,7 +393,7 @@ router.post('/:id(\\d+)/slaa-sammen', async (req, res, next) => {
 // efter reglerne i config/minside.js.
 router.delete('/logins/:id(\\d+)/familier/:familieId(\\d+)', async (req, res, next) => {
     try {
-        await transaktion(async ({ query: q, queryOne: qOne }) => {
+        const staar = await transaktion(async ({ query: q, queryOne: qOne }) => {
             const l = await qOne('SELECT id, mail FROM medlem_logins WHERE id = ? FOR UPDATE', [req.params.id]);
             const r = l ? await q('DELETE FROM medlem_login_familier WHERE login_id = ? AND familie_id = ?', [l.id, req.params.familieId]) : { affectedRows: 0 };
             if (!r.affectedRows) throw Object.assign(new Error('Adgangen findes ikke længere'), { status: 404 });
@@ -389,8 +402,12 @@ router.delete('/logins/:id(\\d+)/familier/:familieId(\\d+)', async (req, res, ne
                 await q('DELETE FROM medlem_logins WHERE id = ?', [l.id]);
                 await q("DELETE FROM eksterne_logins WHERE slags = 'medlem' AND ejer_id = ?", [l.id]);
             }
+            // Står mailen stadig på familien, kommer personen ind igen ved næste login: sig det til klubben
+            const [paa] = await q(`SELECT 1 AS x FROM medlemmer WHERE familie_id = ? AND mail = ?
+                                   UNION SELECT 1 FROM medlem_kontakter WHERE familie_id = ? AND mail = ? LIMIT 1`, [req.params.familieId, l.mail, req.params.familieId, l.mail]);
+            return !!paa;
         });
-        res.json({ success: true });
+        res.json({ success: true, mailStaar: staar });
     } catch (error) {
         svarFejl(res, next)(error);
     }

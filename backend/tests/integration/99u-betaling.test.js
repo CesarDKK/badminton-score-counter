@@ -140,7 +140,9 @@ test('regnskabet: en post pr. betaling med sin egen dato, også når der betales
     assert.deepEqual(await regnskab('2026-01-01', '2026-01-31'), [{ dato: '2026-01-10', beloeb: 450, maade: 'bank', navn: 'Eva Holm', hold_navn: 'U11', saeson: u11.saeson, tekst: u11.tekst }]);
     assert.deepEqual((await regnskab('2026-02-01', '2026-02-28')).map(p => [p.dato, p.beloeb, p.maade]), [['2026-02-05', 450, 'mobilepay']]);
 
-    // Fortrydes betalingen, er posterne væk; ryd op, så de næste test ser det samme som før
+    // "Fortryd" tager den seneste betaling; den første står, til den også fortrydes. Ryd op, så de næste test ser det samme som før
+    ok(await som(K)(`/api/betaling/krav/${u11.id}/betalt`, 'DELETE'));
+    assert.deepEqual((await regnskab('2026-01-01', '2026-02-28')).map(p => [p.dato, p.beloeb]), [['2026-01-10', 450]]);
     ok(await som(K)(`/api/betaling/krav/${u11.id}/betalt`, 'DELETE'));
     assert.deepEqual(await regnskab('2026-01-01', '2026-02-28'), []);
     ok(await som(K)(`/api/medlemmer/${M.Eva}`, 'DELETE'));

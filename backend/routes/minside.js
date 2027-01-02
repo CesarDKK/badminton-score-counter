@@ -383,6 +383,17 @@ router.put('/profil', async (req, res, next) => {
         if (v.error) return res.status(400).json({ error: v.error });
         const l = mig(req);
         await transaktion(async ({ query: q }) => {
+            // Navnet afgør, om loginnet er medlemmet selv (config/billeder.js erSelv). Derfor kan et barns
+            // eget login ikke omdøbes til en voksen, og en forælder kan ikke tage en 15-17-årigs navn
+            if (l.familier.length && v.value.navn !== l.navn) {
+                const idag = koebenhavnNu().dato;
+                const fam = await q(`SELECT fornavn, efternavn, mail, type, DATE_FORMAT(foedselsdato, '%Y-%m-%d') AS foedselsdato FROM medlemmer
+                                     WHERE familie_id IN (${l.familier.map(() => '?').join(',')})`, l.familier);
+                const ny = { ...l, navn: v.value.navn };
+                if (tilbud.erBarn(l, fam, idag) && !tilbud.erBarn(ny, fam, idag)) throw fejl(403, 'Navnet står på et medlem under 18 år. Bed klubben om at rette det.');
+                const ung = (m) => !billeder.under15(m, idag) && tilbud.erBarn({ navn: `${m.fornavn} ${m.efternavn}`, mail: m.mail }, [m], idag);
+                if (l.navn && fam.some(m => ung(m) && billeder.erSelv(ny, m) && !billeder.erSelv(l, m))) throw fejl(403, 'Navnet er et andet familiemedlems. Skriv dit eget navn.');
+            }
             await q('UPDATE medlem_logins SET navn = ?, telefon = ? WHERE id = ?', [v.value.navn, v.value.telefon, l.id]);
             for (const fid of l.familier) await gemSomForaelder(q, fid, { ...l, ...v.value });
         });

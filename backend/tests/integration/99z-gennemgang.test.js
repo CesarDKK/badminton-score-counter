@@ -150,7 +150,9 @@ test('et barns eget login kan ikke melde til et hold, der koster penge; en vokse
     assert.equal(r.status, 403);
     assert.match(r.body.error, /En voksen i familien/);
     // Forælderen med sin egen mail på barnet er ikke barnet
-    ok(await ms(token)('/profil', 'PUT', { navn: 'Mette Holm', telefon: '' }));
+    // Barnet kan ikke selv omdøbe sit login til en voksen
+    assert.equal((await ms(token)('/profil', 'PUT', { navn: 'Mette Holm', telefon: '' })).status, 403);
+    await sql("UPDATE medlem_logins SET navn = 'Mette Holm' WHERE mail = 'holm@example.dk'");
     assert.equal(ok(await ms(token)(`/hold/${aabent}/tilmeld`, 'POST', { medlem_id: barn })).status, 'plads');
 });
 
