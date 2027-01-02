@@ -87,6 +87,7 @@ async function natligt(q, { idag, klub, adresse, klubId }) {
     const ude = await trin('udmeldelser', () => require('../config/udmeldelse').natligt(q, idag), { udmeldt: 0 });
     // Sæsonen er slut: den gamle fordeling af holdets spillere har gjort sit
     await trin('oprydning', () => q('DELETE FROM hold_fordeling WHERE fra_hold_id IN (SELECT id FROM traeningshold WHERE saeson_slut < ?)', [idag]));
+    await trin('oprydning af ekstra hold', () => q('DELETE FROM hold_fordeling_ekstra WHERE hold_id IN (SELECT id FROM traeningshold WHERE saeson_slut < ?)', [idag]));
     return { udloebet: ud, paamindet, aabnet, udmeldt: ude.udmeldt };
 }
 router.natligt = natligt;

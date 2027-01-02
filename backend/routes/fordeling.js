@@ -59,9 +59,14 @@ async function laes(q, idag) {
         naesteIder.length ? q(`SELECT hold_id, medlem_id FROM traeningshold_medlemmer WHERE status = 'plads' AND hold_id IN (${ind(naesteIder)})`, naesteIder) : []
     ]);
     // Til overblikket "Klar til sæsonstart?": har holdet en træningstid?
-    const tider = naesteIder.length ? await q(`SELECT hold_id, COUNT(*) AS n FROM traeningshold_tider WHERE hold_id IN (${ind(naesteIder)}) GROUP BY hold_id`, naesteIder) : [];
-    for (const h of naeste) h.tider = Number((tider.find(t => t.hold_id === h.id) || {}).n) || 0;
-    return { naeste, nu, paa, plan, tb, pladser };
+    // og til antal træninger om ugen pr. spiller, og om to af spillerens hold ligger samtidig
+    const tider = naesteIder.length ? await q(`SELECT hold_id, ugedag, ${T('fra')} AS fra, ${T('til')} AS til FROM traeningshold_tider WHERE hold_id IN (${ind(naesteIder)}) ORDER BY ugedag, fra, id`, naesteIder) : [];
+    const tidFor = new Map(naesteIder.map(id => [id, tider.filter(t => t.hold_id === id)]));
+    for (const h of naeste) h.tider = tidFor.get(h.id).length;
+    // Et hold mere til en spiller (migration 105). Før migrationen: ingen
+    const ekstra = naesteIder.length ? await q(`SELECT medlem_id, hold_id, af, ${UTC('aendret')} AS aendret FROM hold_fordeling_ekstra WHERE hold_id IN (${ind(naesteIder)}) ORDER BY aendret, hold_id`, naesteIder)
+        .catch(e => { if (e.code === 'ER_NO_SUCH_TABLE') return []; throw e; }) : [];
+    return { naeste, nu, paa, plan, tb, pladser, ekstra, tidFor };
 }
 
 // Spillerens status på det hold, der er planlagt: 'plads', tilbuddets status eller ''
@@ -89,9 +94,38 @@ function overblik(d, idag) {
             // Hvem der har placeret spilleren, og hvornår
             af: r ? r.af : '', aendret: r ? r.aendret : null };
     });
+    // Et hold mere til spilleren: en række for sig, så tal, tilbud og svar følger med som for de andre.
+    // Kun til spillere på denne sæsons hold, og ikke et hold, spilleren allerede er placeret på
+    const naesteNavn = new Map(d.naeste.map(h => [h.id, h]));
+    const set = new Set();
+    for (const e of d.ekstra || []) {
+        const p = d.paa.find(x => x.medlem_id === e.medlem_id && holdNu.has(x.hold_id));
+        if (!p || !naesteNavn.has(e.hold_id) || set.has(`${e.medlem_id}:${e.hold_id}`) || spillere.some(s => s.medlem_id === e.medlem_id && s.hold_id === e.hold_id)) continue;
+        set.add(`${e.medlem_id}:${e.hold_id}`);
+        spillere.splice(spillere.map(s => s.medlem_id).lastIndexOf(e.medlem_id) + 1, 0, { medlem_id: p.medlem_id, navn: tilbud.navn(p),
+            gruppe: start && p.foedselsdato ? tilbud.gruppeISaeson(p.foedselsdato, { saeson_start: start }) : '',
+            fra_hold_id: 0, fra_hold: '', ekstra: true, placeret: true, hold_id: e.hold_id, forslag: null, grund: '', grundTekst: '',
+            status: statusFor(d, p.medlem_id, e.hold_id, idag), udmeldes: p.udmeldes || null, af: e.af, aendret: e.aendret });
+    }
+    // Træninger om ugen i næste sæson pr. spiller: de planlagte hold og dem, spilleren allerede har plads på.
+    // Et nej eller "stopper" tæller ikke med. samtidig: navnet på et andet af spillerens hold, der ligger oven i
+    const TAELLER_IKKE = ['nej', 'stop', 'andet'];
+    const prMedlem = new Map();
+    for (const s of spillere) {
+        const m = prMedlem.get(s.medlem_id) || prMedlem.set(s.medlem_id, new Set(d.pladser.filter(x => x.medlem_id === s.medlem_id).map(x => x.hold_id))).get(s.medlem_id);
+        if (s.hold_id && !TAELLER_IKKE.includes(s.status)) m.add(s.hold_id);
+    }
+    for (const s of spillere) {
+        const mine = [...prMedlem.get(s.medlem_id)];
+        s.traeninger = fordeling.traeninger(mine, d.tidFor);
+        s.holdNaeste = mine.length;
+        const oven = s.hold_id ? mine.find(id => id !== s.hold_id && fordeling.samtidig(d.tidFor.get(id), d.tidFor.get(s.hold_id))) : null;
+        s.samtidig = oven ? naesteNavn.get(oven).navn : '';
+    }
     // Uafklaret: tilbuddet gælder ikke længere, og spilleren har ingen plads i næste sæson
     const harPlads = new Set(d.pladser.map(p => p.medlem_id));
-    for (const s of spillere) s.uafklaret = fordeling.UAFKLARET.includes(s.status) && !harPlads.has(s.medlem_id);
+    // (et nej til et ekstra hold gør ikke spilleren uafklaret)
+    for (const s of spillere) s.uafklaret = !s.ekstra && fordeling.UAFKLARET.includes(s.status) && !harPlads.has(s.medlem_id);
     const tal = fordeling.tal(spillere.filter(s => s.hold_id), d.naeste);
     const hold = d.naeste.map(h => {
         const mine = spillere.filter(s => s.hold_id === h.id);
@@ -138,7 +172,7 @@ router.put('/', async (req, res, next) => {
                 : (Array.isArray(b.placeringer) ? b.placeringer : []).slice(0, 2000);
             let n = 0;
             for (const p of oensker) {
-                const s = o.spillere.find(x => x.medlem_id === Number(p.medlem_id) && x.fra_hold_id === Number(p.fra_hold_id));
+                const s = o.spillere.find(x => !x.ekstra && x.medlem_id === Number(p.medlem_id) && x.fra_hold_id === Number(p.fra_hold_id));
                 if (!s) throw fejl(400, 'Spilleren står ikke længere på holdet');
                 if (laast(s.status)) throw fejl(400, `${s.navn} har allerede fået tilbuddet. Træk det tilbage, før holdet ændres.`);
                 if (p.fjern === true) {
@@ -154,6 +188,37 @@ router.put('/', async (req, res, next) => {
             return n;
         });
         res.json({ success: true, gemt });
+    } catch (e) { svarFejl(res, next)(e); }
+});
+
+// PUT /api/fordeling/ekstra  { medlem_id, hold_id }  eller  { medlem_id, hold_id, fjern: true }
+// Et hold mere i næste sæson til en spiller, så spilleren får mere end én træning. Holdet må ikke
+// ligge samtidig med et af spillerens andre hold. Fjernes ikke, når tilbuddet er ude eller besvaret med ja.
+router.put('/ekstra', async (req, res, next) => {
+    try {
+        const idag = koebenhavnNu().dato;
+        const b = req.body || {};
+        const medlemId = Number(b.medlem_id), holdId = Number(b.hold_id);
+        await transaktion(async ({ query: q }) => {
+            const d = await laes(q, idag);
+            const o = overblik(d, idag);
+            const mine = o.spillere.filter(s => s.medlem_id === medlemId);
+            if (!mine.length) throw fejl(400, 'Spilleren står ikke længere på et hold');
+            const h = d.naeste.find(x => x.id === holdId);
+            if (!h) throw fejl(400, 'Holdet hører ikke til næste sæson');
+            if (b.fjern === true) {
+                const s = mine.find(x => x.ekstra && x.hold_id === holdId);
+                if (s && laast(s.status)) throw fejl(400, `${s.navn} har allerede fået tilbuddet. Træk det tilbage, før holdet fjernes.`);
+                await q('DELETE FROM hold_fordeling_ekstra WHERE medlem_id = ? AND hold_id = ?', [medlemId, holdId]);
+                return;
+            }
+            if (mine.some(s => s.hold_id === holdId) || d.pladser.some(p => p.medlem_id === medlemId && p.hold_id === holdId)) throw fejl(400, `${mine[0].navn} er allerede sat på ${h.navn}`);
+            const andre = [...new Set([...mine.map(s => s.hold_id).filter(Boolean), ...d.pladser.filter(p => p.medlem_id === medlemId).map(p => p.hold_id)])];
+            const oven = andre.find(id => fordeling.samtidig(d.tidFor.get(id), d.tidFor.get(holdId)));
+            if (oven) throw fejl(400, `${h.navn} ligger samtidig med ${d.naeste.find(x => x.id === oven).navn}, som ${mine[0].navn} også er sat på`);
+            await q('INSERT INTO hold_fordeling_ekstra (medlem_id, hold_id, af) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE af = VALUES(af)', [medlemId, holdId, hvem(req)]);
+        });
+        res.json({ success: true });
     } catch (e) { svarFejl(res, next)(e); }
 });
 

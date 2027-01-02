@@ -1938,6 +1938,11 @@ class BadmintonAPI {
     }
 
     // valg: { placeringer: [{ medlem_id, fra_hold_id, hold_id | null, fjern }] } eller { forslag: true }
+    // Et hold mere i næste sæson til en spiller: { medlem_id, hold_id } eller med fjern: true
+    async gemEkstraHold(valg) {
+        return this.request('/fordeling/ekstra', { method: 'PUT', body: JSON.stringify(valg) });
+    }
+
     async gemFordeling(valg) {
         return this.request('/fordeling', { method: 'PUT', body: JSON.stringify(valg) });
     }

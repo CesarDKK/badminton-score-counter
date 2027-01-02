@@ -1,7 +1,9 @@
 // Fordeling af spillere til næste sæson (traeningshold.html, Næste sæson → Fordel
 // spillerne): alle med en plads på denne sæsons hold, et forslag til hold ud fra
 // alderen i den nye sæson, tallene pr. hold, og udsendelse af tilbud med én mail
-// pr. familie. Serveren: backend/routes/fordeling.js. Startes af js/naeste-saeson.js.
+// pr. familie. Ud for hver spiller står antal træninger om ugen i næste sæson, og en
+// spiller kan få et hold mere (Jesper 2027-01-02: helst mere end én træning).
+// Serveren: backend/routes/fordeling.js. Startes af js/naeste-saeson.js.
 (function () {
     const api = window.BadmintonAPI;
     const { escapeHtml, showMessage, confirmDialog } = window.BadmintonUtils;
@@ -79,14 +81,34 @@
         </table></div>`;
     }
 
-    function spillerRaekke(s) {
+    // Træninger om ugen i næste sæson: vises på spillerens første linje
+    const traenTekst = (n) => (n === 0 ? 'Ingen træning' : n === 1 ? '1 træning om ugen' : `${n} træninger om ugen`);
+    const foerste = (s) => d.spillere.find(x => x.medlem_id === s.medlem_id) === s;
+    const samtidigHtml = (s) => (s.samtidig ? `<div class="am-lille fd-hint"><span class="maerke maerke--fare">Samtidig</span> Ligger oven i ${escapeHtml(s.samtidig)}</div>` : '');
+    function ekstraRaekke(s) {
         const st = STATUS[s.status];
+        return `
+        <tr class="fd-ekstra" data-medlem="${s.medlem_id}" data-hold="${s.hold_id}">
+            <td><strong>${escapeHtml(s.navn)}</strong><div class="am-lille">Et hold mere</div></td>
+            <td><strong>${escapeHtml(holdNavn(s.hold_id))}</strong>${laast(s) ? '' : ' <button type="button" class="fd-brug" data-fd="fjernekstra">Fjern</button>'}
+                ${samtidigHtml(s)}
+                ${s.af ? `<div class="am-lille fd-hint fd-af">Tilføjet af ${escapeHtml(s.af)} ${window.AdminUI.naar(s.aendret, { kort: true })}</div>` : ''}</td>
+            <td>${st ? `<span class="maerke maerke--${st[0]}">${st[1]}</span>` : ''}</td>
+        </tr>`;
+    }
+
+    function spillerRaekke(s) {
+        if (s.ekstra) return ekstraRaekke(s);
+        const st = STATUS[s.status];
+        const mine = new Set(d.spillere.filter(x => x.medlem_id === s.medlem_id).map(x => x.hold_id));
+        const flere = foerste(s) ? d.hold.filter(h => !mine.has(h.id)) : [];
         const valgt = s.placeret ? (s.hold_id == null ? '0' : String(s.hold_id)) : '';
         const hint = s.placeret ? '' : (s.forslag ? `Forslag: ${escapeHtml(holdNavn(s.forslag))} (${escapeHtml(s.grundTekst.toLowerCase())})` : `<span class="maerke maerke--fare">Placeres i hånden</span> ${escapeHtml(s.grundTekst)}`);
         return `
         <tr data-medlem="${s.medlem_id}" data-fra="${s.fra_hold_id}">
             <td><strong>${escapeHtml(s.navn)}</strong>${s.gruppe && s.gruppe !== 'Senior' ? ` <span class="maerke maerke--kategori">${escapeHtml(s.gruppe)}</span>` : ''}
-                <div class="am-lille">Nu: ${escapeHtml(s.fra_hold)}</div></td>
+                <div class="am-lille">Nu: ${escapeHtml(s.fra_hold)}</div>
+                ${foerste(s) ? `<div class="fd-traen"><span class="maerke maerke--${s.traeninger > 1 ? 'neutral' : s.traeninger === 1 ? 'afventer' : 'fare'}">${traenTekst(s.traeninger)}</span></div>` : ''}</td>
             <td>${laast(s) ? `<strong>${escapeHtml(holdNavn(s.hold_id))}</strong>` : `
                 <select class="fd-valg" aria-label="Hold i næste sæson til ${escapeHtml(s.navn)}">
                     <option value=""${valgt === '' ? ' selected' : ''}>Ikke placeret</option>
@@ -94,6 +116,8 @@
                     <option value="0"${valgt === '0' ? ' selected' : ''}>Intet tilbud</option>
                 </select>`}
                 ${hint ? `<div class="am-lille fd-hint">${hint}${s.forslag ? ' <button type="button" class="fd-brug" data-fd="brug">Brug</button>' : ''}</div>` : ''}
+                ${samtidigHtml(s)}
+                ${flere.length && s.hold_id ? `<select class="fd-mere" aria-label="Giv ${escapeHtml(s.navn)} et hold mere"><option value="">Giv et hold mere …</option>${flere.map(h => `<option value="${h.id}">${escapeHtml(h.navn)}${h.alder ? ` (${escapeHtml(h.alder)})` : ''}</option>`).join('')}</select>` : ''}
                 ${s.placeret && s.af ? `<div class="am-lille fd-hint fd-af">Placeret af ${escapeHtml(s.af)} ${window.AdminUI.naar(s.aendret, { kort: true })}</div>` : ''}</td>
             <td>${st ? `<span class="maerke maerke--${st[0]}">${st[1]}</span>` : ''}
                 ${s.udmeldes ? `<div class="am-lille fd-hint">Meldes ud efter ${dansk(s.udmeldes)} <button type="button" class="fd-brug" data-fd="behold">Fortryd</button></div>` : ''}</td>
@@ -112,9 +136,10 @@
         // De uafklarede, der ikke allerede meldes ud, og som ikke har en plads eller et tilbud på et andet hold
         const udKan = new Set(d.spillere.filter(s => s.uafklaret && !s.udmeldes && !d.spillere.some(x => x.medlem_id === s.medlem_id && ['plads', 'ja', 'aabent'].includes(x.status))).map(s => s.medlem_id)).size;
         const chips = [['alle', 'Alle', d.spillere.length], ['ikke', 'Ikke placeret', ikke], ['haand', 'Placeres i hånden', iHaand], ['uaf', 'Uafklaret', d.spillere.filter(s => s.uafklaret).length],
+            ['en', 'Højst én træning', new Set(d.spillere.filter(s => s.traeninger <= 1).map(s => s.medlem_id)).size],
             ...d.hold.map(h => [String(h.id), h.navn, d.spillere.filter(s => s.hold_id === h.id).length])];
         if (!chips.some(c => c[0] === filter && (c[2] || c[0] === 'alle'))) filter = 'alle';
-        const viste = d.spillere.filter(s => (filter === 'alle' ? true : filter === 'ikke' ? !s.placeret : filter === 'haand' ? haand(s) : filter === 'uaf' ? s.uafklaret : s.hold_id === Number(filter)));
+        const viste = d.spillere.filter(s => (filter === 'alle' ? true : filter === 'ikke' ? !s.placeret : filter === 'haand' ? haand(s) : filter === 'uaf' ? s.uafklaret : filter === 'en' ? s.traeninger <= 1 : s.hold_id === Number(filter)));
         rod.innerHTML = `
         <div class="am-kort">
             <h2 class="ns-titel">Fordel spillerne ${d.start ? `<span class="maerke maerke--neutral">Næste sæson ${escapeHtml(d.saeson || saeson(d.start))}</span>` : ''}</h2>
@@ -167,6 +192,28 @@ ${d.sidst ? `<p class="am-lille fd-status fd-sidst">Sidst ændret af <strong>${e
         } finally {
             igang = false;
         }
+    }
+
+    // Et hold mere til en spiller, eller væk igen: efter tur som placeringerne
+    function gemEkstra(body, kvittering) {
+        koe = koe.then(async () => {
+            igang = true;
+            const y = window.scrollY;
+            try {
+                await api.gemEkstraHold(body);
+                await hent();
+                tegn();
+                window.scrollTo(0, y);
+                window.AdminUI.kvittering(kvittering);
+            } catch (e) {
+                fejl('Holdet blev ikke gemt', e);
+                await hent().catch(() => {});
+                tegn();
+            } finally {
+                igang = false;
+            }
+        });
+        return koe;
     }
 
     async function send(form) {
@@ -256,6 +303,10 @@ ${d.sidst ? `<p class="am-lille fd-status fd-sidst">Sidst ændret af <strong>${e
                 udmeld({ medlem_id: Number(tr.dataset.medlem), fortryd: true }, 'Udmeldelsen er fortrudt');
             }
             else if (g === 'fortryd') { sender = false; aabner = false; tegn(); }
+            else if (g === 'fjernekstra') {
+                const tr = k.closest('tr');
+                gemEkstra({ medlem_id: Number(tr.dataset.medlem), hold_id: Number(tr.dataset.hold), fjern: true }, 'Holdet er fjernet');
+            }
             else if (g === 'brug') {
                 const tr = k.closest('tr');
                 const s = d.spillere.find(x => x.medlem_id === Number(tr.dataset.medlem) && x.fra_hold_id === Number(tr.dataset.fra));
@@ -263,6 +314,8 @@ ${d.sidst ? `<p class="am-lille fd-status fd-sidst">Sidst ændret af <strong>${e
             }
         });
         rod.addEventListener('change', (e) => {
+            const mere = e.target.closest('.fd-mere');
+            if (mere && mere.value) { gemEkstra({ medlem_id: Number(mere.closest('tr').dataset.medlem), hold_id: Number(mere.value) }, 'Holdet er tilføjet'); return; }
             const v = e.target.closest('.fd-valg');
             if (!v) return;
             const tr = v.closest('tr');
