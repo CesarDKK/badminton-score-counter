@@ -108,7 +108,7 @@
         <tr data-medlem="${s.medlem_id}" data-fra="${s.fra_hold_id}">
             <td><strong>${escapeHtml(s.navn)}</strong>${s.gruppe && s.gruppe !== 'Senior' ? ` <span class="maerke maerke--kategori">${escapeHtml(s.gruppe)}</span>` : ''}
                 <div class="am-lille">Nu: ${escapeHtml(s.fra_hold)}</div>
-                ${foerste(s) ? `<div class="fd-traen"><span class="maerke maerke--${s.traeninger > 1 ? 'neutral' : 'afventer'}">${traenTekst(s.traeninger)}</span></div>` : ''}</td>
+                ${foerste(s) ? `<div class="fd-traen"><span class="maerke maerke--${s.traeninger > 1 ? 'neutral' : s.traeninger === 1 ? 'afventer' : 'fare'}">${traenTekst(s.traeninger)}</span></div>` : ''}</td>
             <td>${laast(s) ? `<strong>${escapeHtml(holdNavn(s.hold_id))}</strong>` : `
                 <select class="fd-valg" aria-label="Hold i næste sæson til ${escapeHtml(s.navn)}">
                     <option value=""${valgt === '' ? ' selected' : ''}>Ikke placeret</option>
