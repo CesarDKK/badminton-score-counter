@@ -3,9 +3,11 @@ const { dommerLimiter } = require('../middleware/rateLimiter');
 const router = express.Router();
 const { query, queryOne } = require('../config/database');
 const { synligBane } = require('../config/baner');
-const { authMiddleware, requireWriteAuthInClubMode, erSkaermLink } = require('../middleware/auth');
+const { authMiddleware, requireWriteAuthInClubMode: skrivAuth, erSkaermLink } = require('../middleware/auth');
 const { kunEgenBane, erQrSession } = require('../middleware/qrSession');
-const { requireKampe } = require('../middleware/pagePermission');
+const { medKampe } = require('../middleware/pagePermission');
+// Skriveadgang til baner og kampe: en bruger, der kun har sider fra klubstyringen, afvises
+const requireWriteAuthInClubMode = medKampe(skrivAuth);
 const { turneringPaaBane } = require('../config/baneTildeling');
 const { invalidateCourtTokens, nyUrKode } = require('./matchSessionTokens');
 const { publishGameStateChange, subscribeGameStateChanges } = require('../events/gameStateEvents');
@@ -921,7 +923,7 @@ async function qrIkkeOfficielBane(req, res, next) {
     }
 }
 
-router.put('/:courtId', requireWriteAuthInClubMode, requireKampe, kunEgenBane('courtId'), qrIkkeOfficielBane, async (req, res, next) => {
+router.put('/:courtId', requireWriteAuthInClubMode, kunEgenBane('courtId'), qrIkkeOfficielBane, async (req, res, next) => {
     try {
         // skipAutoActive: admins redigering må ikke gøre banen aktiv
         const r = await gemTilstand(req, req.params.courtId, req.body || {},
@@ -937,7 +939,7 @@ router.put('/:courtId', requireWriteAuthInClubMode, requireKampe, kunEgenBane('c
 // Svar: { ejer, ledig, taeller: {navn, sekSidenLyd, aktiv} | null, overtagetFraDig }
 // batteri gemmes kun fra klubbens egne tablets (fast adgangslink til en bane) —
 // en privat telefon (QR-koden) eller uret sender det ikke, og det ignoreres.
-router.post('/:courtId/taeller', requireWriteAuthInClubMode, requireKampe, kunEgenBane('courtId'), qrIkkeOfficielBane, async (req, res, next) => {
+router.post('/:courtId/taeller', requireWriteAuthInClubMode, kunEgenBane('courtId'), qrIkkeOfficielBane, async (req, res, next) => {
     try {
         const body = req.body || {};
         const id = ejerskab.rensId(body.taellerId);
@@ -994,7 +996,7 @@ router.post('/:courtId/taeller', requireWriteAuthInClubMode, requireKampe, kunEg
 // Body: { sets: [[p1, p2], ...], winner: 1|2, walkover: bool, expectedVersion? }
 // — set fra banens player1/player2, som tællersiden viser dem. Kan kaldes igen
 // for at rette resultatet.
-router.post('/:courtId/result', requireWriteAuthInClubMode, requireKampe, kunEgenBane('courtId'), qrIkkeOfficielBane, async (req, res, next) => {
+router.post('/:courtId/result', requireWriteAuthInClubMode, kunEgenBane('courtId'), qrIkkeOfficielBane, async (req, res, next) => {
     try {
         const courtNumber = parseInt(req.params.courtId, 10);
         const court = await queryOne(
@@ -1158,7 +1160,7 @@ router.post('/:courtId/result', requireWriteAuthInClubMode, requireKampe, kunEge
 });
 
 // DELETE /api/game-states/:courtId - Reset court (public - used during gameplay)
-router.delete('/:courtId', requireWriteAuthInClubMode, requireKampe, kunEgenBane('courtId'), qrIkkeOfficielBane, async (req, res, next) => {
+router.delete('/:courtId', requireWriteAuthInClubMode, kunEgenBane('courtId'), qrIkkeOfficielBane, async (req, res, next) => {
     try {
         const { courtId } = req.params;
 

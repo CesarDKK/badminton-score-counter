@@ -3,9 +3,11 @@ const router = express.Router();
 const { query, queryOne } = require('../config/database');
 const { synligBane, fysiskSynligBane } = require('../config/baner');
 const halvbaner = require('../config/halvbaner');
-const { authMiddleware, requireWriteAuthInClubMode } = require('../middleware/auth');
+const { authMiddleware, requireWriteAuthInClubMode: skrivAuth } = require('../middleware/auth');
 const { ikkeQrSession } = require('../middleware/qrSession');
-const { requireKampe } = require('../middleware/pagePermission');
+const { medKampe, maaKampe } = require('../middleware/pagePermission');
+// Skriveadgang til baner og kampe: en bruger, der kun har sider fra klubstyringen, afvises
+const requireWriteAuthInClubMode = medKampe(skrivAuth);
 const { kunEgenBane } = require('../middleware/qrSession');
 const { publishGameStateChange } = require('../events/gameStateEvents');
 
@@ -48,7 +50,7 @@ router.get('/u9/status', authMiddleware, async (req, res, next) => {
 // et TV-link eller en anden banes tablet. En klub-admin, der har tablet-siden
 // åben, må også. Lokal installation (direct-mode): samme åbne adgang som
 // tablettens øvrige knapper.
-router.put('/:id/u9/tablet', requireWriteAuthInClubMode, requireKampe, async (req, res, next) => {
+router.put('/:id/u9/tablet', requireWriteAuthInClubMode, async (req, res, next) => {
     try {
         const n = Number(req.params.id);
         if (!Number.isInteger(n) || n < 1 || n > 100) return res.status(400).json({ error: 'Ugyldig bane' });
@@ -80,8 +82,9 @@ router.put('/:id/u9/tablet', requireWriteAuthInClubMode, requireKampe, async (re
 // PUT /api/courts/:id/u9 — { delt: true } deler banen i A/B; { delt: false } gør den hel.
 // { delt: false, naarFaerdig: true } gør den hel, når begge halvdele er ledige;
 // { fortryd: true } fortryder det. Kun admin.
-router.put('/:id/u9', authMiddleware, requireKampe, ikkeQrSession, async (req, res, next) => {
+router.put('/:id/u9', authMiddleware, ikkeQrSession, async (req, res, next) => {
     try {
+        if (!maaKampe(req.user)) return res.status(403).json({ error: 'Din adgang omfatter ikke baner og kampe' });
         const { delt, naarFaerdig, fortryd } = req.body || {};
         let svar;
         if (fortryd === true) svar = await halvbaner.fortrydHel(req.params.id, req);
@@ -122,7 +125,7 @@ router.get('/:id', async (req, res, next) => {
 
 // PUT /api/courts/:id - Update court settings
 // Kræver et gyldigt adgangslink i club-mode; åben i direct-mode (se middleware)
-router.put('/:id', requireWriteAuthInClubMode, requireKampe, kunEgenBane('id'), async (req, res, next) => {
+router.put('/:id', requireWriteAuthInClubMode, kunEgenBane('id'), async (req, res, next) => {
     try {
         const { id } = req.params;
         const { isActive, isDoubles, gameMode } = req.body;

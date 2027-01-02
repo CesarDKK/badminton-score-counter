@@ -2,8 +2,10 @@ const express = require('express');
 const router = express.Router();
 const { query, queryOne } = require('../config/database');
 const { synligBane } = require('../config/baner');
-const { authMiddleware, requireWriteAuthInClubMode } = require('../middleware/auth');
-const { requirePage, requireKampe } = require('../middleware/pagePermission');
+const { authMiddleware, requireWriteAuthInClubMode: skrivAuth } = require('../middleware/auth');
+const { requirePage, medKampe } = require('../middleware/pagePermission');
+// Skriveadgang til baner og kampe: en bruger, der kun har sider fra klubstyringen, afvises
+const requireWriteAuthInClubMode = medKampe(skrivAuth);
 const { kunEgenBane } = require('../middleware/qrSession');
 const { varighedTekst } = require('../config/matchTiming');
 const { historikFelterFejl, klientId, alderSek } = require('../config/historikFelter');
@@ -331,7 +333,7 @@ router.get('/:courtId', authMiddleware, requirePage('history'), async (req, res,
 // Kræver et adgangslink i club-mode som de øvrige skrivninger: før kunne alle på
 // internettet skrive falske resultater ind i en klubs kamphistorik. En QR-tæller
 // må kun gemme resultater for sin egen bane.
-router.post('/', requireWriteAuthInClubMode, requireKampe, kunEgenBane((req) => req.body && req.body.courtId), async (req, res, next) => {
+router.post('/', requireWriteAuthInClubMode, kunEgenBane((req) => req.body && req.body.courtId), async (req, res, next) => {
     try {
         const { courtId, winnerName, loserName, gamesWon, duration, setScores } = req.body;
 

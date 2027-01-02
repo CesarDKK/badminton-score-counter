@@ -34,9 +34,12 @@ function requireFuldAdgang(req, res, next) {
 // er ikke klubbrugere (rolle 'device') og røres ikke; det gør en bruger med alle sider heller ikke.
 const KAMP_SIDER = ['holdkamp', 'tournament', 'history', 'settings', 'sponsors', 'devicetokens', 'livestream', 'planner', 'holdleder', 'users'];
 const maaKampe = (u) => !harBegrænsning(u) || u.permissions.some(p => KAMP_SIDER.includes(p));
+// Pakker en auth-middleware ind, så adgangen til baner og kampe tjekkes lige efter den
+const medKampe = (auth) => (req, res, next) => auth(req, res, (fejl) => fejl ? next(fejl) : requireKampe(req, res, next));
+
 function requireKampe(req, res, next) {
     if (!maaKampe(req.user)) return res.status(403).json({ error: 'Din adgang omfatter ikke baner og kampe' });
     next();
 }
 
-module.exports = { maaSide, requirePage, requireFuldAdgang, KAMP_SIDER, maaKampe, requireKampe };
+module.exports = { maaSide, requirePage, requireFuldAdgang, KAMP_SIDER, maaKampe, requireKampe, medKampe };
