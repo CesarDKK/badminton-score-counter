@@ -55,6 +55,13 @@ function tolkFamilie(body) {
     return { value: { id: Number(f.id) || null, navn, kontakter: k.value, foer: Array.isArray(f.foer) ? f.foer : null } };
 }
 
+// Er medlemmet den, der er logget ind? En bruger med alle sider (klubbens admin) må gerne rette sig selv
+async function erMigSelv(req, medlemId) {
+    const u = req.user;
+    if (!u || u.role !== 'club_admin' || !Array.isArray(u.permissions) || u.permissions.includes('users')) return false;
+    return !!await queryOne('SELECT 1 AS x FROM medlem_brugere WHERE medlem_id = ? AND bruger_id = ?', [medlemId, u.id]);
+}
+
 async function gemFamilie(q, qOne, f) {
     if (!f) return null;
     let id = f.id;
@@ -251,7 +258,8 @@ router.put('/:id(\\d+)', async (req, res, next) => {
                 `UPDATE medlemmer SET ${KOLONNER.map(k => `${k} = ?`).join(', ')}, familie_id = ?, aendret_af = ? WHERE id = ?`,
                 [...KOLONNER.map(k => m.value[k]), familieId, hvem(req), req.params.id]
             );
-            await rolle.gemRoller(q, req.params.id, rolle.tolkRoller(req.body.roller));
+            // Ens egne opgaver ændres ikke herfra (de kan give adgang, fx til trænernes mappe)
+            if (!await erMigSelv(req, req.params.id)) await rolle.gemRoller(q, req.params.id, rolle.tolkRoller(req.body.roller));
             await rydTommeFamilier(q);
         });
         res.json({ success: true });
@@ -282,6 +290,7 @@ router.put('/:id(\\d+)/roller', async (req, res, next) => {
     try {
         const roller = rolle.tolkRoller(req.body && req.body.roller);
         if (!roller) return res.status(400).json({ error: 'Opgaverne mangler' });
+        if (await erMigSelv(req, req.params.id)) return res.status(403).json({ error: 'Du kan ikke ændre dine egne opgaver. Bed en anden i klubben om det.' });
         await transaktion(async ({ query: q, queryOne: qOne }) => {
             if (!await qOne('SELECT id FROM medlemmer WHERE id = ? FOR UPDATE', [req.params.id])) throw Object.assign(new Error('Medlemmet findes ikke længere'), { status: 404 });
             await rolle.gemRoller(q, req.params.id, roller);
@@ -502,6 +511,7 @@ router.put('/:id(\\d+)/bp', async (req, res, next) => {
 // indmeldtNr: kolonnen med indmeldelsesdatoen, når klubben selv vælger (-1 = ingen).
 // gem: false → kun et overblik (hvad genkendes, hvor mange er nye, hvad fejler).
 // gem: true → de nye oprettes; dem, der allerede findes (samme navn og fødselsdato), springes over.
+const importIgang = new Set();   // klubber, der gemmer en import lige nu
 router.post('/import', storJson, async (req, res, next) => {
     try {
         const idag = koebenhavnNu().dato;
@@ -533,6 +543,11 @@ router.post('/import', storJson, async (req, res, next) => {
         };
         if (!(req.body && req.body.gem === true)) return res.json({ success: true, gemt: false, ...overblik });
 
+        // To importer på samme tid (to faner, eller et dobbelttryk) ville begge regne dubletter ud fra det
+        // samme udgangspunkt og oprette medlemmerne to gange: kun én ad gangen pr. klub
+        if (importIgang.has(req.clubDbName)) return res.status(409).json({ error: 'En import er i gang. Vent, til den er færdig, og hent siden igen.' });
+        importIgang.add(req.clubDbName);
+        try {
         await transaktion(async ({ query: q }) => {
             // Familier, der findes i forvejen, genbruges kun, når en forælder passer
             // (config/medlemmer.js findFamilie) — aldrig på navnet alene
@@ -557,6 +572,7 @@ router.post('/import', storJson, async (req, res, next) => {
             }
             for (const d of saetDato) await q('UPDATE medlemmer SET indmeldt = ?, aendret_af = ? WHERE id = ?', [d.indmeldt, hvem(req), d.id]);
         });
+        } finally { importIgang.delete(req.clubDbName); }
         res.json({ success: true, gemt: true, ...overblik });
     } catch (error) {
         next(error);

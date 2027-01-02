@@ -65,7 +65,8 @@ function brugerSiderHtml(valgte, b = null) {
     const medOpgaver = !!(b && (b.roller || []).some(r => (_rolleSider[r] || []).length));
     const hvorfra = (s) => {
         if (!medOpgaver || !har.has(s.key)) return '';
-        const opgave = sideFraOpgave(b, s.key);
+        // Givet i hånden (også når en opgave giver samme side): den bliver, selv om opgaven fjernes
+        const opgave = (b.egne_sider || []).includes(s.key) ? '' : sideFraOpgave(b, s.key);
         return ` <span class="maerke maerke--neutral bruger-side__fra">${opgave ? `følger med ${escapeHtml(opgave)}` : 'valgt selv'}</span>`;
     };
     const bokse = _brugerSider.map(s => `

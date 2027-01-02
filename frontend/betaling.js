@@ -242,7 +242,11 @@ async function ryk(medlemmer) {
     gemmer = true;
     try {
         const svar = await api.sendRykker(medlemmer);
-        AdminUI.kvittering(`${svar.sendt} ${svar.sendt === 1 ? 'rykker' : 'rykkere'} sendt${svar.uden ? `, ${svar.uden} uden mail` : ''}`);
+        // Mange rykkere sendes i baggrunden: siden venter ikke, og listen hentes igen lidt efter
+        if (svar.sendes) {
+            AdminUI.kvittering(`${svar.sendes} rykkere bliver sendt nu. Det tager et par minutter${svar.uden ? `. ${svar.uden} har ingen mail` : ''}`);
+            setTimeout(() => { if (!gemmer) hent().catch(() => {}); }, 30000);
+        } else AdminUI.kvittering(`${svar.sendt} ${svar.sendt === 1 ? 'rykker' : 'rykkere'} sendt${svar.uden ? `, ${svar.uden} uden mail` : ''}`);
         await hent();
     } catch (err) {
         fejl('Rykkeren blev ikke sendt', err);

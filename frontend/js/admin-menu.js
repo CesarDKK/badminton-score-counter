@@ -55,6 +55,7 @@
     // Må brugeren se siden? rettigheder = null (alle sider) eller listen fra tokenet
     // dele: de dele af klubstyringen, klubben har (fra /api/mode)
     // udpeget: de sider med udpeget-mærket, brugeren må se
+    const KAMP_SIDER = ['holdkamp', 'tournament', 'history', 'settings', 'sponsors', 'devicetokens', 'livestream', 'planner', 'holdleder', 'users'];
     function tilladt(punkt, rettigheder, klubAdmin, dele, udpeget) {
         if (!punkt || !punkt.id) return false;
         if (punkt.klubstyring && !(dele || []).includes(punkt.klubstyring)) return false;
@@ -185,6 +186,10 @@
             kode.addEventListener('click', () => { aabenMobil(false); skiftKode(); });
             bund.append(kode);
         }
+        // Kun sider fra klubstyringen (fx en træner med Fremmøde): brugeren kan ikke ændre baner og kampe
+        // (backend/middleware/pagePermission.js KAMP_SIDER), så vejen til banevalget vises ikke
+        const r = rettigheder();
+        if (Array.isArray(r) && !r.some(x => KAMP_SIDER.includes(x))) baner.hidden = true;
         bund.append(baner, ud, fold);
         punkter.append(bund);
 
