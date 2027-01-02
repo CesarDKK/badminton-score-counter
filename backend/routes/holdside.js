@@ -40,6 +40,8 @@ async function findHold(id) {
 async function findEgetHold(req, id) {
     const h = await findHold(id);
     if (!maaStyre(req) && !await traening.erEgetHold(queryOne, h.id, req.user && req.user.id)) throw s.fejl(404, 'Holdet findes ikke længere');
+    // Kladden til næste sæson er skjult for trænere, til klubben viser sæsonen
+    if (!maaStyre(req) && await queryOne('SELECT id FROM traeningshold WHERE id = ? AND kladde = TRUE', [h.id])) throw s.fejl(404, 'Holdet findes ikke længere');
     return h;
 }
 const visBillede = (req) => (b) => ({ id: b.id, url: s.url(klubMappe(req), b.fil), bredde: b.bredde, hoejde: b.hoejde });

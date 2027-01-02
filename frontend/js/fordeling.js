@@ -117,7 +117,7 @@
         const viste = d.spillere.filter(s => (filter === 'alle' ? true : filter === 'ikke' ? !s.placeret : filter === 'haand' ? haand(s) : filter === 'uaf' ? s.uafklaret : s.hold_id === Number(filter)));
         rod.innerHTML = `
         <div class="am-kort">
-            <h2 class="ns-titel">Fordel spillerne ${d.start ? `<span class="maerke maerke--neutral">Næste sæson ${saeson(d.start)}</span>` : ''}</h2>
+            <h2 class="ns-titel">Fordel spillerne ${d.start ? `<span class="maerke maerke--neutral">Næste sæson ${escapeHtml(d.saeson || saeson(d.start))}</span>` : ''}</h2>
             <p class="am-lille">${d.spillere.length ? `${d.spillere.length} ${d.spillere.length === 1 ? 'plads' : 'pladser'} på denne sæsons hold. Forslaget følger alderen i den nye sæson, så ingen foreslås til et hold, de er blevet for gamle til. I bestemmer selv: vælg et andet hold i listen.`
                 : 'Ingen har en plads på denne sæsons hold, så der er ingen at fordele.'}</p>
             ${d.hold.length ? `<p class="am-lille fd-status">${d.aabner ? `Holdene åbner for alle <strong>${dansk(d.aabner)}</strong>. Pladser uden et ja bliver ledige den dag.` : (!lukkede ? 'Holdene er åbnet for alle.' : lukkede === d.hold.length ? 'Der er ikke sat en dato for, hvornår holdene åbner for alle.' : `${d.hold.length - lukkede} hold er åbnet for alle, og ${lukkede} er stadig lukket.`)}${uaf ? ` <strong>${uaf} ${uaf === 1 ? 'spiller er' : 'spillere er'} uafklaret</strong>: tilbuddet gælder ikke længere, og de har ingen plads i næste sæson.` : ''}</p>` : ''}
@@ -140,8 +140,13 @@
     }
 
     // Gem og tegn igen uden at miste, hvor klubben er på listen
-    async function gem(body, kvittering) {
-        if (igang) return;
+    // Placeringer gemmes efter tur: vælges den næste, mens den første gemmes, venter den, i stedet for at gå tabt
+    let koe = Promise.resolve();
+    function gem(body, kvittering) {
+        koe = koe.then(() => gemNu(body, kvittering));
+        return koe;
+    }
+    async function gemNu(body, kvittering) {
         igang = true;
         const y = window.scrollY;
         try {
@@ -177,6 +182,9 @@
                 ? ` ${svar.udenMail.length === 1 ? 'Én spiller' : `${svar.udenMail.length} spillere`} kan ikke nås på mail: ${svar.udenMail.join(', ')}. Ring til familien, og skriv svaret ind under tilbuddene øverst på siden.` : ''} Svarene kan følges her og øverst på siden.`);
         } catch (e) {
             fejl('Tilbuddene blev ikke sendt', e);
+            // Nogle kan være sendt alligevel: vis det, der gælder nu
+            await hent().catch(() => {});
+            tegn();
         } finally {
             igang = false;
         }
@@ -269,5 +277,5 @@
         try { await hent(); tegn(); } catch (e) { rod.innerHTML = `<p class="tekst-fare">Fordelingen kunne ikke hentes: ${escapeHtml(e.message)}</p>`; }
     }
 
-    window.Fordeling = { start, aabn, tegn };
+    window.Fordeling = { start, aabn, tegn, hentIgen: async () => { if (rod && !rod.hidden && d) { await hent().catch(() => {}); tegn(); } } };
 })();

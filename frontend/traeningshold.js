@@ -57,7 +57,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     el('holdForm').elements.tilmelding_form.addEventListener('change', tilmeldingHjaelp);
     el('holdForm').elements.gruppe.addEventListener('change', tilmeldingHjaelp);
     el('spillerSomTilbud').addEventListener('change', tegnForslag);
-    window.TilbudAdmin.start({ hold: () => data.hold, aaben: () => aaben, efter: async () => { await hent(); if (aaben && aaben !== 'ny' && el('spillerSkuffe').getAttribute('aria-hidden') === 'false') { tegnSpillere(); tegnForslag(); } } });
+    window.TilbudAdmin.start({ hold: () => data.hold, aaben: () => aaben, efter: async () => { await hent(); await window.Fordeling.hentIgen(); if (aaben && aaben !== 'ny' && el('spillerSkuffe').getAttribute('aria-hidden') === 'false') { tegnSpillere(); tegnForslag(); } } });
     window.NaesteSaeson.start({ data: () => data, hent: async (v = {}) => { if (v.visning) visning = v.visning; await hent(); }, aabnHold, nytHold: nytKladdeHold });
     el('holdForm').addEventListener('submit', (e) => { e.preventDefault(); gemHold(); });
     el('tidNy').addEventListener('click', () => tilfoejTid());
@@ -258,7 +258,9 @@ async function gemHold() {
         await hent();
         // Holdet er gemt — men sig til, hvis det nu ligger oven i et andet
         const ramt = window.Ugeplan.sammenfald(data.hold.filter(h => !h.slut)).filter(s => s.a.id === gemtId || s.b.id === gemtId);
-        if (ramt.length) showMessage('Holdet ligger oven i et andet', `Holdet er gemt, men ${ramt.map(s => window.Ugeplan.sammenfaldTekst(s)).join(', og ')}. Ret tiden eller banerne, hvis det er en fejl.`);
+        const gl = gemt.tilbud_gammel_pris;
+        if (gl) showMessage('Tilbud er sendt med den gamle pris', `${gl.antal} ${gl.antal === 1 ? 'familie har' : 'familier har'} fået et tilbud på holdet til en lavere pris (${Number(gl.pris).toLocaleString("da-DK")} kr.). Siger de ja, betaler de den pris, der stod i tilbuddet.`);
+        else if (ramt.length) showMessage('Holdet ligger oven i et andet', `Holdet er gemt, men ${ramt.map(s => window.Ugeplan.sammenfaldTekst(s)).join(', og ')}. Ret tiden eller banerne, hvis det er en fejl.`);
     } catch (e) {
         fejl('Holdet blev ikke gemt', e);
     } finally {

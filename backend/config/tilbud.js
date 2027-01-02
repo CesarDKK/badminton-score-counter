@@ -138,10 +138,11 @@ const muligeSvar = (t) => (t.medlem_id ? ['ja', 'andet', 'stop'] : ['ja', 'andet
 // Kan svaret stadig gives eller ændres? Et ja ændres ved at melde fra holdet.
 const kanSvares = (t, idag) => ['aabent', 'andet', 'stop', 'nej'].includes(t.status) && t.frist >= idag;
 
-// Er det barnet selv, der er logget ind? Mailen alene er ikke nok: en forælders mail
-// står ofte på barnet (config/billeder.js erSelv). Kun da skal en voksen svare.
-const barnetSelv = (login, m, idag) => under18(m.foedselsdato, idag) && !!m.mail && String(m.mail).toLowerCase() === login.mail
-    && require('./billeder').erSelv(login, m);
+// Er det et barn, der er logget ind? Loginnet hører til et af familiens medlemmer
+// under 18 (config/billeder.js erSelv: navnet, ikke mailen alene, for en forælders
+// mail står ofte på barnet). Et barn kan ikke sige ja til en udgift: hverken til et
+// tilbud, et hold med en pris eller et arrangement, der koster.
+const erBarn = (login, medlemmer, idag) => (medlemmer || []).some(m => under18(m.foedselsdato, idag) && require('./billeder').erSelv(login, m));
 
 const D = (felt) => `DATE_FORMAT(${felt}, '%Y-%m-%d')`;
 const TILBUD = `t.id, t.hold_id, t.medlem_id, t.forespoergsel_id, t.status, ${D('t.frist')} AS frist, t.pris, t.hold_navn, t.tid_tekst, t.besked, t.kode_aftryk, t.af,
@@ -168,15 +169,27 @@ async function svar(q, qOne, { id, svar: s, besked = '', af, maade, idag, synk }
     const tekstBesked = String(besked || '').replace(/\r\n/g, '\n').trim().slice(0, 500);
     let medlemId = t.medlem_id;
     if (s === 'ja') {
-        const h = await qOne(`SELECT id, ${D('saeson_slut')} AS saeson_slut FROM traeningshold WHERE id = ? FOR UPDATE`, [t.hold_id]);
+        const h = await qOne(`SELECT id, pladser, ${D('saeson_slut')} AS saeson_slut FROM traeningshold WHERE id = ? FOR UPDATE`, [t.hold_id]);
         if (!h || h.saeson_slut < idag) throw fejl(400, 'Holdet findes ikke længere. Skriv til klubben.');
+        // Efter et andet svar er pladsen ikke længere holdt: et ja gælder kun, hvis der stadig er plads
+        if (t.status !== 'aabent' && maade !== 'klub' && traening.nyStatus(h.pladser, await optaget(qOne, h.id, idag)) !== 'plads') {
+            throw fejl(400, 'Pladsen er givet videre, efter at I svarede. Skriv til klubben.');
+        }
         if (!medlemId) medlemId = await opretFraForespoergsel(q, qOne, t.forespoergsel_id, idag);
         const m = await qOne('SELECT id FROM medlemmer WHERE id = ? AND udmeldt IS NULL', [medlemId]);
         if (!m) throw fejl(400, 'Medlemmet er meldt ud. Skriv til klubben.');
         // Pladsen var holdt, så den gives også, når holdet ellers er fuldt
         await q(`INSERT INTO traeningshold_medlemmer (hold_id, medlem_id, status) VALUES (?, ?, 'plads')
                  ON DUPLICATE KEY UPDATE status = 'plads'`, [t.hold_id, medlemId]);
-        if (synk) await synk(q);
+        if (synk) {
+            await synk(q);
+            // Familien betaler højst den pris, der stod i tilbuddet, også når holdet er blevet dyrere
+            if (t.pris > 0) {
+                await q(`UPDATE betalingskrav k JOIN traeningshold h ON h.id = k.hold_id AND h.saeson_start = k.saeson_start
+                         SET k.fuld_pris = ?, k.pris_fast = TRUE
+                         WHERE k.medlem_id = ? AND k.hold_id = ? AND k.arrangement_id = 0 AND k.betalt = 0 AND h.pris > ?`, [t.pris, medlemId, t.hold_id, t.pris]);
+            }
+        }
     }
     await q(`UPDATE hold_tilbud SET status = ?, medlem_id = ?, besked = ?, svaret = UTC_TIMESTAMP(), svaret_af = ?, svar_maade = ?, behandlet = ? WHERE id = ?`,
         [s, medlemId, s === 'ja' ? '' : tekstBesked, tekst(af, 150), maade, s === 'ja' || s === 'nej', t.id]);
@@ -246,7 +259,7 @@ function klubMail({ klub, f, alder, link }) {
             'Se forespørgslen, og giv et tilbud om plads på det hold, der passer:', link].join('\n') };
 }
 
-module.exports = { barnetSelv,
+module.exports = { erBarn,
     FORMER, FORM_TEKST, U, FRIST_DAGE, PAAMIND_DAGE, FORESPOERGSEL_MAANEDER, UBEKRAEFTET_DAGE, TILBUD_AAR, SVAR, TILBUD,
     normaliserForm, normaliserAlder, alderTekst, gruppeISaeson, alderPasser, under18, plusDage, normaliserFrist, normaliserForespoergsel,
     nyKode, kodeAftryk, sammeAftryk, laesNoegle, optaget, holdtePladser, muligeSvar, kanSvares, svar,

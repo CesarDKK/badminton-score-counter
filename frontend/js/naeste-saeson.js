@@ -11,6 +11,8 @@
     const kr = (n) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} kr.`;
     const dato = (iso) => iso.split('-').reverse().map(Number).join('.').replace(/\.(\d{4})$/, '.$1');
     const saeson = (iso) => { const [aar, md] = iso.split('-').map(Number); const s = md >= 7 ? aar : aar - 1; return `${s}/${String(s + 1).slice(2)}`; };
+    // Sæsonens navn regnes fra slutdatoen, som serveren gør det (kontingent og betalingsdato), så navnet er det samme alle steder
+    const saesonAfSlut = (iso) => { const [aar, md] = iso.split('-').map(Number); const s = md < 7 ? aar - 1 : aar; return `${s}/${String(s + 1).slice(2)}`; };
     const fejl = (titel, e) => showMessage(titel, e && e.message ? e.message : String(e));
 
     let valg = null;     // { data(), hent(), aabnHold(id), nytHold() }
@@ -175,7 +177,7 @@
         const sidst = hold.filter(h => h.aendret_af && h.aendret_tid).sort((a, b) => (a.aendret_tid < b.aendret_tid ? 1 : -1))[0];
         rod.innerHTML = `
         <div class="am-kort">
-            <h2 class="ns-titel">Næste sæson ${saeson(d.start)} ${kl.length ? '<span class="maerke maerke--afventer">Kladde</span>' : '<span class="maerke maerke--neutral">Vist for medlemmerne</span>'}</h2>
+            <h2 class="ns-titel">Næste sæson ${d.slut ? saesonAfSlut(d.slut) : saeson(d.start)} ${kl.length ? '<span class="maerke maerke--afventer">Kladde</span>' : '<span class="maerke maerke--neutral">Vist for medlemmerne</span>'}</h2>
             <p class="am-lille">${kl.length ? `${kl.length} hold i kladden · ${dato(d.start)} til ${dato(d.slut)} · Medlemmer og trænere kan ikke se kladden.${vist.length ? ` ${vist.length} hold er allerede vist og står med på tavlen.` : ''}`
                 : `${vist.length} hold · ${dato(d.start)} til ${dato(d.slut)} · Holdene står også under Hold. Nye hold herfra begynder som kladde.`}</p>
             ${sidst ? `<p class="am-lille ns-sidst">Sidst ændret af <strong>${escapeHtml(sidst.aendret_af)}</strong> ${window.AdminUI.naar(sidst.aendret_tid)}.</p>` : ''}
@@ -280,7 +282,7 @@
         // To dele i samme felt: tavlen og fordelingen af spillere
         ydre.innerHTML = '<div id="nsTavle"></div><div id="nsFordeling" hidden></div>';
         rod = ydre.firstChild; fdRod = ydre.lastChild;
-        window.Fordeling.start(fdRod, { tilbage: () => { fordeler = false; klarKilde = null; tegn(); window.scrollTo(0, 0); }, efter: () => valg.hent() });
+        window.Fordeling.start(fdRod, { tilbage: () => { fordeler = false; klarKilde = null; tegn(); window.scrollTo(0, 0); }, efter: async () => { await valg.hent(); if (window.TilbudAdmin) await window.TilbudAdmin.hent(); } });
         rod.addEventListener('submit', (e) => { if (e.target.id === 'nsForm') { e.preventDefault(); opret(e.target); } });
         rod.addEventListener('click', async (e) => {
             const k = e.target.closest('[data-ns]');

@@ -122,11 +122,12 @@ test('siderne: svarsiden findes, og holdets side kan spørge om plads', () => {
     assert.match(laes('frontend/traeningshold.html'), /name="tilmelding_form"/);
 });
 
-test('barnetSelv: forælderens mail på barnet er ikke barnet selv', () => {
+test('erBarn: et barn er logget ind, når loginnets navn er et af familiens medlemmer under 18', () => {
     const barn = { fornavn: 'Alma', efternavn: 'Holm', mail: 'mor@example.dk', foedselsdato: '2015-01-01' };
-    assert.equal(t.barnetSelv({ mail: 'mor@example.dk', navn: 'Mette Holm' }, barn, IDAG), false, 'mor med sin mail på barnet');
-    assert.equal(t.barnetSelv({ mail: 'mor@example.dk', navn: '' }, barn, IDAG), false, 'intet navn på loginnet');
-    assert.equal(t.barnetSelv({ mail: 'mor@example.dk', navn: 'Alma Holm' }, barn, IDAG), true, 'barnet selv');
-    assert.equal(t.barnetSelv({ mail: 'far@example.dk', navn: 'Alma Holm' }, barn, IDAG), false, 'en anden mail');
-    assert.equal(t.barnetSelv({ mail: 'mor@example.dk', navn: 'Alma Holm' }, { ...barn, foedselsdato: '1990-01-01' }, IDAG), false, 'voksen');
+    const mor = { fornavn: 'Mette', efternavn: 'Holm', mail: 'mor@example.dk', foedselsdato: '1985-01-01' };
+    assert.equal(t.erBarn({ mail: 'mor@example.dk', navn: 'Mette Holm' }, [barn, mor], IDAG), false, 'mor med sin mail på barnet');
+    assert.equal(t.erBarn({ mail: 'mor@example.dk', navn: '' }, [barn, mor], IDAG), false, 'intet navn på loginnet');
+    assert.equal(t.erBarn({ mail: 'mor@example.dk', navn: 'Alma Holm' }, [barn, mor], IDAG), true, 'barnet selv');
+    assert.equal(t.erBarn({ mail: 'alma@example.dk', navn: 'Alma Holm' }, [barn, mor], IDAG), true, 'barnet med en anden mail: navnet er nok');
+    assert.equal(t.erBarn({ mail: 'mor@example.dk', navn: 'Alma Holm' }, [{ ...barn, foedselsdato: '1990-01-01' }], IDAG), false, 'voksen');
 });

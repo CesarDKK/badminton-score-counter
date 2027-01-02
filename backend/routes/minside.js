@@ -10,7 +10,7 @@ const bcrypt = require('bcrypt');
 const router = express.Router();
 const { query, queryOne, transaktion } = require('../config/database');
 const { medlemAuth, medlemToken } = require('../middleware/medlemAuth');
-const { minsideLoginLimiter, minsideLimiter } = require('../middleware/rateLimiter');
+const { minsideLoginLimiter, minsideLimiter, invitationLimiter } = require('../middleware/rateLimiter');
 const { kraevDel } = require('../config/klubstyring');
 const ms = require('../config/minside');
 const mail = require('../config/mail');
@@ -94,6 +94,7 @@ router.post('/adgangskode', minsideLoginLimiter, async (req, res, next) => {
             const k = await qOne('SELECT id, kode_aftryk, forsoeg FROM medlem_login_koder WHERE mail = ? AND udloeber > UTC_TIMESTAMP() ORDER BY id DESC LIMIT 1 FOR UPDATE', [adr]);
             if (!k || k.forsoeg >= ms.KODE_FORSOEG) throw fejl(400, 'Koden er udløbet. Bed om en ny kode.');
             if (!ms.sammeAftryk(k.kode_aftryk, ms.kodeAftryk(req.clubSubdomain, adr, b.kode))) {
+                await q('UPDATE medlem_login_koder SET forsoeg = forsoeg + 1 WHERE id = ?', [k.id]);
                 return { forkert: k.id };
             }
             await q('DELETE FROM medlem_login_koder WHERE mail = ?', [adr]);
@@ -108,8 +109,6 @@ router.post('/adgangskode', minsideLoginLimiter, async (req, res, next) => {
             return l;
         });
         if (login.forkert) {
-            // Uden for transaktionen, så forsøget tælles, selv om kaldet svarer med en fejl
-            await query('UPDATE medlem_login_koder SET forsoeg = forsoeg + 1 WHERE id = ?', [login.forkert]);
             return res.status(400).json({ error: 'Koden passer ikke. Se efter i mailen, og prøv igen.' });
         }
         res.json({ success: true, token: medlemToken(login, req.clubSubdomain) });
@@ -263,6 +262,7 @@ async function tilbudFor(req, liste, idag, krav, fri) {
     const tider = await query(`SELECT hold_id, ugedag, ${T('fra')} AS fra, ${T('til')} AS til, baner, hal FROM traeningshold_tider WHERE hold_id IN (${ts.map(() => '?').join(',')}) ORDER BY ugedag, fra, id`, ts.map(t => t.hold_id));
     // Sæsonens betalingsdato, når den ikke er nået: så ved familien, hvornår et ja skal betales
     const datoer = harBetaling(req) ? new Map((await query(`SELECT saeson, ${D('forfalder')} AS dato FROM saeson_betaling WHERE forfalder >= ?`, [idag])).map(r => [r.saeson, r.dato])) : new Map();
+    const barn = tilbud.erBarn(l, liste, idag);
     return ts.filter(t => !(t.status === 'aabent' && t.frist < idag)).map(t => {
         const m = liste.find(x => x.id === t.medlem_id);
         const saeson = betaling.saeson(t.saeson_slut);
@@ -276,7 +276,7 @@ async function tilbudFor(req, liste, idag, krav, fri) {
             ...(harBetaling(req) ? { pris: pris.betal, fuld: pris.fuld, senest: pris.betal > 0 ? datoer.get(saeson) || null : null } : {}),
             kommende: t.saeson_start > idag, saeson, rykker: nu && saa && nu !== saa && nu !== 'Senior' ? { fra: nu, til: saa } : null,
             kan: tilbud.kanSvares(t, idag), svar: tilbud.muligeSvar(t),
-            maaSvare: !tilbud.barnetSelv(l, m, idag) };
+            maaSvare: !barn };
     });
 }
 
@@ -412,6 +412,14 @@ async function mitMedlem(qOne, req, id) {
     return m;
 }
 
+// Er det et barn, der er logget ind, skal en voksen i familien gøre det, der koster penge
+async function kunVoksen(qOne, req, idag, hvad) {
+    const l = mig(req);
+    if (!l.familier.length) return;
+    const egne = await query(`SELECT fornavn, efternavn, mail, ${D('foedselsdato')} AS foedselsdato FROM medlemmer WHERE familie_id IN (${IND(l.familier)}) AND udmeldt IS NULL`, l.familier);
+    if (tilbud.erBarn(l, egne, idag)) throw fejl(403, `En voksen i familien skal ${hvad}`);
+}
+
 // Hvilken af mine familier gælder kaldet? Har jeg kun én, er det den.
 function minFamilie(req, id) {
     const f = mig(req).familier;
@@ -521,7 +529,7 @@ router.put('/medlemmer/:id(\\d+)/billeder', kraevDel('billeder'), async (req, re
 // POST /api/minside/invitationer  { mail, familie_id } — inviter den anden forælder
 // til én af mine familier. Den inviterede får kun den familie at se, ikke mine andre.
 // Svaret er det samme, uanset om mailen findes i klubben i forvejen.
-router.post('/invitationer', async (req, res, next) => {
+router.post('/invitationer', invitationLimiter, async (req, res, next) => {
     try {
         const l = mig(req);
         const adr = ms.normaliserMail(req.body && req.body.mail);
@@ -530,6 +538,7 @@ router.post('/invitationer', async (req, res, next) => {
         const fid = minFamilie(req, req.body.familie_id);
         if (!fid) return res.status(400).json({ error: 'Vælg, hvilken familie invitationen gælder' });
         if (adr === l.mail) return res.status(400).json({ error: 'Det er din egen mail' });
+        await kunVoksen(queryOne, req, koebenhavnNu().dato, 'invitere andre ind i familien');
         await transaktion(async ({ query: q, queryOne: qOne }) => {
             if (!await mail.kanKlubSende()) throw Object.assign(fejl(503, 'Der kan ikke sendes invitationer endnu. Klubben åbner for det snart.'), { mailMangler: true });
             if (await qOne('SELECT g.id FROM medlem_logins g JOIN medlem_login_familier lf ON lf.login_id = g.id WHERE g.mail = ? AND lf.familie_id = ?', [adr, fid])) {
@@ -600,9 +609,13 @@ router.post('/hold/:id(\\d+)/tilmeld', kraevDel('traening'), async (req, res, ne
     try {
         const idag = koebenhavnNu().dato;
         const status = await transaktion(async ({ query: q, queryOne: qOne }) => {
-            const m = await mitMedlem(qOne, req, req.body && req.body.medlem_id);
-            const h = await qOne('SELECT id, pladser FROM traeningshold WHERE id = ? AND tilmelding = TRUE AND kladde = FALSE AND saeson_slut >= ? FOR UPDATE', [req.params.id, idag]);
+            // Låsen først: ellers tæller den, der ventede, pladserne fra før den anden fik sin
+            const h = await qOne('SELECT id, pladser, pris FROM traeningshold WHERE id = ? AND tilmelding = TRUE AND kladde = FALSE AND saeson_slut >= ? FOR UPDATE', [req.params.id, idag]);
             if (!h) throw fejl(404, 'Holdet er ikke åbent for tilmelding');
+            const m = await mitMedlem(qOne, req, req.body && req.body.medlem_id);
+            if (h.pris > 0) await kunVoksen(qOne, req, idag, `melde ${m.fornavn} til et hold, der koster penge`);
+            // Har spilleren selv en holdt plads på holdet, er det den, der bruges
+            await q("UPDATE hold_tilbud SET status = 'trukket', behandlet = TRUE WHERE hold_id = ? AND medlem_id = ? AND status IN ('aabent', 'andet')", [h.id, m.id]);
             if (await qOne('SELECT id FROM traeningshold_medlemmer WHERE hold_id = ? AND medlem_id = ?', [h.id, m.id])) throw fejl(400, `${m.fornavn} står allerede på holdet`);
             const s = traening.nyStatus(h.pladser, await tilbud.optaget(qOne, h.id, idag));
             await q('INSERT INTO traeningshold_medlemmer (hold_id, medlem_id, status) VALUES (?, ?, ?)', [h.id, m.id, s]);
@@ -628,6 +641,7 @@ router.post('/arrangementer/:id(\\d+)/tilmeld', arrDel, async (req, res, next) =
             const m = await mitMedlem(qOne, req, req.body && req.body.medlem_id);
             const a = await arrangementer.find(qOne, req.params.id, true);
             if (!arr.aabenForTilmelding(a, koebenhavnNu().dato)) throw fejl(400, LUKKET);
+            if (a.pris > 0) await kunVoksen(qOne, req, koebenhavnNu().dato, `melde ${m.fornavn} til et arrangement, der koster penge`);
             const passer = arr.passerAlder(a, m.foedselsdato);
             if (passer === 'ukendt') throw fejl(400, `Klubben mangler ${m.fornavn}s fødselsdato. Skriv til klubben.`);
             if (passer === 'nej') throw fejl(400, `${a.navn} er for ${arr.alderTekst(a).toLowerCase()}`);
@@ -703,6 +717,8 @@ router.delete('/hold/:id(\\d+)/tilmeld/:medlemId(\\d+)', kraevDel('traening'), a
         await transaktion(async ({ query: q }) => {
             const r = await q('DELETE FROM traeningshold_medlemmer WHERE hold_id = ? AND medlem_id = ?', [req.params.id, m.id]);
             if (!r.affectedRows) throw fejl(404, `${m.fornavn} står ikke på holdet`);
+            // Et ja til et tilbud gælder ikke længere: ellers stod spilleren låst som "ja" i klubbens fordeling
+            await q("UPDATE hold_tilbud SET status = 'trukket', behandlet = TRUE WHERE hold_id = ? AND medlem_id = ? AND status = 'ja'", [req.params.id, m.id]);
             await betalingRuter.fjernVedFramelding(q, req.params.id, m.id, koebenhavnNu().dato);
         });
         res.json({ success: true });
@@ -727,8 +743,7 @@ router.post('/tilbud/svar', kraevDel('traening'), async (req, res, next) => {
                 const t = await qOne('SELECT id, medlem_id FROM hold_tilbud WHERE id = ?', [id]);
                 if (!t || !t.medlem_id) throw fejl(404, 'Tilbuddet findes ikke længere');
                 const m = await mitMedlem(qOne, req, t.medlem_id);
-                const egen = await qOne('SELECT fornavn, efternavn, mail FROM medlemmer WHERE id = ?', [m.id]);
-                if (tilbud.barnetSelv(l, { ...egen, foedselsdato: m.foedselsdato }, idag)) throw fejl(403, `En voksen i familien skal svare for ${m.fornavn}`);
+                await kunVoksen(qOne, req, idag, `svare for ${m.fornavn}`);
                 await tilbud.svar(q, qOne, { id, svar: b.svar, besked: b.besked, af: l.mail, maade: 'minside', idag, synk: (q2) => betalingRuter.synkHvisBetaling(req, q2) });
             }
         });

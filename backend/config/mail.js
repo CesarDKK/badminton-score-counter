@@ -88,7 +88,7 @@ async function viaKlub(mail) {
         if (fejl) await klubMail.fjernFejl(db);
         return { ok: true, opsat };
     } catch (e) {
-        console.error(`[mail] klubbens egen mail (${db}): "${enLinje(mail.emne)}": ${e.message}`);
+        console.error(`[mail] klubbens egen mail (${db}): "${enLinje(mail.emne).replace(/\d{4,}/g, '••••')}": ${e.message}`);
         if (e.kunModtager) return { ok: false, opsat };
         await meldFejl(db, opsat, fejl, e.forklaring || String(e.message)).catch(x => console.warn('[mail] fejlen blev ikke gemt:', x.message));
         return { ok: mail.vigtig ? null : false, opsat };
@@ -126,7 +126,7 @@ async function sendFaelles(mail) {
         if (ok) await require('./mailLoft').tael();
         return ok;
     } catch (e) {
-        console.error(`[mail] kunne ikke sendes ("${enLinje(mail.emne)}"): ${e.message}`);
+        console.error(`[mail] kunne ikke sendes ("${enLinje(mail.emne).replace(/\d{4,}/g, '••••')}"): ${e.message}`);
         return false;
     }
 }
