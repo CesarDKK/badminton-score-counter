@@ -2,10 +2,8 @@ const express = require('express');
 const router = express.Router();
 const { query, queryOne } = require('../config/database');
 const { synligBane } = require('../config/baner');
-const { authMiddleware, requireWriteAuthInClubMode: skrivAuth } = require('../middleware/auth');
-const { requirePage, medKampe } = require('../middleware/pagePermission');
-// Skriveadgang til baner og kampe: en bruger, der kun har sider fra klubstyringen, afvises
-const requireWriteAuthInClubMode = medKampe(skrivAuth);
+const { authMiddleware, requireWriteAuthInClubMode } = require('../middleware/auth');
+const { requirePage, maaKampe } = require('../middleware/pagePermission');
 const { kunEgenBane } = require('../middleware/qrSession');
 const { varighedTekst } = require('../config/matchTiming');
 const { historikFelterFejl, klientId, alderSek } = require('../config/historikFelter');
@@ -335,6 +333,7 @@ router.get('/:courtId', authMiddleware, requirePage('history'), async (req, res,
 // må kun gemme resultater for sin egen bane.
 router.post('/', requireWriteAuthInClubMode, kunEgenBane((req) => req.body && req.body.courtId), async (req, res, next) => {
     try {
+        if (!maaKampe(req.user)) return res.status(403).json({ error: 'Din adgang omfatter ikke baner og kampe' });
         const { courtId, winnerName, loserName, gamesWon, duration, setScores } = req.body;
 
         // Validate input

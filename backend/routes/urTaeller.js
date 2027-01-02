@@ -3,10 +3,8 @@ const router = express.Router();
 const jwt = require('jsonwebtoken');
 const { query, queryOne } = require('../config/database');
 const { synligBane } = require('../config/baner');
-const { requireWriteAuthInClubMode: skrivAuth } = require('../middleware/auth');
-const { medKampe } = require('../middleware/pagePermission');
-// Skriveadgang til baner og kampe: en bruger, der kun har sider fra klubstyringen, afvises
-const requireWriteAuthInClubMode = medKampe(skrivAuth);
+const { requireWriteAuthInClubMode } = require('../middleware/auth');
+const { maaKampe } = require('../middleware/pagePermission');
 const { baneFraDestination } = require('../middleware/qrSession');
 const { urKodeLimiter, urKodeKlubLimiter } = require('../middleware/rateLimiter');
 const { gemTilstand, formatStateRow } = require('./gameStates');
@@ -90,6 +88,7 @@ router.post('/kobl', urKodeLimiter, urKodeKlubLimiter, async (req, res, next) =>
 // GET /api/ur/kode — banens ur-kode til QR-telefonen ("Tæl fra mit Apple Watch")
 router.get('/kode', requireWriteAuthInClubMode, async (req, res, next) => {
     try {
+        if (!maaKampe(req.user)) return res.status(403).json({ error: 'Din adgang omfatter ikke baner og kampe' });
         const u = req.user;
         if (req.accessMode !== 'club' || !u || u.tokenType !== 'match_session' || !await urTaellingSlaaetTil()) {
             return res.status(404).json({ error: 'Tælling fra ur er ikke slået til' });
@@ -333,6 +332,7 @@ async function afslutUdloebnePauser(nu = Date.now()) {
 //   N ny kamp (kun når kampen er slut), F færdig (uret logges ud)
 router.post('/tryk', requireWriteAuthInClubMode, async (req, res, next) => {
     try {
+        if (!maaKampe(req.user)) return res.status(403).json({ error: 'Din adgang omfatter ikke baner og kampe' });
         const body = req.body || {};
         const handling = String(body.handling || '');
         const nr = Number(body.nr);
