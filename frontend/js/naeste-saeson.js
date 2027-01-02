@@ -45,7 +45,7 @@
         const hold = kanKopieres();
         const d = datoer();
         return `
-        <form id="nsForm" autocomplete="off">
+        <form id="nsForm" autocomplete="off" data-vogt>
             ${foerste ? `<div class="am-felter">
                 <label class="am-felt">Sæsonen begynder<input type="date" name="start" value="${escapeHtml(d.start)}" required></label>
                 <label class="am-felt">Sæsonen slutter<input type="date" name="slut" value="${escapeHtml(d.slut)}" required></label>
@@ -100,11 +100,14 @@
             <ul class="am-lille th-tider">${h.tider.length ? h.tider.map(t => `<li>${escapeHtml([`${U.UGEDAGE[t.ugedag - 1]} ${U.kl(t.fra)}–${U.kl(t.til)}`, t.hal, t.baner && U.baneTekst(t.baner)].filter(Boolean).join(' · '))}</li>`).join('') : '<li>Ingen træningstid endnu</li>'}</ul>
             <p class="am-lille">${[h.traener && `Træner: ${escapeHtml(h.traener)}`, h.alder && escapeHtml(h.alder), h.pladser ? `${h.pladser} pladser` : 'Ingen grænse for pladser',
                 valg.data().medBetaling && (h.pris ? `${kr(h.pris)} for sæsonen` : 'Ingen pris sat')].filter(Boolean).join('<br>')}</p>
+            ${h.aendret_af && h.aendret_tid ? `<p class="am-lille ns-af">Sidst ændret af ${escapeHtml(h.aendret_af)} ${window.AdminUI.naar(h.aendret_tid)}</p>` : ''}
             <div class="am-knaprad"><button type="button" class="btn-secondary btn-sm" data-ns="ret">Ret holdet</button></div>
         </section>`;
     }
 
-    function tegn() {
+    // Det skrevne i "Kopiér hold" bliver stående, når tavlen tegnes igen
+    const tegn = () => window.AdminUI.tegnMed(tegnNu);
+    function tegnNu() {
         if (!rod) return;
         // Fordelingen af spillere (js/fordeling.js) har sin egen side under Næste sæson
         rod.hidden = fordeler;
@@ -127,11 +130,14 @@
         const ramt = new Set([...hal, ...traener].flatMap(s => [s.a, s.b]).map(x => `${x.id}|${x.ugedag}|${x.fra}`));
         const uden = hold.filter(h => !h.tider.length);
         const flere = kanKopieres();
+        // Flere kan arbejde på planen: vis, hvem der sidst har rettet et hold eller flyttet det
+        const sidst = hold.filter(h => h.aendret_af && h.aendret_tid).sort((a, b) => (a.aendret_tid < b.aendret_tid ? 1 : -1))[0];
         rod.innerHTML = `
         <div class="am-kort">
             <h2 class="ns-titel">Næste sæson ${saeson(d.start)} ${kl.length ? '<span class="maerke maerke--afventer">Kladde</span>' : '<span class="maerke maerke--neutral">Vist for medlemmerne</span>'}</h2>
             <p class="am-lille">${kl.length ? `${kl.length} hold i kladden · ${dato(d.start)} til ${dato(d.slut)} · Medlemmer og trænere kan ikke se kladden.${vist.length ? ` ${vist.length} hold er allerede vist og står med på tavlen.` : ''}`
                 : `${vist.length} hold · ${dato(d.start)} til ${dato(d.slut)} · Holdene står også under Hold. Nye hold herfra begynder som kladde.`}</p>
+            ${sidst ? `<p class="am-lille ns-sidst">Sidst ændret af <strong>${escapeHtml(sidst.aendret_af)}</strong> ${window.AdminUI.naar(sidst.aendret_tid)}.</p>` : ''}
             ${kopierer ? kopiForm(false) : `<div class="am-knaprad">
                 ${kl.length ? '<button type="button" class="btn-primary" data-ns="vis">Vis sæsonen for medlemmerne …</button>' : ''}
                 <button type="button" class="${kl.length ? 'btn-secondary' : 'btn-primary'}" data-ns="fordel">Fordel spillerne</button>
@@ -234,10 +240,12 @@
         rod = ydre.firstChild; fdRod = ydre.lastChild;
         window.Fordeling.start(fdRod, { tilbage: () => { fordeler = false; tegn(); window.scrollTo(0, 0); }, efter: () => valg.hent() });
         rod.addEventListener('submit', (e) => { if (e.target.id === 'nsForm') { e.preventDefault(); opret(e.target); } });
-        rod.addEventListener('click', (e) => {
+        rod.addEventListener('click', async (e) => {
             const k = e.target.closest('[data-ns]');
             if (k) {
                 const g = k.dataset.ns;
+                // Væk fra en formular med rettelser, der ikke er gemt: spørg først
+                if (['fortryd', 'fordel'].includes(g) && !await window.AdminUI.maaSkifte()) return;
                 if (g === 'nyt') valg.nytHold(rod.querySelector('#nsForm'));
                 else if (g === 'kopier') { kopierer = true; tegn(); }
                 else if (g === 'fortryd') { kopierer = false; tegn(); }

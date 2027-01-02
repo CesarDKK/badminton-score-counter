@@ -202,7 +202,7 @@ async function aabnDato() {
     el('datoFelter').innerHTML = data.betalingsdatoer.map((b, i) => `
         <label class="am-felt">Sæson ${escapeHtml(b.saeson)}${i ? ' (næste sæson)' : ''}
             <input type="date" name="dato" data-saeson="${escapeHtml(b.saeson)}" value="${b.dato || ''}" min="${data.idag}"></label>`).join('');
-    AdminUI.aabnSkuffe(el('datoSkuffe'));
+    AdminUI.aabnSkuffe(el('datoSkuffe'), { form: el('datoForm') });
 }
 
 async function gemDato() {

@@ -34,9 +34,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     el('hallerBtn').addEventListener('click', aabnHaller);
     el('halNy').addEventListener('click', () => tilfoejHal());
     el('hallerForm').addEventListener('submit', (e) => { e.preventDefault(); gemHaller(); });
-    document.querySelector('.am-indhold').addEventListener('click', (e) => {
+    document.querySelector('.am-indhold').addEventListener('click', async (e) => {
         const k = e.target.closest('[data-vis]');
-        if (k) { visning = k.dataset.vis; tegn(); }
+        // Væk fra Næste sæson med rettelser, der ikke er gemt: spørg først
+        if (k && k.dataset.vis !== visning && await AdminUI.maaSkifte()) { visning = k.dataset.vis; tegn(); }
     });
     el('holdChips').addEventListener('click', (e) => {
         const k = e.target.closest('[data-filter]');

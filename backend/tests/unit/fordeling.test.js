@@ -83,3 +83,19 @@ test('udmeldelse ved sæsonens slut: sidste dag på de hold, der kører', () => 
     assert.equal(u.sidsteDag([{ start: '2027-08-01', slut: '2028-06-30' }], IDAG), null);
     assert.deepEqual(u.GRUNDE, ['stop', 'uafklaret']);
 });
+
+test('hvem ændrede sidst: den seneste med navn og tid, og tidspunktet vises i dansk tid', () => {
+    assert.deepEqual(f.sidst([{ af: 'anna', tid: '2027-01-02T10:00:00Z' }, { af: 'bo', tid: '2027-01-02T12:30:00Z' }, { af: '', tid: '2027-01-03T08:00:00Z' }, { af: 'natjob', tid: null }]),
+        { af: 'bo', tid: '2027-01-02T12:30:00Z' });
+    assert.equal(f.sidst([]), null);
+    assert.equal(f.sidst([{ af: '', tid: null }]), null, 'hold, ingen har rettet siden migrationen');
+    // Siden viser tidspunktet med AdminUI.naar
+    const vindue = { addEventListener() {}, removeEventListener() {} };
+    const kode = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../../frontend/js/admin-ui.js'), 'utf8');
+    new Function('window', 'document', kode)(vindue, { addEventListener() {}, querySelectorAll: () => [] });
+    const { naar } = vindue.AdminUI;
+    assert.equal(naar('2026-07-02T22:30:00Z'), '3. jul. 2026 kl. 00.30', 'sommertid, og dagen er skiftet i Danmark');
+    assert.equal(naar('2026-12-24T17:05:00Z', { kort: true }), '24. dec. 2026');
+    assert.equal(naar(`${new Date().getUTCFullYear()}-06-15T10:00:00Z`), '15. jun. kl. 12.00', 'året udelades i år');
+    assert.equal(naar(null), '');
+});

@@ -114,7 +114,7 @@
         form.elements.frist.min = d.idag || '';
         el('tilbudMail').textContent = d.mail ? 'Familien får en mail med et link, hvor de svarer. Har de login, ser de også tilbuddet på Min side.'
             : 'Mail er ikke sat op, så familien får ingen mail. De kan svare på Min side, eller I kan skrive svaret ind.';
-        AdminUI.aabnSkuffe(el('tilbudSkuffe'), { vedLuk: () => { valg = null; } });
+        AdminUI.aabnSkuffe(el('tilbudSkuffe'), { form, vedLuk: () => { valg = null; } });
         try {
             const svar = await api.getTilbudHold(hvem);
             if (valg !== hvem) return;
@@ -129,6 +129,8 @@
                     <small>${escapeHtml(h.tidTekst || 'Ingen træningstid endnu')}${h.pris ? ` · ${kr(h.pris)}` : ''}</small></span></label>`;
             el('tilbudHold').innerHTML = (passer.map(raekke).join('') || '<p class="am-lille">Ingen hold passer i alder.</p>')
                 + (andre.length ? `<details class="am-fold-ud"${andre.some(h => h.id === holdId) ? ' open' : ''}><summary>Hold uden for spillerens aldersgruppe (${andre.length})</summary>${andre.map(raekke).join('')}</details>` : '');
+            // Holdene er hentet: det er udgangspunktet for "er der rettet noget?"
+            AdminUI.husk();
         } catch (e) {
             el('tilbudHvem').textContent = e.message;
         }
@@ -163,7 +165,7 @@
         el('tilbudSvarHvem').textContent = `${t.navn}, ${t.hold_navn}`;
         const muligt = t.medlem_id ? ['ja', 'andet', 'stop', 'nej'] : ['ja', 'andet', 'nej'];
         form.elements.svar.innerHTML = '<option value="">Vælg</option>' + muligt.map(s => `<option value="${s}">${SVAR[s]}</option>`).join('');
-        AdminUI.aabnSkuffe(el('tilbudSvarSkuffe'), { vedLuk: () => { svarPaa = null; } });
+        AdminUI.aabnSkuffe(el('tilbudSvarSkuffe'), { form, vedLuk: () => { svarPaa = null; } });
     }
 
     async function gemSvar() {

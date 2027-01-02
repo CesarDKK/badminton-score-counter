@@ -33,7 +33,7 @@
     function sendForm() {
         const kan = d.hold.filter(h => h.mangler > 0);
         return `
-        <form id="fdSend" class="fd-send" autocomplete="off">
+        <form id="fdSend" class="fd-send" autocomplete="off" data-vogt>
             <h3 class="skuffe__afsnit">Send tilbud</h3>
             ${d.mail ? '' : '<p class="tekst-fare">Der kan ikke sendes mail endnu, fordi mail ikke er sat op på serveren.</p>'}
             <div class="am-felter"><label class="am-felt">Svar senest<input type="date" name="frist" value="${escapeHtml(d.aabner && d.fristForslag >= d.aabner ? dagFoer(d.aabner) : d.fristForslag)}" min="${escapeHtml(d.idag)}"${d.aabner ? ` max="${escapeHtml(dagFoer(d.aabner))}"` : ''} required>${d.aabner ? `<small>Holdene åbner for alle ${dansk(d.aabner)}, så fristen skal ligge før.</small>` : ''}</label></div>
@@ -52,7 +52,7 @@
     function aabnForm() {
         const lukkede = d.hold.filter(h => !h.aabnet);
         return `
-        <form id="fdAabn" class="fd-send" autocomplete="off">
+        <form id="fdAabn" class="fd-send" autocomplete="off" data-vogt>
             <h3 class="skuffe__afsnit">Åbn holdene for alle</h3>
             <p class="am-lille">Indtil den dag er pladserne holdt til dem, der har fået et tilbud. Om morgenen den dag bliver pladser uden et ja ledige, og holdene får den tilmelding, I vælger her. Først til mølle, også for dem, der stod på venteliste.</p>
             <div class="am-felter"><label class="am-felt">Holdene åbner<input type="date" name="dato" value="${escapeHtml(d.aabner || '')}" min="${escapeHtml(d.idag)}"><small>Tom dato = holdene åbner ikke af sig selv.</small></label></div>
@@ -93,13 +93,16 @@
                     ${d.hold.map(h => `<option value="${h.id}"${valgt === String(h.id) ? ' selected' : ''}>${escapeHtml(h.navn)}${h.alder ? ` (${escapeHtml(h.alder)})` : ''}</option>`).join('')}
                     <option value="0"${valgt === '0' ? ' selected' : ''}>Intet tilbud</option>
                 </select>`}
-                ${hint ? `<div class="am-lille fd-hint">${hint}${s.forslag ? ' <button type="button" class="fd-brug" data-fd="brug">Brug</button>' : ''}</div>` : ''}</td>
+                ${hint ? `<div class="am-lille fd-hint">${hint}${s.forslag ? ' <button type="button" class="fd-brug" data-fd="brug">Brug</button>' : ''}</div>` : ''}
+                ${s.placeret && s.af ? `<div class="am-lille fd-hint fd-af">Placeret af ${escapeHtml(s.af)} ${window.AdminUI.naar(s.aendret, { kort: true })}</div>` : ''}</td>
             <td>${st ? `<span class="maerke maerke--${st[0]}">${st[1]}</span>` : ''}
                 ${s.udmeldes ? `<div class="am-lille fd-hint">Meldes ud efter ${dansk(s.udmeldes)} <button type="button" class="fd-brug" data-fd="behold">Fortryd</button></div>` : ''}</td>
         </tr>`;
     }
 
-    function tegn() {
+    // Det skrevne i "Send tilbud" og "Sæt dato for åbning" bliver stående, når listen tegnes igen
+    const tegn = () => window.AdminUI.tegnMed(tegnNu);
+    function tegnNu() {
         if (!rod || !d) return;
         const forslag = d.spillere.filter(s => !s.placeret && s.forslag).length;
         const iHaand = d.spillere.filter(haand).length, ikke = d.spillere.filter(s => !s.placeret).length;
@@ -119,6 +122,7 @@
                 : 'Ingen har en plads på denne sæsons hold, så der er ingen at fordele.'}</p>
             ${d.hold.length ? `<p class="am-lille fd-status">${d.aabner ? `Holdene åbner for alle <strong>${dansk(d.aabner)}</strong>. Pladser uden et ja bliver ledige den dag.` : (!lukkede ? 'Holdene er åbnet for alle.' : lukkede === d.hold.length ? 'Der er ikke sat en dato for, hvornår holdene åbner for alle.' : `${d.hold.length - lukkede} hold er åbnet for alle, og ${lukkede} er stadig lukket.`)}${uaf ? ` <strong>${uaf} ${uaf === 1 ? 'spiller er' : 'spillere er'} uafklaret</strong>: tilbuddet gælder ikke længere, og de har ingen plads i næste sæson.` : ''}</p>` : ''}
             ${d.betales ? `<p class="am-lille fd-status">${d.betales.dato ? `Kontingent for ${escapeHtml(d.betales.saeson)} betales senest <strong>${dansk(d.betales.dato)}</strong>.` : `Der er ikke sat en betalingsdato for ${escapeHtml(d.betales.saeson)}: kontingentet skal betales, så snart familien har sagt ja.`} ${window.AdminMenu.maaSe('betaling') ? 'Datoen sættes under <a href="betaling.html">Betaling</a>, Mere.' : 'Kassereren sætter datoen under Betaling.'}</p>` : ''}
+            ${d.sidst ? `<p class="am-lille fd-status fd-sidst">Sidst ændret af <strong>${escapeHtml(d.sidst.af)}</strong> ${window.AdminUI.naar(d.sidst.tid)}.</p>` : ''}
             ${aabner ? aabnForm() : sender ? sendForm() : `<div class="am-knaprad">
                 ${forslag ? `<button type="button" class="btn-primary" data-fd="forslag">Brug forslagene (${forslag})</button>` : ''}
                 ${mangler ? `<button type="button" class="${forslag ? 'btn-secondary' : 'btn-primary'}" data-fd="send">Send tilbud (${mangler}) …</button>` : ''}
@@ -209,6 +213,8 @@
             aabner = false;
             await hent();
             tegn();
+            // Tavlen viser også, hvem der sidst har ændret holdene
+            if (valg.efter) await valg.efter();
             window.AdminUI.kvittering(dato ? `Holdene åbner ${dansk(dato)}` : 'Holdene åbner ikke af sig selv');
         } catch (e) {
             fejl('Datoen blev ikke gemt', e);
@@ -219,12 +225,14 @@
 
     function start(r, v) {
         rod = r; valg = v;
-        rod.addEventListener('click', (e) => {
+        rod.addEventListener('click', async (e) => {
             const f = e.target.closest('[data-fd-filter]');
             if (f) { filter = f.dataset.fdFilter; tegn(); return; }
             const k = e.target.closest('[data-fd]');
             if (!k) return;
             const g = k.dataset.fd;
+            // Væk fra en formular med rettelser, der ikke er gemt: spørg først
+            if (['tilbage', 'fortryd'].includes(g) && !await window.AdminUI.maaSkifte()) return;
             if (g === 'tilbage') valg.tilbage();
             else if (g === 'forslag') gem({ forslag: true }, 'Forslagene er brugt');
             else if (g === 'send') { sender = true; tegn(); }

@@ -27,6 +27,7 @@ const D = (felt) => `DATE_FORMAT(${felt}, '%Y-%m-%d')`;
 const T = (felt) => `TIME_FORMAT(${felt}, '%H:%i')`;
 const fejl = (status, tekst) => Object.assign(new Error(tekst), { status });
 const svarFejl = (res, next) => (e) => (e.status ? res.status(e.status).json({ error: e.message }) : next(e));
+const UTC = (felt) => `DATE_FORMAT(CONVERT_TZ(${felt}, @@session.time_zone, '+00:00'), '%Y-%m-%dT%H:%i:%sZ')`;
 const hvem = (req) => String((req.user && req.user.username) || '').slice(0, 100);
 const side = (req, fil) => `https://${req.clubSubdomain}.${process.env.APP_DOMAIN || 'badmintonapp.dk'}/${fil}`;
 const MAKS_MAILS = 250;   // som mail til et hold: Brevos gratis niveau er ca. 300 mail om dagen
@@ -41,7 +42,7 @@ const GAELDER = ['aabent', 'ja', 'andet', 'stop', 'nej'];
  *   tb: tilbud på næste sæsons hold, pladser: dem, der allerede har sagt ja.
  */
 async function laes(q, idag) {
-    const HOLD = `id, navn, gruppe, pladser, pris, alder_fra, alder_til, kladde, kopi_af, tilmelding_form, aabner_form, ${D('aabner')} AS aabner, ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut`;
+    const HOLD = `id, navn, gruppe, pladser, pris, alder_fra, alder_til, kladde, kopi_af, tilmelding_form, aabner_form, aendret_af, ${UTC('aendret_tid')} AS aendret_tid, ${D('aabner')} AS aabner, ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut`;
     const orden = "ORDER BY FIELD(gruppe, 'ungdom', 'senior', 'motionist'), navn, id";
     const [naeste, nu] = await Promise.all([
         q(`SELECT ${HOLD} FROM traeningshold WHERE saeson_slut >= ? AND (kladde = TRUE OR saeson_start > ?) ${orden}`, [idag, idag]),
@@ -52,7 +53,7 @@ async function laes(q, idag) {
         nuIder.length ? q(`SELECT hm.hold_id, hm.medlem_id, m.fornavn, m.efternavn, ${D('m.foedselsdato')} AS foedselsdato, ${D('m.udmeldes')} AS udmeldes
                            FROM traeningshold_medlemmer hm JOIN medlemmer m ON m.id = hm.medlem_id
                            WHERE hm.status = 'plads' AND m.udmeldt IS NULL AND hm.hold_id IN (${ind(nuIder)}) ORDER BY m.fornavn, m.efternavn, m.id`, nuIder) : [],
-        q('SELECT medlem_id, fra_hold_id, hold_id FROM hold_fordeling'),
+        q(`SELECT medlem_id, fra_hold_id, hold_id, af, ${UTC('aendret')} AS aendret FROM hold_fordeling`),
         naesteIder.length ? q(`SELECT id, hold_id, medlem_id, status, ${D('frist')} AS frist FROM hold_tilbud WHERE medlem_id IS NOT NULL AND hold_id IN (${ind(naesteIder)}) ORDER BY id`, naesteIder) : [],
         naesteIder.length ? q(`SELECT hold_id, medlem_id FROM traeningshold_medlemmer WHERE status = 'plads' AND hold_id IN (${ind(naesteIder)})`, naesteIder) : []
     ]);
@@ -80,7 +81,9 @@ function overblik(d, idag) {
         const holdId = r ? r.hold_id : null;
         return { medlem_id: p.medlem_id, navn: tilbud.navn(p), gruppe: start && p.foedselsdato ? tilbud.gruppeISaeson(p.foedselsdato, { saeson_start: start }) : '',
             fra_hold_id: fra.id, fra_hold: fra.navn, placeret: !!r, hold_id: holdId,
-            forslag: f.hold_id, grund: f.grund, grundTekst: fordeling.GRUND_TEKST[f.grund] || '', status: statusFor(d, p.medlem_id, holdId, idag), udmeldes: p.udmeldes || null };
+            forslag: f.hold_id, grund: f.grund, grundTekst: fordeling.GRUND_TEKST[f.grund] || '', status: statusFor(d, p.medlem_id, holdId, idag), udmeldes: p.udmeldes || null,
+            // Hvem der har placeret spilleren, og hvornår
+            af: r ? r.af : '', aendret: r ? r.aendret : null };
     });
     // Uafklaret: tilbuddet gælder ikke længere, og spilleren har ingen plads i næste sæson
     const harPlads = new Set(d.pladser.map(p => p.medlem_id));
@@ -96,7 +99,7 @@ function overblik(d, idag) {
             aabner_form: h.aabner_form || (holdNu.get(h.kopi_af) || {}).tilmelding_form || 'aftale' };
     });
     const datoer = [...new Set(hold.filter(h => h.aabner).map(h => h.aabner))].sort();
-    return { start, aabner: datoer[0] || null, hold, spillere };
+    return { start, aabner: datoer[0] || null, hold, spillere, sidst: fordeling.sidst([...d.plan.map(r => ({ af: r.af, tid: r.aendret })), ...d.naeste.map(h => ({ af: h.aendret_af, tid: h.aendret_tid }))]) };
 }
 
 // GET /api/fordeling → { idag, start, mail, fristForslag, hold: [...], spillere: [...] }
@@ -169,7 +172,7 @@ router.put('/aabning', async (req, res, next) => {
             let antal = 0;
             for (const h of o.hold) {
                 const form = a.value.form.get(h.id) || h.aabner_form;
-                antal += (await q('UPDATE traeningshold SET aabner = ?, aabner_form = ? WHERE id = ? AND tilmelding_form = ?', [a.value.dato, a.value.dato ? form : null, h.id, 'lukket'])).affectedRows;
+                antal += (await q('UPDATE traeningshold SET aabner = ?, aabner_form = ?, aendret_af = ?, aendret_tid = NOW() WHERE id = ? AND tilmelding_form = ?', [a.value.dato, a.value.dato ? form : null, hvem(req), h.id, 'lukket'])).affectedRows;
             }
             return antal;
         });
