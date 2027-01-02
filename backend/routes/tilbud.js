@@ -78,6 +78,8 @@ async function natligt(q, { idag, klub, adresse, klubId }) {
     const aabnet = await require('./fordeling').aabn(q, idag);
     // Planlagte udmeldelser ved sæsonens slut (config/udmeldelse.js)
     const ude = await require('../config/udmeldelse').natligt(q, idag);
+    // Sæsonen er slut: den gamle fordeling af holdets spillere har gjort sit
+    await q('DELETE FROM hold_fordeling WHERE fra_hold_id IN (SELECT id FROM traeningshold WHERE saeson_slut < ?)', [idag]);
     return { udloebet: ud, paamindet, aabnet, udmeldt: ude.udmeldt };
 }
 router.natligt = natligt;

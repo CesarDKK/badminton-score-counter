@@ -115,6 +115,10 @@ function tegn() {
     el('holdChips').hidden = el('holdListe').hidden = visning !== 'hold';
     el('naesteSaeson').hidden = visning !== 'naeste';
     el('naesteAntal').textContent = data.kladder.length || '';
+    // Sæsonen nærmer sig, og kladden er stadig skjult for medlemmerne
+    const skjult = window.NaesteSaeson.skjultKladde();
+    el('holdKladdeAdvarsel').hidden = !skjult || visning === 'naeste';
+    el('holdKladdeAdvarsel').innerHTML = skjult ? `<strong>${escapeHtml(skjult)}</strong> <button type="button" class="fd-brug" data-vis="naeste">Gå til Næste sæson</button>` : '';
     if (visning === 'naeste') { el('holdSammenfald').hidden = true; window.NaesteSaeson.tegn(); }
     if (visning === 'plan') el('holdPlan').innerHTML = window.Ugeplan.html(nu, { idag: data.idag, knap: true });
 
