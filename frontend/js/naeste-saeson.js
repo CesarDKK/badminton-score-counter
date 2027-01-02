@@ -32,6 +32,45 @@
         const k = kladder()[0] || viste()[0];
         return k ? { start: k.saeson_start, slut: k.saeson_slut } : (valg.data().naeste || { start: '', slut: '' });
     };
+    // ── Klar til sæsonstart? (tallene kommer fra fordelingen) ──
+    const ADVAR_DAGE = 30;
+    const dageTil = (iso) => Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${valg.data().idag}T00:00:00Z`)) / 86400000);
+    const langDato = (iso) => { const [aar, m, dag] = iso.split('-').map(Number); return `${dag}. ${['januar', 'februar', 'marts', 'april', 'maj', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'december'][m - 1]} ${aar}`; };
+    const naarTekst = (dage) => (dage > 1 ? `om ${dage} dage` : dage === 1 ? 'i morgen' : dage === 0 ? 'i dag' : dage === -1 ? 'i går' : `for ${-dage} dage siden`);
+    // Til advarslen øverst på Træningshold: kladden er skjult, og sæsonen er tæt på eller i gang
+    function skjultKladde() {
+        const kl = kladder();
+        if (!kl.length) return '';
+        const start = kl.map(h => h.saeson_start).sort()[0], dage = dageTil(start);
+        if (dage > ADVAR_DAGE) return '';
+        return `Næste sæson ${dage >= 0 ? 'begynder' : 'begyndte'} ${naarTekst(dage)}, og ${kl.length} hold er stadig en kladde, som medlemmerne ikke kan se.`;
+    }
+    let klar = null, klarKilde = null, klarNr = 0;
+    async function hentKlar() {
+        const nr = ++klarNr;
+        klarKilde = valg.data();
+        try {
+            const svar = await api.getFordeling();
+            if (nr !== klarNr) return;
+            klar = svar.klar || null;
+        } catch { if (nr === klarNr) klar = null; }
+        const felt = rod && rod.querySelector('#nsKlar');
+        if (felt) felt.innerHTML = klarHtml();
+    }
+    function klarHtml() {
+        if (!klar) return '';
+        const betaling = window.AdminMenu && window.AdminMenu.maaSe('betaling');
+        const hvor = (p) => (p.hvor === 'fordeling' ? ' <button type="button" class="fd-brug" data-ns="fordel">Fordel spillerne</button>'
+            : p.hvor === 'betaling' ? (betaling ? ' <a class="fd-brug" href="betaling.html">Betaling</a>' : ' Kassereren sætter datoen under Betaling.') : '');
+        return `
+        <div class="am-kort ns-klar">
+            <h3 class="ns-titel">Klar til sæsonstart? ${klar.punkter.length ? `<span class="maerke maerke--${klar.punkter.some(p => p.haster) ? 'fare' : 'afventer'}">${klar.punkter.length} ${klar.punkter.length === 1 ? 'ting' : 'ting'} mangler</span>` : '<span class="maerke maerke--vundet">Alt er klar</span>'}</h3>
+            <p class="am-lille">Sæsonen ${klar.dage >= 0 ? 'begynder' : 'begyndte'} ${langDato(klar.start)}, ${naarTekst(klar.dage)}. Den dag skifter ugeplanen og Min side selv til de nye hold, og de gamle hold flytter til "Tidligere sæsoner" med deres fremmøde.</p>
+            ${klar.punkter.length ? `<ul class="ns-klar__liste">${klar.punkter.map(p => `<li${p.haster ? ' class="ns-klar__haster"' : ''}>${escapeHtml(p.tekst)}${hvor(p)}</li>`).join('')}</ul>`
+                : '<p class="am-lille">Alle er placeret og har svaret, holdene er vist, og datoerne er sat.</p>'}
+        </div>`;
+    }
+
     const tiderTekst = (h) => (h.tider.length ? h.tider.map(t => `${U.UGEDAGE[t.ugedag - 1]} ${U.kl(t.fra)}–${U.kl(t.til)}`).join(', ') : 'Ingen træningstid');
 
     function navne() {
@@ -126,6 +165,8 @@
             return;
         }
         const d = datoer();
+        // Overblikket hentes igen, når holdene er hentet på ny
+        if (klarKilde !== valg.data()) hentKlar();
         const hal = U.halSammenfald(hold), traener = U.traenerSammenfald(hold, navne());
         const ramt = new Set([...hal, ...traener].flatMap(s => [s.a, s.b]).map(x => `${x.id}|${x.ugedag}|${x.fra}`));
         const uden = hold.filter(h => !h.tider.length);
@@ -151,6 +192,7 @@
             <p class="am-lille">Deler de hallen? Skriv banerne på begge hold, så forsvinder advarslen.</p>` : ''}
             ${traener.length ? `<strong>En træner står to steder</strong><ul>${traener.map(s => `<li>${escapeHtml(U.traenerSammenfaldTekst(s))}</li>`).join('')}</ul>` : ''}
         </div>` : '<p class="ns-ok">Ingen hold ligger oven i hinanden, og ingen træner står to steder.</p>'}
+        <div id="nsKlar">${klarHtml()}</div>
         <div class="am-kort ns-tavle">
             ${tavle(hold, ramt)}
             <p class="am-lille ns-hjaelp">Tryk på et hold for at rette tid, hal og baner.${kl.length ? ` På en computer kan et hold i kladden også trækkes til en anden dag${(valg.data().haller || []).length > 1 ? ' eller hal' : ''}.` : ''}</p>
@@ -238,7 +280,7 @@
         // To dele i samme felt: tavlen og fordelingen af spillere
         ydre.innerHTML = '<div id="nsTavle"></div><div id="nsFordeling" hidden></div>';
         rod = ydre.firstChild; fdRod = ydre.lastChild;
-        window.Fordeling.start(fdRod, { tilbage: () => { fordeler = false; tegn(); window.scrollTo(0, 0); }, efter: () => valg.hent() });
+        window.Fordeling.start(fdRod, { tilbage: () => { fordeler = false; klarKilde = null; tegn(); window.scrollTo(0, 0); }, efter: () => valg.hent() });
         rod.addEventListener('submit', (e) => { if (e.target.id === 'nsForm') { e.preventDefault(); opret(e.target); } });
         rod.addEventListener('click', async (e) => {
             const k = e.target.closest('[data-ns]');
@@ -285,5 +327,5 @@
         });
     }
 
-    window.NaesteSaeson = { start, tegn, datoer };
+    window.NaesteSaeson = { start, tegn, datoer, skjultKladde };
 })();

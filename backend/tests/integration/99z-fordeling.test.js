@@ -367,3 +367,28 @@ test('hvem ændrede sidst: holdet, flytningen på tavlen, åbningsdatoen og hver
     assert.deepEqual([d.sidst.af, d.sidst.tid], [admin, spiller(d, 'Sara Sidst').aendret]);
     assert.ok(Math.abs(Date.now() - Date.parse(d.sidst.tid)) < 120000, 'tidspunktet er i UTC');
 });
+
+test('sæsonstart: overblikket viser de løse ender, og den gamle fordeling ryddes, når sæsonen er slut', async () => {
+    const l = som(L);
+    const { runWithTenant } = require('../../config/tenantPools');
+    let d = await fd(L);
+    assert.equal(d.klar.start, naeste.start);
+    assert.ok(d.klar.dage > 0);
+    const punkter = () => Object.fromEntries(d.klar.punkter.map(p => [p.id, p.antal]));
+    assert.deepEqual(punkter(), { kladde: 1, udentilbud: 1 }, 'holdet er en kladde, og Sara er placeret uden tilbud');
+    // Vist for medlemmerne: kladden er væk fra listen; uden træningstid står holdet der
+    ok(await l('/api/traening/naeste-saeson/vis', 'POST'));
+    const [{ id: kid }] = await rodQuery(L.db, "SELECT id FROM traeningshold WHERE navn = 'Tirsdagsholdet' AND kopi_af IS NOT NULL");
+    await rodQuery(L.db, 'DELETE FROM traeningshold_tider WHERE hold_id = ?', [kid]);
+    d = await fd(L);
+    assert.deepEqual(punkter(), { udentid: 1, udentilbud: 1 });
+    assert.match(d.klar.punkter[0].tekst, /Tirsdagsholdet/);
+    assert.equal((await fd(K)).klar.start, naeste.start, 'den anden klub har sit eget overblik');
+    // Natten efter den gamle sæsons sidste dag: planen for holdets spillere har gjort sit
+    assert.equal(Number((await rodQuery(L.db, 'SELECT COUNT(*) AS n FROM hold_fordeling'))[0].n), 1);
+    const nat = (dag) => runWithTenant(L.db, () => require('../../routes/tilbud').natligt(require('../../config/database').query, { idag: dag, klub: 'Naboklubben', adresse: `https://${L.host}/plads.html`, klubId: 'fordel2' }));
+    await nat(plusDage(idag, 150));
+    assert.equal(Number((await rodQuery(L.db, 'SELECT COUNT(*) AS n FROM hold_fordeling'))[0].n), 1, 'på sidste dag står den endnu');
+    await nat(plusDage(idag, 151));
+    assert.equal(Number((await rodQuery(L.db, 'SELECT COUNT(*) AS n FROM hold_fordeling'))[0].n), 0);
+});

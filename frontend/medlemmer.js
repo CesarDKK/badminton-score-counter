@@ -24,6 +24,8 @@ const FILTRE = [
     ['frivillig', 'Frivillige', (m) => !m.udmeldt && ['frivillig', 'hjaelper', 'holdadmin'].some(r => m.roller.includes(r))],
     ['login', 'Har adgang', (m) => !!m.bruger && m.bruger.adgang],
     ['fritaget', 'Fritaget', (m) => !m.udmeldt && !!m.fritaget],
+    // Klubber med Træningshold: spillere, der ikke har en plads på et hold (heller ikke i næste sæson)
+    ['udenhold', 'Uden hold', (m) => medHold && !m.udmeldt && ['ungdom', 'senior', 'motionist'].includes(m.type) && !(m.hold || []).some(h => !h.venteliste)],
     ['udefra', 'Ikke medlem', (m) => !m.udmeldt && m.type === 'udefra'],
     ['nejbilleder', 'Nej til billeder', (m) => !m.udmeldt && !!m.nejTilBilleder],
     ['udendato', 'Uden indmeldelsesdato', (m) => !m.udmeldt && !m.indmeldt && m.type !== 'udefra'],

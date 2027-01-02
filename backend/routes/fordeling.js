@@ -18,6 +18,7 @@ const traening = require('../config/traening');
 const mail = require('../config/mail');
 const { voksneFor } = require('./tilbud');
 const udmeldelse = require('../config/udmeldelse');
+const saesonstart = require('../config/saesonstart');
 const betaling = require('../config/betaling');
 const { koebenhavnNu } = require('./tournaments');
 
@@ -57,6 +58,9 @@ async function laes(q, idag) {
         naesteIder.length ? q(`SELECT id, hold_id, medlem_id, status, ${D('frist')} AS frist FROM hold_tilbud WHERE medlem_id IS NOT NULL AND hold_id IN (${ind(naesteIder)}) ORDER BY id`, naesteIder) : [],
         naesteIder.length ? q(`SELECT hold_id, medlem_id FROM traeningshold_medlemmer WHERE status = 'plads' AND hold_id IN (${ind(naesteIder)})`, naesteIder) : []
     ]);
+    // Til overblikket "Klar til sæsonstart?": har holdet en træningstid?
+    const tider = naesteIder.length ? await q(`SELECT hold_id, COUNT(*) AS n FROM traeningshold_tider WHERE hold_id IN (${ind(naesteIder)}) GROUP BY hold_id`, naesteIder) : [];
+    for (const h of naeste) h.tider = Number((tider.find(t => t.hold_id === h.id) || {}).n) || 0;
     return { naeste, nu, paa, plan, tb, pladser };
 }
 
@@ -92,7 +96,7 @@ function overblik(d, idag) {
     const hold = d.naeste.map(h => {
         const mine = spillere.filter(s => s.hold_id === h.id);
         const n = (...st) => new Set(mine.filter(s => st.includes(s.status)).map(s => s.medlem_id)).size;
-        return { id: h.id, navn: h.navn, gruppe: h.gruppe, alder: tilbud.alderTekst(h), pladser: h.pladser, kladde: !!h.kladde, kopi_af: h.kopi_af, ...tal.get(h.id),
+        return { id: h.id, navn: h.navn, gruppe: h.gruppe, alder: tilbud.alderTekst(h), pladser: h.pladser, kladde: !!h.kladde, kopi_af: h.kopi_af, tider: h.tider || 0, ...tal.get(h.id),
             tilbudUde: n('aabent'), ja: n('ja', 'plads'), andet: n('andet', 'stop', 'nej'), mangler: n('', 'udloebet', 'trukket'),
             // Åbning for alle: datoen, og tilmeldingen holdet får (forslag: som holdet, det er kopieret fra)
             aabner: h.aabner || null, tilmelding_form: h.tilmelding_form, aabnet: h.tilmelding_form !== 'lukket',
@@ -111,7 +115,8 @@ router.get('/', async (req, res, next) => {
         const slut = d.naeste.map(h => h.saeson_slut).sort()[0];
         const medBetaling = (req.klubstyring || []).includes('betaling') && d.naeste.some(h => h.pris > 0);
         const betales = medBetaling ? { saeson: betaling.saeson(slut), dato: await require('./betaling').betalesSenest(query, slut) } : null;
-        res.json({ idag, betales, mail: await mail.kanKlubSende(), fristForslag: tilbud.plusDage(idag, fordeling.FRIST_DAGE), maksMails: MAKS_MAILS, ...overblik(d, idag) });
+        const o = overblik(d, idag);
+        res.json({ idag, betales, klar: saesonstart.klar({ idag, start: o.start, hold: o.hold, spillere: o.spillere, betales }), mail: await mail.kanKlubSende(), fristForslag: tilbud.plusDage(idag, fordeling.FRIST_DAGE), maksMails: MAKS_MAILS, ...o });
     } catch (e) { next(e); }
 });
 

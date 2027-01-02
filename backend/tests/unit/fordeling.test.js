@@ -99,3 +99,34 @@ test('hvem ændrede sidst: den seneste med navn og tid, og tidspunktet vises i d
     assert.equal(naar(`${new Date().getUTCFullYear()}-06-15T10:00:00Z`), '15. jun. kl. 12.00', 'året udelades i år');
     assert.equal(naar(null), '');
 });
+
+test('klar til sæsonstart: kun det, der mangler, og det haster, når sæsonen er tæt på', () => {
+    const s = require('../../config/saesonstart');
+    assert.equal(s.klar({ idag: '2027-05-10', start: '', hold: [], spillere: [] }), null, 'ingen hold i næste sæson');
+    const hold = [{ navn: 'U11', kladde: true, tider: 0 }, { navn: 'U13', kladde: false, tider: 2, aabnet: false, aabner: null }, { navn: 'Motion', kladde: false, tider: 1, aabnet: true }];
+    const spillere = [
+        { medlem_id: 1, placeret: false, status: '' },
+        { medlem_id: 2, placeret: true, hold_id: 5, status: '' },
+        { medlem_id: 3, placeret: true, hold_id: 5, status: 'aabent' },
+        { medlem_id: 4, placeret: true, hold_id: 5, status: 'andet', uafklaret: true },
+        { medlem_id: 5, placeret: true, hold_id: 5, status: 'udloebet', uafklaret: true },
+        { medlem_id: 6, placeret: true, hold_id: 5, status: 'nej', uafklaret: true, udmeldes: '2027-06-30' },
+        { medlem_id: 7, placeret: true, hold_id: 5, status: 'ja' },
+        { medlem_id: 8, placeret: true, hold_id: null, status: '' }
+    ];
+    const k = s.klar({ idag: '2027-05-10', start: '2027-08-01', hold, spillere, betales: { saeson: '2027/28', dato: null } });
+    assert.deepEqual([k.start, k.dage], ['2027-08-01', 83]);
+    assert.deepEqual(k.punkter.map(p => [p.id, p.antal, p.haster, p.hvor]), [
+        ['kladde', 1, false, 'tavle'], ['udentid', 1, false, 'tavle'], ['ikkeplaceret', 1, false, 'fordeling'], ['udentilbud', 2, false, 'fordeling'],
+        ['udensvar', 1, false, 'fordeling'], ['andet', 1, false, 'fordeling'], ['uafklaret', 1, false, 'fordeling'], ['aabning', 1, false, 'fordeling'], ['betaling', 1, false, 'betaling']]);
+    assert.match(k.punkter[1].tekst, /U11/);
+    // Tæt på sæsonstart haster kladden, de uafklarede og åbningen
+    const taet = s.klar({ idag: '2027-07-10', start: '2027-08-01', hold, spillere, betales: null });
+    assert.deepEqual(taet.punkter.filter(p => p.haster).map(p => p.id), ['kladde', 'andet', 'uafklaret', 'aabning']);
+    assert.ok(!taet.punkter.some(p => p.id === 'betaling'), 'klubben bruger ikke Betaling');
+    // Alt er ordnet
+    const fin = s.klar({ idag: '2027-07-10', start: '2027-08-01', hold: [{ navn: 'U13', kladde: false, tider: 2, aabnet: false, aabner: '2027-07-20' }],
+        spillere: [{ medlem_id: 7, placeret: true, hold_id: 5, status: 'plads' }, { medlem_id: 8, placeret: true, hold_id: null, status: '' }], betales: { saeson: '2027/28', dato: '2027-09-01' } });
+    assert.deepEqual(fin.punkter, []);
+    assert.equal(s.klar({ idag: '2027-08-03', start: '2027-08-01', hold, spillere }).dage, -2, 'sæsonen er begyndt');
+});
