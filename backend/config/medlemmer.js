@@ -88,7 +88,7 @@ function tolkType(v) {
 }
 
 // "Træner, Holdleder" i en fil → ['traener', 'holdleder']. Andet ses bort fra
-const rollerFraTekst = (v) => [['traener', /træner|traener|coach/i], ['holdleder', /holdleder/i], ['bestyrelse', /bestyrelse|udvalg|formand|kasserer/i], ['frivillig', /frivillig/i],
+const rollerFraTekst = (v) => [['traener', /træner|traener|coach/i], ['holdleder', /holdleder/i], ['holdadmin', /holdadmin|fordeler spillere/i], ['bestyrelse', /bestyrelse|udvalg|formand|kasserer/i], ['frivillig', /frivillig/i],
     ['hjaelper', /hjælper|hjaelper/i], ['loennet', /får løn|(^|[^u])lønnet/i]]
     .filter(([, re]) => re.test(tekst(v, 200))).map(([r]) => r);
 

@@ -77,3 +77,13 @@ test('"Ikke medlem" tælles ikke med i medlemstallene', () => {
         oprettet: '2025-12-01', selvoprettet: false, uroert: false, paaHold: false, holdstarter: [] });
     assert.equal(JSON.stringify(t.beregn([en(1, 'senior'), en(2, 'udefra')], 2026)), JSON.stringify(t.beregn([en(1, 'senior')], 2026)));
 });
+
+test('holdadministration: åbner Træningshold, tælles som frivillig med fast opgave og kan læses fra en fil', () => {
+    const roller = require('../../config/roller');
+    assert.ok(roller.ROLLER.includes('holdadmin') && roller.ROLLER.every(r => r.length <= 12), 'kolonnen er VARCHAR(12)');
+    assert.deepEqual(roller.siderTil(['holdadmin']), ['traeningshold']);
+    assert.ok(!roller.siderTil(['traener']).includes('traeningshold'), 'fordelingen er ikke trænerens opgave');
+    assert.deepEqual(roller.tolkRoller(['holdadmin', 'ukendt']), ['holdadmin']);
+    const f = require('../../config/medlemstal').beregnFrivillige([{ id: 1, fornavn: 'Tom', efternavn: 'Opgave', foedselsdato: '1980-05-05', roller: ['holdadmin'], type: 'senior' }], 2027);
+    assert.deepEqual([f.antal, f.grupper.find(g => g.navn === 'Andre med en fast opgave').ialt], [1, 1]);
+});

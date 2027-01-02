@@ -9,7 +9,7 @@ const { escapeHtml, showMessage, confirmDialog } = window.BadmintonUtils;
 const el = (id) => document.getElementById(id);
 
 const TYPER = { ungdom: 'Ungdom', senior: 'Senior', motionist: 'Motionist', passiv: 'Passiv', udefra: 'Ikke medlem' };
-const ROLLER = { traener: 'Træner', holdleder: 'Holdleder', bestyrelse: 'Bestyrelse', frivillig: 'Frivillig', hjaelper: 'Hjælper' };
+const ROLLER = { traener: 'Træner', holdleder: 'Holdleder', holdadmin: 'Holdadministration', bestyrelse: 'Bestyrelse', frivillig: 'Frivillig', hjaelper: 'Hjælper' };
 // I filen: med de ord, importen skiller dem ad på (backend/config/medlemmer.js)
 const ROLLER_FIL = { ...ROLLER, loennet: 'Får løn' };
 const FILTRE = [
@@ -21,7 +21,7 @@ const FILTRE = [
     ['traener', 'Trænere', (m) => !m.udmeldt && m.roller.includes('traener')],
     ['holdleder', 'Holdledere', (m) => !m.udmeldt && m.roller.includes('holdleder')],
     ['bestyrelse', 'Bestyrelse', (m) => !m.udmeldt && m.roller.includes('bestyrelse')],
-    ['frivillig', 'Frivillige', (m) => !m.udmeldt && (m.roller.includes('frivillig') || m.roller.includes('hjaelper'))],
+    ['frivillig', 'Frivillige', (m) => !m.udmeldt && ['frivillig', 'hjaelper', 'holdadmin'].some(r => m.roller.includes(r))],
     ['login', 'Har adgang', (m) => !!m.bruger && m.bruger.adgang],
     ['fritaget', 'Fritaget', (m) => !m.udmeldt && !!m.fritaget],
     ['udefra', 'Ikke medlem', (m) => !m.udmeldt && m.type === 'udefra'],

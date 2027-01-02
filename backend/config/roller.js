@@ -13,14 +13,17 @@ const holdside = require('./holdside');
 // 'bestyrelse' er også udvalg, 'frivillig' har en fast opgave, og 'hjaelper' hjælper en gang
 // imellem: grupperne på medlemstal.dk (config/medlemstal.js). 'loennet' er ingen opgave, men
 // siger, at personen får løn, der betales skat af, og derfor ikke tælles som frivillig.
-const ROLLER = ['traener', 'holdleder', 'bestyrelse', 'frivillig', 'hjaelper', 'loennet'];
-const ROLLE_NAVN = { traener: 'Træner', holdleder: 'Holdleder', bestyrelse: 'Bestyrelse eller udvalg', frivillig: 'Frivillig med fast opgave', hjaelper: 'Hjælper en gang imellem', loennet: 'Får løn' };
+// 'holdadmin' er den administrative opgave med holdene: opretter hold, fordeler spillerne til
+// næste sæson, sender tilbud om plads og svarer dem, der spørger om en plads. Det er ikke
+// trænerens opgave (Jesper 2027-01-01): en træner har Fremmøde, ikke Træningshold.
+const ROLLER = ['traener', 'holdleder', 'holdadmin', 'bestyrelse', 'frivillig', 'hjaelper', 'loennet'];
+const ROLLE_NAVN = { traener: 'Træner', holdleder: 'Holdleder', holdadmin: 'Holdadministration', bestyrelse: 'Bestyrelse eller udvalg', frivillig: 'Frivillig med fast opgave', hjaelper: 'Hjælper en gang imellem', loennet: 'Får løn' };
 
 // Siderne, der følger med. En træner ser kun trænernes mappe i Dokumenter. Bestyrelse åbner kun
 // Dokumenter (og dér kun de udvalg, man er med i),
 // og frivillig intet: de dækker over for forskellige opgaver til, at Medlemmer, Betaling eller
 // Brugere må følge med.
-const ROLLE_SIDER = { traener: ['fremmoede', 'dokumenter'], holdleder: ['holdkamp', 'holdleder'], bestyrelse: ['dokumenter'], frivillig: [], hjaelper: [], loennet: [] };
+const ROLLE_SIDER = { traener: ['fremmoede', 'dokumenter'], holdleder: ['holdkamp', 'holdleder'], holdadmin: ['traeningshold'], bestyrelse: ['dokumenter'], frivillig: [], hjaelper: [], loennet: [] };
 const siderTil = (roller) => [...new Set(roller.flatMap(r => ROLLE_SIDER[r] || []))];
 
 // undefined → null (rør dem ikke)
