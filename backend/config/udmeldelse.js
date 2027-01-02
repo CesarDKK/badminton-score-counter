@@ -27,16 +27,25 @@ async function udmeld(q, medlemId, idag, af) {
 
 /**
  * Planlægger udmeldelsen til sidste dag på medlemmets hold i den sæson, der kører.
- * Intet planlægges, når medlemmet ikke står på et hold nu, eller allerede har en
- * plads på et hold, der slutter senere (et andet hold i næste sæson).
+ * Intet planlægges, når medlemmet allerede har en plads på et hold, der slutter senere
+ * (et andet hold i næste sæson), eller slet ikke har stået på et hold for nylig.
  * → datoen eller null
  */
+// Så længe efter sæsonens slut kan et "stopper" stadig melde ud (sommeren mellem to sæsoner)
+const MELLEM_DAGE = 120;
 async function planlaeg(q, medlemId, grund, idag) {
     if (!GRUNDE.includes(grund)) return null;
     const hold = await q(`SELECT DATE_FORMAT(h.saeson_start, '%Y-%m-%d') AS start, DATE_FORMAT(h.saeson_slut, '%Y-%m-%d') AS slut
                           FROM traeningshold_medlemmer hm JOIN traeningshold h ON h.id = hm.hold_id
                           WHERE hm.medlem_id = ? AND hm.status = 'plads' AND h.kladde = FALSE AND h.saeson_slut >= ?`, [medlemId, idag]);
-    const dato = sidsteDag(hold, idag);
+    let dato = sidsteDag(hold, idag);
+    // Mellem to sæsoner står medlemmet ikke på et hold, der kører: sluttede holdet for nylig, og er der
+    // ingen plads i den næste sæson, gælder udmeldelsen fra i dag (natjobbet melder ud i nat)
+    if (!dato && !hold.length) {
+        const [sidst] = await q(`SELECT 1 AS fandtes FROM traeningshold_medlemmer hm JOIN traeningshold h ON h.id = hm.hold_id
+                                 WHERE hm.medlem_id = ? AND hm.status = 'plads' AND h.kladde = FALSE AND h.saeson_slut < ? AND h.saeson_slut >= ? - INTERVAL ${MELLEM_DAGE} DAY LIMIT 1`, [medlemId, idag, idag]);
+        if (sidst) dato = idag;
+    }
     if (!dato) return null;
     const r = await q('UPDATE medlemmer SET udmeldes = ?, udmeldes_grund = ? WHERE id = ? AND udmeldt IS NULL', [dato, grund, medlemId]);
     return r.affectedRows ? dato : null;

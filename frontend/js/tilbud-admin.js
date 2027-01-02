@@ -200,6 +200,8 @@
         try {
             if (hvad === 'luk' && f) await api.lukForespoergsel(f.id);
             else if (t) await api.tilbudHandling(t.id, hvad);
+            // Rækken findes ikke mere (en anden har klaret den): hent listen igen uden at kvittere for noget
+            else { travl = false; await opdater(); return; }
             AdminUI.kvittering(hvad === 'traek' ? 'Trukket tilbage' : hvad === 'luk' ? 'Afsluttet' : 'Klaret');
             travl = false;
             await opdater();

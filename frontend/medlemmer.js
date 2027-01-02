@@ -480,11 +480,12 @@ async function fjernAdgang(loginId) {
     const l = f && (f.logins || []).find(x => x.id === loginId);
     if (!l || gemmer) return;
     if (!await confirmDialog(`Fjern adgangen for ${l.navn || l.mail}?`,
-        `${l.mail} kan ikke længere se familien på Min side. Står mailen stadig på familien, kommer personen ind igen ved næste login, så fjern den også dér.`, { okText: 'Fjern adgang' })) return;
+        `${l.mail} kan ikke længere se familien på Min side.`, { okText: 'Fjern adgang' })) return;
     gemmer = true;
     try {
-        await api.fjernMedlemLogin(l.id, f.id);
-        AdminUI.kvittering('Adgangen er fjernet');
+        const svar = await api.fjernMedlemLogin(l.id, f.id);
+        if (svar && svar.mailStaar) showMessage('Mailen står stadig på familien', `Adgangen er fjernet, men ${l.mail} står stadig på et medlem eller en forælder i familien. Personen kommer ind igen ved næste login, indtil mailen også er fjernet dér.`);
+        else AdminUI.kvittering('Adgangen er fjernet');
         await hent();
         visAdgang(medlemmer.find(x => x.id === aaben));
     } catch (e) {
@@ -509,6 +510,9 @@ function laesForm() {
             telefon: r.querySelector('[data-k="telefon"]').value
         }))
     };
+    // Forældrene, som de stod, da siden blev hentet: serveren siger til, hvis en anden har rettet dem siden
+    const kendt = ud.familie && ud.familie.id && familier.find(x => x.id === ud.familie.id);
+    if (kendt) ud.familie.foer = kendt.kontakter.map(k => [k.navn, k.mail, k.telefon]);
     return ud;
 }
 

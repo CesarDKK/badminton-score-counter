@@ -185,8 +185,8 @@ async function klik(e) {
         if (hvad === 'tilbage') await api.markerTilbagebetalt(k.id);
         if (hvad === 'ikketilbage') await api.fortrydTilbagebetalt(k.id);
         if (hvad === 'slet') await api.sletBetalingskrav(k.id);
-        // Var der betalt noget i forvejen, ville Fortryd også fjerne det: så er knappen der ikke
-        if (hvad === 'betalt') AdminUI.kvittering(`${k.navn}: ${kr(k.rest)} betalt med ${MAADER[maade]} den ${dato(dagen)}`, k.betalt ? {} : { fortryd: () => fortrydBetaling(k) });
+        // Fortryd fjerner kun den seneste indbetaling, så knappen er der også, når der var betalt noget i forvejen
+        if (hvad === 'betalt') AdminUI.kvittering(`${k.navn}: ${kr(k.rest)} betalt med ${MAADER[maade]} den ${dato(dagen)}`, { fortryd: () => fortrydBetaling(k) });
         else AdminUI.kvittering(hvad === 'fortryd' ? 'Betalingen er fortrudt' : hvad === 'tilbage' ? `${kr(k.tilbage || k.betalt - (k.tilbagebetalt || 0))} er markeret som betalt tilbage til ${k.navn}` : hvad === 'ikketilbage' ? 'Tilbagebetalingen er fortrudt' : 'Kravet er fjernet');
         await hent();
     } catch (err) {
@@ -227,7 +227,7 @@ async function gemDato() {
 async function fortrydBetaling(k) {
     try {
         await api.fortrydBetalt(k.id);
-        AdminUI.kvittering(`${k.navn} står igen som ikke betalt`);
+        AdminUI.kvittering('Betalingen er fortrudt');
         await hent();
     } catch (err) {
         fejl('Betalingen blev ikke fortrudt', err);

@@ -290,6 +290,8 @@
             await valg.hent();
         } catch (e) {
             fejl('Holdet blev ikke flyttet', e);
+            // En anden kan have rettet holdet imens: hent tavlen igen, så den viser det, der er gemt
+            await valg.hent().catch(() => {});
         } finally {
             igang = false;
         }
