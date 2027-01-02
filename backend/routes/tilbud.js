@@ -36,7 +36,10 @@ async function voksneFor(q, medlemId, idag) {
     if (!m) return [];
     const alle = (await modtagere(q, [medlemId])).get(medlemId) || [];
     const egen = String(m.mail || '').toLowerCase();
-    return tilbud.under18(m.foedselsdato, idag) && egen ? alle.filter(a => a !== egen) : alle;
+    if (!tilbud.under18(m.foedselsdato, idag) || !egen) return alle;
+    // Står der kun den ene mail, er det som regel en forælders (importeret med én kolonne)
+    const andre = alle.filter(a => a !== egen);
+    return andre.length ? andre : alle;
 }
 
 /** Sender mailen med et tilbud (eller påmindelsen). → antal adresser, den nåede */
@@ -71,8 +74,10 @@ async function natligt(q, { idag, klub, adresse, klubId }) {
     let paamindet = 0;
     for (const t of snart) {
         const kode = tilbud.nyKode();
+        // Først når mailen er afsted, afløser det nye link det gamle: fejler den, virker det første stadig
+        if (!await sendTilbud(q, { t: { ...t, kode }, klub, adresse, idag, paamindelse: true })) continue;
         await q('UPDATE hold_tilbud SET kode_aftryk = ?, paamindet = ? WHERE id = ?', [tilbud.kodeAftryk(klubId, kode), idag, t.id]);
-        if (await sendTilbud(q, { t: { ...t, kode }, klub, adresse, idag, paamindelse: true })) paamindet++;
+        paamindet++;
     }
     // Hold, der åbner for alle i dag: pladser uden et ja bliver ledige (routes/fordeling.js)
     const aabnet = await require('./fordeling').aabn(q, idag);
@@ -175,8 +180,9 @@ router.post('/', async (req, res, next) => {
         if (frist.error) return res.status(400).json({ error: frist.error });
         const kode = tilbud.nyKode();
         const t = await transaktion(async ({ query: q, queryOne: qOne }) => {
-            const h = await qOne(`SELECT id, navn, pris, ${D('saeson_slut')} AS saeson_slut FROM traeningshold WHERE id = ? AND kladde = FALSE FOR UPDATE`, [Number(b.hold_id) || 0]);
+            const h = await qOne(`SELECT id, navn, pris, ${D('saeson_slut')} AS saeson_slut, ${D('aabner')} AS aabner FROM traeningshold WHERE id = ? AND kladde = FALSE FOR UPDATE`, [Number(b.hold_id) || 0]);
             if (!h || h.saeson_slut < idag) throw fejl(404, 'Holdet findes ikke længere');
+            if (h.aabner && frist.value >= h.aabner) throw fejl(400, `Svarfristen skal ligge før ${tilbud.dansk(h.aabner)}, hvor holdet åbner for alle`);
             let medlemId = null, forespoergselId = null;
             if (b.forespoergsel_id) {
                 const f = await qOne("SELECT id, medlem_id FROM hold_forespoergsler WHERE id = ? AND status IN ('ny', 'tilbud') FOR UPDATE", [Number(b.forespoergsel_id) || 0]);

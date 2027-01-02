@@ -171,7 +171,10 @@ router.put('/aabning', async (req, res, next) => {
             const o = overblik(d, idag);
             if (a.value.dato && d.naeste.some(h => a.value.dato > h.saeson_slut)) throw fejl(400, 'Datoen ligger efter sæsonens slut');
             // Åbne tilbud skal have svarfrist før åbningen: ellers forsvinder pladsen før fristen
-            if (a.value.dato && d.tb.some(t => t.status === 'aabent' && t.frist >= a.value.dato)) {
+            const ider = d.naeste.map(h => h.id);
+            const sent = a.value.dato && ider.length
+                ? await q(`SELECT 1 FROM hold_tilbud WHERE status = 'aabent' AND frist >= ? AND hold_id IN (${ider.map(() => '?').join(',')}) LIMIT 1`, [a.value.dato, ...ider]) : [];
+            if (sent.length) {
                 throw fejl(400, 'Der er sendt tilbud med svarfrist på eller efter den dato. Vælg en senere dato, så ingen mister pladsen før fristen.');
             }
             let antal = 0;

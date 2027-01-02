@@ -213,7 +213,14 @@ router.put('/hold/:id(\\d+)', styr, async (req, res, next) => {
         if (pris && pris.error) return res.status(400).json({ error: pris.error });
         const h = v.value.hold;
         await transaktion(async ({ query: q, queryOne: qOne }) => {
-            await findHold(req.params.id, qOne);
+            const foer = await qOne(`SELECT ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut FROM traeningshold WHERE id = ? FOR UPDATE`, [req.params.id]);
+            if (!foer) throw fejl(404, 'Holdet findes ikke længere');
+            // Rettes første dag inden for samme sæson, følger kravene med: ellers fik alle
+            // på holdet en regning mere (kravets nøgle har sæsonens start med). Flyttes
+            // holdet til en ny sæson, bliver de gamle krav stående, og der kommer nye.
+            if (foer.saeson_start !== h.saeson_start && betaling.saeson(foer.saeson_slut) === betaling.saeson(h.saeson_slut)) {
+                await q('UPDATE IGNORE betalingskrav SET saeson_start = ? WHERE hold_id = ? AND saeson_start = ? AND arrangement_id = 0', [h.saeson_start, req.params.id, foer.saeson_start]);
+            }
             await q('UPDATE traeningshold SET navn = ?, gruppe = ?, saeson_start = ?, saeson_slut = ?, pladser = ?, traener = ?, note = ?, tilmelding = ?, tilmelding_form = ?, alder_fra = ?, alder_til = ? WHERE id = ?',
                 [h.navn, h.gruppe, h.saeson_start, h.saeson_slut, h.pladser, h.traener, h.note, h.tilmelding, h.tilmelding_form, h.alder_fra, h.alder_til, req.params.id]);
             if (pris) await q('UPDATE traeningshold SET pris = ?, rabat = ? WHERE id = ?', [pris.pris, pris.rabat, req.params.id]);

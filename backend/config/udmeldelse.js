@@ -62,6 +62,9 @@ async function natligt(q, idag) {
     for (const m of paa) {
         const senere = await q(`SELECT 1 FROM traeningshold_medlemmer hm JOIN traeningshold h ON h.id = hm.hold_id
                                 WHERE hm.medlem_id = ? AND hm.status = 'plads' AND h.saeson_slut > ? LIMIT 1`, [m.id, m.udmeldes]);
+        // Klubben har sendt et nyt tilbud, som familien stadig kan svare på: vent, til det er afgjort
+        const tilbud = await q("SELECT 1 FROM hold_tilbud WHERE medlem_id = ? AND status = 'aabent' AND frist >= ? LIMIT 1", [m.id, idag]);
+        if (tilbud.length) continue;
         if (senere.length) { await fortryd(q, m.id); blev++; } else if (await udmeld(q, m.id, idag, 'Sæsonens slut')) udmeldt++;
     }
     return { udmeldt, blev };

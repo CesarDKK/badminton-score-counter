@@ -86,7 +86,10 @@ async function ryd(q, idag) {
           AND NOT EXISTS (SELECT 1 FROM traeningshold_medlemmer hm WHERE hm.medlem_id = m.id)
           AND NOT EXISTS (SELECT 1 FROM traening_fremmoede f WHERE f.medlem_id = m.id)
           AND NOT EXISTS (SELECT 1 FROM arrangement_tilmeldinger a WHERE a.medlem_id = m.id)
-          AND NOT EXISTS (SELECT 1 FROM betalingskrav k WHERE k.medlem_id = m.id)`, [idag]);
+          AND NOT EXISTS (SELECT 1 FROM betalingskrav k WHERE k.medlem_id = m.id)
+          AND NOT EXISTS (SELECT 1 FROM medlem_roller r WHERE r.medlem_id = m.id)
+          AND NOT EXISTS (SELECT 1 FROM medlem_brugere b WHERE b.medlem_id = m.id)
+          AND NOT EXISTS (SELECT 1 FROM traeningshold_medlemstraenere t WHERE t.medlem_id = m.id)`, [idag]);
 
     await slet('betalt', `DELETE k FROM betalingskrav k LEFT JOIN traeningshold h ON h.id = k.hold_id AND h.saeson_start = k.saeson_start
         WHERE k.betalt > 0 AND ${foer(`GREATEST(${saesonSlut}, COALESCE(k.betalt_dato, k.saeson_start))`, FRISTER.betaltAar)}`, [idag]);

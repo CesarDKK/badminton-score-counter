@@ -121,3 +121,12 @@ test('siderne: svarsiden findes, og holdets side kan spørge om plads', () => {
     assert.match(laes('frontend/minside.js'), /\/tilbud\/svar/);
     assert.match(laes('frontend/traeningshold.html'), /name="tilmelding_form"/);
 });
+
+test('barnetSelv: forælderens mail på barnet er ikke barnet selv', () => {
+    const barn = { fornavn: 'Alma', efternavn: 'Holm', mail: 'mor@example.dk', foedselsdato: '2015-01-01' };
+    assert.equal(t.barnetSelv({ mail: 'mor@example.dk', navn: 'Mette Holm' }, barn, IDAG), false, 'mor med sin mail på barnet');
+    assert.equal(t.barnetSelv({ mail: 'mor@example.dk', navn: '' }, barn, IDAG), false, 'intet navn på loginnet');
+    assert.equal(t.barnetSelv({ mail: 'mor@example.dk', navn: 'Alma Holm' }, barn, IDAG), true, 'barnet selv');
+    assert.equal(t.barnetSelv({ mail: 'far@example.dk', navn: 'Alma Holm' }, barn, IDAG), false, 'en anden mail');
+    assert.equal(t.barnetSelv({ mail: 'mor@example.dk', navn: 'Alma Holm' }, { ...barn, foedselsdato: '1990-01-01' }, IDAG), false, 'voksen');
+});

@@ -1929,7 +1929,7 @@ class BadmintonAPI {
 
     // → { sendt, fejlet, uden }
     async sendArrangementMail(id, mail) {
-        return this.request(`/arrangementer/${id}/mail`, { method: 'POST', body: JSON.stringify(mail) }, 0);
+        return this.request(`/arrangementer/${id}/mail`, { method: 'POST', timeout: 55000, body: JSON.stringify(mail) }, 0);
     }
 
     // Fordeling af spillere til næste sæson (backend/routes/fordeling.js)
@@ -1953,7 +1953,7 @@ class BadmintonAPI {
     }
 
     async sendFordeling(hold, frist) {
-        return this.request('/fordeling/send', { method: 'POST', body: JSON.stringify({ hold, frist }) }, 0);
+        return this.request('/fordeling/send', { method: 'POST', timeout: 55000, body: JSON.stringify({ hold, frist }) }, 0);
     }
 
     // Tilbud om plads og forespørgsler (backend/routes/tilbud.js)
@@ -1983,7 +1983,7 @@ class BadmintonAPI {
 
     // → { sendt, fejlet, uden }
     async sendHoldMail(holdId, mail) {
-        return this.request(`/traening/hold/${holdId}/mail`, { method: 'POST', body: JSON.stringify(mail) }, 0);
+        return this.request(`/traening/hold/${holdId}/mail`, { method: 'POST', timeout: 55000, body: JSON.stringify(mail) }, 0);
     }
 
     // Kobling til spillerne på badmintonplayer.dk → { koblet, tvivl, flere }
@@ -1997,7 +1997,7 @@ class BadmintonAPI {
 
     // → { sendt, uden }
     async sendRykker(medlemmer) {
-        return this.request('/betaling/rykker', { method: 'POST', body: JSON.stringify({ medlemmer }) });
+        return this.request('/betaling/rykker', { method: 'POST', timeout: 55000, body: JSON.stringify({ medlemmer }) });
     }
 
     // gem: false → kun et overblik over, hvad filen giver

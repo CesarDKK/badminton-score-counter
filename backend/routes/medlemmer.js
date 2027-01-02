@@ -94,7 +94,7 @@ router.get('/', async (req, res, next) => {
             FROM medlem_brugere b JOIN club_admins c ON c.id = b.bruger_id LEFT JOIN boerneattest_adgang a ON a.bruger_id = c.id`);
         const mangler = new Map();
         if (medBetaling) {
-            for (const k of await require('./betaling').hentKrav()) if (k.rest > 0) mangler.set(k.medlem_id, (mangler.get(k.medlem_id) || 0) + k.rest);
+            for (const k of await require('./betaling').hentKrav()) if (k.rest > 0 && !k.senere) mangler.set(k.medlem_id, (mangler.get(k.medlem_id) || 0) + k.rest);
         }
         const [liste, familier, kontakter, paaHold, logins] = await Promise.all([
             query(`SELECT ${FELTER} FROM medlemmer ORDER BY fornavn, efternavn, id`),
