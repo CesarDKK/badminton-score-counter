@@ -20,6 +20,7 @@ async function udmeld(q, medlemId, idag, af) {
     // Tilbud, hvor fristen gik uden svar, skal klubben ikke længere tage sig af
     await q('UPDATE hold_tilbud SET behandlet = TRUE WHERE medlem_id = ? AND behandlet = FALSE', [medlemId]);
     await q('DELETE FROM hold_fordeling WHERE medlem_id = ?', [medlemId]);
+    await q('DELETE FROM hold_fordeling_ekstra WHERE medlem_id = ?', [medlemId]);
     await require('./fritagelse').udmeldt(q, medlemId, idag);
     return true;
 }

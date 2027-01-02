@@ -289,6 +289,7 @@ router.delete('/:id(\\d+)', async (req, res, next) => {
             await q('DELETE FROM traeningshold_medlemmer WHERE medlem_id = ?', [req.params.id]);
             await q('DELETE FROM hold_tilbud WHERE medlem_id = ?', [req.params.id]);
             await q('DELETE FROM hold_fordeling WHERE medlem_id = ?', [req.params.id]);
+            await q('DELETE FROM hold_fordeling_ekstra WHERE medlem_id = ?', [req.params.id]);
             await q('UPDATE hold_forespoergsler SET medlem_id = NULL WHERE medlem_id = ?', [req.params.id]);
             await q('DELETE FROM traening_fremmoede WHERE medlem_id = ?', [req.params.id]);
             await q('DELETE FROM medlem_billedvalg WHERE medlem_id = ?', [req.params.id]);
@@ -340,6 +341,8 @@ router.post('/:id(\\d+)/slaa-sammen', async (req, res, next) => {
             await q('UPDATE hold_tilbud SET medlem_id = ? WHERE medlem_id = ?', [behold.id, fra.id]);
             await q('UPDATE IGNORE hold_fordeling SET medlem_id = ? WHERE medlem_id = ?', [behold.id, fra.id]);
             await q('DELETE FROM hold_fordeling WHERE medlem_id = ?', [fra.id]);
+            await q('UPDATE IGNORE hold_fordeling_ekstra SET medlem_id = ? WHERE medlem_id = ?', [behold.id, fra.id]);
+            await q('DELETE FROM hold_fordeling_ekstra WHERE medlem_id = ?', [fra.id]);
             await q('UPDATE hold_forespoergsler SET medlem_id = ? WHERE medlem_id = ?', [behold.id, fra.id]);
             await q(`DELETE f FROM traening_fremmoede f JOIN traening_fremmoede b ON b.hold_id = f.hold_id AND b.dato = f.dato AND b.medlem_id = ?
                      WHERE f.medlem_id = ?`, [behold.id, fra.id]);

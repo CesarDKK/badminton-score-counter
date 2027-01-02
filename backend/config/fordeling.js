@@ -88,6 +88,18 @@ function normaliserAabning(b, idag) {
     return { value: { dato: r, form } };
 }
 
+/**
+ * Ligger to hold samtidig? tider: [{ ugedag, fra, til }] med klokkeslæt som 'TT:MM'.
+ * To tider lige efter hinanden (17-18 og 18-19) er ikke samtidig.
+ */
+const samtidig = (a, b) => (a || []).some(x => (b || []).some(y => x.ugedag === y.ugedag && x.fra < y.til && y.fra < x.til));
+
+/**
+ * Træninger om ugen i næste sæson: holdenes ugentlige tider lagt sammen, hvert hold talt én gang.
+ *   holdIder: spillerens hold i næste sæson, tider: Map(hold_id → [{ ugedag, fra, til }])
+ */
+const traeninger = (holdIder, tider) => [...new Set(holdIder)].reduce((n, id) => n + (tider.get(id) || []).length, 0);
+
 // Hvem er uafklaret? Har fået et tilbud på næste sæson, der ikke længere gælder, og har ingen plads dér
 const UAFKLARET = ['udloebet', 'nej', 'andet', 'trukket'];
 
@@ -100,4 +112,4 @@ function sidst(raekker) {
 }
 
 module.exports = {
-    sidst, FRIST_DAGE, forslag, GRUND_TEKST, tal, familieMail, normaliserAabning, UAFKLARET };
+    sidst, samtidig, traeninger, FRIST_DAGE, forslag, GRUND_TEKST, tal, familieMail, normaliserAabning, UAFKLARET };

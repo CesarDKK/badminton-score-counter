@@ -130,3 +130,19 @@ test('klar til sæsonstart: kun det, der mangler, og det haster, når sæsonen e
     assert.deepEqual(fin.punkter, []);
     assert.equal(s.klar({ idag: '2027-08-03', start: '2027-08-01', hold, spillere }).dage, -2, 'sæsonen er begyndt');
 });
+
+test('træninger om ugen: holdenes tider lagt sammen, og to hold samtidig findes', () => {
+    const tider = new Map([
+        [1, [{ ugedag: 1, fra: '17:00', til: '18:00' }, { ugedag: 3, fra: '17:00', til: '18:00' }]],
+        [2, [{ ugedag: 1, fra: '18:00', til: '19:30' }]],
+        [3, [{ ugedag: 3, fra: '17:30', til: '19:00' }]],
+        [4, []]
+    ]);
+    assert.equal(f.traeninger([1], tider), 2);
+    assert.equal(f.traeninger([1, 2, 2], tider), 3, 'et hold tælles én gang');
+    assert.equal(f.traeninger([4, 9], tider), 0, 'et hold uden tider giver ingen træning');
+    assert.equal(f.samtidig(tider.get(1), tider.get(2)), false, 'lige efter hinanden er ikke samtidig');
+    assert.equal(f.samtidig(tider.get(1), tider.get(3)), true);
+    assert.equal(f.samtidig(tider.get(2), tider.get(3)), false, 'ikke samme dag');
+    assert.equal(f.samtidig(tider.get(4), tider.get(1)), false);
+});

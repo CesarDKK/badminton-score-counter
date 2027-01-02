@@ -42,7 +42,7 @@ const TABELLER = ['traening_fremmoede', 'traeningshold_medlemmer', 'traeningshol
     'traening_fridage', 'arrangement_tilmeldinger', 'arrangementer', 'traening_aflysninger', 'betalingskrav_poster', 'betalingskrav', 'medlem_mails',
     'medlem_nyhedsbrev_fra', 'medlem_invitationer', 'medlem_login_koder', 'medlem_login_familier', 'medlem_logins', 'medlem_billedvalg', 'medlem_roller', 'medlem_brugere', 'medlem_fritagelser', 'medlemmer',
     'medlem_kontakter', 'medlem_familier', 'boerneattester', 'boerneattest_adgang',
-    'udvalg_udgaver', 'udvalg_filer', 'udvalg_mapper', 'udvalg_medlemmer', 'udvalg', 'hold_tilbud', 'hold_forespoergsler', 'hold_fordeling'];
+    'udvalg_udgaver', 'udvalg_filer', 'udvalg_mapper', 'udvalg_medlemmer', 'udvalg', 'hold_tilbud', 'hold_forespoergsler', 'hold_fordeling_ekstra', 'hold_fordeling'];
 
 // Datoerne, et udmeldt medlem slettes på: { kontakt, helt } som ÅÅÅÅ-MM-DD, eller null
 function slettesDatoer(udmeldt) {
@@ -117,6 +117,10 @@ async function ryd(q, idag) {
     try {
         await q(`DELETE FROM hold_fordeling WHERE fra_hold_id NOT IN (SELECT id FROM traeningshold) OR (hold_id IS NOT NULL AND hold_id NOT IN (SELECT id FROM traeningshold))
                  OR medlem_id NOT IN (SELECT id FROM medlemmer WHERE udmeldt IS NULL)`);
+    } catch (e) { if (e.code !== 'ER_NO_SUCH_TABLE') throw e; }
+    // De ekstra hold i planen (migration 105)
+    try {
+        await q('DELETE FROM hold_fordeling_ekstra WHERE hold_id NOT IN (SELECT id FROM traeningshold) OR medlem_id NOT IN (SELECT id FROM medlemmer WHERE udmeldt IS NULL)');
     } catch (e) { if (e.code !== 'ER_NO_SUCH_TABLE') throw e; }
     await slet('arrangementer', `DELETE FROM arrangementer WHERE ${foer('slut', FRISTER.arrangementAar)}`, [idag]);
     await q('DELETE FROM arrangement_tilmeldinger WHERE arrangement_id NOT IN (SELECT id FROM arrangementer)');
