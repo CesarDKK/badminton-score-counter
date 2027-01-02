@@ -34,9 +34,13 @@ const se = (req, res, next) => (maaSide(req.user, 'traeningshold') || maaSide(re
 
 const D = (felt) => `DATE_FORMAT(${felt}, '%Y-%m-%d')`;
 const T = (felt) => `TIME_FORMAT(${felt}, '%H:%i')`;
-const HOLD = `id, navn, gruppe, ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut, pladser, traener, note, tilmelding, tilmelding_form, alder_fra, alder_til, pris, rabat, kladde, kopi_af`;
+// Tidspunkter sendes i UTC; siden viser dem i dansk tid
+const UTC = (felt) => `DATE_FORMAT(CONVERT_TZ(${felt}, @@session.time_zone, '+00:00'), '%Y-%m-%dT%H:%i:%sZ')`;
+const HOLD = `id, navn, gruppe, ${D('saeson_start')} AS saeson_start, ${D('saeson_slut')} AS saeson_slut, pladser, traener, note, tilmelding, tilmelding_form, alder_fra, alder_til, pris, rabat, kladde, kopi_af, aendret_af, ${UTC('aendret_tid')} AS aendret_tid`;
 const TIDER = `hold_id, ugedag, ${T('fra')} AS fra, ${T('til')} AS til, baner, hal`;
 const hvem = (req) => String((req.user && req.user.username) || '').slice(0, 100);
+// Hvem der sidst har ændret holdet (vises under Næste sæson og Fordel spillerne)
+const stempl = (q, req, holdId) => q('UPDATE traeningshold SET aendret_af = ?, aendret_tid = NOW() WHERE id = ?', [hvem(req), holdId]);
 const fejl = (status, tekst) => Object.assign(new Error(tekst), { status });
 const svarFejl = (res, next) => (e) => (e.status ? res.status(e.status).json({ error: e.message }) : next(e));
 const navn = (m) => `${m.fornavn} ${m.efternavn}`.trim();
@@ -141,7 +145,7 @@ router.get('/', se, async (req, res, next) => {
                     return { medlem_id: p.medlem_id, navn: navn(p), aldersgruppe: aldersgruppe(p.foedselsdato, idag), status: p.status,
                         moedt: f ? Number(f.moedt) : 0, gange: f ? Number(f.gange) : 0 };
                 });
-                return { ...h, iDag: traening.tiderIDag(h, mine, fridage, idag), aflyste: aflysning.aflyste(h, mine, fridage, aflysninger.filter(a => a.hold_id === h.id), idag, klNu), tilmelding: !!h.tilmelding, alder: tilbud.alderTekst(h), rabat: !!h.rabat, kladde: !!h.kladde, ...(styrer ? { traenere: traenere.filter(t => t.hold_id === h.id).map(t => t.bruger_id), medlemstraenere: medlemstraenere.filter(t => t.hold_id === h.id).map(t => t.medlem_id) } : {}), tider: mine, tidTekst: traening.tiderTekst(mine), slut: h.saeson_slut < idag,
+                return { ...h, iDag: traening.tiderIDag(h, mine, fridage, idag), aflyste: aflysning.aflyste(h, mine, fridage, aflysninger.filter(a => a.hold_id === h.id), idag, klNu), tilmelding: !!h.tilmelding, alder: tilbud.alderTekst(h), rabat: !!h.rabat, kladde: !!h.kladde, aendret_af: styrer ? h.aendret_af : undefined, aendret_tid: styrer ? h.aendret_tid : undefined, ...(styrer ? { traenere: traenere.filter(t => t.hold_id === h.id).map(t => t.bruger_id), medlemstraenere: medlemstraenere.filter(t => t.hold_id === h.id).map(t => t.medlem_id) } : {}), tider: mine, tidTekst: traening.tiderTekst(mine), slut: h.saeson_slut < idag,
                     spillere: spillere.filter(s => s.status === 'plads'), venteliste: spillere.filter(s => s.status === 'venteliste') };
             })
         });
@@ -191,6 +195,7 @@ router.post('/hold', styr, async (req, res, next) => {
             if (req.body && req.body.kladde === true) await q('UPDATE traeningshold SET kladde = TRUE WHERE id = ?', [r.insertId]);
             await gemTider(q, r.insertId, v.value.tider);
             await gemTraenere(q, r.insertId, v.value.traenere, v.value.medlemstraenere);
+            await stempl(q, req, r.insertId);
             return r.insertId;
         });
         res.status(201).json({ success: true, id });
@@ -214,6 +219,7 @@ router.put('/hold/:id(\\d+)', styr, async (req, res, next) => {
             if (pris) await q('UPDATE traeningshold SET pris = ?, rabat = ? WHERE id = ?', [pris.pris, pris.rabat, req.params.id]);
             await gemTider(q, req.params.id, v.value.tider);
             await gemTraenere(q, req.params.id, v.value.traenere, v.value.medlemstraenere);
+            await stempl(q, req, req.params.id);
             // Ny pris: kravene, der ikke er betalt på, følger med
             await synkHvisBetaling(req, q);
         });
@@ -268,6 +274,7 @@ router.post('/naeste-saeson', styr, async (req, res, next) => {
                 await q('INSERT INTO traeningshold_tider (hold_id, ugedag, fra, til, baner, hal) SELECT ?, ugedag, fra, til, baner, hal FROM traeningshold_tider WHERE hold_id = ?', [r.insertId, k.id]);
                 await q('INSERT INTO traeningshold_traenere (hold_id, bruger_id) SELECT ?, bruger_id FROM traeningshold_traenere WHERE hold_id = ?', [r.insertId, k.id]);
                 await q('INSERT INTO traeningshold_medlemstraenere (hold_id, medlem_id) SELECT ?, medlem_id FROM traeningshold_medlemstraenere WHERE hold_id = ?', [r.insertId, k.id]);
+                await stempl(q, req, r.insertId);
             }
             return kilder.length;
         });
@@ -319,6 +326,7 @@ router.put('/hold/:id(\\d+)/flyt', styr, async (req, res, next) => {
         if (hal && !(await hentHaller()).some(x => x.navn === hal)) throw fejl(400, 'Hallen findes ikke længere');
         const r = await query('UPDATE traeningshold_tider SET ugedag = ?, hal = ? WHERE hold_id = ? AND ugedag = ? AND fra = ?', [dag, hal, h.id, Number(b.ugedag) || 0, fra]);
         if (!r.affectedRows && !await queryOne('SELECT id FROM traeningshold_tider WHERE hold_id = ? AND ugedag = ? AND hal = ? AND fra = ?', [h.id, dag, hal, fra])) throw fejl(404, 'Træningstiden findes ikke længere');
+        if (r.affectedRows) await stempl(query, req, h.id);
         res.json({ success: true });
     } catch (error) {
         svarFejl(res, next)(error);

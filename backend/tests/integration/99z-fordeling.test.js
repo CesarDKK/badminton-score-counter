@@ -333,3 +333,37 @@ test('holdadministration: opgaven åbner Træningshold og fordelingen, men ikke 
     assert.deepEqual(await sider(tom.bid), []);
     assert.equal((await t('/api/fordeling')).status, 403);
 });
+
+test('hvem ændrede sidst: holdet, flytningen på tavlen, åbningsdatoen og hver placering husker navn og tid', async () => {
+    const l = som(L);
+    const [{ username: admin }] = await rodQuery(L.db, 'SELECT username FROM club_admins ORDER BY id LIMIT 1');
+    const hid = ok(await l('/api/traening/hold', 'POST', { navn: 'Tirsdagsholdet', gruppe: 'senior', saeson_start: plusDage(idag, -100), saeson_slut: plusDage(idag, 150), tilmelding_form: 'aaben',
+        tider: [{ ugedag: 2, fra: '19', til: '20', baner: '', hal: '' }] })).id;
+    const mid = ok(await l('/api/medlemmer', 'POST', { fornavn: 'Sara', efternavn: 'Sidst', foedselsdato: '1988-03-03' })).id;
+    ok(await l(`/api/traening/hold/${hid}/spillere`, 'POST', { medlem_id: mid }));
+    const et = async (x) => ok(await l('/api/traening?kladder=1')).hold.find(h => h.id === x);
+    assert.equal((await et(hid)).aendret_af, admin, 'et nyt hold');
+    assert.match((await et(hid)).aendret_tid, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+    // Kopien i kladden
+    ok(await l('/api/traening/naeste-saeson', 'POST', { ...naeste, hold: [hid] }));
+    const kid = ok(await l('/api/traening?kladder=1')).hold.find(h => h.kopi_af === hid).id;
+    assert.equal((await et(kid)).aendret_af, admin);
+    assert.deepEqual((await fd(L)).sidst.af, admin, 'fordelingen viser den seneste ændring, også før nogen er placeret');
+    // Flytningen på tavlen og åbningsdatoen stempler holdet
+    await rodQuery(L.db, "UPDATE traeningshold SET aendret_af = 'en anden', aendret_tid = '2020-01-01 10:00:00' WHERE id = ?", [kid]);
+    ok(await l(`/api/traening/hold/${kid}/flyt`, 'PUT', { ugedag: 2, fra: '19:00', ny_ugedag: 4, ny_hal: '' }));
+    assert.equal((await et(kid)).aendret_af, admin, 'flyttet på tavlen');
+    await rodQuery(L.db, "UPDATE traeningshold SET aendret_af = 'en anden', aendret_tid = '2020-01-01 10:00:00' WHERE id = ?", [kid]);
+    ok(await l('/api/fordeling/aabning', 'PUT', { dato: plusDage(idag, 30), hold: [{ id: kid, form: 'aaben' }] }));
+    assert.equal((await et(kid)).aendret_af, admin, 'dato for åbning');
+    // Placeringen: navn og tid på spilleren, og øverst den seneste af det hele
+    await rodQuery(L.db, "UPDATE traeningshold SET aendret_af = 'en anden', aendret_tid = '2020-01-01 10:00:00'");
+    let d = await fd(L);
+    assert.deepEqual([spiller(d, 'Sara Sidst').af, spiller(d, 'Sara Sidst').aendret, d.sidst.af], ['', null, 'en anden']);
+    ok(await l('/api/fordeling', 'PUT', { placeringer: [{ medlem_id: mid, fra_hold_id: hid, hold_id: kid }] }));
+    d = await fd(L);
+    assert.equal(spiller(d, 'Sara Sidst').af, admin);
+    assert.match(spiller(d, 'Sara Sidst').aendret, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+    assert.deepEqual([d.sidst.af, d.sidst.tid], [admin, spiller(d, 'Sara Sidst').aendret]);
+    assert.ok(Math.abs(Date.now() - Date.parse(d.sidst.tid)) < 120000, 'tidspunktet er i UTC');
+});

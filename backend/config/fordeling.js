@@ -91,4 +91,13 @@ function normaliserAabning(b, idag) {
 // Hvem er uafklaret? Har fået et tilbud på næste sæson, der ikke længere gælder, og har ingen plads dér
 const UAFKLARET = ['udloebet', 'nej', 'andet', 'trukket'];
 
-module.exports = { FRIST_DAGE, forslag, GRUND_TEKST, tal, familieMail, normaliserAabning, UAFKLARET };
+/**
+ * Den seneste ændring blandt flere: [{ af, tid }] (tid som ISO i UTC) → { af, tid } eller null.
+ * Rækker uden tidspunkt eller navn (fx natjobbet) tæller ikke.
+ */
+function sidst(raekker) {
+    return (raekker || []).filter(r => r && r.af && r.tid).reduce((s, r) => (!s || r.tid > s.tid ? { af: r.af, tid: r.tid } : s), null);
+}
+
+module.exports = {
+    sidst, FRIST_DAGE, forslag, GRUND_TEKST, tal, familieMail, normaliserAabning, UAFKLARET };
