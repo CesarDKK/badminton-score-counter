@@ -1,0 +1,95 @@
+/**
+ * Fejl fundet ved gennemgangen 2027-01-02, gennem databasen: rettes "Første dag" på
+ * et hold, får ingen en regning mere; en planlagt udmeldelse venter, mens et nyt
+ * tilbud kan besvares; en frivillig, der har oprettet sig selv, slettes ikke; et
+ * enkelt tilbud kan ikke få en frist efter åbningen; og Medlemmer viser først
+ * "Mangler" efter betalingsdatoen. Navne og adresser er opdigtede.
+ */
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { kald, rodQuery, opretKlub, superToken, ADMIN_HOST } = require('./faelles');
+const { runWithTenant } = require('../../config/tenantPools');
+
+let K, sa, idag, id = {};
+after(() => require('../../config/tenantPools').closeAll());
+const som = (sti, method = 'GET', body) => kald(sti, { method, host: K.host, token: K.adminToken, body });
+const ok = (r) => { assert.ok(r.status < 300, `${r.status} ${JSON.stringify(r.body)}`); return r.body; };
+const plusDage = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const sql = (s, p = []) => rodQuery(K.db, s, p);
+const krav = async () => ok(await som('/api/betaling')).krav.filter(k => k.hold_id === id.hold);
+// Alt i testen ligger i samme sæson (1. juli til 30. juni), også når den køres i juni
+const iSaeson = (dato, slut) => (dato > slut ? slut : dato);
+
+before(async () => {
+    K = await opretKlub('gennemgang', 'Gennemgangsklubben');
+    sa = await superToken();
+    ok(await kald(`/api/super-admin/clubs/${K.id}/klubstyring`, { method: 'PUT', host: ADMIN_HOST, token: sa, body: { aktiv: true, dele: ['traening', 'minside', 'betaling'] } }));
+    idag = ok(await som('/api/medlemmer')).idag;
+    const aar = Number(idag.slice(0, 4)) + (idag.slice(5) >= '07-01' ? 1 : 0);
+    id.slut = `${aar}-06-30`;
+    id.hold = ok(await som('/api/traening/hold', 'POST', { navn: 'Tirsdagsholdet', gruppe: 'senior', pladser: 10, pris: 1200, saeson_start: plusDage(idag, -20), saeson_slut: id.slut, tilmelding_form: 'aaben' })).id;
+    id.ane = ok(await som('/api/medlemmer', 'POST', { fornavn: 'Ane', efternavn: 'Lind', foedselsdato: '1990-03-03' })).id;
+    id.bent = ok(await som('/api/medlemmer', 'POST', { fornavn: 'Bent', efternavn: 'Lind', foedselsdato: '1988-04-04' })).id;
+    for (const m of [id.ane, id.bent]) ok(await som(`/api/traening/hold/${id.hold}/spillere`, 'POST', { medlem_id: m }));
+});
+
+test('rettes "Første dag" i samme sæson, får ingen en regning mere, og det betalte står som betalt', async () => {
+    let k = await krav();
+    assert.equal(k.length, 2);
+    ok(await som(`/api/betaling/krav/${k.find(x => x.medlem_id === id.ane).id}/betalt`, 'POST', { dato: idag, maade: 'bank' }));
+    const h = ok(await som('/api/traening?kladder=1')).hold.find(x => x.id === id.hold);
+    ok(await som(`/api/traening/hold/${id.hold}`, 'PUT', { ...h, saeson_start: plusDage(idag, -13), pris: 1200 }));
+    k = await krav();
+    assert.equal(k.length, 2, 'stadig ét krav pr. spiller');
+    assert.equal(k.find(x => x.medlem_id === id.ane).rest, 0, 'Ane har stadig betalt');
+    assert.equal(k.find(x => x.medlem_id === id.bent).rest, 1200);
+    assert.equal(Number((await sql('SELECT COUNT(*) AS n FROM betalingskrav WHERE hold_id = ?', [id.hold]))[0].n), 2);
+});
+
+test('en planlagt udmeldelse venter, mens et nyt tilbud kan besvares', async () => {
+    const nat = (dag) => runWithTenant(K.db, () => require('../../config/udmeldelse').natligt(require('../../config/database').query, dag));
+    const udmeldt = async () => (await sql("SELECT DATE_FORMAT(udmeldt, '%Y-%m-%d') AS d FROM medlemmer WHERE id = ?", [id.bent]))[0].d;
+    id.nyt = ok(await som('/api/traening/hold', 'POST', { navn: 'Næste års hold', gruppe: 'senior', pladser: 10, saeson_start: plusDage(id.slut, 32), saeson_slut: plusDage(id.slut, 300), tilmelding_form: 'lukket' })).id;
+    await sql("UPDATE medlemmer SET udmeldes = ?, udmeldes_grund = 'uafklaret' WHERE id = ?", [id.slut, id.bent]);
+    const efter = plusDage(id.slut, 1);
+    await sql("INSERT INTO hold_tilbud (hold_id, medlem_id, frist, pris, hold_navn, tid_tekst, kode_aftryk, af) VALUES (?, ?, ?, 0, 'Næste års hold', '', 'x', 'test')", [id.nyt, id.bent, plusDage(efter, 5)]);
+    assert.deepEqual(await nat(efter), { udmeldt: 0, blev: 0 });
+    assert.equal(await udmeldt(), null, 'ikke meldt ud, mens tilbuddet er åbent');
+    // Fristen går, uden svar: så gælder planen igen
+    await sql("UPDATE hold_tilbud SET status = 'udloebet' WHERE medlem_id = ?", [id.bent]);
+    assert.deepEqual(await nat(plusDage(efter, 6)), { udmeldt: 1, blev: 0 });
+    assert.ok(await udmeldt());
+});
+
+test('en frivillig, der har oprettet sig selv, slettes ikke efter et år', async () => {
+    const s = require('../../config/medlemSletning');
+    const { transaktion } = require('../../config/database');
+    const ny = async (fornavn) => (await sql("INSERT INTO medlemmer (fornavn, efternavn, type, selvoprettet, aendret_af, oprettet) VALUES (?, 'Selv', 'passiv', TRUE, 'Min side', '2020-01-01')", [fornavn])).insertId;
+    const [rolle, traener, ingen] = [await ny('Rolle'), await ny('Træner'), await ny('Ingen')];
+    await sql("INSERT INTO medlem_roller (medlem_id, rolle) VALUES (?, 'bestyrelse')", [rolle]);
+    await sql('INSERT INTO traeningshold_medlemstraenere (hold_id, medlem_id) VALUES (?, ?)', [id.hold, traener]);
+    await runWithTenant(K.db, () => transaktion(({ query: q }) => s.ryd(q, idag)));
+    const findes = async (m) => (await sql('SELECT id FROM medlemmer WHERE id = ?', [m])).length === 1;
+    assert.equal(await findes(rolle), true, 'har en opgave');
+    assert.equal(await findes(traener), true, 'er træner på et hold');
+    assert.equal(await findes(ingen), false, 'uden noget i klubben slettes som før');
+});
+
+test('et enkelt tilbud kan ikke få en svarfrist på eller efter dagen, hvor holdet åbner', async () => {
+    const aabner = plusDage(idag, 10);
+    await sql('UPDATE traeningshold SET aabner = ?, aabner_form = ? WHERE id = ?', [aabner, 'aaben', id.nyt]);
+    const r = await som('/api/tilbud', 'POST', { hold_id: id.nyt, medlem_id: id.ane, frist: aabner });
+    assert.equal(r.status, 400);
+    assert.match(r.body.error, /åbner for alle/);
+    ok(await som('/api/tilbud', 'POST', { hold_id: id.nyt, medlem_id: id.ane, frist: plusDage(aabner, -1) }));
+    // Datoen for åbning kan ikke flyttes hen før et tilbuds frist
+    assert.equal((await som('/api/fordeling/aabning', 'PUT', { dato: plusDage(aabner, -3) })).status, 400);
+});
+
+test('Medlemmer viser først "Mangler", når betalingsdatoen er passeret', async () => {
+    const saeson = (await krav())[0].saeson;
+    const mangler = async () => ok(await som('/api/medlemmer?udmeldte=1')).medlemmer.find(m => m.id === id.bent).mangler || 0;
+    assert.equal(await mangler(), 1200);
+    ok(await som('/api/betaling/dato', 'PUT', { saeson, dato: iSaeson(plusDage(idag, 20), id.slut) }));
+    assert.equal(await mangler(), 0, 'betales først senere');
+});

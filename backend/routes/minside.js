@@ -276,7 +276,7 @@ async function tilbudFor(req, liste, idag, krav, fri) {
             ...(harBetaling(req) ? { pris: pris.betal, fuld: pris.fuld, senest: pris.betal > 0 ? datoer.get(saeson) || null : null } : {}),
             kommende: t.saeson_start > idag, saeson, rykker: nu && saa && nu !== saa && nu !== 'Senior' ? { fra: nu, til: saa } : null,
             kan: tilbud.kanSvares(t, idag), svar: tilbud.muligeSvar(t),
-            maaSvare: !(tilbud.under18(m.foedselsdato, idag) && m.mail && String(m.mail).toLowerCase() === l.mail) };
+            maaSvare: !tilbud.barnetSelv(l, m, idag) };
     });
 }
 
@@ -727,8 +727,8 @@ router.post('/tilbud/svar', kraevDel('traening'), async (req, res, next) => {
                 const t = await qOne('SELECT id, medlem_id FROM hold_tilbud WHERE id = ?', [id]);
                 if (!t || !t.medlem_id) throw fejl(404, 'Tilbuddet findes ikke længere');
                 const m = await mitMedlem(qOne, req, t.medlem_id);
-                const egen = await qOne('SELECT mail FROM medlemmer WHERE id = ?', [m.id]);
-                if (tilbud.under18(m.foedselsdato, idag) && egen.mail && String(egen.mail).toLowerCase() === l.mail) throw fejl(403, `En voksen i familien skal svare for ${m.fornavn}`);
+                const egen = await qOne('SELECT fornavn, efternavn, mail FROM medlemmer WHERE id = ?', [m.id]);
+                if (tilbud.barnetSelv(l, { ...egen, foedselsdato: m.foedselsdato }, idag)) throw fejl(403, `En voksen i familien skal svare for ${m.fornavn}`);
                 await tilbud.svar(q, qOne, { id, svar: b.svar, besked: b.besked, af: l.mail, maade: 'minside', idag, synk: (q2) => betalingRuter.synkHvisBetaling(req, q2) });
             }
         });

@@ -374,7 +374,9 @@ body.am-side [hidden] { display: none !important; }
 .bt-mobilepay__form .am-felt { flex: 0 1 240px; margin: 0; }
 .bt-mobilepay .am-lille { margin: 8px 0 0; }
 .bt-tal { text-align: right; }
-.bt-knapper { text-align: right; white-space: nowrap; }
+.bt-knapper { text-align: right; white-space: normal; min-width: 84px; }
+/* Lange navne på medlem og hold må brydes, så tabellen ikke bliver bredere end skærmen */
+tr:has(> .bt-knapper) > td:nth-child(-n+2) { overflow-wrap: anywhere; }
 .bt-knapper .btn-sm { margin: 2px 0 2px 4px; }
 @media (max-width: 700px) {
     .bt-tal { text-align: left; }

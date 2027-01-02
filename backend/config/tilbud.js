@@ -138,6 +138,11 @@ const muligeSvar = (t) => (t.medlem_id ? ['ja', 'andet', 'stop'] : ['ja', 'andet
 // Kan svaret stadig gives eller ændres? Et ja ændres ved at melde fra holdet.
 const kanSvares = (t, idag) => ['aabent', 'andet', 'stop', 'nej'].includes(t.status) && t.frist >= idag;
 
+// Er det barnet selv, der er logget ind? Mailen alene er ikke nok: en forælders mail
+// står ofte på barnet (config/billeder.js erSelv). Kun da skal en voksen svare.
+const barnetSelv = (login, m, idag) => under18(m.foedselsdato, idag) && !!m.mail && String(m.mail).toLowerCase() === login.mail
+    && require('./billeder').erSelv(login, m);
+
 const D = (felt) => `DATE_FORMAT(${felt}, '%Y-%m-%d')`;
 const TILBUD = `t.id, t.hold_id, t.medlem_id, t.forespoergsel_id, t.status, ${D('t.frist')} AS frist, t.pris, t.hold_navn, t.tid_tekst, t.besked, t.kode_aftryk, t.af,
     t.svaret_af, t.svar_maade, t.behandlet, DATE_FORMAT(t.svaret, '%Y-%m-%d') AS svaret, DATE_FORMAT(t.oprettet, '%Y-%m-%d') AS oprettet`;
@@ -241,7 +246,7 @@ function klubMail({ klub, f, alder, link }) {
             'Se forespørgslen, og giv et tilbud om plads på det hold, der passer:', link].join('\n') };
 }
 
-module.exports = {
+module.exports = { barnetSelv,
     FORMER, FORM_TEKST, U, FRIST_DAGE, PAAMIND_DAGE, FORESPOERGSEL_MAANEDER, UBEKRAEFTET_DAGE, TILBUD_AAR, SVAR, TILBUD,
     normaliserForm, normaliserAlder, alderTekst, gruppeISaeson, alderPasser, under18, plusDage, normaliserFrist, normaliserForespoergsel,
     nyKode, kodeAftryk, sammeAftryk, laesNoegle, optaget, holdtePladser, muligeSvar, kanSvares, svar,

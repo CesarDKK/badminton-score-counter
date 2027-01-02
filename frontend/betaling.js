@@ -201,7 +201,7 @@ async function aabnDato() {
     if (!await AdminUI.skift()) return;
     el('datoFelter').innerHTML = data.betalingsdatoer.map((b, i) => `
         <label class="am-felt">Sæson ${escapeHtml(b.saeson)}${i ? ' (næste sæson)' : ''}
-            <input type="date" name="dato" data-saeson="${escapeHtml(b.saeson)}" value="${b.dato || ''}" min="${data.idag}"></label>`).join('');
+            <input type="date" name="dato" data-saeson="${escapeHtml(b.saeson)}" value="${b.dato || ''}" min="${b.dato && b.dato < data.idag ? b.dato : data.idag}"></label>`).join('');
     AdminUI.aabnSkuffe(el('datoSkuffe'), { form: el('datoForm') });
 }
 
