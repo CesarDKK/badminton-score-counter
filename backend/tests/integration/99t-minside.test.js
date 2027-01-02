@@ -254,7 +254,7 @@ test('ny adgangskode og "log ud alle steder" ender de gamle sessioner; for mange
 
     // Ét forkert forsøg er talt ovenfor: efter otte i træk er der spærret
     for (let i = 0; i < 7; i++) assert.equal((await ms(K)('/login', 'POST', { mail: 'mette@example.dk', adgangskode: 'gaet-nummer-' + i })).status, 401);
-    assert.equal((await ms(K)('/login', 'POST', { mail: 'mette@example.dk', adgangskode: 'en-helt-ny-kode-9' })).status, 429, 'spærret, også med den rigtige');
+    assert.equal((await ms(K)('/login', 'POST', { mail: 'mette@example.dk', adgangskode: 'en-helt-ny-kode-9' })).status, 401, 'spærret, også med den rigtige, og svaret røber ikke, at mailen har et login');
     await rodQuery(K.db, 'UPDATE medlem_logins SET spaerret_til = UTC_TIMESTAMP() - INTERVAL 1 MINUTE WHERE mail = ?', ['mette@example.dk']);
     assert.ok(ok(await ms(K)('/login', 'POST', { mail: 'mette@example.dk', adgangskode: 'en-helt-ny-kode-9' })).token);
 });

@@ -131,9 +131,9 @@ router.post('/login', minsideLoginLimiter, async (req, res, next) => {
         if (!adr || !kode) return res.status(400).json({ error: 'Skriv mail og adgangskode' });
         const l = await queryOne('SELECT id, mail, navn, telefon, version, kode_hash, (spaerret_til > UTC_TIMESTAMP()) AS spaerret FROM medlem_logins WHERE mail = ?', [adr]);
         const passer = await bcrypt.compare(kode, l ? l.kode_hash : TOM_HASH);
-        if (l && l.spaerret) {
-            return res.status(429).json({ error: `For mange forkerte forsøg. Vent ${ms.SPAERRET_MINUTTER} minutter, eller vælg "Glemt adgangskode".` });
-        }
+        // Et spærret login svarer som et forkert gæt: ellers røbede svaret, at mailen har et login (og med
+        // den rigtige kode, at koden passer). "Glemt adgangskode" åbner det igen med det samme.
+        if (l && l.spaerret) return res.status(401).json({ error: FORKERT });
         if (!l || !passer) {
             if (l) {
                 // MySQL regner venstre mod højre: i IF er fejl allerede talt op

@@ -182,7 +182,7 @@ async function rydInaktive(q, idag) {
 // Klubbens brugere til listen (super-admin og siden Brugere)
 async function hentBrugere(q) {
     const rows = await q(
-        `SELECT id, username, email, page_permissions, must_change_password, created_at, last_login_at
+        `SELECT id, username, email, page_permissions, egne_sider, must_change_password, created_at, last_login_at
            FROM club_admins ORDER BY created_at ASC, id ASC`
     );
     const datoer = sletteDatoer(rows);
@@ -191,6 +191,7 @@ async function hentBrugere(q) {
         ...r,
         slettes: varsel(datoer.get(r.id), idag),
         page_permissions: tolkRettigheder(r.page_permissions),
+        egne_sider: tolkEgneSider(r.egne_sider),
         must_change_password: !!r.must_change_password
     }));
 }
@@ -199,8 +200,14 @@ async function hentBrugere(q) {
 // samme rækkefølge (id), så to admins, der samtidig fjerner hinandens adgang,
 // venter på hinanden i stedet for at låse hinanden fast (deadlock) — og den
 // sidste ser den førstes ændring og afvises, hvis klubben ellers stod uden nogen.
+// Siderne, klubben selv har givet brugeren (migration 106): en opgave, der fjernes, tager dem ikke med
+function tolkEgneSider(v) {
+    try { const l = JSON.parse(v || '[]'); return Array.isArray(l) ? l.filter(x => typeof x === 'string') : []; } catch { return []; }
+}
+const gemEgneSider = (q, brugerId, sider) => q('UPDATE club_admins SET egne_sider = ? WHERE id = ?', [sider.length ? JSON.stringify([...new Set(sider)]) : null, brugerId]);
+
 async function laasBrugere(q) {
-    return q('SELECT id, username, email, page_permissions, created_at, last_login_at FROM club_admins ORDER BY id FOR UPDATE');
+    return q('SELECT id, username, email, page_permissions, egne_sider, created_at, last_login_at FROM club_admins ORDER BY id FOR UPDATE');
 }
 
 // Hvor mange ANDRE brugere end undtagId må åbne siden Brugere?
@@ -233,7 +240,7 @@ async function hentLog(q, graense = 200) {
     );
 }
 
-module.exports = {
+module.exports = { tolkEgneSider, gemEgneSider,
     SIDER, SIDE_TEKST, siderFor, VALID_PAGE_KEYS, BRUGER_SIDE, normalizePagePermissions, harBrugerRet, rettighederTekst,
     normaliserBrugernavn, midlertidigKode, MAIL_OPTAGET, mailOptaget, navnErAndensMail,
     sletteDatoer, varsel, sletBruger, rydInaktive, hentBrugere, laasBrugere, andreMedBrugerRet, log, hentLog

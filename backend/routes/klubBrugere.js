@@ -116,6 +116,8 @@ router.post('/', async (req, res, next) => {
                     'INSERT INTO club_admins (username, password_hash, email, page_permissions, must_change_password) VALUES (?, ?, ?, ?, 1)',
                     [navn.value, hash, mail.value, perms.value]
                 );
+                // Siderne er valgt i hånden her, så de bliver, selv om en opgave senere fjernes
+                await kb.gemEgneSider(q, r.insertId, tolkRettigheder(perms.value) || []);
                 if (medlemId) await rolle.kobl(q, medlemId, r.insertId);
                 return r;
             });
@@ -233,10 +235,14 @@ router.put('/medlem/:medlemId(\\d+)/adgang', async (req, res, next) => {
             const laast = bruger && (kb.harBrugerRet(foer) || bruger.id === mig(req).id);
             if (laast) return b.side ? stop(409, bruger.id === mig(req).id ? IKKE_SIG_SELV.ret : 'Adgangen ændres på siden Brugere') : null;
             const bevar = b.rolle ? rolle.siderTil(efter) : [];   // en anden opgave giver siden
-            const nye = giver ? [...new Set([...foer, ...beroerte])] : foer.filter(k => !beroerte.includes(k) || bevar.includes(k));
+            // Sider, klubben har givet i hånden, bliver, når en opgave fjernes (migration 106)
+            const egne = bruger ? kb.tolkEgneSider(bruger.egne_sider) : [];
+            const egneEfter = b.side ? (b.til ? [...egne, b.side] : egne.filter(k => k !== b.side)) : egne;
+            const nye = giver ? [...new Set([...foer, ...beroerte])] : foer.filter(k => !beroerte.includes(k) || bevar.includes(k) || (b.rolle && egne.includes(k)));
             const perms = kb.normalizePagePermissions(nye, req.klubstyring);
             const tekst = (p) => kb.rettighederTekst(p);
             if (bruger) {
+                if (b.side) await kb.gemEgneSider(q, bruger.id, egneEfter);
                 if (tekst(foer) === tekst(nye)) return null;
                 await q('UPDATE club_admins SET page_permissions = ? WHERE id = ?', [perms.value, bruger.id]);
                 log.push(['rettigheder', bruger.username, `${tekst(foer)} → ${tekst(nye)}`]);
@@ -259,6 +265,7 @@ router.put('/medlem/:medlemId(\\d+)/adgang', async (req, res, next) => {
             const navn = etLogin.brugernavn(m, alle.flatMap(x => [x.username, x.email || '']));
             const r = await q('INSERT INTO club_admins (username, password_hash, email, page_permissions, must_change_password) VALUES (?, ?, ?, ?, 0)',
                 [navn, hash, mail.value, perms.value]);
+            if (b.side) await kb.gemEgneSider(q, r.insertId, [b.side]);
             await rolle.kobl(q, m.id, r.insertId);
             log.push(['oprettet', navn, `Adgang: ${tekst(nye)} (med login til Min side)`]);
             return null;
@@ -298,6 +305,13 @@ router.put('/:id', async (req, res, next) => {
                 return { status: 409, body: { error: kb.MAIL_OPTAGET } };
             }
             if (nyePerms) await t.query('UPDATE club_admins SET page_permissions = ? WHERE id = ?', [nyePerms.value, brugerId]);
+            if (nyePerms) {
+                // Valgt her på Brugere = givet i hånden, undtagen de sider, der følger med en opgave og ikke var givet i hånden før
+                const medOpgave = rolle.siderTil((await t.query('SELECT r.rolle FROM medlem_brugere b JOIN medlem_roller r ON r.medlem_id = b.medlem_id WHERE b.bruger_id = ?', [brugerId])
+                    .catch(e => { if (e.code === 'ER_NO_SUCH_TABLE') return []; throw e; })).map(x => x.rolle));
+                const egneFoer = kb.tolkEgneSider(bruger.egne_sider);
+                await kb.gemEgneSider(t.query, brugerId, (efter || []).filter(k => !medOpgave.includes(k) || egneFoer.includes(k) || !foer || !foer.includes(k)));
+            }
             if (nyMail) await t.query('UPDATE club_admins SET email = ? WHERE id = ?', [nyMail.value, brugerId]);
 
             const log = [];

@@ -427,7 +427,11 @@ async function modtagere(q, medlemIder) {
 }
 module.exports.modtagere = modtagere;
 
-// POST /api/betaling/rykker  { medlemmer: [id, …] } → { sendt, uden }
+// Rykkere, der sendes i baggrunden lige nu (pr. klub), og hvor mange der sendes, mens siden venter
+const rykkerIgang = new Set();
+const RYKKER_STRAKS = 5;
+
+// POST /api/betaling/rykker  { medlemmer: [id, …] } → { sendt, uden }, eller 202 { sendes, uden } når der er mange
 // Én mail pr. medlem til familiens voksne, med det, der mangler. Lukket, indtil
 // serveren kan sende mail.
 router.post('/rykker', async (req, res, next) => {
@@ -451,23 +455,37 @@ router.post('/rykker', async (req, res, next) => {
         const svar = await queryOne('SELECT setting_value FROM settings WHERE setting_key = ?', ['klub_svarmail']);
         const svarTil = (svar && svar.setting_value) || undefined;
         let sendt = 0, uden = 0;
-        for (const id of [...new Set(krav.map(k => k.medlem_id))]) {
-            const mine = krav.filter(k => k.medlem_id === id);
-            const adresser = til.get(id) || [];
-            if (!adresser.length) { uden++; continue; }
-            const linjer = mine.map(k => `  ${k.hold_navn}${k.arrangement_id ? '' : ` (${k.saeson})`}: ${betaling.kr(k.rest)}${nummer ? ` — skriv ${k.tekst} i MobilePay` : ''}`).join('\n');
-            const links = nummer ? mine.map(k => `  ${k.hold_navn}: ${betaling.mobilepayLink(nummer, k.rest, k.tekst)}`).join('\n') : '';
-            // Kun kontingent, eller også et arrangement?
-            const hvad = mine.every(k => !k.arrangement_id) ? 'kontingent' : 'betaling';
-            const tekst = `Hej\n\nVi mangler ${hvad === 'kontingent' ? 'betaling af kontingent' : 'betaling'} for ${mine[0].navn}:\n\n${linjer}\n\n`
-                + (nummer ? `Betal med MobilePay til ${nummer}, og skriv teksten ud for ${hvad === 'kontingent' ? 'holdet' : 'linjen'}, så vi kan finde betalingen.\nPå telefonen kan du bruge disse links:\n${links}\n\n` : '')
-                + ((req.klubstyring || []).includes('minside') && req.clubSubdomain ? `Du kan også se det hele og betale på Min side:\nhttps://${req.clubSubdomain}.${process.env.APP_DOMAIN || 'badmintonapp.dk'}/minside.html\n\n` : '')
-                + `Har du betalt for nylig, kan du se bort fra denne mail.\n\nVenlig hilsen\n${klub}`;
-            let ok = false;
-            for (const adr of adresser) ok = (await mail.send({ til: adr, emne: `${hvad === 'kontingent' ? 'Kontingent' : 'Betaling'} for ${mine[0].navn} mangler`, tekst, svarTil })) || ok;
-            if (ok) { sendt++; await query('UPDATE betalingskrav SET rykket = UTC_TIMESTAMP() WHERE id IN (' + mine.map(() => '?').join(',') + ')', mine.map(k => k.id)); }
+        const klubben = req.clubDbName, af = hvem(req);
+        const medMail = [], alleIder = [...new Set(krav.map(k => k.medlem_id))];
+        for (const id of alleIder) { if ((til.get(id) || []).length) medMail.push(id); else uden++; }
+        const sendTil = async (ider) => {
+            for (const id of ider) {
+                const mine = krav.filter(k => k.medlem_id === id);
+                const adresser = til.get(id) || [];
+                const linjer = mine.map(k => `  ${k.hold_navn}${k.arrangement_id ? '' : ` (${k.saeson})`}: ${betaling.kr(k.rest)}${nummer ? ` — skriv ${k.tekst} i MobilePay` : ''}`).join('\n');
+                const links = nummer ? mine.map(k => `  ${k.hold_navn}: ${betaling.mobilepayLink(nummer, k.rest, k.tekst)}`).join('\n') : '';
+                // Kun kontingent, eller også et arrangement?
+                const hvad = mine.every(k => !k.arrangement_id) ? 'kontingent' : 'betaling';
+                const tekst = `Hej\n\nVi mangler ${hvad === 'kontingent' ? 'betaling af kontingent' : 'betaling'} for ${mine[0].navn}:\n\n${linjer}\n\n`
+                    + (nummer ? `Betal med MobilePay til ${nummer}, og skriv teksten ud for ${hvad === 'kontingent' ? 'holdet' : 'linjen'}, så vi kan finde betalingen.\nPå telefonen kan du bruge disse links:\n${links}\n\n` : '')
+                    + ((req.klubstyring || []).includes('minside') && req.clubSubdomain ? `Du kan også se det hele og betale på Min side:\nhttps://${req.clubSubdomain}.${process.env.APP_DOMAIN || 'badmintonapp.dk'}/minside.html\n\n` : '')
+                    + `Har du betalt for nylig, kan du se bort fra denne mail.\n\nVenlig hilsen\n${klub}`;
+                let ok = false;
+                for (const adr of adresser) ok = (await mail.send({ til: adr, emne: `${hvad === 'kontingent' ? 'Kontingent' : 'Betaling'} for ${mine[0].navn} mangler`, tekst, svarTil })) || ok;
+                if (ok) { sendt++; await query('UPDATE betalingskrav SET rykket = UTC_TIMESTAMP() WHERE id IN (' + mine.map(() => '?').join(',') + ')', mine.map(k => k.id)); }
+            }
+            if (sendt) await query('INSERT INTO medlem_mails (af, til, emne, antal) VALUES (?, ?, ?, ?)', [af, 'Rykker for kontingent', 'Kontingent mangler', sendt]);
+        };
+        // Mange rykkere tager minutter: de sendes efter svaret, så siden ikke står og venter (som routes/medlemMail.js).
+        // Nogle få sendes med det samme, så kassereren får tallet at se
+        if (medMail.length > RYKKER_STRAKS) {
+            if (rykkerIgang.has(klubben)) return res.status(409).json({ error: 'Rykkerne er ved at blive sendt. Vent, til de er færdige.' });
+            rykkerIgang.add(klubben);
+            res.status(202).json({ success: true, sendt: 0, uden, sendes: medMail.length });
+            sendTil(medMail).catch(e => console.error('[rykker] udsendelsen stoppede:', e.message)).finally(() => rykkerIgang.delete(klubben));
+            return;
         }
-        if (sendt) await query('INSERT INTO medlem_mails (af, til, emne, antal) VALUES (?, ?, ?, ?)', [hvem(req), 'Rykker for kontingent', 'Kontingent mangler', sendt]);
+        await sendTil(medMail);
         res.json({ success: true, sendt, uden });
     } catch (error) {
         svarFejl(res, next)(error);

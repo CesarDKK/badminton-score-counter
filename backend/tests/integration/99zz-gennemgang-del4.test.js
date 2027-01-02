@@ -126,3 +126,21 @@ test('et "stopper" mellem to sæsoner melder ud, og en fritagelse for et hold, d
         assert.equal(await udmeldelse.planlaeg(query, id.ane === carl ? 0 : id.alma, udmeldelse.GRUNDE[0], idag), null);
     });
 });
+
+test('mange rykkere sendes efter svaret, så siden ikke venter', async () => {
+    const ider = [];
+    for (let i = 0; i < 7; i++) {
+        const m = ok(await som('/api/medlemmer', 'POST', { fornavn: `Ryk${i}`, efternavn: 'Test', foedselsdato: '1990-01-01', mail: `ryk${i}@example.dk` })).id;
+        ok(await som(`/api/traening/hold/${id.hold}/spillere`, 'POST', { medlem_id: m }));
+        ider.push(m);
+    }
+    ok(await som('/api/betaling'));
+    const foer = mails().length;
+    const r = await som('/api/betaling/rykker', 'POST', { medlemmer: ider });
+    assert.equal(r.status, 202);
+    assert.deepEqual([r.body.sendes, r.body.sendt], [7, 0]);
+    for (let i = 0; i < 50 && mails().length < foer + 7; i++) await new Promise(x => setTimeout(x, 100));
+    assert.equal(mails().length, foer + 7, 'alle syv er sendt bagefter');
+    for (let i = 0; i < 50; i++) { if (Number((await sql('SELECT COUNT(*) AS n FROM betalingskrav WHERE rykket IS NOT NULL AND medlem_id IN (?)', [ider]))[0].n) === 7) break; await new Promise(x => setTimeout(x, 100)); }
+    assert.equal((await som('/api/betaling/rykker', 'POST', { medlemmer: ider })).status, 409, 'og kan ikke sendes igen lige efter');
+});

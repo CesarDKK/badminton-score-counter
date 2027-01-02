@@ -28,4 +28,15 @@ function requireFuldAdgang(req, res, next) {
     next();
 }
 
-module.exports = { maaSide, requirePage, requireFuldAdgang };
+// Baner og tælling (courts, game-states, match-history): en klubbruger, der kun har sider fra
+// klubstyringen (fx en træner med Fremmøde), må ikke ændre en bane eller en kamp, der er i gang.
+// Den, der har mindst én side om kampe og hallen, må som før. Tablets, TV, ure og QR-telefoner
+// er ikke klubbrugere (rolle 'device') og røres ikke; det gør en bruger med alle sider heller ikke.
+const KAMP_SIDER = ['holdkamp', 'tournament', 'history', 'settings', 'sponsors', 'devicetokens', 'livestream', 'planner', 'holdleder', 'users'];
+const maaKampe = (u) => !harBegrænsning(u) || u.permissions.some(p => KAMP_SIDER.includes(p));
+function requireKampe(req, res, next) {
+    if (!maaKampe(req.user)) return res.status(403).json({ error: 'Din adgang omfatter ikke baner og kampe' });
+    next();
+}
+
+module.exports = { maaSide, requirePage, requireFuldAdgang, KAMP_SIDER, maaKampe, requireKampe };

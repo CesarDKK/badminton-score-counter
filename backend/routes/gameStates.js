@@ -5,6 +5,7 @@ const { query, queryOne } = require('../config/database');
 const { synligBane } = require('../config/baner');
 const { authMiddleware, requireWriteAuthInClubMode, erSkaermLink } = require('../middleware/auth');
 const { kunEgenBane, erQrSession } = require('../middleware/qrSession');
+const { maaKampe } = require('../middleware/pagePermission');
 const { turneringPaaBane } = require('../config/baneTildeling');
 const { invalidateCourtTokens, nyUrKode } = require('./matchSessionTokens');
 const { publishGameStateChange, subscribeGameStateChanges } = require('../events/gameStateEvents');
@@ -922,6 +923,7 @@ async function qrIkkeOfficielBane(req, res, next) {
 
 router.put('/:courtId', requireWriteAuthInClubMode, kunEgenBane('courtId'), qrIkkeOfficielBane, async (req, res, next) => {
     try {
+        if (!maaKampe(req.user)) return res.status(403).json({ error: 'Din adgang omfatter ikke baner og kampe' });
         // skipAutoActive: admins redigering må ikke gøre banen aktiv
         const r = await gemTilstand(req, req.params.courtId, req.body || {},
             { skipAutoActive: req.query.skipAutoActive === 'true' });
@@ -938,6 +940,7 @@ router.put('/:courtId', requireWriteAuthInClubMode, kunEgenBane('courtId'), qrIk
 // en privat telefon (QR-koden) eller uret sender det ikke, og det ignoreres.
 router.post('/:courtId/taeller', requireWriteAuthInClubMode, kunEgenBane('courtId'), qrIkkeOfficielBane, async (req, res, next) => {
     try {
+        if (!maaKampe(req.user)) return res.status(403).json({ error: 'Din adgang omfatter ikke baner og kampe' });
         const body = req.body || {};
         const id = ejerskab.rensId(body.taellerId);
         if (!id) return res.status(400).json({ error: 'Ugyldigt tæller-id' });
@@ -995,6 +998,7 @@ router.post('/:courtId/taeller', requireWriteAuthInClubMode, kunEgenBane('courtI
 // for at rette resultatet.
 router.post('/:courtId/result', requireWriteAuthInClubMode, kunEgenBane('courtId'), qrIkkeOfficielBane, async (req, res, next) => {
     try {
+        if (!maaKampe(req.user)) return res.status(403).json({ error: 'Din adgang omfatter ikke baner og kampe' });
         const courtNumber = parseInt(req.params.courtId, 10);
         const court = await queryOne(
             `SELECT id, is_active, is_doubles, game_mode FROM courts WHERE court_number = ? AND ${synligBane()}`,
@@ -1159,6 +1163,7 @@ router.post('/:courtId/result', requireWriteAuthInClubMode, kunEgenBane('courtId
 // DELETE /api/game-states/:courtId - Reset court (public - used during gameplay)
 router.delete('/:courtId', requireWriteAuthInClubMode, kunEgenBane('courtId'), qrIkkeOfficielBane, async (req, res, next) => {
     try {
+        if (!maaKampe(req.user)) return res.status(403).json({ error: 'Din adgang omfatter ikke baner og kampe' });
         const { courtId } = req.params;
 
         // Get court by court_number
